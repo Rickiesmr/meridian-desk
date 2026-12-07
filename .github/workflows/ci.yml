@@ -1,0 +1,49 @@
+# CI：每个 PR 和 main 上跑全部测试和检查，并在 Windows、macOS 上编组网服务和 tailscaled（docs/standards/git-release.md）。
+# Mac 版只能在 GitHub 的 macOS 机器上构建（ADR 0001 D-S2-7）。推流进程和主界面的构建在本机编通后加进来。
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false # 只拉 tailscale，Sunshine 和 moonlight-qt 太大，测试用不到
+      - name: 拉 tailscale 子模块
+        run: git submodule update --init --depth 1 upstream/tailscale
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream/tailscale/go.mod
+          cache-dependency-path: |
+            src/svc/go.mod
+            upstream/tailscale/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 全部测试和检查
+        run: python tools/test.py
+        env:
+          PYTHONIOENCODING: utf-8
+      - name: 编组网服务
+        working-directory: src/svc
+        run: go build -trimpath -ldflags "-X main.commit=${{ github.sha }}" -o ../../build/ ./cmd/onedesk-svc
+      - name: 编 tailscaled
+        working-directory: upstream/tailscale
+        run: go build -trimpath -o ../../build/ ./cmd/tailscaled
+      - uses: actions/upload-artifact@v4
+        with:
+          name: svc-${{ matrix.os }}
+          path: build/
+          retention-days: 7

@@ -1,0 +1,5 @@
+# 仓库里统一用 LF 换行：gofmt 和 Mac 上的 shell 脚本都要求 LF；只有 Windows 批处理用 CRLF。
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

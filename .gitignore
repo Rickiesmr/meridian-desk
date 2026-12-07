@@ -1,0 +1,18 @@
+# devflow
+**/site/vendor/
+.devflow/review-wait.json
+.devflow/review-writeback.json
+.devflow/progress.json
+.devflow/activity.json
+
+# 构建产物
+/build/
+/out/
+*.exe
+*.dll
+!upstream/**
+# 本机配置
+.env
+*.local.json
+.vscode/
+.idea/

@@ -1,0 +1,1243 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一体远控</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --bg-soft:#f7f7fa; --side:#fbfbfd; --line:#ebeaf0; --line-strong:#dcdae4;
+  --text:#2b2a35; --text-2:#5d5b6b; --text-3:#8e8c9c; --head:#17161f;
+  --accent:#5b4fe0; --accent-2:#7c6ff0; --accent-bg:#f3f1ff; --accent-ink:#3a2fb0;
+  --green:#1f8a63; --green-bg:#eaf7f1; --amber:#b26b00; --amber-bg:#fff5e3; --blue:#2463c7; --blue-bg:#eef4ff;
+  --radius:12px;
+  --font:"Inter","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"JetBrains Mono",Consolas,"Cascadia Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:15.5px/1.85 var(--font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:var(--accent)}
+
+/* 整体布局 */
+.app{display:grid;grid-template-columns:276px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--side);border-right:1px solid var(--line);padding:24px 14px 32px}
+.brand{display:flex;align-items:center;gap:12px;padding:2px 10px 22px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.brand-mark{width:36px;height:36px;border-radius:11px;background:linear-gradient(140deg,var(--accent-2),var(--accent));color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px;flex:none;box-shadow:0 4px 10px rgba(91,79,224,.22)}
+.brand-name{font-weight:700;color:var(--head);font-size:15px;line-height:1.3}
+.brand-sub{font-size:12px;color:var(--text-3);line-height:1.3;margin-top:3px}
+.nav-group{font-size:11.5px;font-weight:600;color:#9c9aab;letter-spacing:.08em;padding:22px 12px 8px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:7px 10px;margin:1px 0;border-radius:9px;color:var(--text-2);text-decoration:none;font-size:13.5px;line-height:1.5;position:relative;transition:background .12s,color .12s}
+.nav-item:hover{background:#f2f1f7;color:var(--head)}
+/* 编号用等宽数字的细边框标签：数字位数不同（1、11、ADR-0001）也对得齐 */
+.nav-num{flex:none;min-width:30px;height:20px;padding:0 6px;border-radius:6px;border:1px solid var(--line-strong);background:#fff;color:var(--text-3);font:600 11px/18px var(--font);font-variant-numeric:tabular-nums;text-align:center}
+.nav-item.on{background:#fff;color:var(--accent-ink);font-weight:600;box-shadow:0 0 0 1px var(--line),0 2px 6px rgba(23,20,60,.05)}
+.nav-item.on .nav-num{background:var(--accent);border-color:var(--accent);color:#fff}
+.side-actions{padding:20px 10px 0;margin-top:16px;border-top:1px solid var(--line)}
+.side-actions .btn{width:100%;justify-content:center;cursor:pointer}
+.nav-item.on::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+
+/* 正文栏放宽到 1040，表格、流程图、核验卡片用整栏；段落另限行宽，长段落读起来不累 */
+.main{display:grid;grid-template-columns:minmax(0,1040px) 200px;justify-content:center;gap:64px;padding:52px 56px 112px}
+.toc{position:sticky;top:52px;align-self:start;font-size:13px;border-left:1px solid var(--line);padding-left:16px}
+.toc-title{font-weight:600;color:var(--text-3);font-size:11.5px;letter-spacing:.08em;margin-bottom:10px}
+.toc a{display:block;color:var(--text-2);text-decoration:none;padding:4px 0;line-height:1.5}
+.toc a:hover{color:var(--accent)}
+
+/* 页头 */
+.page-head{padding-bottom:32px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.crumb{font-size:12.5px;color:var(--text-3);margin-bottom:16px;display:flex;align-items:center;gap:8px;letter-spacing:.02em}
+.crumb .dot{width:4px;height:4px;border-radius:50%;background:var(--line-strong)}
+.title-row{display:flex;align-items:center;gap:16px}
+.title-num{flex:none;height:44px;min-width:44px;padding:0 11px;border-radius:13px;background:linear-gradient(140deg,var(--accent-2),var(--accent));color:#fff;display:grid;place-items:center;font:700 17px/1 var(--font);box-shadow:0 6px 16px rgba(91,79,224,.22)}
+h1{margin:0;font-size:32px;line-height:1.25;color:var(--head);font-weight:700;letter-spacing:-.02em}
+.lead{font-size:16.5px;line-height:1.85;color:var(--text-2);margin:16px 0 0;max-width:800px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:26px}
+.meta-card{min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 16px;box-shadow:0 1px 2px rgba(23,20,60,.03)}
+.meta-k{font-size:11.5px;font-weight:600;color:var(--text-3);margin-bottom:4px;letter-spacing:.06em}
+/* 卡片里的长路径（Windows 路径）没有空格可断，允许任意处换行，否则把整排卡片撑出正文栏 */
+.meta-v{font-size:14px;line-height:1.6;color:var(--head);overflow-wrap:anywhere}
+.meta-card.gate{background:var(--amber-bg);border-color:#f3dcb0}
+.meta-card.gate .meta-k{color:var(--amber)}
+.head-actions{margin-top:18px}
+.btn{cursor:pointer;font-family:var(--font);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--text-2);text-decoration:none;border:1px solid var(--line-strong);border-radius:8px;padding:6px 12px;background:#fff}
+.btn:hover{border-color:var(--accent-2);color:var(--accent)}
+
+/* 正文 */
+.prose{counter-reset:h2}
+.prose h2{font-size:22px;line-height:1.4;color:var(--head);margin:56px 0 18px;font-weight:700;letter-spacing:-.01em;counter-reset:h3;display:flex;align-items:center;gap:12px}
+.prose h2::before{content:"";width:3px;height:19px;border-radius:2px;background:linear-gradient(var(--accent-2),var(--accent))}
+.prose h3{font-size:17px;color:var(--head);margin:34px 0 10px;font-weight:600;counter-increment:h3;display:flex;align-items:center;gap:10px}
+.prose h3::before{content:counter(h3);flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent-bg);color:var(--accent-ink);font:700 12px/24px var(--font);text-align:center}
+.prose>p,.prose>ul,.prose>ol,.prose>blockquote:not(.callout){max-width:800px}
+.prose p{margin:10px 0}
+.prose ul,.prose ol{padding-left:22px;margin:10px 0}
+.prose li{margin:6px 0}
+.prose li::marker{color:var(--text-3)}
+/* 段落里连着写的 (a)(b)、(1)(2)、①② 由 enhance() 拆成一行一条，序号放进小方块 */
+.prose ol.enum{list-style:none;padding:0;margin:10px 0 14px;display:grid;gap:8px}
+.prose ol.enum>li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:baseline;margin:0}
+.prose ol.enum .enum-mark{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;
+  background:var(--accent-bg);color:var(--accent-ink);font-size:12px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;transform:translateY(-1px)}
+.prose li>ol.enum{margin:8px 0 4px}
+.prose td ol.enum{gap:4px;margin:4px 0}
+.prose .enum-tail{margin-top:6px}
+.prose strong{color:var(--head);font-weight:600}
+/* 行内代码换行时两段都保留圆角和底色；一整段放不下时在代码内部断行，不伸出正文栏。
+   用 break-word 不用 anywhere：anywhere 会把表格的最小列宽算成一个字符宽，代码列被挤成一条 */
+.prose code{font-family:var(--mono);font-size:.85em;background:#f4f3f8;border:1px solid #ebe9f2;border-radius:5px;padding:1px 5px;color:#463f6e;-webkit-box-decoration-break:clone;box-decoration-break:clone;overflow-wrap:break-word}
+.prose{overflow-wrap:break-word}
+/* R-002、ADR-0001 这类编号不在连字符处断开 */
+.prose .nw{white-space:nowrap}
+.prose pre{background:#1c1b24;color:#e6e4f0;border-radius:var(--radius);padding:16px 18px;overflow-x:auto;line-height:1.65;font-size:13.5px;margin:16px 0}
+.prose pre code{background:none;border:none;padding:0;color:inherit;font-size:inherit}
+/* 实测截图：带细边框，和正文区分开；点开看原图 */
+.prose img{display:block;max-width:100%;height:auto;margin:12px 0;border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 3px rgba(23,22,31,.06)}
+.table-wrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;overflow-x:auto;margin:20px 0;background:#fff;box-shadow:0 1px 2px rgba(23,20,60,.04)}
+.prose table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.7}
+.prose th{background:#fafafc;color:var(--text-3);font-size:12.5px;font-weight:600;letter-spacing:.04em;text-align:left;padding:11px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+.prose td{padding:12px 16px;border-bottom:1px solid #f0eff4;vertical-align:top}
+.prose tbody tr{transition:background .12s}
+.prose tbody tr:hover{background:#fbfbfe}
+.prose tr:last-child td{border-bottom:none}
+.prose td:first-child{color:var(--head);font-weight:500;white-space:nowrap}
+.prose table.fixed{table-layout:auto}
+.prose table.fixed td,.prose table.fixed th{white-space:normal;overflow-wrap:break-word}
+/* 六列以上的表左右内边距收窄：每列 32 像素的内边距在 1024 宽时就吃掉近 200 像素，接口表、需求表被撑出横向滚动 */
+.prose table.dense td,.prose table.dense th{padding-left:11px;padding-right:11px}
+.prose table.dense8 td,.prose table.dense8 th{padding-left:8px;padding-right:8px}
+.prose td small{display:block;margin-top:4px;font-size:12px;color:var(--text-3);font-weight:400}
+.prose td a code{color:var(--accent-ink)}
+
+/* 提示框 */
+.callout{border-radius:var(--radius);padding:14px 18px;margin:20px 0;border:1px solid;font-size:14.5px}
+.callout p{margin:4px 0}
+.callout-label{font-weight:700;font-size:13px;margin-bottom:2px}
+.callout.note{background:var(--blue-bg);border-color:#d6e4fb}.callout.note .callout-label{color:var(--blue)}
+.callout.tip{background:var(--green-bg);border-color:#cdebdd}.callout.tip .callout-label{color:var(--green)}
+.callout.warning{background:var(--amber-bg);border-color:#f3dcb0}.callout.warning .callout-label{color:var(--amber)}
+.callout.important{background:var(--accent-bg);border-color:#ddd8ff}.callout.important .callout-label{color:var(--accent)}
+.prose blockquote:not(.callout){margin:16px 0;padding:4px 18px;border-left:3px solid var(--line-strong);color:var(--text-2)}
+
+/* 卡片组 */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}
+.card{border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;background:#fff}
+.card b{display:block;color:var(--head);font-size:15px;margin-bottom:4px}
+.card p{margin:0;color:var(--text-2);font-size:14px;line-height:1.7}
+
+/* 清单 */
+.prose li:has(> input[type=checkbox]){list-style:none;margin-left:-22px;display:flex;gap:10px;align-items:flex-start}
+.prose input[type=checkbox]{appearance:none;flex:none;width:17px;height:17px;margin-top:6px;border:1.5px solid var(--line-strong);border-radius:5px;background:#fff}
+
+/* 流程图：可缩放、可拖动的画布 */
+.diagram{position:relative;border:1px solid var(--line);border-radius:16px;background:#fff;margin:18px 0 8px;overflow:hidden}
+.diagram .mermaid{display:flex;justify-content:center;padding:24px 16px}
+.diagram svg{max-width:100%;height:auto}
+.diagram-error{color:#b3261e;font-size:13px;margin:0}
+.dz-view{position:relative;overflow:hidden;cursor:grab;touch-action:none;
+  background-color:#fcfcfe;background-image:radial-gradient(#e6e4ef 1px,transparent 1px);background-size:18px 18px}
+.dz-view.dragging{cursor:grabbing}
+.dz-inner{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.dz-inner svg{max-width:none;display:block}
+.dz-bar{position:absolute;right:10px;top:10px;z-index:2;display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:9px;padding:3px;box-shadow:0 2px 8px rgba(30,20,80,.06)}
+.dz-bar button{border:none;background:none;min-width:28px;height:28px;padding:0 7px;border-radius:6px;color:var(--text-2);font:500 13px/28px var(--font);cursor:pointer}
+.dz-bar button:hover{background:var(--accent-bg);color:var(--accent)}
+.dz-pct{min-width:44px;text-align:center;font-size:12px;color:var(--text-3)}
+/* 很高的图画布被截高后，图会一直延伸到底边，提示文字带底色，免得和节点文字叠在一起看不清 */
+.dz-hint{position:absolute;left:10px;bottom:8px;z-index:2;font-size:11.5px;color:var(--text-3);pointer-events:none;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:7px;padding:2px 8px}
+.diagram:fullscreen{border-radius:0;border:none;display:flex;flex-direction:column}
+.diagram:fullscreen .dz-view{flex:1;height:auto !important}
+#print-all{position:absolute;left:-100000px;top:0;width:760px}
+.pdf-status{font-size:12.5px;color:var(--text-3);margin-left:8px}
+.cover{min-height:240mm;display:flex;flex-direction:column;justify-content:center}
+.cover h1{font-size:40px}.cover .lead{font-size:18px}
+.cover ol{margin-top:36px;columns:2;font-size:14px;line-height:2;color:var(--text-2)}
+/* 流程图样式挂在外层 figure.diagram 上，不挂在 .mermaid 上：画完后缩放功能会把 SVG 挪出 .mermaid，
+   挂在 .mermaid 上的字号就失效了。Mermaid 按 12.5 号量好连线文字的框，挪走后文字回到 14 号，比框宽 12%，被截掉一截 */
+.diagram .node rect,.diagram .node polygon{rx:10px;ry:10px}
+.diagram .cluster rect{rx:14px;ry:14px}
+.diagram .edgeLabel{font-size:12.5px;color:var(--text-2)}
+.diagram foreignObject{overflow:visible}
+.diagram .edgeLabel p{margin:0;white-space:nowrap}
+.diagram .cluster-label .nodeLabel{font-weight:600;color:var(--text-3)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;font-size:12.5px;color:var(--text-2);margin:0 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:4px;border:1.5px solid}
+
+/* 泳道图：行是阶段（从上到下），列是角色 */
+.swim{border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:18px 0 8px;font-size:13px;line-height:1.5}
+.swim-row{display:grid;grid-template-columns:92px repeat(4,minmax(0,1fr));border-top:1px solid var(--line)}
+.swim-row:first-child{border-top:none}
+.swim-row > div{padding:9px 8px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.swim-row > div:first-child{border-left:none}
+.swim-head > div{background:var(--bg-soft);font-weight:600;color:var(--head);font-size:13px;align-items:center;justify-content:center;text-align:center}
+.swim-head small{font-weight:400;color:var(--text-3);font-size:11.5px}
+.swim-phase{background:var(--bg-soft);font-weight:600;color:var(--head);justify-content:center}
+.swim-phase small{font-weight:400;color:var(--text-3);font-size:11.5px}
+.swim-row > div:nth-child(2){background:#fffcf5}
+.swim-row > div:nth-child(5){background:#fafcfb}
+.chip{display:inline-block;border:1px solid #d9d5f7;background:var(--accent-bg);color:#2a2550;border-radius:7px;padding:2px 8px;font-size:12.5px;line-height:1.5}
+.chip.gate{border-color:#f0cf8f;background:var(--amber-bg);color:#7a4b00;font-weight:600}
+.chip.sub{border-color:#cdebdd;background:var(--green-bg);color:#11513c}
+.chip.auto{border-color:#d8d7e0;background:#fff;color:#55536a}
+.chip.opt{border-style:dashed}
+@media (max-width:860px){.swim{overflow-x:auto}.swim-row{min-width:640px}}
+@media print{.swim-row{break-inside:avoid}.swim{font-size:11.5px}}
+
+/* 上一篇 / 下一篇 */
+.pager{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:64px;padding-top:24px;border-top:1px solid var(--line)}
+.pager a{border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;text-decoration:none;color:var(--head);display:block}
+.pager a:hover{border-color:var(--accent-2);background:var(--accent-bg)}
+.pager small{display:block;color:var(--text-3);font-size:12px;margin-bottom:2px}
+.pager .next{text-align:right;grid-column:2}
+
+.menu-btn{display:none}
+@media (max-width:1280px){.main{grid-template-columns:minmax(0,1040px);padding:44px 40px 96px}.toc{display:none}}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr}
+  .side{position:fixed;inset:0 auto 0 0;width:284px;z-index:20;transform:translateX(-100%);transition:transform .2s ease;box-shadow:0 0 40px rgba(0,0,0,.12)}
+  .side.open{transform:none}
+  .main{padding:64px 16px 64px}
+  h1{font-size:24px}
+  .menu-btn{display:inline-flex;position:fixed;top:12px;left:12px;z-index:21}
+}
+
+/* 动态效果：页面切换时内容依次淡入、流程图看得见时依次出现、悬停时连线流动、顶部阅读进度、目录跟随高亮。
+   淡入和流程图的动画由脚本在元素出现时临时加、结束后不留样式，所以打印、导出 PDF、排版检查都看到最终状态；
+   系统设置了“减少动态效果”时全部关掉。 */
+#read-progress{position:fixed;top:0;left:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,var(--accent),var(--accent-2));z-index:30;pointer-events:none;transition:transform .12s linear}
+.toc a{position:relative;transition:color .2s}
+.toc a.on{color:var(--accent-ink);font-weight:600}
+.toc a.on::before{content:"";position:absolute;left:-17px;top:6px;bottom:6px;width:2px;border-radius:2px;background:var(--accent)}
+@keyframes df-flow{to{stroke-dashoffset:-28}}
+@media (prefers-reduced-motion:no-preference){
+  .nav-item{transition:background .18s,color .18s,transform .18s}
+  .nav-item:hover{transform:translateX(3px)}
+  .card,.pager a{transition:transform .2s ease,box-shadow .2s ease,border-color .2s,background .2s}
+  .card:hover,.pager a:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(23,20,60,.08)}
+  /* Mermaid 在每条连线上写了行内 stroke-dasharray（给箭头留空），不加 !important 盖不住 */
+  figure.diagram:hover path.edge-pattern-solid{stroke-dasharray:9 5 !important;animation:df-flow 1.2s linear infinite}
+}
+@media print{#read-progress{display:none}}
+
+/* 单篇（仅 --pdf 时使用） */
+body.single .side,body.single .toc,body.single .pager,body.single .menu-btn,body.single .head-actions{display:none}
+body.single .app{display:block}
+body.single .main{display:block;padding:0}
+@media print{
+  .side,.toc,.pager,.menu-btn,.head-actions{display:none !important}
+  .app{display:block}.main{display:block;padding:0}
+  body{font-size:13.5px;line-height:1.75}
+  h1{font-size:25px}
+  .prose h2{margin-top:30px}
+  .prose h2,.prose h3{break-after:avoid}
+  .diagram{break-inside:avoid;border:none;background:none;padding:6px 0;overflow:visible}
+  .diagram svg{max-height:142mm;width:auto}
+  .dz-bar,.dz-hint,.side-actions{display:none !important}
+  .dz-view{height:auto !important;overflow:visible;background:none}
+  .dz-inner{position:static;transform:none !important}
+  .dz-inner svg{width:auto !important;max-width:100% !important;height:auto !important;margin:0 auto}
+  .diagram.tall{break-before:page}
+  .diagram.tall svg{max-height:250mm;width:auto !important;max-width:100% !important}
+  body:not(.printing-all) #print-all{display:none}
+  body.printing-all .app,body.printing-all .menu-btn{display:none !important}
+  body.printing-all #print-all{position:static;width:auto}
+  .pa-doc{break-before:page}
+  .diagram + .legend{margin-bottom:0}
+  .page-head{padding-bottom:16px}
+  .meta{margin-top:16px}
+  .callout,.card,.meta,pre,tr{break-inside:avoid}
+  .prose pre{background:#f4f3f8;color:#2b2a35;border:1px solid var(--line)}
+}
+@page{size:A4;margin:18mm 16mm}
+
+/* 核验台：按阶段逐个核验，当前阶段高亮，只有它能点“核验通过” */
+.rv-offline{background:var(--amber-bg);color:var(--amber);border-radius:10px;padding:10px 14px;font-size:14px;margin:14px 0;line-height:1.7}
+.rv-summary{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0 4px;color:var(--text-2);font-size:14px}
+.rv-progress{flex:1;min-width:180px;height:8px;border-radius:99px;background:#eeedf3;overflow:hidden}
+.rv-progress i{display:block;height:100%;background:var(--green);border-radius:99px}
+.rv-flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px;margin:18px 0 4px}
+.rv-step{display:flex;flex-direction:column;border:1.2px solid #c9c8d3;background:#f4f4f7;color:#3a3946;border-radius:10px;padding:6px 12px;font-size:13px;line-height:1.45;cursor:pointer;text-decoration:none}
+.rv-step small{font-size:11.5px;opacity:.85}
+.rv-step.is-passed{background:#eaf7f1;border-color:#2e9e77;color:#11513c}
+.rv-step.is-current{background:#fff5e3;border-color:#e0a030;color:#7a4b00;box-shadow:0 0 0 3px #fff5e3}
+.rv-step.is-changed{background:#fdecec;border-color:#d0453a;color:#7a1f17}
+.rv-step.is-locked{background:#fff;border-style:dashed;color:#8e8c9c}
+.rv-arrow{color:var(--text-3)}
+.rv-stage{border:1px solid var(--line);border-radius:14px;margin:14px 0;background:#fff;box-shadow:0 1px 2px rgba(23,20,60,.04)}
+.rv-stage>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:15px 20px}
+.rv-stage>summary::-webkit-details-marker{display:none}
+.rv-no{flex:none;width:28px;height:28px;border-radius:8px;background:#eeedf3;color:var(--text-2);display:grid;place-items:center;font-weight:600;font-size:13px}
+.rv-title{font-weight:600;color:var(--head);font-size:16px;flex:1}
+.rv-gate{font-size:12.5px;color:var(--amber);white-space:nowrap}
+.rv-badge{font-size:12.5px;padding:2px 10px;border-radius:99px;background:#eeedf3;color:var(--text-2);white-space:nowrap}
+.rv-body{padding:0 20px 20px 60px}
+.rv-body b{color:var(--head)}
+.rv-body ul{margin:6px 0 12px}
+.rv-stage.is-current{border-color:#e0a030;box-shadow:0 0 0 3px #fff5e3}
+.is-current .rv-no{background:#e0a030;color:#fff}
+.is-current .rv-badge{background:var(--amber-bg);color:var(--amber)}
+.is-passed .rv-no{background:var(--green);color:#fff}
+.is-passed .rv-badge{background:var(--green-bg);color:var(--green)}
+.is-changed .rv-badge{background:#fdecec;color:#c0392b}
+.rv-stage.is-locked{opacity:.65}
+.rv-embed{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
+.rv-embed-bar{display:flex;justify-content:space-between;gap:12px;padding:6px 12px;background:var(--bg-soft);font-size:13px;color:var(--text-2)}
+.rv-embed iframe{display:block;width:100%;height:760px;border:0;background:#fff}
+.rv-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.rv-hint{font-size:13px;color:var(--text-3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.rv-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid #f0d9a8;background:var(--amber-bg);border-radius:10px;padding:10px 14px;margin-bottom:22px;font-size:14px;color:var(--amber)}
+.rv-bar.passed{border-color:#bfe5d3;background:var(--green-bg);color:var(--green)}
+.rv-bar .sp{flex:1}
+/* 阶段里展开的文档（数据字典）：一行一张表的总览，点开看全部字段 */
+.rv-inline{border:1px solid var(--line);border-radius:14px;margin:16px 0;background:#fff;overflow:hidden;box-shadow:0 1px 2px rgba(23,20,60,.04)}
+.rv-inline-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;background:#fafafc;border-bottom:1px solid var(--line)}
+.rv-inline-bar b{font-size:14.5px}
+.rv-inline-count{margin-left:10px;font-size:12.5px;color:var(--text-3)}
+.rv-inline-tools{display:flex;gap:8px;align-items:center}
+.rv-filter{width:230px;border:1px solid var(--line-strong);border-radius:8px;padding:6px 10px;font:13px/1.4 var(--font);background:#fff;color:var(--text);outline:none}
+.rv-filter:focus{border-color:var(--accent-2);box-shadow:0 0 0 3px var(--accent-bg)}
+.rv-group-title{display:flex;justify-content:space-between;padding:12px 16px 6px;font-size:11.5px;font-weight:600;letter-spacing:.08em;color:var(--text-3)}
+.rv-group-title span{font-weight:500;letter-spacing:0}
+.rv-group+.rv-group{border-top:1px solid var(--line)}
+.rv-sec{border-top:1px solid #f0eff4}
+.rv-sec>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:10px minmax(150px,210px) minmax(0,1fr) 64px;gap:14px;align-items:baseline;padding:9px 16px;font-size:13.5px;line-height:1.6}
+.rv-sec>summary::-webkit-details-marker{display:none}
+.rv-sec>summary:hover{background:#fafafe}
+.rv-sec[open]>summary{background:var(--accent-bg)}
+.rv-caret{width:6px;height:6px;border-right:1.5px solid var(--text-3);border-bottom:1.5px solid var(--text-3);transform:rotate(-45deg);align-self:center;transition:transform .15s}
+.rv-sec[open] .rv-caret{transform:rotate(45deg)}
+.prose .rv-sec>summary code{font-weight:600;color:var(--head);background:none;border:none;padding:0;font-size:13px}
+.rv-sec-intro{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-sec[open] .rv-sec-intro{white-space:normal}
+.rv-sec-n{font-size:12px;color:var(--text-3);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.rv-sec-body{padding:4px 16px 14px 40px}
+.rv-result{display:inline-block;padding:1px 8px;margin-right:8px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px}
+.rv-result.ok{background:var(--green-bg);color:var(--green)}
+.rv-result.bad{background:#fdecec;color:#c0392b}
+.rv-sec-body img{max-height:560px;width:auto}
+.rv-sec-body .table-wrap{margin:8px 0;box-shadow:none}
+/* 卡片里的表格更紧凑：窄屏下卡片只有四百多像素宽，五列各留 32 像素内边距就占掉三分之一，字段表被撑出横向滚动 */
+.rv-sec-body td,.rv-sec-body th{padding:8px 10px}
+.rv-sec-body p{margin:6px 0;font-size:13px;color:var(--text-2)}
+/* 卡口时还没定的问题：在卡片里选答案，和「核验通过」一起提交，不用回对话再答一遍 */
+.rv-qs{border:1px solid #f0d9a8;background:#fffcf5;border-radius:12px;padding:12px 16px;margin:14px 0}
+.rv-qs-head{font-size:13px;color:var(--amber);margin:2px 0 6px}
+.rv-q{padding:10px 0;border-top:1px dashed #efe3c8}
+.rv-qs-head+.rv-q{border-top:none}
+.rv-q-text{font-weight:600;color:var(--head);font-size:14.5px;line-height:1.6}
+.rv-q-id{display:inline-block;min-width:30px;margin-right:6px;padding:0 6px;border-radius:6px;background:#fff5e3;color:var(--amber);font:600 12px/20px var(--mono);text-align:center}
+.rv-q-why{font-size:13px;color:var(--text-2);margin:2px 0 6px 42px;line-height:1.6}
+.rv-q-opts{display:flex;flex-wrap:wrap;gap:6px 8px;margin-left:42px}
+.rv-opt{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line-strong);border-radius:8px;padding:5px 10px;font-size:13.5px;background:#fff;cursor:pointer;line-height:1.5}
+.rv-opt:has(input:checked){border-color:var(--accent-2);background:var(--accent-bg)}
+.rv-opt small{font-size:11px;color:var(--green);background:var(--green-bg);border-radius:99px;padding:0 6px}
+.rv-other{flex:1 1 260px}
+.rv-other input[type=text]{flex:1;min-width:0;border:none;border-bottom:1px solid var(--line-strong);font:13.5px/1.5 var(--font);background:transparent;outline:none;color:var(--text)}
+.rv-q-input{display:block;width:calc(100% - 42px);margin-left:42px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:8px;padding:6px 10px;font:13.5px/1.6 var(--font);resize:vertical}
+.rv-q-ans{margin:4px 0 0 42px;font-size:13.5px;color:var(--text)}
+.rv-q-ans small{color:var(--text-3);margin-left:4px}
+/* 通过后 Claude 回写答案改了哪些文档：默认收起，点开看逐行改动 */
+.rv-wb{margin:12px 0 0;font-size:13px;color:var(--text-2);border-left:3px solid var(--green);padding:4px 0 4px 12px;line-height:1.7}
+.rv-wb>summary{cursor:pointer}
+.rv-wb code{font-size:12.5px}
+.prose pre.rv-diff{margin:8px 0 0;padding:10px 12px;background:#fafafc;color:var(--text);border:1px solid var(--line);border-radius:8px;font:12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+.rv-diff .a{color:#11613f;background:#e9f7ef}
+.rv-diff .d{color:#8f2219;background:#fdeeee}
+.rv-diff .h{color:var(--text-3)}
+.rv-diff .f{color:var(--head);font-weight:600}
+.rv-diff i{display:inline-block;width:2.2em;font-style:normal;font-size:11px;opacity:.8;user-select:none}
+.rv-notice{background:var(--green-bg);color:var(--green);border:1px solid #bfe5d3;border-radius:10px;padding:10px 14px;font-size:14px;margin:14px 0;line-height:1.7}
+@media (max-width:720px){.rv-q-why,.rv-q-opts,.rv-q-ans{margin-left:0}.rv-q-input{width:100%;margin-left:0}}
+@media (max-width:720px){.rv-body{padding:0 14px 14px}.rv-stage>summary{flex-wrap:wrap;padding:12px 14px}.rv-embed iframe{height:620px}
+  .rv-sec>summary{grid-template-columns:10px minmax(0,1fr) auto}.rv-sec-intro{grid-column:2/-1;grid-row:2}.rv-filter{width:100%}.rv-inline-tools{width:100%}.rv-sec-body{padding:4px 12px 12px}}
+/* 核验台顶部「现在」：Claude 在做什么、做到第几项、预计几点做完、卡住没有。每 3 秒原地更新，不重画下面的阶段卡片 */
+.rv-now{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 18px;margin:16px 0 6px;box-shadow:0 1px 2px rgba(23,20,60,.04);font-size:14px;line-height:1.65}
+.rv-now-head{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.rv-now-state{display:inline-flex;align-items:center;gap:7px;font-weight:600;color:var(--head)}
+.rv-now-state i{width:9px;height:9px;border-radius:50%;background:#a5a3b5;flex:none}
+.rv-now.is-running .rv-now-state i{background:var(--green);box-shadow:0 0 0 0 rgba(31,138,99,.5);animation:rv-pulse 1.6s infinite}
+.rv-now.is-waiting .rv-now-state i,.rv-now.is-stopped .rv-now-state i{background:#e0a030}
+.rv-now.is-blocked{border-color:#e3a59f;box-shadow:0 0 0 3px #fdecec}
+.rv-now.is-blocked .rv-now-state{color:#b0302a}.rv-now.is-blocked .rv-now-state i{background:#d0453a}
+@keyframes rv-pulse{70%{box-shadow:0 0 0 7px rgba(31,138,99,0)}100%{box-shadow:0 0 0 0 rgba(31,138,99,0)}}
+.rv-now-meta{color:var(--text-2);font-size:13px}
+.rv-now-last{margin-left:auto;color:var(--text-3);font-size:13px;overflow-wrap:anywhere}
+.rv-now-last code{font-size:12.5px}
+.rv-now-task{margin-top:12px;padding-top:12px;border-top:1px solid #f0eff4}
+.rv-now-title{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:baseline}
+.rv-now-title b{color:var(--head);font-size:15px}
+.rv-now-title span{color:var(--text-2);font-size:13px}
+.rv-now .rv-progress{display:block;margin:8px 0;flex:none}
+.rv-now-eta b{color:var(--green)}
+.rv-now.is-stopped .rv-now-eta b,.rv-now.is-waiting .rv-now-eta b,.rv-now.is-idle .rv-now-eta b{color:var(--amber)}
+.rv-now-basis{display:block;color:var(--text-3);font-size:12.5px}
+.rv-now ol.rv-now-items{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:3px}
+.rv-now-items li{margin:0;display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;color:var(--text-2);font-size:13.5px}
+.rv-now-items li.done{color:var(--text-3)}
+.rv-now-items li.doing{color:var(--head);font-weight:600}
+.rv-now-items li em{font-style:normal;font-weight:400;color:#c0392b;font-size:12.5px}
+.rv-now-review{margin-top:10px;font-size:13px;color:var(--amber)}
+.rv-now-block{margin-top:12px;border-radius:10px;background:#fdecec;color:#7a1f17;padding:10px 14px;font-size:13.5px}
+.rv-now-block b{color:#7a1f17}
+.rv-now-block ol{margin:4px 0 6px;padding-left:20px}
+.rv-now-block small{display:block;color:#8f4a44;font-size:12.5px}
+@media (max-width:720px){.rv-now{padding:12px 14px}.rv-now-last{margin-left:0;flex-basis:100%}}
+@media print{.rv-bar,.rv-actions,.rv-embed,.rv-offline,.rv-inline-tools,.rv-notice,.rv-now{display:none !important}}
+</style>
+</head>
+<body>
+<button class="btn menu-btn" onclick="document.querySelector('.side').classList.toggle('open')">☰ 目录</button>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <div class="main">
+    <article id="doc"><p style="color:#8e8c9c">正在加载…</p></article>
+    <nav class="toc" id="toc"></nav>
+  </div>
+</div>
+<script id="docs-data" type="application/json">[{"id": "review", "title": "核验台", "kind": "review", "md": "", "meta": {"group": "核验", "num": "✓", "summary": "按顺序核验每个阶段：没问题就点「核验通过」进入下一步；要改的地方直接在对话里告诉 Claude，改完这里自动刷新，被改到的阶段会变回待核验。"}}, {"id": "001-一体化远控-spec", "title": "需求说明", "meta": {"group": "001-一体化远控", "num": "1", "summary": "把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端接收）三个开源项目在源码层合成一个桌面软件，Win 和 Mac 都能装，家人朋友小圈子使用，不再需要 RustDesk。", "类型": "新系统", "规模": "大", "卡口": "需求（分流判断、背景、演进路线、需求、不做什么一起确认）"}, "md": "\n## 流程图\n\n```mermaid\nflowchart TD\n    A[\"在一台电脑上<br/>下载安装一个软件\"]:::start --> B[\"首次向导：登录组网账号\"]:::step\n    B --> C{\"这台电脑要被控制吗\"}:::decide\n    C -->|要| D[\"打开「允许被控」<br/>授权系统权限、关闭睡眠\"]:::step\n    C -->|只当控制端| E[\"跳过\"]:::branch\n    D --> F[\"设备列表：我的电脑<br/>和别人分享给我的电脑\"]:::step\n    E --> F\n    F --> G[\"点一台在线的电脑\"]:::step\n    G --> H{\"自己账号下的吗\"}:::decide\n    H -->|是| I[\"自动配对，开始远程控制\"]:::step\n    H -->|别人分享的，第一次连| J[\"被控电脑前的人点「允许」\"]:::gate\n    J --> I\n    I --> K{\"连接方式\"}:::decide\n    K -->|直连| L[\"正常使用\"]:::step\n    K -->|走中继| M[\"提示卡顿原因和处理办法\"]:::branch\n```\n\n## 背景\n\n**用户的目标（复述）：** 现在照着《Tailscale + Sunshine + Moonlight 搭建手册》要在每台设备上分别装三四个软件、各自配置、手动输 PIN 配对，还要装 RustDesk 做备用。用户想要一个软件：每台电脑只下载安装这一个，就能组网、被控、控制别人；家人朋友也能装来用。\n\n**倒推稿（上线那天怎么介绍它）：**\n\n> 「一个软件，远程控制家里和办公室的电脑。」在 Win 或 Mac 上装好，用自己的账号登录，打开「允许被控」，你的其他电脑就会出现在列表里，点一下就连上，画面清楚、操作跟手，换了网络会自己重连。家里人电脑出问题，让他把那台电脑分享给你，他点一下「允许」你就能帮他看。\n\n- **给谁用**：用户本人（2 台控制、2 台被控，见附件）和家人朋友小圈子，每人管自己的几台电脑。\n- **解决什么痛点**：装多个软件、各自配置、手动配对太麻烦；RustDesk 是第四个软件；家人不会照着手册装。\n- **怎么算成功**（测量方法见各需求补充说明）：\n  - 新电脑从运行安装包到连上第一台被控电脑不超过 10 分钟，全程不打开终端、不输 PIN、不打开浏览器管理页；\n  - 点击到出画面：20 次中位数 ≤ 5 秒，最大 ≤ 10 秒；\n  - 直连时 1080p60 端到端延迟：20 次中位数 ≤ 60 毫秒。\n\n**质疑前提的结论：**\n\n- 问题真实存在：附件手册有 5 大步、约 1 小时、多处要用终端，家人很难照做。\n- 更简单的办法是“外壳+内置官方程序”（推荐过），用户选了源码级合并（D-02）。源码合并的好处是一个安装包、一套界面和设置、一个身份；代价是工作量大、上游更新要自己合，演进路线里专门安排跟上游的办法。\n- 不做会怎样：继续照手册装四个软件，家人用不起来。\n\n**磨尖后的需求：**\n\n顶尖做法会多做三件事，已写进需求：\n\n1. 把“连上了但很卡”当成头号问题：每次连接都显示直连还是中继和原因（R-008），而不是让用户自己跑 `tailscale status`。\n2. 把被控端“没人在旁边时出问题”当成主场景：守护自动重启、远程重启、兜底远程桌面（R-009、R-010），被控电脑掉线有提醒（R-013），断网自动重连（R-018）。\n3. 用可测的数字说话：安装到连上的时间、延迟、直连比例都有测量方法（各需求的「度量」）。\n\n证明结果对的办法：两台真机（一台 Win、一台 Mac）互连，加一台在手机热点下的控制端，按验收标准逐条实测、录屏。\n\n**分流判断：** 新系统 ／ 规模：大（三个上游项目源码合并、Win 和 Mac 两个平台、组网+推流+接收三个子系统联动） ／ 走法：0a 问题验证 + 0c 演进路线 → 1 需求 → S2～S5 系统层 → 2～9。项目形态：桌面客户端，devflow 没有专门档案，按 Web 全栈的步骤走，其中“数据库”换成本机配置和设备状态文件，“接口”换成模块之间的接口和设备之间的控制协议。\n\n**已查到的事实（2026-12-07）：**\n\n- Sunshine：GPL-3.0；支持 Windows 11+、macOS 15.0+、Linux、FreeBSD；macOS 只能用 VideoToolbox 编码、ScreenCaptureKit 采集，手柄要另装 Virtual HID 组件。仓库已从 LizardByte/Sunshine 迁到 SunshineStream/Sunshine。（https://github.com/SunshineStream/Sunshine）\n- Moonlight PC 版（moonlight-qt）：GPL-3.0，支持 Windows、Mac、Linux。（https://github.com/moonlight-stream/moonlight-qt）\n- Tailscale 客户端：BSD-3-Clause，仓库内有 tsnet（把组网节点嵌进程序，用户态，不建系统网卡）；Win、Mac 官方客户端的图形外壳不开源。（https://github.com/tailscale/tailscale）\n- Headscale：BSD-3-Clause，Tailscale 控制服务器的开源自建实现。（https://github.com/juanfont/headscale）\n- 结论：合并后的软件必须按 GPL-3.0 发布；只在小圈子内分发，也要向拿到软件的人提供源码。\n\n**软件至少分三部分运行（评审意见 2）：** “一个软件”指一个安装包、一套界面和设置，不是一个进程。\n\n- 系统服务：组网 + 守护，开机即运行（Win 登录前、R-011 要求）；推流崩溃时它还活着，才能自动重启、接收远程重启（R-009）。\n- 推流工作进程：采集、编码、发送；崩溃只影响它自己。\n- 用户界面：设备列表、远程控制窗口、被控提示条，跑在登录用户的会话里。\n\n同一台电脑可以一边被控、一边去控制别人：两者互不影响，被控提示条照常显示（R-012）。\n\n**组网嵌入方式要先做实验（评审意见 1）：** 内嵌节点（tsnet，用户态）不建系统网卡，系统自带的远程桌面连不到 100.x 地址（R-010），推流也要改网络层；系统网卡方式（Win 用 wintun 驱动服务、Mac 用 root 守护进程建 utun）能被所有程序使用，但要管理员权限，且和官方客户端会抢同一段地址。S2 技术选型时做最小实验定下来，R-002、R-010、D-11 以实验结论为准。\n\n## 功能设计\n\n### 功能地图\n\n| 模块 | 功能 | 阶段 | 需求 |\n|---|---|---|---|\n| 安装 | Win、Mac 各一个安装包；开机自启 | 0→1 | R-001、R-011 |\n| 组网 | 内置组网，用 Tailscale 官方账号登录；登录过期提醒；断网重连 | 0→1 | R-002、R-013、R-018 |\n| 被控 | 「允许被控」开关、系统权限引导、防睡眠、锁屏可连 | 0→1 | R-003、R-011、R-016 |\n| 设备 | 设备列表：我的电脑、分享给我的电脑；在线、版本和连接方式 | 0→1 | R-004、R-008、R-017 |\n| 连接 | 同账号自动配对、远程控制会话（画面、声音、键鼠） | 0→1 | R-005、R-007 |\n| 分享 | 把一台电脑分享给别人；第一次连时被控电脑前的人允许 | 0→1 | R-006 |\n| 兜底 | 守护和远程重启、兜底远程桌面 | 0→1 | R-009、R-010 |\n| 安全 | 被控时提示和一键断开 | 0→1 | R-012 |\n| 兼容 | iPhone 官方 Moonlight 用 PIN 配对 | 0→1 | R-019 |\n| 发布 | 源码公开、自动更新 | 0→1 / 1→2 | R-015、R-014 |\n| 以后 | iPhone 控制端、自建控制服务器、手柄 | 2→3 | 只记录 |\n\n### 页面清单\n\n| 页面 | 入口 | 谁用 | 能做什么 |\n|---|---|---|---|\n| 首次向导 | 第一次打开 | 所有人 | 登录账号、选是否允许被控、授权系统权限 |\n| 设备列表（主页） | 打开软件 | 所有人 | 看设备在线、版本和连接方式；连接；远程重启服务；兜底远程桌面 |\n| 远程控制窗口 | 点设备 | 控制方 | 看画面、操作、调画质、断开 |\n| 本机设置 | 主页 | 本机主人 | 允许被控、防睡眠、画质默认值、兜底远程桌面、输入配对 PIN |\n| 分享管理 | 本机设置 | 本机主人 | 分享给谁、收回分享、“总是允许”名单、看谁连过 |\n| 被控提示条 | 被控时自动出现 | 被控电脑前的人 | 看谁在控制、一键断开 |\n| 允许连接弹窗 | 被分享人第一次连 | 被控电脑前的人 | 允许 / 拒绝 / 总是允许此人 |\n\n### 角色与权限\n\n| 能力 | 本机主人（同组网账号） | 被分享人 | 被控电脑前的人 |\n|---|---|---|---|\n| 看到这台电脑 | 能 | 只能看到被分享的那台 | — |\n| 连接控制 | 能，自动配对 | 能，第一次要允许 | — |\n| 远程重启服务 | 能 | 不能 | — |\n| 兜底远程桌面 | 能 | 不能 | — |\n| 改这台电脑的设置、再分享 | 能（在本机上） | 不能 | — |\n| 允许 / 拒绝 / 断开 | — | — | 能 |\n\n### 状态规则（一台被控电脑）\n\n- 离线 → 在线（系统服务在运行、组网已连） → 被控中（有会话） → 在线。\n- 在线但「允许被控」关闭：显示“未开放控制”，点不了连接。\n- 推流服务异常：规则见 R-009。\n- 版本不兼容：显示“版本过旧”，点不了连接（R-017）。\n- Mac 重启后：见 R-011。\n\n## 需求\n\n| 编号 | 阶段 | 描述 | 优先级 | 验收标准（给定…当…那么…） | 并发 | 依赖 |\n|---|---|---|---|---|---|---|\n| R-001 | 0→1 | 一个安装包装好全部功能 | 必须 | 给定一台干净的 Win 11 或 macOS 15+ 电脑，当只运行本软件的安装包，那么不再需要安装 Tailscale、Sunshine、Moonlight、RustDesk 任何一个就能完成 R-002～R-019（R-010 的例外见补充说明） | 无 | — |\n| R-002 | 0→1 | 内置组网，用 Tailscale 官方账号登录 | 必须 | 给定已安装，当在首次向导里点“登录”并在浏览器完成授权，那么 30 秒内软件显示本机组网地址，同账号其他装了本软件的在线电脑出现在设备列表 | 无 | R-001 |\n| R-003 | 0→1 | 允许被控与系统权限引导 | 必须 | 给定新装的电脑，当打开「允许被控」，那么软件逐项检查并引导授权（Mac：屏幕录制、辅助功能；Win：防火墙），每项显示“已授权”或“去授权”按钮；全部通过后不用手动重启，状态变为“可被控” | 无 | R-002 |\n| R-004 | 0→1 | 设备列表 | 必须 | 给定账号下有 3 台装了本软件的电脑（含本机）、1 部 iPhone，别人分享了 1 台，当打开主页，那么“我的电脑”组显示 2 台加标“本机”的本机，“分享给我的”组显示 1 台；iPhone 和其他没装本软件的设备不显示；每台显示名称、系统、在线状态、是否开放控制 | 无 | R-002 |\n| R-005 | 0→1 | 同账号自动配对 | 必须 | 给定两台同账号的电脑都在线且被控端已开放，当控制端点击被控端，那么不输 PIN、不打开浏览器就出画面；20 次中位数 ≤ 5 秒、最大 ≤ 10 秒 | 无 | R-003、R-004 |\n| R-006 | 0→1 | 跨人分享与首次允许 | 必须 | 见补充说明的 6 条 | 有 | R-005 |\n| R-007 | 0→1 | 远程控制会话 | 必须 | 给定已连上，那么能看到画面、听到声音、用键鼠操作；默认 1080p60、推被控端的主显示器；Mac 被控端有声音且不另装虚拟声卡；窗口里能调分辨率、帧率、码率、切换显示器并断开；在一端复制的文本 2 秒内能在另一端粘贴；文字清晰：1080p、默认码率下被控端 100% 缩放的 12 号字能逐字辨认 | 无 | R-005 |\n| R-008 | 0→1 | 连接方式显示与处理提示 | 必须 | 给定列表中或会话中的在线电脑，那么显示“直连 / 中继”；为中继时点开能看到可能原因和处理步骤（放行 UDP 41641、确认 IPv6、光猫防火墙）；处理后点“重新检测”，10 秒内更新结果，不用重启软件 | 无 | R-004 |\n| R-009 | 0→1 | 守护与远程重启 | 必须 | 给定被控端推流进程退出，那么 10 秒内重新拉起；拉起后 30 秒内又退出算一次失败，5 分钟内累计 3 次失败就标为“推流服务异常”并停止自动重启；这时本机主人在控制端点“远程重启服务”，推流进程重新拉起、失败计数清零 | 无 | R-003 |\n| R-010 | 0→1 | 兜底远程桌面 | 应该 | 按补充说明里的矩阵：被控端在设置里开启兜底后，控制端点“用兜底远程桌面连接”，能经组网地址连上；矩阵里标“不支持”的组合显示原因 | 无 | R-002、组网实验 |\n| R-011 | 0→1 | 开机自启与锁屏可连 | 必须 | 给定 Win 被控端，当电脑重启后停在登录界面，那么控制端能连上并输入密码登录；给定没开 FileVault 的 Mac，当重启后未登录，那么列表显示“等待本机登录”，本机登录后 30 秒内可连；给定开了 FileVault 的 Mac，当重启后未解锁，那么列表显示“离线”，点开提示“开了 FileVault 的 Mac 重启后需要本机解锁” | 无 | R-003 |\n| R-012 | 0→1 | 被控提示与一键断开 | 必须 | 给定一台电脑正在被控且处于普通桌面，那么屏幕上始终有提示条显示谁在控制，控制方关不掉；点“断开”后 1 秒内画面停止；例外场景见补充说明 | 无 | R-007 |\n| R-013 | 0→1 | 掉线与登录过期提醒 | 应该 | 给定本机组网登录将在 14 天内过期，那么软件提示并给出去后台关闭过期的链接；给定自己的某台被控电脑离线超过 10 分钟，那么在自己的其他在线电脑上弹通知 | 无 | R-002 |\n| R-014 | 1→2 | 自动更新 | 应该 | 给定有新版本，那么软件提示并一键更新；更新后设置、配对、分享记录不丢，Mac 的屏幕录制和辅助功能授权仍然有效 | 无 | R-001 |\n| R-015 | 0→1 | 源码公开（GPL） | 必须 | 给定任何拿到安装包的人，那么“关于”页能看到许可证、源码地址和第三方组件许可证清单；按说明编译出的程序，“关于”页版本号和提交哈希与发布包一致 | 无 | — |\n| R-016 | 0→1 | 防睡眠 | 必须 | 给定被控端开启「允许被控」且接着电源，当空闲 2 小时（笔记本不合盖），那么控制端仍能按 R-005 的时限出画面；笔记本合盖后不保证可连，设置页写明 | 无 | R-003 |\n| R-017 | 0→1 | 版本兼容检查 | 必须 | 给定两台电脑的设备间协议版本不兼容，那么列表里那台显示“版本过旧，需升级到 ≥ x.y”，不能点连接；兼容时正常连接 | 无 | R-004 |\n| R-018 | 0→1 | 断网自动重连 | 必须 | 给定会话进行中，当控制端从 Wi-Fi 切到手机热点（或被控端 IP 变化），那么显示“正在重连”，30 秒内自动恢复画面；超过 60 秒恢复不了，断开并显示原因 | 无 | R-007 |\n| R-019 | 0→1 | iPhone 用 PIN 配对 | 应该 | 给定 iPhone 上装了官方 Tailscale（同组网账号）和 Moonlight，当 Moonlight 添加本机并显示 PIN，那么本机主人在本机设置“输入配对 PIN”里输入后配对成功；之后 iPhone 控制时被控提示条照常显示 | 无 | R-003 |\n\n**补充说明**：\n\n- **R-001**：非功能：安装包 Win、Mac 各不超过 200 MB；系统要求 Win 11+、macOS 15+（随 Sunshine 上游）。R-010 例外：Mac 控制 Win 时需另装微软 Windows App（见 R-010 矩阵）。度量：运行安装包到显示设备列表的时间。\n- **R-002**：组网嵌入方式和与官方客户端是否共存，以 S2 实验为准（D-11）。度量：登录成功率。\n- **R-004**：同一台物理电脑在组网里有多个节点（例如同时装了官方客户端）时合并成一行显示。\n- **R-005**：同账号判断以组网账号为准（D-08）。安全基线：推流端口只能从组网地址访问，本地局域网和公网连不上（实现方式按组网实验结论）。测法：同一对电脑连续连接 20 次，从点击到第一帧画面计时。\n- **R-006**（X 是 A 的电脑，A 分享给 B）：\n  1. A 在分享管理里把 X 分享给 B（发起方式在 S2 查清 Tailscale 官方设备分享接口后定），B 接受后 X 出现在 B 的“分享给我的”组；\n  2. B 第一次点 X，X 屏幕上弹出“B 想控制这台电脑”，X 前的人点“允许”后 B 连上，点“拒绝”B 看到“对方拒绝”；60 秒没人点自动拒绝，B 看到“无人响应”，可以立刻再发；\n  3. X 前的人勾选“总是允许此人”后，B 以后连接不再弹窗（X 无人值守时 B 也能连）；\n  4. 同一时间一台电脑只有一个会话：X 被控中时，其他人（包括 A 本人）点 X 看到“正在被 某人 控制”，不抢占；两人同时第一次请求时弹窗按先后排队；\n  5. A 收回分享后，10 秒内 B 的列表里 X 消失、正在进行的会话断开，“总是允许”记录一并清除；\n  6. B 不能远程重启 X 的服务、不能用兜底远程桌面、看不到 A 的其他电脑。\n  度量：分享到首次连上的时间。\n- **R-007**：办公用途（D-06）。测延迟：控制端和被控端屏幕同时显示毫秒计时器，用手机高速录像拍两块屏，读差值，测 20 次取中位数。断流定义：画面冻结 ≥ 1 秒或会话断开；直连、上行 30 Mbps 时连续 30 分钟断流 0 次。Mac 声音靠系统屏幕采集录系统声音，替代 BlackHole（S2 做最小实验）。默认推主显示器，控制窗口菜单里可切换（D-13）；文本剪贴板双向同步（D-13）。\n- **R-008**：度量：直连会话占比。\n- **R-009**：度量：自动重启次数、远程重启次数。“远程重启服务”只重启推流进程，不重启系统服务和电脑。\n- **R-010**：矩阵（以组网实验结论为前提：系统自带程序要能访问 100.x 地址）：\n\n  | 控制端 ＼ 被控端 | Mac | Win 专业版 | Win 家庭版 |\n  |---|---|---|---|\n  | Mac | 系统自带屏幕共享 | 需另装微软 Windows App（提示并给下载链接） | 不支持：系统没有远程桌面服务 |\n  | Win | 软件内置的屏幕共享查看器（D-12） | 系统自带远程桌面（mstsc） | 不支持：系统没有远程桌面服务 |\n\n  安全基线：兜底远程桌面只能从组网地址连；开启前提示要有系统账号密码。只有本机主人能用（R-006 第 6 条）。\n- **R-011**：Win 的系统服务和推流在登录前运行（Sunshine 现有做法）；Mac 未登录时系统服务以 root 守护进程运行、推流要等用户登录（D-07）。\n- **R-012**：例外：Win 登录界面、锁屏、UAC 安全桌面上普通程序画不出提示条，这时不显示；回到普通桌面后 1 秒内补出提示条。提示条不出现在推给控制方的画面里。\n- **R-015**：第三方组件许可证清单包括 wintun 驱动（若用）、FFmpeg 等预编译组件；wintun 预编译驱动许可证与 GPL 的兼容性在 S2 核对。\n- **R-017**：版本号规则：设备间协议有独立的版本号，从第一个版本起就握手交换。\n- **R-019**：PIN 配对的设备视为本机主人的设备，只有本机主人能在本机输入 PIN。\n\n**不做什么：**\n\n- 第一阶段不做 iPhone、iPad、安卓、Linux 端（D-01）。iPhone 继续用官方 Tailscale 和 Moonlight，按 R-019 配对。\n- 不做手柄和游戏优化（D-06）。\n- 不内置、不依赖 RustDesk（D-04）。\n- 不自建控制服务器，不做账号注册（D-05）。\n- 不做文件传输。\n- 不做多人同时控制同一台电脑（R-006 第 4 条）。\n- 不做公开发布和推广（D-03）。\n\n**已定：**\n\n- **D-01 平台**：第一阶段只做 Windows 和 Mac 桌面版，每台电脑既能控制别人也能被控。iPhone 先继续用官方 App，桌面版稳定后再单独评估。（2026-12-07 用户选定）\n- **D-02 集成方式**：源码级合并，不做“外壳+内置官方程序”。“一个软件”指一个安装包、一套界面和设置，运行时至少分系统服务、推流工作进程、用户界面三部分（见背景）。代价：工作量大数倍，上游每次更新都要重新合并，需要一套跟上游的办法（写进演进路线和 ADR）。（2026-12-07 用户选定；推荐的是外壳整合）\n- **D-03 使用者**：家人朋友小圈子，每人的设备分开。（2026-12-07 用户选定）\n- **D-04 备用通道**：不用 RustDesk。软件自带守护和远程重启，再不行经组网用兜底远程桌面。（2026-12-07 用户选定）\n- **D-05 组网账号**：每人各用自己的 Tailscale 官方免费账号，各自一个网络，天然隔离；帮家人时由对方把某台电脑分享过来。（2026-12-07 用户选定）\n- **D-06 用途**：办公和日常操作为主，重视键鼠和文字清晰度，第一阶段不做手柄。（2026-12-07 用户选定）\n- **D-07 无人值守**：Win 锁屏和登录前都能连；Mac 重启后须本机登录一次（开了 FileVault 还要先解锁）。（2026-12-07 用户选定）\n- **D-08 配对**：同账号的电脑自动配对；别人分享来的电脑第一次连接要对方点“允许”。（2026-12-07 用户选定）\n\n- **D-09 签名**：第一阶段用一个固定的自签名证书签安装包（免费），不做苹果公证，写清首次打开的绕过办法；固定证书保住 Mac 的屏幕录制、辅助功能授权，升级后不失效。（2026-12-07 核验台，推荐答案）\n- **D-10 名称**：工作名“一体远控”，代码命名 `onedesk`，发布前可再改。（2026-12-07 核验台，推荐答案）\n- **D-11 与官方客户端**：先按“安装时检测到 Tailscale 官方客户端就提示退出”设计，S2 实验证明能并存再放开。（2026-12-07 核验台，推荐答案）\n- **D-12 Win 控制 Mac 的兜底**：软件内置一个简单的屏幕共享（VNC）查看器，只用于兜底远程桌面。（2026-12-07 核验台，推荐答案）\n- **D-13 剪贴板和多显示器**：都做。文本剪贴板双向同步；控制窗口菜单里切换被控端的显示器。（2026-12-07 核验台，推荐答案）\n\n**待确认问题：** 无。\n\n**待实验验证（S2 做，结论回写本文件）：**\n\n- 组网嵌入方式：内嵌节点（tsnet）还是系统网卡；系统自带远程桌面能否访问 100.x；能否和官方客户端并存（R-002、R-010、D-11）。\n- Mac 不装 BlackHole 能否录到系统声音（R-007）。\n- macOS 15 对屏幕录制的周期性重新确认弹窗：没人点时采集会不会中断（R-011、R-016）。把系统时间往后调超过 30 天观察。\n- Tailscale 官方设备分享能否由软件发起（R-006）。\n\n## 测试计划\n\n（第 2 步写）\n\n## 追溯表\n\n| 需求 | 验收标准 | 模块 | 测试 | 状态 |\n|---|---|---|---|---|\n| R-001 | 一个安装包装好全部功能 | 安装 | 待第 2 步 | 待实现 |\n| R-002 | 内置组网登录 | 组网 | 待第 2 步 | 待实现 |\n| R-003 | 允许被控与权限引导 | 被控 | 待第 2 步 | 待实现 |\n| R-004 | 设备列表 | 设备 | 待第 2 步 | 待实现 |\n| R-005 | 同账号自动配对 | 连接 | 待第 2 步 | 待实现 |\n| R-006 | 跨人分享与首次允许 | 分享 | 待第 2 步 | 待实现 |\n| R-007 | 远程控制会话 | 连接 | 待第 2 步 | 待实现 |\n| R-008 | 连接方式显示 | 设备 | 待第 2 步 | 待实现 |\n| R-009 | 守护与远程重启 | 兜底 | 待第 2 步 | 待实现 |\n| R-010 | 兜底远程桌面 | 兜底 | 待第 2 步 | 待实现 |\n| R-011 | 开机自启与锁屏可连 | 被控 | 待第 2 步 | 待实现 |\n| R-012 | 被控提示与一键断开 | 安全 | 待第 2 步 | 待实现 |\n| R-013 | 掉线与过期提醒 | 组网 | 待第 2 步 | 待实现 |\n| R-014 | 自动更新 | 发布 | 待第 2 步 | 待实现 |\n| R-015 | 源码公开 | 发布 | 待第 2 步 | 待实现 |\n| R-016 | 防睡眠 | 被控 | 待第 2 步 | 待实现 |\n| R-017 | 版本兼容检查 | 设备 | 待第 2 步 | 待实现 |\n| R-018 | 断网自动重连 | 组网 | 待第 2 步 | 待实现 |\n| R-019 | iPhone 用 PIN 配对 | 兼容 | 待第 2 步 | 待实现 |\n\n## 评审记录\n\n2026-12-07 无上下文评审提出 15 条（严重 4、一般 10、建议 1），全部采纳：\n- 组网嵌入方式先实验（背景、待实验验证、D-11）；\n- 至少三部分运行（背景、D-02）；\n- 兜底远程桌面矩阵（R-010、D-12）；\n- FileVault 和防睡眠（R-011、R-016）；\n- R-006 细化为 6 条；\n- R-009 统一规则；\n- 新增版本兼容（R-017）；\n- 新增断网重连（R-018）、R-008 加时限；\n- 剪贴板和多显示器（R-007、D-13）；\n- 测量方法（背景、R-005、R-007）；\n- 提示条例外（R-012）；\n- 设备列表过滤（R-004）；\n- 签名与 Mac 授权（D-09、R-014）；\n- iPhone PIN（R-019）；\n- 源码可编译口径（R-015）和上游安全修复（演进路线）。\n\n## 待复核\n", "src": "specs/001-一体化远控/spec.md"}, {"id": "system-data-dictionary", "title": "数据字典（本机数据文件）", "meta": {"group": "系统", "num": "\"05\"", "summary": "一体远控没有服务器数据库，本机数据是配置和状态文件。这里登记每个文件、每个字段的含义、取值和归属模块；tools/check/data_dict.py 会对照代码检查。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"组网服务启动\"]:::start --> B[\"读 settings.json\"]:::step\n    B --> C{\"schema_version\"}:::decide\n    C -->|旧| D[\"按顺序迁移后使用\"]:::step\n    C -->|新于本程序| E[\"只读使用，提示升级\"]:::branch\n    C -->|相同| F[\"直接使用\"]:::step\n```\n\n规则见 `docs/standards/database.md`。\n\n## settings.json（组网服务设置）\n\n- 位置：Windows `C:\\ProgramData\\onedesk\\settings.json`；Mac `/Library/Application Support/onedesk/settings.json`。\n- 归属模块：`src/svc/config/`（`store.go`）。\n- 当前版本：1。\n\n| 字段 | 类型 | 含义 | 取值 | 需求 |\n|---|---|---|---|---|\n| `schema_version` | 整数 | 文件格式版本，加字段时加 1 | ≥ 1 | R-014 |\n| `allow_control` | 布尔 | 「允许被控」开关；默认关，首次向导里打开 | true / false | R-003 |\n| `fallback_desktop` | 布尔 | 「兜底远程桌面」开关 | true / false | R-010 |\n\n## 变更记录\n\n| 版本 | 日期 | 改动 |\n|---|---|---|\n| 1 | 2026-12-08 | 初版：allow_control、fallback_desktop |\n", "src": "docs/system/data-dictionary.md"}, {"id": "system-glossary", "title": "术语表", "meta": {"group": "系统层", "num": "术语", "summary": "中文业务词和代码命名的对照。第 1 步边问边建，第 3 步填齐代码命名；之后代码、文档、界面里的叫法都以它为准。", "产出": "docs/system/glossary.md"}, "md": "\n## 术语\n\n| 业务词 | 代码命名 | 含义（说清边界） | 不要叫成 | 来源 |\n|---|---|---|---|---|\n| 一体远控 | `onedesk` | 本软件的工作名，发布前可再改 | — | D-10 |\n| 控制端 | | 发起远程控制、看画面的那台电脑 | 客户端、主控 | 附件、D-01 |\n| 被控端 | | 被远程控制的那台电脑；同一台电脑可以同时是控制端和被控端 | 主机、服务端、Host | 附件、D-01 |\n| 允许被控 | | 本机设置里的开关；关闭时别人看得到这台电脑但连不了 | 开放主机 | R-003 |\n| 组网 | | 内嵌的 Tailscale 虚拟局域网，每台电脑一个固定的 100.x 地址 | VPN、内网穿透 | R-002 |\n| 组网账号 | | 登录组网用的 Tailscale 官方账号；也是本软件里“人”的身份 | 用户名、软件账号 | D-05 |\n| 我的电脑 | | 和本机同一个组网账号的电脑 | — | R-004 |\n| 分享 | | 把自己的一台电脑给另一个组网账号使用；只给那一台 | 共享、授权 | R-006 |\n| 被分享人 | | 收到分享的那个人 | 访客 | R-006 |\n| 会话 | | 一次从连上到断开的远程控制 | 连接（连接指网络层面） | R-007 |\n| 直连 / 中继 | | 两台电脑之间的数据是点对点走，还是经 Tailscale 的中继服务器转发 | P2P / 转发 | R-008 |\n| 推流服务 | | 被控端负责采集画面声音、编码发出的部分（源自 Sunshine） | Sunshine（代码和文档里不再直接用上游名称指功能） | R-009 |\n| 守护 | | 监控推流服务、异常时自动重启的部分 | 看门狗 | R-009 |\n| 系统服务 | | 开机即运行的后台部分，负责组网和守护；推流崩溃时它仍在 | 后台进程、daemon | 评审意见 2 |\n| 推流工作进程 | | 采集、编码、发送画面声音的进程，由守护拉起 | 推流服务进程 | 评审意见 2 |\n| 兜底远程桌面 | | 推流服务修不好时用的远程桌面：系统自带的（Mac 屏幕共享、Win 远程桌面），Win 控制 Mac 时用软件内置的屏幕共享查看器（D-12） | 备用通道、RustDesk | D-04 |\n\n## 容易混的词\n\n| 词 | 和谁容易混 | 区别 |\n|---|---|---|\n| 会话 | 连接 | 连接指组网层面两台电脑通不通；会话指一次远程控制 |\n| 组网账号 | 本机主人 | 组网账号是身份；本机主人是“这台电脑软件里登录的那个组网账号” |\n\n## 改名记录\n\n无\n", "src": "docs/system/glossary.md"}, {"id": "system-design-system", "title": "设计系统", "meta": {"group": "系统层", "num": "设计", "summary": "一体远控的视觉风格、设计令牌、动效、基础组件和体验底线。用户要求“高级感、苹果风、动效丰富”后重做；推荐风格 A「macOS Sequoia 原生」，跟随系统深浅色。令牌在 design-system/tokens.json，样张在 samples.html，样式页在 styleguide.html。", "产出": "docs/system/design-system.md、docs/system/design-system/"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"三个苹果系样张<br/>samples.html\"]:::start --> B{\"系统层卡口<br/>用户选风格\"}:::gate\n    B -->|选 A（推荐）| C[\"设计令牌<br/>tokens.json 深浅两套\"]:::step\n    B -->|换 B 或 C| D[\"重做令牌\"]:::branch\n    D --> C\n    C --> E[\"样式页<br/>styleguide.html\"]:::step\n    E --> F[\"S5 起：构建脚本生成<br/>Theme.qml 单例\"]:::step\n```\n\n## 风格\n\n第一版（wx-theme 暗色、系统原生、家用大字）用户觉得不够高级。2026-12-08 按“高级感、苹果风、动效丰富”重做三个样张，画的都是完整主窗口（侧栏 + 设备列表 + 检查器），在 `design-system/samples.html` 里切换，每个都能点：选设备、点「连接」看画面放大。\n\n| 样张 | 特点 | 代价 |\n|---|---|---|\n| A macOS Sequoia 原生（推荐） | 半透明侧栏透出桌面，细线分隔的列表，系统蓝只用于选中和主按钮；深浅色跟随系统 | 最“正”，个性来自招牌元素和动效，而不是配色 |\n| B visionOS 空间玻璃 | 整个窗口是磨砂玻璃，背后光斑缓慢流动；列表是玻璃胶囊，鼠标经过有跟随高光；底部浮动工具条 | 最有记忆点；长时间看文字稍费眼；Windows 上做大面积实时模糊耗显卡 |\n| C Pro 石墨 | 像 Final Cut、Logic 的深灰专业界面，不透明，信息更密 | 只有深色；家人可能觉得“像专业软件” |\n\n**招牌元素（三个样张共用）：** 检查器顶部是选中电脑的渲染图，下面是一条实时的**连接路径**：直连是一条粒子直线，经中继是一条经过“东京中继”节点的弧线，节点在呼吸。这是本产品独有的东西（R-008 直连 / 中继），不是装饰。\n\n推荐 A 的理由：用户要“苹果风”，A 最接近苹果自己会做的工具；Mac 上能直接用系统材质（NSVisualEffectView），Windows 11 用 Mica / Acrylic 对应，两边都像原生软件。B 的大面积实时模糊在 Windows 和老 Mac 上性能风险高。\n\n## 动效\n\n“动效丰富”落在回应操作的地方，不做无意义的自动动画。时长和曲线见 tokens.json 的 `motion`。\n\n| 动效 | 什么时候 | 做法 |\n|---|---|---|\n| 窗口打开 | 启动时一次 | 轻微上浮放大，列表行依次出现（间隔 55 毫秒） |\n| 选中高亮 | 点设备行、侧栏、分段控件 | 高亮块用弹簧曲线滑到新位置（550 毫秒） |\n| 检查器切换 | 换选中的电脑 | 内容上移淡入、去模糊；渲染图随鼠标轻微倾斜（最大 14°） |\n| 连接路径 | 一直 | 直连：粒子沿直线流动；中继：沿弧线流动，中继节点呼吸 |\n| 数字和曲线 | 检查器出现时 | 延迟、帧率、码率从 0 递增，延迟曲线描出来 |\n| 连接 | 点「连接」 | 按钮收成转圈 → 远程画面从渲染图放大到整个窗口（750 毫秒弹簧），工具条从顶部落下；断开时缩回渲染图 |\n| 在线状态点 | 直连、被控中 | 呼吸波纹（2.4 秒一次） |\n| 开关 | 点击 | 圆钮弹簧滑动，按住时拉宽（苹果开关的手感） |\n| 允许连接弹窗 | 有人请求控制 | 从窗口顶部滑出；底部细条 60 秒走完自动拒绝 |\n| 输入出错 | 配对码不对 | 输入框左右轻晃一下，红框加说明 |\n| 通知 | 离线、过期提醒 | 从右侧滑入 |\n\n系统开了“减少动态效果”时全部改为即时切换。\n\n## 设计令牌\n\n完整值在 `docs/system/design-system/tokens.json`。代码里只用令牌，不写死颜色和尺寸：S5 时构建脚本从 tokens.json 生成 QML 的 `Theme.qml` 单例。\n\n- **颜色**：苹果系统色。颜色只表示状态：绿 = 直连 / 已授权，橙 = 经中继 / 提醒，红 = 异常 / 危险，蓝 = 选中、主按钮、被控中。苹果原色做小字时对比度不够（浅色模式的系统绿只有 3.1:1、白字在 #007AFF 上 4.0:1），所以文字用色换成更深的同色系，主按钮蓝用 #0066D6。\n- **对比度**（WCAG AA，小字 ≥ 4.5:1，已计算）：\n\n  | 用途 | 浅色 | 深色 |\n  |---|---|---|\n  | 正文说明 text2 | 6.3 | 6.7 |\n  | 分组标题 text3 | 4.7（不透明度 0.72；原 0.70 实算 4.49，被 contrast.py 查出后调高） | 4.9 |\n  | 绿 / 橙 / 红（状态文字） | 5.1 / 5.7 / 5.1 | 7.1 / 7.0 / 5.1 |\n  | 白字在主按钮上 | 5.4 | 5.4 |\n\n- **字体**：系统字体。Mac 是苹方 + SF Pro；Windows 是微软雅黑 UI + Segoe UI Variable。字号：11.5 分组标题 · 12 说明 · 13 正文 · 13.5 列表名称 · 16 弹窗标题 · 19 检查器标题 · 22 页面标题 · 28 大标题。标题字距略收紧（-0.01 到 -0.02em）。\n- **材质**：窗口模糊 50、侧栏模糊 40、饱和度 1.9；系统关了透明效果时退回不透明底色。\n- **间距**：4 的倍数（4、8、12、16、20、24、32、40）。**圆角**：输入框 8 · 列表行 9 · 按钮 10 · 分组 12 · 窗口 14。**尺寸**：按钮高 34，输入框高 28，列表行约 58，侧栏 220，检查器 360，窗口最小 760 × 520。\n\n## 基础组件\n\n样式页 `design-system/styleguide.html` 列出每个组件的全部状态，深浅色都能切。对照需求说明的页面清单核对：\n\n| 组件 | 变体和状态 | 用在哪些页面 |\n|---|---|---|\n| 按钮 | 主 / 普通 / 文字 / 危险 / 危险实心；默认、悬停、按下、键盘焦点、不可用、加载中（收成转圈） | 全部 |\n| 状态 | 直连、经中继、离线（几天前在线）、未开放控制、被控中、等待本机登录、推流异常、版本过旧、正在重连 | 设备列表、检查器、串流工具条 |\n| 设备列表行 | 默认、悬停、选中（高亮滑动）、离线变淡 | 设备列表 |\n| 检查器 | 渲染图、连接路径（直连 / 中继 / 无连接）、三个数字、延迟曲线、说明、操作 | 设备列表右侧 |\n| 分段控件 | 全部 / 我的电脑 / 分享给我的 | 设备列表 |\n| 开关 | 开、关、不可用（旁边写为什么） | 本机设置、侧栏「允许被控」 |\n| 输入框 | 默认、焦点、出错（晃动 + 说明） | 本机设置（配对码）、首次向导 |\n| 复选框 | 勾、不勾 | 允许连接弹窗 |\n| 被控提示条 | 浮动胶囊：谁、多久、断开 | 被控提示条 |\n| 弹窗 | 允许连接（60 秒倒计时）、危险操作二次确认 | 允许连接弹窗、分享管理 |\n| 权限列表 | 已授权（打钩弹出）、去授权、检查中 | 首次向导、本机设置 |\n| 系统通知 | 离线提醒、过期提醒 | 全局 |\n| 串流工具条 | 电脑名、连接状态、切换显示器、断开 | 远程控制窗口 |\n| 加载 / 空 / 出错 | 骨架条闪光；空状态写下一步；出错写原因和办法 | 设备列表、分享管理 |\n| 分享管理表格 | 3a 原型时按分组列表样式补进样式页 | 分享管理 |\n\n## 体验底线\n\n- 对比度 WCAG AA（见上表）。\n- 全键盘可用：Tab 顺序和视觉顺序一致，焦点是 3 像素的系统蓝光圈；开关支持空格和回车；Esc 断开串流。\n- 每个列表都有加载、空、出错三态；空状态写下一步，出错写发生了什么和怎么办。\n- 状态不只靠颜色：每个状态都有文字。\n- 危险操作二次确认：收回分享、断开别人的控制、正在被控时关闭「允许被控」。\n- 窗口缩到 980 宽以下侧栏收成图标，760 以下检查器移到列表下方，不出现横向滚动。\n- 系统开了“减少动态效果”或“降低透明度”时，动效和模糊都关掉。\n- 文案按用户能控制的东西命名：说“分享这台电脑”不说“device invite”，说“组网”不说“tailnet”，延迟写“12 毫秒”。\n", "src": "docs/system/design-system.md"}, {"id": "system-roadmap", "title": "演进路线", "meta": {"group": "系统层", "num": "路线", "summary": "一体远控从“自己的 4 台电脑能用”到“家人朋友都在用”再到“手机端和自建服务器”的三个阶段、升级门槛和早期必须定对的单向门。", "产出": "docs/system/roadmap.md"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"0→1 自用<br/>Win+Mac 桌面版\"]:::start --> B{\"家人朋友装了<br/>≥ 3 人、≥ 8 台\"}:::decide\n    B -->|到门槛| C[\"1→2 小圈子<br/>自动更新、签名\"]:::step\n    C --> D{\"有人要用手机控制<br/>或超出免费账号限制\"}:::decide\n    D -->|到门槛| E[\"2→3 手机端<br/>可选自建服务器\"]:::step\n```\n\n## 三个阶段\n\n| 阶段 | 目标 | 用户量 | 设备量 | 核心功能 | 团队 | 可用性 | 要补的规范 |\n|---|---|---|---|---|---|---|---|\n| 0→1 自用 | 用户自己的 Win、Mac 互相控制，替代附件里的四件套 | 1 人 | 2～5 台 | R-001～R-013、R-015～R-019 | 用户 + AI | 被控端能自恢复；故障时有系统远程桌面兜底 | 上游合并流程、跨平台构建、注释规范 |\n| 1→2 小圈子 | 家人朋友自己装得上、用得稳 | 3～10 人 | ≤ 30 台 | 自动更新（R-014）、安装包签名、跨人分享体验打磨、崩溃日志收集（本人同意后） | 同上 | 版本出错能一键回到上一版 | 发布与回滚、崩溃报告 |\n| 2→3 扩展 | 手机也能控制；按需摆脱官方免费版限制 | 10～30 人 | ≤ 100 台 | iPhone 控制端（需苹果开发者账号）、可选 Headscale 自建控制服务器、手柄 | 视情况 | 同上 | 移动端发布、服务器运维 |\n\n## 升级门槛（到了就回系统层写 ADR）\n\n- 装了本软件的人 ≥ 3 人且设备 ≥ 8 台 → 进 1→2：做自动更新和安装包签名。\n- 有人明确要用手机控制，或某个账号超出 Tailscale 官方免费版的用户 / 设备上限 → 进 2→3。\n- 上游（Sunshine、Moonlight、Tailscale）发布安全修复 → 不论阶段、不论落后多少，14 天内合并发布。\n\n## 早期必须定对的单向门\n\n| 单向门 | 为什么现在定 | 在哪一步定 |\n|---|---|---|\n| 上游源码怎么合并、怎么跟更新（子模块 / 补丁集 / 长期分叉） | D-02 选了源码合并，定错了以后每次上游更新都要大返工 | S2 技术栈，写 ADR |\n| 组网嵌入方式（内嵌节点 tsnet vs 系统网卡）和与官方客户端共存 | 决定权限、安装方式、推流和兜底远程桌面能不能走组网地址 | S2 最小实验 |\n| 运行时拆分：系统服务、推流工作进程、用户界面 | 决定崩溃隔离、登录前可连和权限边界 | S2 + 第 3 步 |\n| 身份体系：以 Tailscale 账号为身份，不另建账号 | 以后加自建服务器时只换控制服务器地址，不换身份 | 已定 D-05 |\n| 设备之间控制协议的版本策略（允许请求、远程重启、分享确认） | 家人电脑版本不一，协议不兼容就连不上 | 第 3 步接口设计 |\n| 本机配置文件格式和存放位置 | 自动更新后设置和配对不能丢（R-014） | 第 3 步 |\n| 许可证：整体 GPL-3.0 | 源码合并后不能再改成闭源 | 已定（见 spec 已查到的事实） |\n\n## 核心规则\n\n为当前阶段建造，为下一阶段留缝，为再下一阶段只检查单向门。0→1 只做自用所需；自动更新、签名、手机端一律不提前做，但配置格式、协议版本号从第一天就留好。\n", "src": "docs/system/roadmap.md"}, {"id": "adr-0001-技术栈", "title": "技术栈与上游合并方式", "meta": {"group": "架构决策", "num": "\"0001\"", "summary": "一个仓库里放三个上游的分叉源码，各用原生工具链从源码构建，打成一个安装包；运行时分为组网服务（Go，含守护和设备间协议）、推流进程（Sunshine 分叉）、主界面（moonlight-qt 分叉，Qt/QML）。", "状态": "已确认（2026-12-08 系统层卡口）", "日期": "2026-12-08"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    subgraph 一个安装包\n    A[\"主界面 onedesk<br/>moonlight-qt 分叉 · Qt 6 QML\"]:::step\n    B[\"组网服务 onedesk-svc<br/>Go · tailscaled 源码 + 守护 + 设备间协议\"]:::step\n    C[\"推流进程 onedesk-host<br/>Sunshine 分叉 · C++\"]:::step\n    end\n    A -->|本机 IPC| B\n    B -->|拉起 / 重启 / 配置| C\n    B -->|系统网卡 100.x| N[\"Tailscale 官方控制服务器<br/>和其他电脑\"]:::start\n    A -->|串流协议| N\n```\n\n## 背景\n\nD-02 定了源码级合并。调研（2026-12-08，见下方「已查到的事实」）发现三件事决定了能怎么合：\n\n1. **工具链冲突**：Sunshine 在 Windows 上只支持 MSYS2 的 MinGW 工具链（CMake + Ninja，C++23）；moonlight-qt 在 Windows 上只支持 MSVC（qmake，Qt 6.11+），明确不支持 MinGW。两者各带一套不同版本的 FFmpeg、OpenSSL 预编译库。\n2. **进程模型**：Sunshine 要采集 Win 登录界面和 UAC，靠 SYSTEM 服务把推流进程拉进用户会话；控制端界面只能跑在用户会话。需求阶段已定至少三部分运行（D-02）。\n3. **组网**：tsnet 和 libtailscale 是用户态网络，不建系统网卡，系统自带远程桌面（R-010）连不到 100.x；libtailscale 还不支持 Windows。能满足 R-010、R-011（登录前在线）的只有开源 tailscaled 以系统服务方式建系统网卡（Win：wintun；Mac：utun + LaunchDaemon）。\n\n## 决策\n\n**D-S2-1 仓库结构：单仓多组件。** 一个 git 仓库，`upstream/` 下用 git 子模块放三个上游的分叉（我们自己的分叉仓库，各一个 `onedesk` 分支），我们新写的代码放 `src/`。每个组件用上游原生工具链从源码构建，顶层一条构建命令依次构建并打成一个安装包。\n\n**D-S2-2 跟上游的办法：小补丁集 + 新功能放自有模块。** 对上游源码只做最少的改动（改名、关掉不用的部分、开放扩展点），每个改动一个提交，挂在上游最新稳定版之上；上游发新版时把补丁集变基（rebase）上去。新功能（设备列表、分享、允许弹窗、剪贴板、显示器切换、守护）尽量写在我们自己的模块里，通过扩展点接入。补丁集提交数每季度复查一次，超过 60 个就评估把哪些功能挪回自有模块。上游安全修复 14 天内合并发布（演进路线）。\n\n**D-S2-3 组网服务 onedesk-svc（Go）：** 以 tailscale 仓库的 tailscaled 为基础（BSD-3），在同一个 Go 程序里加入守护（R-009）、设备间控制协议（允许请求、远程重启、版本握手，R-006、R-009、R-017）、剪贴板中转（D-13）。作为系统服务运行：Win 是 Windows 服务（随附官方签名的 wintun.dll），Mac 是 LaunchDaemon（utun）。主界面通过本机 IPC（LocalAPI + 我们的扩展接口）和它通信。\n\n**D-S2-4 推流进程 onedesk-host（Sunshine 分叉，C++）：** 去掉 Web 配置界面和托盘（由主界面和组网服务接管配置），保留串流核心；改动：证书预置以实现同账号免 PIN 配对（D-08，见实验 E5）、只监听组网地址、接入允许弹窗和显示器切换。Win 上由组网服务以 SYSTEM 身份拉进用户会话（沿用 sunshinesvc 的做法）。\n\n**D-S2-5 主界面 onedesk（moonlight-qt 分叉，Qt 6 QML）：** 沿用 moonlight-qt 的串流和 QML 界面框架，重写首页为设备列表，新增本机设置、分享管理、被控提示条、允许连接弹窗、兜底远程桌面（Mac 屏幕共享 / mstsc / 内置 VNC 查看器 D-12，VNC 查看器用 libvncclient，GPL-2.0+）。\n\n**D-S2-6 跨人分享的发起方式：** 不在软件里存 Tailscale API 密钥。Tailscale 的设备邀请 API 只接受用户级 API 密钥，存在软件里一旦泄露等于把账号交出去。改为：软件里点“分享这台电脑”→ 打开 Tailscale 后台这台电脑的分享页 → 用户复制邀请链接发给对方。R-006 第 1 条按此实现。\n\n**D-S2-7 构建与验证环境：** Windows 版在本机构建；Mac 版放到 GitHub 私有仓库，用 GitHub Actions 的 macOS 机器构建，AI 直接看构建日志。Mac 上的实测（权限、屏幕录制周期弹窗 E3）仍要在用户的苹果电脑上跑。（2026-12-08 核验台 Q15，推荐答案）\n\n**D-S2-8 视觉风格：** 风格 A「macOS Sequoia 原生」，深浅跟随系统，见 `docs/system/design-system.md`。（2026-12-08 核验台 Q14，推荐答案；第一版 wx-theme 暗色被用户否掉）\n\n**D-S2-9 本机工具链：** 由 AI 用 winget 等命令代装 Go、MSYS2（含 CMake、Ninja）、Visual Studio 的 C++ 组件、Qt 6.11；**每装一个前先向用户确认**（名称、来源、大小）。（2026-12-08 核验台 Q16，用户选定；推荐的是用户自己装）\n\n## 考虑过的其他方案\n\n| 方案 | 需求匹配 25% | 演进能力 25% | AI 协作友好 20% | 熟悉度与生态 15% | 运维成本 15% | 加权 |\n|---|---|---|---|---|---|---|\n| A 单仓多组件、各用原生工具链（推荐） | 5 | 4 | 4 | 4 | 3 | **4.10** |\n| B 统一工具链合成一个 C++ 程序（把 Sunshine 移植到 MSVC 或 moonlight 移植到 MinGW，Go 编成静态库） | 4 | 2 | 2 | 2 | 2 | 2.60 |\n| C 外壳整合官方程序（D-02 前的推荐，对照组） | 3 | 3 | 4 | 5 | 4 | 3.65 |\n| 参考栈：TypeScript 全栈（Next.js 等） | 1 | — | — | — | — | 不适用：本项目是带系统服务和硬件编码的桌面软件 |\n\n- B 的问题：进程模型本来就要拆成三部分（背景第 2 点），合成一个 C++ 程序没有收益，反而每次上游更新都要重做移植，演进能力最差。\n- C 不满足 D-02，只作对照：A 比 C 多出的工作量换来一套界面、免 PIN、统一设置。\n- 组网的其他方案：tsnet（用户态）不能让系统远程桌面访问 100.x，不满足 R-010、R-011；libtailscale 不支持 Windows。放弃。\n- AI 协作友好：三个组件都能命令行构建和启动，日志写文件；界面用 Qt 自带的 `QT_QPA_PLATFORM` 和截图工具取证。Mac 端的现场 AI 看不到，需要用户在 Mac 上运行取证脚本（S5 生成）。\n\n## 版本（2026-12-08 查）\n\n| 组件 | 版本 | 许可证 |\n|---|---|---|\n| Sunshine | v2026.914.233613（稳定版，2026-09-15） | GPL-3.0 |\n| moonlight-qt | v6.2.0（2026-10-04） | GPL-3.0 |\n| moonlight-common-c | 随 moonlight-qt 子模块 | GPL-3.0 |\n| tailscale（tailscaled） | v1.106.4 | BSD-3-Clause |\n| Qt | 6.11+（moonlight-qt 要求） | LGPL-3.0 |\n| wintun.dll | wintun.net 官方签名版 | 预编译许可（只能原样分发，只通过 wintun.h 接口用） |\n| libvncclient | 发布时查 | GPL-2.0+ |\n\n## 后果\n\n- 好处：每个组件用上游自己的构建方式，跟上游只需变基补丁集；组网服务能在登录前运行，系统远程桌面能访问 100.x；崩溃互相隔离。\n- 代价：\n  - Windows 上要装两套 C++ 工具链（MSYS2 MinGW 给推流进程，MSVC 给主界面）加 Go；\n  - 两份 FFmpeg（推流和主界面各一份），安装包变大，R-001 的 200 MB 上限需在 S5 实测；\n  - Mac 的开源 tailscaled（utun 模式）官方说“测试较少”，MagicDNS 要自己设 DNS，我们只用 100.x 地址不依赖 MagicDNS；\n  - 和同机的 Tailscale 官方客户端不能共存（会抢 100.64.0.0/10 路由），D-11 维持“检测到就提示退出”。\n- 许可证：整体 GPL-3.0；tailscaled 是 BSD-3，可并入；wintun.dll 只由 tailscaled 代码加载、原样分发，属于聚合分发，风险较低，但不是律师意见；不打包 Sunshine 依赖里的 Virtual HID broker 和驱动（非开源、付费许可）。\n- 跨人分享要用户自己在 Tailscale 后台点一次（D-S2-6）。\n\n## 实验与验证（结论回写本 ADR）\n\n| 编号 | 验证什么 | 状态 | 在哪做 |\n|---|---|---|---|\n| E1 | 组网方式：tsnet 能否让系统远程桌面访问 100.x | 已查到：不能（tsnet 只提供本机 SOCKS5 代理）→ 选 tailscaled 系统网卡 | 调研 |\n| E2 | Mac 不装 BlackHole 能否录系统声音 | 已查到：Sunshine 新版在 macOS 14+ 用 Core Audio Tap 直接录，不需要虚拟声卡；稳定版是否已带上待 S5 实测 | 调研 + S5 |\n| E3 | macOS 15 屏幕录制周期确认弹窗没人点时采集会不会断 | 未验证；需要用户的 Mac | S5，Mac 上 |\n| E4 | 软件能否发起设备分享 | 已查到：有 API 但只接受用户级 API 密钥 → 改为打开后台分享页（D-S2-6） | 调研 |\n| E5 | 预置证书能否跳过 PIN 配对 | 读源码推断可行（Sunshine 授权只看已存的客户端证书），未实测 | S5 |\n| E6 | 本机能否分别构建推流进程（MSYS2）和主界面（MSVC + Qt 6.11） | 已验证（2026-12-08）：组网服务骨架和 tailscaled v1.106.4（Go 1.27.4，37 MB）；主界面 moonlight-qt v6.2.0（MSVC 14.50 + Qt 6.11.3，qmake + nmake，官方预编译依赖 v19，启动正常）；推流进程 Sunshine v2026.914.233613（MSYS2 UCRT64 gcc 16.2 + CMake/Ninja，关托盘，69 MB，--help 正常）。坑：MSYS2 要从 PowerShell 启动；Sunshine 配置需 .NET SDK 和原生 Node | S5 |\n| E7 | wintun 预编译许可与 GPL-3.0 整体分发 | 推断为聚合分发、风险较低；不是律师意见 | 发布前复核 |\n\n## 已查到的事实（出处）\n\n- Sunshine 构建：https://github.com/SunshineStream/Sunshine/blob/master/docs/building.md ；Windows 服务进程模型：tools/sunshinesvc.cpp；Mac 音频：src/platform/macos/av_audio.mm；配对授权：src/nvhttp.cpp。\n- moonlight-qt 构建与模块：https://github.com/moonlight-stream/moonlight-qt/blob/master/README.md 。剪贴板只有单向“粘贴成键入文本”，没有双向同步；串流中切换远端显示器上游没有，D-13 两项都要自己做。\n- tsnet：https://pkg.go.dev/tailscale.com/tsnet ；libtailscale 不支持 Windows：https://github.com/tailscale/tailscale/issues/7649 。\n- tailscaled on macOS：https://github.com/tailscale/tailscale/wiki/Tailscaled-on-macOS ；wintun 许可：https://git.zx2c4.com/wintun/tree/prebuilt-binaries-license.txt 。\n- 设备分享：https://tailscale.com/docs/features/sharing.md （被分享的电脑只能接收入站连接，被分享人要是自己 tailnet 的管理员）；免费版 6 个用户、设备不限：https://tailscale.com/pricing 。\n- 密钥过期默认 180 天，可在后台对单台关闭：https://tailscale.com/kb/1028/key-expiry 。\n", "src": "docs/adr/0001-技术栈.md"}, {"id": "standards-comments", "title": "注释规范", "meta": {"group": "工程规范", "num": "\"01\"", "summary": "注释写清“为什么”：文件职责和需求编号、对外函数文档注释、不直观决定的理由、规则和数字的来源、对上游改动的原因。适用于 src/ 下的 C++、Go、QML 和对上游的补丁。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"写或改一段代码\"]:::start --> B{\"别人半年后<br/>会问为什么吗\"}:::decide\n    B -->|会| C[\"写注释：理由、来源、放弃了什么\"]:::step\n    B -->|不会| D[\"不写；删掉复述代码的注释\"]:::branch\n    C --> E[\"提交前检查：对外函数有文档注释\"]:::gate\n    D --> E\n```\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 每个 `src/` 下的源文件开头写职责和需求编号，例：`// 守护：推流进程退出后 10 秒内拉起，5 分钟 3 次失败标异常（R-009）` | 工具：`tools/check/comments.py` 检查文件头 |\n| Go 导出的函数、类型写文档注释 | 工具：golangci-lint 的 `revive` exported 规则 |\n| C++ 头文件里公开的类和函数写 `///` 文档注释（用途、参数、返回、错误、需求编号） | 工具：`tools/check/comments.py` 检查 `src/**/*.h` |\n| QML 组件文件开头写组件用途和用在哪个页面；对外的 `property` 和 `signal` 写注释 | 工具：`tools/check/comments.py` 检查 `src/ui/**/*.qml` |\n| 对上游的每个补丁提交，在改动处写 `// onedesk:` 开头的注释说明为什么改、对应哪条需求或 ADR，变基时据此判断能否丢掉 | 工具：`tools/check/upstream_patches.py` 检查补丁里的 `onedesk:` 标记 |\n| 时间、次数、端口这类数字写来源，例：`60 秒无人响应自动拒绝（R-006 第 2 条）` | 评审 |\n| 绕过上游或系统问题的写法，写清绕的是什么、什么时候可以删 | 评审 |\n| 不写复述代码的注释；不留注释掉的旧代码；改代码同步改注释 | 评审（第 6 步整理、第 7 步检查一致性） |\n\n## 语言\n\n注释用中文，命名用英文（命名以 `docs/system/glossary.md` 的「代码命名」为准）。上游代码里我们加的注释同样用中文，并以 `onedesk:` 开头，方便和上游原有注释区分。\n\n## 不使用\n\npstack 的 `no-comments` 和 `comment-sicko` 主张删注释，和本规范冲突，不使用。\n", "src": "docs/standards/comments.md"}, {"id": "standards-upstream", "title": "上游源码合并规范", "meta": {"group": "工程规范", "num": "\"02\"", "summary": "三个上游（Sunshine、moonlight-qt、tailscale）怎么放、怎么改、怎么跟更新。本项目特有，替代 Web 栈的“前端规范”位置之一；依据 ADR 0001 的 D-S2-1、D-S2-2。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart TD\n    A[\"要改一个功能\"]:::start --> B{\"能放在 src/ 自有模块<br/>通过扩展点接入吗\"}:::decide\n    B -->|能| C[\"写在 src/\"]:::step\n    B -->|不能| D[\"在上游分叉的 onedesk 分支<br/>加一个最小补丁提交\"]:::branch\n    D --> E[\"补丁清单 PATCHES.md 记一行\"]:::step\n    C --> F([\"提交前检查\"]):::gate\n    E --> F\n    G[\"上游发新稳定版\"]:::start --> H[\"onedesk 分支变基到新版\"]:::step\n    H --> I[\"跑全部测试和实测清单\"]:::step\n```\n\n## 目录\n\n| 路径 | 是什么 |\n|---|---|\n| `upstream/sunshine/` | git 子模块，我们的 Sunshine 分叉，分支 `onedesk` |\n| `upstream/moonlight-qt/` | git 子模块，我们的 moonlight-qt 分叉，分支 `onedesk` |\n| `upstream/tailscale/` | git 子模块，我们的 tailscale 分叉，分支 `onedesk` |\n| `upstream/PATCHES.md` | 每个补丁提交一行：上游、提交、为什么、对应需求或 ADR、能否回馈上游 |\n| `src/` | 我们自己写的代码，按模块分目录（见 backend.md、frontend.md） |\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 新功能先考虑写在 `src/`，只有改不到时才动上游 | 评审 |\n| 对上游的改动一个提交只做一件事，提交信息以 `onedesk:` 开头 | 工具：`tools/check/upstream_patches.py` |\n| 每个补丁提交都登记在 `upstream/PATCHES.md`，没登记的提交让检查失败 | 工具：`tools/check/upstream_patches.py` |\n| 不对上游做格式化、重命名这类大面积改动（会让变基冲突暴增） | 工具：补丁检查对单个提交改动行数超过 300 行报警；评审 |\n| 我们的 lint、注释、令牌检查只管 `src/` 和补丁新增的行，不管上游原有代码 | 工具：检查脚本的路径范围 |\n| 子模块只指向上游稳定版之上的 `onedesk` 分支，不指向上游 master | 工具：CI 检查子模块提交是否在 `onedesk` 分支上 |\n| 补丁提交总数每季度复查，超过 60 个评估把哪些挪回 `src/` | 评审（季度） |\n| 上游发安全修复 14 天内变基发布（演进路线） | 评审；CI 每周检查上游新版本并开提醒 |\n| 不打包上游依赖里非开源的部分（Sunshine 的 Virtual HID broker 和驱动） | 工具：打包脚本的文件白名单 |\n\n## 变基步骤\n\n1. 拉上游新稳定版标签；\n2. `git rebase --onto <新标签> <旧标签> onedesk`，逐个解决冲突，冲突处的 `onedesk:` 注释说明为什么改；\n3. 能被上游新功能替代的补丁直接丢掉，在 PATCHES.md 标“已丢弃，原因”；\n4. 跑全部测试和 evidence 实测清单；\n5. 更新 ADR 0001 的版本表。\n", "src": "docs/standards/upstream.md"}, {"id": "standards-testing", "title": "测试规范", "meta": {"group": "工程规范", "num": "\"03\"", "summary": "测试分验收、组件、单元三层；Go 用 go test，C++ 用 Catch2/上游现有框架，QML 用 Qt Quick Test；真机实测证据另写 evidence.md。一条命令 `python tools/test.py` 跑全部。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"验收标准\"]:::start --> B[\"验收测试<br/>两台真机或本机双实例\"]:::step\n    B --> C[\"组件测试<br/>服务、推流、界面各自\"]:::step\n    C --> D[\"单元测试<br/>纯函数、协议编解码\"]:::step\n    D --> E([\"python tools/test.py 全绿\"]):::gate\n```\n\n## 分层\n\n| 层 | 测什么 | 工具 | 例子 |\n|---|---|---|---|\n| 验收 | 一条验收标准从界面到对端的效果 | Python 驱动脚本 + 本机起两个实例（不同组网节点）；涉及真机的写进 evidence.md 手工实测 | T-R005-1 同账号点击 5 秒内出画面 |\n| 组件 | 组网服务、推流进程、主界面各自对外的行为 | Go `go test`（组网服务，含假的 tailscaled LocalAPI）；C++ 上游已有测试框架；QML 用 Qt Quick Test | 守护：推流进程 30 秒内退出算一次失败 |\n| 单元 | 纯函数和协议编解码 | Go `go test`；C++ Catch2 | 设备间协议版本兼容判断 |\n| 性质 | 输入范围大的函数（协议解析、版本比较） | Go `testing/quick` 或 rapid | 任意字节流不让解析崩溃 |\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 一条命令跑全部：`python tools/test.py`（依次跑 Go、C++、QML 测试，只跑 `src/` 和补丁相关的） | 工具：CI 和 devflow 的 test_cmd |\n| 测试名用业务语言，带需求编号：`TestDaemon_R009_ThreeFailuresInFiveMinutesMarksAbnormal` | 评审 |\n| 只测外部能观察到的行为（进程是否被拉起、界面显示什么、协议回了什么），不测内部函数调用顺序 | 评审 |\n| 时间相关的逻辑（10 秒、30 秒、5 分钟、60 秒）用可注入的时钟，测试里不真等 | 评审 + 测试运行时间超过 60 秒报警 |\n| 不依赖真实 Tailscale 账号：组件测试用假的 LocalAPI；需要真账号的只在 evidence 实测里做 | 工具：CI 不提供任何 Tailscale 密钥 |\n| 第 2 步写好的验收测试锁定后不改；确需修改先问用户 | 工具：devflow hook（tests_locked） |\n| 单测全绿不算完成；每条验收标准要有真机实测证据（截图、日志）写进 `specs/NNN/evidence.md` | 评审（核验台“代码”阶段要求 evidence） |\n", "src": "docs/standards/testing.md"}, {"id": "standards-ui-design", "title": "界面设计规范", "meta": {"group": "工程规范", "num": "\"04\"", "summary": "只用设计令牌和设计系统组件，每个数据区域有加载、空、出错三态，动效只回应操作且尊重“减少动态效果”，对比度 WCAG AA。依据 docs/system/design-system.md（风格 A Sequoia 原生）。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"要做一个界面\"]:::start --> B{\"设计系统里有这个组件吗\"}:::decide\n    B -->|有| C[\"用现成组件 + 令牌\"]:::step\n    B -->|没有| D[\"按同一套材质和令牌新增<br/>先补进样式页\"]:::branch\n    C --> E([\"提交前检查：没有写死的颜色和尺寸\"]):::gate\n    D --> E\n```\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| QML 里只用 `Theme.*` 令牌（由 tokens.json 生成），不写 `#RRGGBB`、`rgba()`、写死的像素尺寸和毫秒数 | 工具：`tools/check/tokens.py` 扫描 `src/ui/**/*.qml` |\n| 新组件先补进 `docs/system/design-system/styleguide.html`，再写 QML | 评审 |\n| 颜色只表示状态：绿直连、橙中继/提醒、红异常/危险、蓝选中/主按钮/被控中；一屏最多一个主按钮 | 评审 |\n| 每个状态都有文字，不只靠颜色 | 评审 + 无障碍检查（Qt Accessibility 名称不为空） |\n| 每个列表和数据区域都有加载、空、出错三态；空状态写下一步，出错写原因和办法 | 评审 + 原型核对 |\n| 危险操作二次确认：收回分享、断开别人的控制、正在被控时关闭「允许被控」 | 评审 + 验收测试 |\n| 动效只回应操作（选中、连接、开关、弹窗），自动循环的只有在线状态点和连接路径；时长和曲线用 `Theme.motion` | 工具：tokens.py 检查写死的毫秒数；评审 |\n| 系统开了“减少动态效果”或“降低透明度”时关掉动效和模糊 | 验收测试（切换系统设置后截图） |\n| 文字对比度 WCAG AA（小字 ≥ 4.5:1），只用令牌里已验算过的颜色组合 | 工具：`tools/check/contrast.py` 校验 tokens.json |\n| 全键盘可用：Tab 顺序和视觉一致，焦点有可见光圈；Esc 断开串流 | 评审 + 验收测试 |\n| 文案用用户的话：“分享这台电脑”不说“device invite”，“组网”不说“tailnet”，延迟写“12 毫秒”；叫法以术语表为准 | 评审 |\n| 窗口最小 760 × 520，缩小时不出现横向滚动 | 验收测试（最小尺寸截图） |\n", "src": "docs/standards/ui-design.md"}, {"id": "standards-frontend", "title": "主界面开发规范（QML / C++）", "meta": {"group": "工程规范", "num": "\"05\"", "summary": "主界面 onedesk 基于 moonlight-qt 分叉，Qt 6.11 QML + C++。规定目录、组件分层、状态归属、和组网服务通信的方式。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"页面 QML<br/>src/ui/pages\"]:::step --> B[\"业务组件<br/>src/ui/<模块>\"]:::step\n    B --> C[\"基础组件<br/>src/ui/base（设计系统）\"]:::step\n    A --> D[\"C++ 视图模型<br/>src/app/<模块>\"]:::step\n    D --> E[\"IPC 客户端<br/>src/app/ipc（契约生成）\"]:::step\n    E --> F[\"组网服务\"]:::start\n```\n\n## 目录\n\n| 路径 | 内容 |\n|---|---|\n| `src/ui/base/` | 设计系统基础组件（按钮、状态标签、开关、列表行、弹窗……），只依赖 `Theme` |\n| `src/ui/<模块>/` | 业务组件，模块名同功能地图：`devices`、`share`、`host`、`session`、`wizard` |\n| `src/ui/pages/` | 页面：设备、分享管理、本机设置、首次向导 |\n| `src/ui/Theme.qml` | 由 `tools/gen_theme.py` 从 tokens.json 生成，不手改 |\n| `src/app/<模块>/` | C++ 视图模型（暴露给 QML 的对象），每个模块一个 |\n| `src/app/ipc/` | 和组网服务通信的客户端，从 `src/protocol/` 的契约生成 |\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 页面只能用业务组件和基础组件；业务组件之间不跨模块引用，共用的下沉到 `base/` | 工具：`tools/check/qml_imports.py` |\n| QML 不直接发网络请求，也不直接读写文件；数据只从 C++ 视图模型来 | 工具：qml_imports.py 禁止 `XMLHttpRequest`、`FileIO` 类用法 |\n| 视图模型只通过 `src/app/ipc/` 和组网服务通信，不自己拼请求 | 工具：clang-tidy 自定义检查 / include 规则 |\n| 一个 QML 文件超过 200 行就拆 | 工具：qml_imports.py 统计行数报警 |\n| QML 用 `qmllint` 零警告；C++ 用 clang-format（仓库根 `.clang-format`）和 clang-tidy | 工具：提交前检查 |\n| 组件属性写类型（`property int`，不用 `var`，除非是 JS 对象）并写注释 | 工具：qmllint + comments.py |\n| 界面文字集中在 `src/ui/i18n/zh_CN.ts`，代码里用 `qsTr()` 包起来（为以后多语言留缝，第一阶段只有中文） | 工具：qmllint 的未翻译字符串检查 |\n| 串流窗口沿用 moonlight-qt 的 SDL 窗口；我们只改它的工具条和进出动画 | 评审（上游规范：改动做成补丁） |\n", "src": "docs/standards/frontend.md"}, {"id": "standards-backend", "title": "服务开发规范（Go 组网服务 / C++ 推流进程）", "meta": {"group": "工程规范", "num": "\"06\"", "summary": "组网服务 onedesk-svc（Go，含 tailscaled、守护、设备间协议）和推流进程 onedesk-host（Sunshine 分叉）的模块边界、错误、日志、权限和密钥规则。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"主界面\"]:::start -->|本机 IPC| B[\"组网服务 onedesk-svc\"]:::step\n    B --> C[\"tailscaled 内核<br/>upstream/tailscale\"]:::step\n    B --> D[\"守护 src/svc/daemon\"]:::step\n    B --> E[\"设备间协议 src/svc/peer\"]:::step\n    D -->|拉起 / 重启| F[\"推流进程 onedesk-host\"]:::step\n    E <-->|组网地址| G[\"其他电脑的组网服务\"]:::branch\n```\n\n## 模块\n\n| 模块 | 路径 | 职责 |\n|---|---|---|\n| 组网 | `src/svc/net/` | 启动和配置内嵌的 tailscaled，读状态（在线、直连 / 中继、过期时间） |\n| 守护 | `src/svc/daemon/` | 拉起、监控、重启推流进程（R-009），Win 上把推流进程拉进用户会话 |\n| 设备间协议 | `src/svc/peer/` | 允许请求、远程重启、版本握手、剪贴板中转（R-006、R-009、R-017、D-13） |\n| 本机 IPC | `src/svc/ipc/` | 给主界面用的接口（契约在 `src/protocol/`） |\n| 配置 | `src/svc/config/` | 本机配置和状态文件读写（见 database.md） |\n| 推流扩展 | `src/host/` | 推流进程里我们加的部分：证书预置、只监听组网地址、显示器切换 |\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 模块只通过对方包的公开接口调用，不跨包访问内部类型 | 工具：Go 的 `internal/` 目录 + depguard 规则 |\n| 外部输入（IPC 请求、对端协议消息）在 `ipc/`、`peer/` 入口校验一次，内部信任类型 | 评审 + 协议解析的性质测试 |\n| 设备间协议只在组网地址上监听，不监听 0.0.0.0；推流进程同样只绑定组网地址 | 工具：`tools/check/listen_addr.py` 扫描 Listen 调用；验收测试从局域网地址连应失败 |\n| 本机 IPC 只允许本机连接：Win 用命名管道 + ACL，Mac 用 Unix 套接字 + 文件权限 | 评审 + 组件测试 |\n| 远程重启、兜底远程桌面只接受同组网账号的请求（R-006 第 6 条），判断用 tailscaled 给出的对端身份，不信消息里自报的身份 | 评审 + 组件测试 |\n| 统一错误类型：给界面的错误带错误码和中文提示，不带内部路径和堆栈 | 评审 |\n| 结构化日志（Go `log/slog` JSON），写到日志目录并按 10 MB 轮转；不记录组网密钥、配对证书私钥、剪贴板内容 | 工具：`tools/check/log_secrets.py` 扫描日志调用里的敏感字段名 |\n| 不在代码和配置里存任何 Tailscale API 密钥（D-S2-6）；组网登录状态由 tailscaled 自己保存 | 工具：gitleaks 提交前扫描 |\n| Go：gofmt、go vet、golangci-lint 零告警 | 工具：提交前检查 |\n| C++：clang-format、clang-tidy；推流进程里我们的代码集中在 `src/host/`，上游文件只留最小挂钩 | 工具 + 上游规范 |\n| 时间常数（10 秒、30 秒、5 分钟、60 秒）集中在一个常量文件，注释写需求编号 | 评审 |\n", "src": "docs/standards/backend.md"}, {"id": "standards-api", "title": "接口与协议规范", "meta": {"group": "工程规范", "num": "\"07\"", "summary": "两类接口：主界面 ↔ 组网服务的本机 IPC，设备 ↔ 设备的控制协议。契约先写在 src/protocol/，两端代码从契约生成；协议有独立版本号，只加字段不删字段（R-017）。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"改接口\"]:::start --> B[\"先改契约<br/>src/protocol/*.proto\"]:::step\n    B --> C[\"生成 Go 和 C++ 代码\"]:::step\n    C --> D{\"删字段、改含义、改类型？\"}:::decide\n    D -->|是| E[\"单向门：写 ADR，升协议大版本\"]:::branch\n    D -->|否，只加字段| F[\"小版本加一\"]:::step\n    E --> G([\"契约检查通过\"]):::gate\n    F --> G\n```\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 契约用 Protocol Buffers 写在 `src/protocol/`：`ipc.proto`（本机）、`peer.proto`（设备间）；每个消息、字段都写注释 | 工具：buf lint（含注释要求） |\n| Go、C++ 两端代码由 `buf generate` 生成，不手写序列化 | 工具：CI 检查生成代码是否最新 |\n| 只加字段不删字段；不改已有字段的编号、类型和含义 | 工具：`buf breaking` 对比上一个发布标签 |\n| 设备间协议有独立版本号 `major.minor`，连接时先握手交换；大版本不同显示“版本过旧，需升级到 ≥ x.y”（R-017） | 组件测试 + 验收测试 |\n| 设备间协议跑在组网地址的固定端口上（端口号在 3d 定，写进契约注释），TLS 由组网本身提供（WireGuard），不另加 | 评审 |\n| 对端身份以 tailscaled 的 WhoIs 结果为准（组网账号、设备），消息里不带也不信自报身份 | 评审 + 组件测试 |\n| 每个请求都有错误码；错误码表在 `src/protocol/errors.md`，界面按错误码显示中文提示 | 评审 |\n| 会改状态的请求（允许、拒绝、远程重启、收回分享）带请求编号，重复送达只执行一次 | 组件测试 |\n| 本机 IPC 也走同一套版本规则（主界面和服务是同一个安装包，一般同版本，但升级中途可能不同） | 组件测试 |\n", "src": "docs/standards/api.md"}, {"id": "standards-database", "title": "本机数据与配置规范", "meta": {"group": "工程规范", "num": "\"08\"", "summary": "本项目没有服务器数据库。本机数据是配置和状态文件（设置、分享“总是允许”名单、配对证书、守护计数）。规定存放位置、格式、版本迁移和敏感数据保护，满足 R-014“更新后设置和配对不丢”。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"要存一项本机数据\"]:::start --> B{\"敏感吗<br/>（私钥、证书）\"}:::decide\n    B -->|是| C[\"系统钥匙串 / DPAPI 加密\"]:::step\n    B -->|否| D[\"JSON 文件，带 schema_version\"]:::step\n    C --> E[\"数据字典登记一行\"]:::step\n    D --> E\n    E --> F([\"检查：字段都有说明，迁移函数齐全\"]):::gate\n```\n\n## 存放位置\n\n| 数据 | Windows | Mac |\n|---|---|---|\n| 服务的配置和状态（组网服务、守护、推流） | `C:\\ProgramData\\onedesk\\` | `/Library/Application Support/onedesk/` |\n| 用户界面设置（窗口位置、画质默认值） | `%APPDATA%\\onedesk\\` | `~/Library/Application Support/onedesk/` |\n| 敏感数据（推流证书私钥） | Windows DPAPI（机器范围）加密后存文件 | 系统钥匙串（System keychain） |\n| 组网登录状态 | tailscaled 自己的状态目录（`…\\onedesk\\tailscale\\`） | 同左（`…/onedesk/tailscale/`） |\n| 日志 | `C:\\ProgramData\\onedesk\\logs\\` | `/Library/Logs/onedesk/` |\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 每个数据文件都在 `docs/system/data-dictionary.md` 登记：文件、每个字段的含义、取值范围、单位、归属模块 | 工具：`tools/check/data_dict.py` 对比 `src/svc/config/` 里的结构体字段 |\n| 字段名用小写加下划线，用词来自术语表 | 工具：data_dict.py；用词靠评审 |\n| 每个文件顶层有 `schema_version`；读到旧版本时按顺序跑迁移函数升级，迁移只加不删；读到更新的版本时只读不写并提示升级 | 工具：data_dict.py 检查每个版本都有迁移函数；组件测试 |\n| 写文件用“写临时文件再改名”，断电不会写坏一半 | 评审 + 组件测试 |\n| 私钥、证书不以明文落盘；组网密钥不出 tailscaled 的状态目录 | 评审 + gitleaks |\n| 时间统一存 UTC 的 RFC 3339 字符串 | 评审 |\n| 卸载时默认保留配置（重装后配对不丢），提供“彻底删除”选项 | 验收测试 |\n| 服务的数据目录只允许系统账户和管理员写 | 安装脚本设置权限 + 评审 |\n", "src": "docs/standards/database.md"}, {"id": "standards-component", "title": "组件设计规范", "meta": {"group": "工程规范", "num": "\"09\"", "summary": "QML 组件分基础、业务、页面三层；命名、属性、状态归属和拆分规则。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart TD\n    A[\"页面<br/>src/ui/pages\"]:::start --> B[\"业务组件<br/>DeviceRow、ConnectionPath…\"]:::step\n    B --> C[\"基础组件<br/>OdButton、OdStatus、OdSwitch…\"]:::step\n    C --> D[\"Theme 令牌\"]:::step\n```\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 三层：基础组件（`src/ui/base/`，名字以 `Od` 开头，如 `OdButton`）、业务组件（`src/ui/<模块>/`，业务名词，如 `DeviceRow`、`ConnectionPath`）、页面（`src/ui/pages/`，以 `Page` 结尾） | 工具：qml_imports.py 检查命名和目录 |\n| 组件名用名词，文件名和组件名一致 | 工具：qml_imports.py |\n| 基础组件不含业务词，不调视图模型；业务组件可以读视图模型 | 工具：qml_imports.py |\n| 状态归属：服务器状态（设备、会话、分享）在 C++ 视图模型；纯界面状态（展开、悬停）在组件内部 | 评审 |\n| 属性写类型和注释；对外 `signal` 用过去式或动词（`connectRequested`） | 工具：qmllint + comments.py |\n| 一个组件超过 200 行就拆 | 工具：qml_imports.py 报警 |\n| 基础组件的每个状态（默认、悬停、按下、焦点、不可用、加载）都在样式页里有对应样子 | 评审（对照 styleguide.html） |\n", "src": "docs/standards/component.md"}, {"id": "standards-feature-design", "title": "功能设计规范", "meta": {"group": "工程规范", "num": "\"10\"", "summary": "功能地图、页面清单、角色权限表、流程图和状态规则的写法，按 specs/001 的需求说明为样板。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"新需求\"]:::start --> B[\"功能地图：模块、功能、阶段、需求编号\"]:::step\n    B --> C[\"页面清单：入口、谁用、能做什么\"]:::step\n    C --> D[\"角色 × 能力 权限表\"]:::step\n    D --> E[\"流程图含异常分支 + 状态规则\"]:::step\n```\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| 功能地图按模块分组（安装、组网、被控、设备、连接、分享、兜底、安全、兼容、发布），每个功能标阶段和需求编号 | 评审 |\n| 页面清单写入口、谁用、能做什么；新增页面先进清单再做原型 | 评审 |\n| 权限写成“能力 × 角色”表，角色只有三个：本机主人、被分享人、被控电脑前的人；新增角色是单向门 | 评审 |\n| 流程图只用六种样式（start、step、decide、branch、cond、gate），主流程不画回边，异常走 branch | 工具：devflow 集合页面构建检查 |\n| 涉及时间的规则写成数字（10 秒、60 秒、5 分钟 3 次），并写清从什么时候开始算 | 评审（第 1 步无上下文评审） |\n| 每条验收标准写成“给定…当…那么…”，能被测试人员客观判定 | 评审 |\n", "src": "docs/standards/feature-design.md"}, {"id": "standards-git-release", "title": "提交与发布规范", "meta": {"group": "工程规范", "num": "\"11\"", "summary": "分支、提交信息、子模块、版本号、发布和回滚。代码托管在 GitHub 私有仓库，Win、Mac 安装包由 GitHub Actions 构建（D-S2-7）。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"功能分支\"]:::start --> B[\"提交前检查\"]:::step\n    B --> C[\"PR：CI 跑 Win + Mac 构建和测试\"]:::step\n    C --> D([\"全绿才合并 main\"]):::gate\n    D --> E[\"打标签 vX.Y.Z\"]:::step\n    E --> F[\"CI 出 Win、Mac 安装包 + 源码包\"]:::step\n```\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| `main` 只接受 PR 合并；功能分支名 `r-003-share`、修复 `f-012-xxx` | 工具：GitHub 分支保护 |\n| 提交信息：`类型(模块): 做了什么`，正文写为什么，引用需求编号；类型用 feat、fix、docs、test、refactor、build、upstream | 工具：commit-msg 检查（`tools/check/commit_msg.py`） |\n| 一个提交只做一件事；改上游子模块的提交单独一个，类型 `upstream` | 评审 + upstream_patches.py |\n| 合并前 CI 全绿：Win 构建、Mac 构建、全部测试、全部检查 | 工具：GitHub 分支保护的必需检查 |\n| 版本号 `主.次.修订`；设备间协议版本单独管理（api.md） | 评审 |\n| 每次发布在 `CHANGELOG.md` 写：版本、改动、已知问题、回滚办法 | 评审 |\n| 发布产物：Win 安装包、Mac 安装包、对应提交的完整源码包（含子模块），满足 GPL（R-015） | 工具：发布工作流 |\n| 不用 `git push --force` 改 main 的历史；子模块分叉的 `onedesk` 分支变基后用 `--force-with-lease`，并在 PATCHES.md 记录 | 评审 |\n", "src": "docs/standards/git-release.md"}, {"id": "standards-deploy", "title": "打包、安装与更新规范", "meta": {"group": "工程规范", "num": "\"12\"", "summary": "桌面软件没有服务器部署，这份规范管安装包、系统服务注册、签名、自动更新和回滚。替代 Web 栈的 Docker 部署规范。"}, "md": "\n## 流程图\n\n```mermaid\nflowchart LR\n    A[\"CI 构建三个组件\"]:::start --> B[\"打安装包<br/>Win：MSI　Mac：pkg\"]:::step\n    B --> C[\"自签名证书签名（D-09）\"]:::step\n    C --> D[\"安装：注册系统服务<br/>Win 服务 / Mac LaunchDaemon\"]:::step\n    D --> E[\"首次向导\"]:::step\n    E --> F([\"实测清单通过才发布\"]):::gate\n```\n\n## 规则\n\n| 规则 | 执行方式 |\n|---|---|\n| Win 用 MSI（WiX），Mac 用 pkg；一个安装包装全部三个组件和 wintun.dll（原样分发，不改名） | 工具：打包脚本 + 文件白名单 |\n| 安装包体积 Win、Mac 各不超过 200 MB（R-001） | 工具：CI 检查产物大小 |\n| 用固定的自签名证书签名（D-09）；证书私钥只在 GitHub Actions 的加密密钥里，不进仓库 | 工具：gitleaks + 评审 |\n| Win：组网服务注册为 Windows 服务（自动启动）；Mac：组网服务注册为 LaunchDaemon，主界面为登录项 | 验收测试（R-011） |\n| 安装时检测 Tailscale 官方客户端，在运行就提示退出（D-11） | 验收测试 |\n| 升级前保留配置和状态文件；新版本按 schema_version 迁移（database.md） | 组件测试 + 验收测试（R-014） |\n| 每个版本都能回到上一版：保留上一版安装包，降级时配置文件只读不写（database.md） | 发布清单 |\n| 发布前在真机上跑一遍 `specs/` 里的实测清单（Win 本机、用户的 Mac），结果写进 evidence.md | 评审（核验台“代码”阶段） |\n| 运维手册 `docs/system/runbook.md`：安装、升级、回滚、日志位置、常见故障（中继、黑屏、权限丢失、过期） | 评审 |\n| 崩溃日志只存在本机；1→2 阶段要收集时先征得本人同意（演进路线） | 评审 |\n", "src": "docs/standards/deploy.md"}]</script>
+<script id="site-data" type="application/json">{"title": "一体远控", "subtitle": "", "mark": "一", "root_rel": "../../"}</script>
+<script id="review-data" type="application/json">{"stages": [{"id": "req", "title": "需求与演进路线", "gate": "需求", "files": ["specs/001-一体化远控/spec.md", "docs/system/roadmap.md"], "note": "需求说明写了 19 条需求（R-001～R-019）、8 个已定决定（D-01～D-08，来自对话里两轮问答）和演进路线三阶段。无上下文评审提了 15 条问题，全部采纳（见需求说明末尾「评审记录」），其中新增 R-016～R-019。D-02 源码级合并是你选的（我推荐的是外壳整合），评审后写明“一个软件”指一个安装包和一套界面，运行时至少分三部分。组网嵌入方式等 4 件事要在技术选型时做实验才能定，列在「待实验验证」。", "checks": ["背景里的倒推稿写的是你真正的痛点，「怎么算成功」的数字（10 分钟装好、5 秒出画面、延迟 ≤ 60 毫秒）可以接受", "15 条需求的优先级对，没有漏掉你常用的场景", "R-006 跨人分享的 6 条规则（60 秒无人响应自动拒绝、不抢占、收回 10 秒内断开）符合你的预期", "「不做什么」能接受（iPhone、手柄、文件传输第一阶段都不做）", "D-01～D-08 和你在对话里选的一致", "演进路线的三个阶段和升级门槛符合打算", "术语表里的叫法是你平时的说法"], "questions": [{"id": "Q9", "text": "安装包签名怎么做？", "options": ["固定自签名证书（免费），不做苹果公证", "完全不签名", "买正式证书并做苹果公证（每年几百到上千元）"], "recommended": "固定自签名证书（免费），不做苹果公证", "why": "Mac 的屏幕录制授权绑定在签名上，不签名每次升级都要人到 Mac 前重新授权；固定证书能保住授权又不花钱", "answer": "固定自签名证书（免费），不做苹果公证", "written": true}, {"id": "Q10", "text": "软件叫什么名字？（会进安装包和代码）", "recommended": "一体远控（代码命名 onedesk），发布前可再改", "why": "名字不影响开发，先定个工作名", "answer": "一体远控（代码命名 onedesk），发布前可再改", "written": true}, {"id": "Q11", "text": "电脑上已经装了 Tailscale 官方客户端时怎么办？", "options": ["先按“检测到就提示退出官方客户端”设计，实验证明能并存再放开", "直接要求并存"], "recommended": "先按“检测到就提示退出官方客户端”设计，实验证明能并存再放开", "why": "系统网卡方式下两者会抢同一段地址，并存还没验证", "answer": "先按“检测到就提示退出官方客户端”设计，实验证明能并存再放开", "written": true}, {"id": "Q12", "text": "Win 控制 Mac 时兜底远程桌面怎么办？（Windows 没有自带的 Mac 屏幕共享客户端）", "options": ["软件里内置一个简单的屏幕共享（VNC）查看器，只用于兜底", "不支持，这个组合没有兜底"], "recommended": "软件里内置一个简单的屏幕共享（VNC）查看器，只用于兜底", "why": "附件的主场景就是 Win 控制 Mac，Mac 被控端最需要兜底", "answer": "软件里内置一个简单的屏幕共享（VNC）查看器，只用于兜底", "written": true}, {"id": "Q13", "text": "剪贴板同步和多显示器切换做不做？", "options": ["都做（文本剪贴板双向同步；控制窗口菜单里切显示器）", "只做剪贴板", "只做多显示器", "都不做"], "recommended": "都做（文本剪贴板双向同步；控制窗口菜单里切显示器）", "why": "办公最常用复制粘贴；接双屏的办公电脑很常见", "answer": "都做（文本剪贴板双向同步；控制窗口菜单里切显示器）", "written": true}], "available": true, "passed_at": "2026-12-07 23:58", "fingerprint": "47ba22aaac24c62895d405b02bfccb189c7d9414", "gate_before": {"需求": null}, "writeback": {"at": "2026-12-07 23:57", "files": ["specs/001-一体化远控/spec.md"], "diff": "--- specs/001-一体化远控/spec.md\n+++ specs/001-一体化远控/spec.md\n@@ -141,3 +141,3 @@\n | R-006 | 0→1 | 跨人分享与首次允许 | 必须 | 见补充说明的 6 条 | 有 | R-005 |\n-| R-007 | 0→1 | 远程控制会话 | 必须 | 给定已连上，那么能看到画面、听到声音、用键鼠操作；默认 1080p60、推被控端的主显示器；Mac 被控端有声音且不另装虚拟声卡；窗口里能调分辨率、帧率、码率并断开；文字清晰：1080p、默认码率下被控端 100% 缩放的 12 号字能逐字辨认 | 无 | R-005 |\n+| R-007 | 0→1 | 远程控制会话 | 必须 | 给定已连上，那么能看到画面、听到声音、用键鼠操作；默认 1080p60、推被控端的主显示器；Mac 被控端有声音且不另装虚拟声卡；窗口里能调分辨率、帧率、码率、切换显示器并断开；在一端复制的文本 2 秒内能在另一端粘贴；文字清晰：1080p、默认码率下被控端 100% 缩放的 12 号字能逐字辨认 | 无 | R-005 |\n | R-008 | 0→1 | 连接方式显示与处理提示 | 必须 | 给定列表中或会话中的在线电脑，那么显示“直连 / 中继”；为中继时点开能看到可能原因和处理步骤（放行 UDP 41641、确认 IPv6、光猫防火墙）；处理后点“重新检测”，10 秒内更新结果，不用重启软件 | 无 | R-004 |\n@@ -169,3 +169,3 @@\n   度量：分享到首次连上的时间。\n-- **R-007**：办公用途（D-06）。测延迟：控制端和被控端屏幕同时显示毫秒计时器，用手机高速录像拍两块屏，读差值，测 20 次取中位数。断流定义：画面冻结 ≥ 1 秒或会话断开；直连、上行 30 Mbps 时连续 30 分钟断流 0 次。Mac 声音靠系统屏幕采集录系统声音，替代 BlackHole（S2 做最小实验）。多显示器只推主显示器，切换和剪贴板见 Q13。\n+- **R-007**：办公用途（D-06）。测延迟：控制端和被控端屏幕同时显示毫秒计时器，用手机高速录像拍两块屏，读差值，测 20 次取中位数。断流定义：画面冻结 ≥ 1 秒或会话断开；直连、上行 30 Mbps 时连续 30 分钟断流 0 次。Mac 声音靠系统屏幕采集录系统声音，替代 BlackHole（S2 做最小实验）。默认推主显示器，控制窗口菜单里可切换（D-13）；文本剪贴板双向同步（D-13）。\n - **R-008**：度量：直连会话占比。\n@@ -177,3 +177,3 @@\n   | Mac | 系统自带屏幕共享 | 需另装微软 Windows App（提示并给下载链接） | 不支持：系统没有远程桌面服务 |\n-  | Win | Q12 决定 | 系统自带远程桌面（mstsc） | 不支持：系统没有远程桌面服务 |\n+  | Win | 软件内置的屏幕共享查看器（D-12） | 系统自带远程桌面（mstsc） | 不支持：系统没有远程桌面服务 |\n \n@@ -207,9 +207,9 @@\n \n-**待确认问题：**（已放进核验台「需求与演进路线」阶段）\n-\n-- **Q9**：安装包签名怎么做？推荐：第一阶段用一个固定的自签名证书签名（免费），不做苹果公证，写清首次打开的绕过办法。理由：Mac 的屏幕录制、辅助功能授权绑定在签名上，完全不签名的话每次升级授权都会失效，无人值守的 Mac 会黑屏；固定证书能保住授权，又不花钱。\n-- **Q10**：软件叫什么名字？推荐：先用工作名“一体远控”（代码命名 `onedesk`），发布前再改。理由：名字不影响开发，但会进安装包和代码。\n-- **Q11**：电脑上已经装了 Tailscale 官方客户端时怎么办？推荐：先按“安装时检测到就提示退出官方客户端”设计，S2 实验证明能并存再放开。理由：系统网卡方式下两者会抢同一段地址，并存未经验证。\n-- **Q12**：Win 控制 Mac 时兜底远程桌面怎么办（Windows 没有自带的 Mac 屏幕共享客户端）？推荐：软件里内置一个简单的屏幕共享（VNC）查看器，只用于兜底。理由：附件里的主场景就是 Win 控制 Mac，Mac 被控端恰恰是最需要兜底的（上游曾标为实验性）。\n-- **Q13**：剪贴板同步和多显示器切换做不做？推荐：文本剪贴板双向同步做（应该），多显示器切换做（应该，在控制窗口菜单里切）。理由：办公用途（D-06）最常用的就是复制粘贴；接双屏的办公电脑很常见。\n+- **D-09 签名**：第一阶段用一个固定的自签名证书签安装包（免费），不做苹果公证，写清首次打开的绕过办法；固定证书保住 Mac 的屏幕录制、辅助功能授权，升级后不失效。（2026-12-07 核验台，推荐答案）\n+- **D-10 名称**：工作名“一体远控”，代码命名 `onedesk`，发布前可再改。（2026-12-07 核验台，推荐答案）\n+- **D-11 与官方客户端**：先按“安装时检测到 Tailscale 官方客户端就提示退出”设计，S2 实验证明能并存再放开。（2026-12-07 核验台，推荐答案）\n+- **D-12 Win 控制 Mac 的兜底**：软件内置一个简单的屏幕共享（VNC）查看器，只用于兜底远程桌面。（2026-12-07 核验台，推荐答案）\n+- **D-13 剪贴板和多显示器**：都做。文本剪贴板双向同步；控制窗口菜单里切换被控端的显示器。（2026-12-07 核验台，推荐答案）\n+\n+**待确认问题：** 无。\n \n@@ -217,3 +217,3 @@\n \n-- 组网嵌入方式：内嵌节点（tsnet）还是系统网卡；系统自带远程桌面能否访问 100.x；能否和官方客户端并存（R-002、R-010、Q11）。\n+- 组网嵌入方式：内嵌节点（tsnet）还是系统网卡；系统自带远程桌面能否访问 100.x；能否和官方客户端并存（R-002、R-010、D-11）。\n - Mac 不装 BlackHole 能否录到系统声音（R-007）。\n@@ -253,5 +253,5 @@\n 2026-12-07 无上下文评审提出 15 条（严重 4、一般 10、建议 1），全部采纳：\n-- 组网嵌入方式先实验（背景、待实验验证、Q11）；\n+- 组网嵌入方式先实验（背景、待实验验证、D-11）；\n - 至少三部分运行（背景、D-02）；\n-- 兜底远程桌面矩阵（R-010、Q12）；\n+- 兜底远程桌面矩阵（R-010、D-12）；\n - FileVault 和防睡眠（R-011、R-016）；\n@@ -261,3 +261,3 @@\n - 新增断网重连（R-018）、R-008 加时限；\n-- 剪贴板和多显示器（R-007、Q13）；\n+- 剪贴板和多显示器（R-007、D-13）；\n - 测量方法（背景、R-005、R-007）；\n@@ -265,3 +265,3 @@\n - 设备列表过滤（R-004）；\n-- 签名与 Mac 授权（Q9、R-014）；\n+- 签名与 Mac 授权（D-09、R-014）；\n - iPhone PIN（R-019）；"}, "status": "passed", "resolved": ["docs/system/roadmap.md", "specs/001-一体化远控/spec.md"], "live_fingerprint": "47ba22aaac24c62895d405b02bfccb189c7d9414", "missing": [], "unanswered": [], "answers_pending": false, "current": false}, {"id": "stack", "title": "技术栈与设计系统", "gate": "系统层", "files": ["docs/adr/0001-技术栈.md", "docs/system/design-system.md", "docs/system/design-system/"], "embeds": [{"title": "样式页", "path": "docs/system/design-system/styleguide.html"}, {"title": "风格样张", "path": "docs/system/design-system/samples.html"}], "note": "技术栈（ADR 0001）：一个仓库放三个上游的分叉源码，各用原生工具链从源码构建，打成一个安装包；运行时三部分——组网服务（Go，tailscaled 源码 + 守护 + 设备间协议）、推流进程（Sunshine 分叉）、主界面（moonlight-qt 分叉，Qt 6 QML）。调研发现 Sunshine 在 Windows 只能用 MinGW、moonlight-qt 只能用 MSVC，所以不硬合成一个程序（方案 B 打分 2.60，推荐方案 A 4.10）。组网用 tailscaled 系统网卡，因为内嵌方式 tsnet 让系统远程桌面连不到 100.x。跨人分享改为打开 Tailscale 后台分享页，不在软件里存 API 密钥。4 个实验里 3 个已由调研回答，剩下的（Mac 屏幕录制周期弹窗、免 PIN 预置证书、本机构建）在 S5 骨架阶段实测。视觉风格（按你说的“高级感、苹果风、动效丰富”重做）：3 个苹果系样张，都是完整主窗口、可以点：A macOS Sequoia 原生（推荐）、B visionOS 空间玻璃、C Pro 石墨。招牌元素是检查器里的电脑渲染图和实时连接路径（直连一条直线，中继绕经云节点）；点「连接」后远程画面从渲染图放大到整个窗口。苹果系统色做小字时对比度不够，文字用色已按 WCAG AA 调深。", "checks": ["ADR 0001 的方案 A（单仓多组件、三部分运行）能接受；它是“一个安装包、一套界面”，不是一个 exe", "D-S2-6：跨人分享时要在 Tailscale 后台点一次，软件不存 API 密钥，能接受", "代价能接受：Windows 上要装 MSYS2、Visual Studio C++、Qt 6.11、Go 四套工具；和官方 Tailscale 客户端不能同时开", "风格样张：三个都点一点（选设备、点「连接」、按 Esc 断开、A 切深色），选一个（推荐 A）", "样式页：组件和状态文字（直连、经中继、推流异常…）是你平时会说的话，动效的量合适"], "available": true, "passed_at": "2026-12-08 00:20", "fingerprint": "c12c287c43f33b6602ced773de2ca35b1fe12101", "questions": [{"id": "Q14", "text": "选哪个视觉风格？（第二版，苹果风）", "options": ["A macOS Sequoia 原生", "B visionOS 空间玻璃", "C Pro 石墨"], "recommended": "A macOS Sequoia 原生", "why": "最接近苹果自己会做的工具；Mac、Windows 都能用系统材质，像原生软件；B 的大面积实时模糊在 Windows 上耗显卡", "answer": "A macOS Sequoia 原生", "written": true}, {"id": "Q15", "text": "Mac 版在哪里构建？（苹果要求在 Mac 上编译）", "options": ["用我的苹果电脑构建，AI 给脚本我在 Mac 上运行", "把代码放到 GitHub 私有仓库，用 GitHub Actions 的 Mac 机器构建"], "recommended": "把代码放到 GitHub 私有仓库，用 GitHub Actions 的 Mac 机器构建", "why": "构建自动化、可重复，AI 能直接看到构建日志；私有仓库每月有免费的 Mac 构建分钟数（以 GitHub 当前政策为准）", "answer": "把代码放到 GitHub 私有仓库，用 GitHub Actions 的 Mac 机器构建", "written": true}, {"id": "Q16", "text": "本机缺 Go、CMake/MSYS2、Visual Studio 的 C++ 组件、Qt 6.11，怎么装？", "options": ["我自己装，AI 给我一份清单和命令", "允许 AI 用 winget 等命令代装（每装一个前确认）"], "recommended": "我自己装，AI 给我一份清单和命令", "why": "装开发工具会改系统，由你决定装在哪、装哪些", "answer": "允许 AI 用 winget 等命令代装（每装一个前确认）", "written": true}], "gate_before": {"系统层": null}, "writeback": {"at": "2026-12-08 00:20", "files": ["docs/adr/0001-技术栈.md"], "diff": "--- docs/adr/0001-技术栈.md\n+++ docs/adr/0001-技术栈.md\n@@ -5,3 +5,3 @@\n summary: 一个仓库里放三个上游的分叉源码，各用原生工具链从源码构建，打成一个安装包；运行时分为组网服务（Go，含守护和设备间协议）、推流进程（Sunshine 分叉）、主界面（moonlight-qt 分叉，Qt/QML）。\n-状态: 待「系统层」卡口确认\n+状态: 已确认（2026-12-08 系统层卡口）\n 日期: 2026-12-08\n@@ -46,3 +46,7 @@\n \n-**D-S2-7 构建与验证环境：** Windows 版在本机构建；Mac 版需要一台 Mac（用户的苹果电脑）或 GitHub Actions 的 macOS 机器构建（见核验台问题）。\n+**D-S2-7 构建与验证环境：** Windows 版在本机构建；Mac 版放到 GitHub 私有仓库，用 GitHub Actions 的 macOS 机器构建，AI 直接看构建日志。Mac 上的实测（权限、屏幕录制周期弹窗 E3）仍要在用户的苹果电脑上跑。（2026-12-08 核验台 Q15，推荐答案）\n+\n+**D-S2-8 视觉风格：** 风格 A「macOS Sequoia 原生」，深浅跟随系统，见 `docs/system/design-system.md`。（2026-12-08 核验台 Q14，推荐答案；第一版 wx-theme 暗色被用户否掉）\n+\n+**D-S2-9 本机工具链：** 由 AI 用 winget 等命令代装 Go、MSYS2（含 CMake、Ninja）、Visual Studio 的 C++ 组件、Qt 6.11；**每装一个前先向用户确认**（名称、来源、大小）。（2026-12-08 核验台 Q16，用户选定；推荐的是用户自己装）\n "}, "changed_reason": "通过后文件改过", "status": "changed", "resolved": ["docs/adr/0001-技术栈.md", "docs/system/design-system.md", "docs/system/design-system/samples.html", "docs/system/design-system/styleguide.html", "docs/system/design-system/tokens.json"], "live_fingerprint": "615097d556e4cf4f37cbf3db0dd40ea3a96b1df2", "missing": [], "unanswered": [], "answers_pending": false, "current": true}, {"id": "ui", "title": "UI 核验", "gate": "", "files": ["specs/001-一体化远控/prototype/"], "embeds": [{"title": "可点击原型", "path": "specs/001-一体化远控/prototype/index.html"}], "note": "原型有几个页面，控制台能切哪些状态。这一阶段只看样子和导航。", "checks": ["观感、信息密度、字号舒服", "导航清楚", "出错、离线、空数据的提示说清了怎么办", "暗色和手机预览能用"], "available": false, "locked_reason": "3a 原型做完后开放", "passed_at": "", "fingerprint": "", "status": "locked", "resolved": [], "live_fingerprint": "da39a3ee5e6b4b0d3255bfef95601890afd80709", "missing": [], "unanswered": [], "answers_pending": false, "current": false}, {"id": "func", "title": "功能核验", "gate": "原型", "files": ["specs/001-一体化远控/prototype/", "specs/001-一体化远控/spec.md"], "embeds": [{"title": "可点击原型", "path": "specs/001-一体化远控/prototype/index.html"}], "note": "按用户平时的用法列几条要走的路径，每条写清在哪个页面做什么。", "checks": ["主流程一条一条写，用户照着点"], "available": false, "locked_reason": "3a 原型做完后开放", "passed_at": "", "fingerprint": "", "status": "locked", "resolved": ["specs/001-一体化远控/spec.md"], "live_fingerprint": "c30491662d237434e718fc01b1fcbffd3f1bc31c", "missing": [], "unanswered": [], "answers_pending": false, "current": false}, {"id": "db", "title": "本机数据与配置", "gate": "", "files": ["specs/001-一体化远控/db/", "docs/system/data-dictionary.md", "docs/system/glossary.md"], "inline": [{"title": "全部表和字段", "path": "docs/system/data-dictionary.md", "section": "张表", "unit": "个字段"}], "note": "桌面软件没有服务器数据库，这一阶段看本机配置、设备状态、分享记录的结构和存放位置。", "checks": ["每条和表结构有关的单向门决定（D-xx）各写一条", "术语表里的业务词是你平时的叫法，「不要叫成」那一列你同意不用"], "available": false, "locked_reason": "3c 本机数据设计做完后开放", "passed_at": "", "fingerprint": "", "status": "locked", "resolved": ["docs/system/data-dictionary.md", "docs/system/glossary.md"], "live_fingerprint": "55c5fd5b07c8a359e35cf1c38bbeebcfce8e1630", "missing": [], "unanswered": [], "answers_pending": false, "current": false}, {"id": "design", "title": "接口、安全与单向门", "gate": "单向门", "files": ["specs/001-一体化远控/design.md"], "note": "看设计文档的「接口」「安全设计」「单向门清单」；独立评审提了几个问题、怎么处理的。", "checks": ["单向门清单逐条看过，不同意的说改成什么", "安全设计没有漏掉担心的情况"], "available": false, "locked_reason": "第 3 步设计评审做完后开放", "passed_at": "", "fingerprint": "", "status": "locked", "resolved": [], "live_fingerprint": "da39a3ee5e6b4b0d3255bfef95601890afd80709", "missing": [], "unanswered": [], "answers_pending": false, "current": false}, {"id": "code", "title": "代码与实测证据", "gate": "", "files": ["src/", "specs/001-一体化远控/evidence.md", "specs/001-一体化远控/evidence/", "specs/001-一体化远控/release.md"], "requires": ["specs/001-一体化远控/evidence.md", "specs/001-一体化远控/evidence/"], "inline": [{"title": "逐条实测", "path": "specs/001-一体化远控/evidence.md", "section": "条验收", "placeholder": "搜需求编号、结果或说明"}], "note": "程序真正跑起来后逐条实测的结果在下面，点一行看步骤、截图和日志；单测全绿不算完成。第 7 步审查：发现几个问题（每个都有复现命令）、怎么处理的，没发现就写“没有发现问题”；改动说明在 release.md。", "checks": ["每条验收标准都有实测记录，截图里的结果就是你要的", "标“不通过”的都已修好重测", "审查发现的问题都有复现命令，都处理了", "改动说明看得懂"], "available": false, "locked_reason": "第 7 步审查做完后开放", "passed_at": "", "fingerprint": "", "status": "locked", "resolved": ["src/svc/cmd/onedesk-svc/main.go", "src/svc/config/store.go", "src/svc/config/store_test.go", "src/svc/daemon/policy.go", "src/svc/daemon/policy_test.go", "src/svc/go.mod", "src/svc/logx/log.go", "src/svc/logx/log_test.go", "src/svc/timing/timing.go"], "live_fingerprint": "8f1e3288d177d5d088c5efca653771e3a1ba2813", "missing": ["specs/001-一体化远控/evidence.md", "specs/001-一体化远控/evidence/"], "unanswered": [], "answers_pending": false, "current": false}, {"id": "release", "title": "上线", "gate": "上线", "files": ["specs/001-一体化远控/release.md"], "note": "上线计划：怎么发、怎么回滚、上线后看哪些指标。", "checks": ["回滚办法可行", "上线时间合适"], "available": false, "locked_reason": "第 8 步写完上线计划后开放", "passed_at": "", "fingerprint": "", "status": "locked", "resolved": [], "live_fingerprint": "da39a3ee5e6b4b0d3255bfef95601890afd80709", "missing": [], "unanswered": [], "answers_pending": false, "current": false}], "current": "stack", "passed": 1, "available": 2}</script>
+<script type="module">
+const DOCS = JSON.parse(document.getElementById('docs-data').textContent);
+const SITE = JSON.parse(document.getElementById('site-data').textContent);
+const single = DOCS.length === 1;
+if (single) document.body.classList.add('single');
+
+// 离线可用：build.py 会把 vendor/ 里的 marked、mermaid 复制到页面旁边。
+// 用普通 <script> 加载本地文件，因为浏览器禁止 file:// 页面加载本地 ES 模块。
+const CDN = 'https://cdn.jsdelivr.net/npm/';
+const loadScript = src => new Promise((ok, fail) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+});
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, fail) => setTimeout(() => fail(new Error('超时')), ms))]);
+// Markdown 解析器先用本地副本（快、不依赖网络），没有再从网上取
+await loadScript('vendor/marked.min.js').catch(() => loadScript(CDN + 'marked@12.0.2/marked.min.js'));
+
+// 流程图优先在线加载 ES 模块版，为了用 ELK 布局（连线横平竖直、自动避让，比默认布局整齐）；
+// ELK 只有模块版，离线时无法使用。断网或网络慢（8 秒）就退回本地副本和默认布局，页面照样能看。
+let mermaid, layout = 'dagre';
+try {
+  mermaid = (await withTimeout(import(CDN + 'mermaid@12.4.1/dist/mermaid.esm.min.mjs'), 8000)).default;
+  try {
+    const elk = (await withTimeout(import(CDN + '@mermaid-js/layout-elk@1.0.2/dist/mermaid-layout-elk.esm.min.mjs'), 8000)).default;
+    mermaid.registerLayoutLoaders(elk);
+    layout = 'elk';
+  } catch (e) { console.warn('ELK 布局加载失败，使用默认布局', e); }
+} catch (e) {
+  console.warn('在线流程图库加载失败，改用本地副本', e);
+  await loadScript('vendor/mermaid.min.js');
+  mermaid = window.mermaid;
+}
+
+const FONT = '"Inter","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif';
+mermaid.initialize({
+  startOnLoad: false, theme: 'base', securityLevel: 'loose', layout,
+  elk: { nodePlacementStrategy: 'BRANDES_KOEPF', mergeEdges: false, cycleBreakingStrategy: 'GREEDY' },
+  themeVariables: {
+    fontFamily: FONT, fontSize: '14px',
+    primaryColor: '#f3f1ff', primaryBorderColor: '#7c6ff0', primaryTextColor: '#2a2550',
+    lineColor: '#9e9bb4', textColor: '#3a3846',
+    clusterBkg: '#fafafc', clusterBorder: '#e4e2ee', edgeLabelBackground: '#ffffff'
+  },
+  // 直线连线：linear 让每段都是直线，配合 ELK 的正交走线就是横平竖直的折线
+  flowchart: { curve: 'linear', padding: 14, nodeSpacing: 40, rankSpacing: 50, htmlLabels: true, useMaxWidth: true },
+  er: { useMaxWidth: true }
+});
+// 统一的节点样式，文档里直接写 :::step / branch / gate / cond / start / decide
+const CLASSDEFS = `
+classDef step fill:#f3f1ff,stroke:#7c6ff0,stroke-width:1.2px,color:#2a2550
+classDef branch fill:#eaf7f1,stroke:#2e9e77,stroke-width:1.2px,color:#11513c
+classDef gate fill:#fff5e3,stroke:#e0a030,stroke-width:1.2px,color:#7a4b00
+classDef cond fill:#ffffff,stroke:#a5a3b5,stroke-width:1.2px,stroke-dasharray:5 4,color:#55536a
+classDef start fill:#f4f4f7,stroke:#c9c8d3,stroke-width:1.2px,color:#3a3946
+classDef decide fill:#ffffff,stroke:#a5a3b5,stroke-width:1.2px,color:#3a3946
+classDef warn fill:#fdecec,stroke:#d0453a,stroke-width:1.2px,color:#7a1f17`;
+const LEGEND = '<div class="legend">'
+  + '<span><i style="background:#f3f1ff;border-color:#7c6ff0"></i>主流程</span>'
+  + '<span><i style="background:#eaf7f1;border-color:#2e9e77"></i>按类型分流</span>'
+  + '<span><i style="background:#fff;border-color:#a5a3b5;border-style:dashed"></i>按条件触发</span>'
+  + '<span><i style="background:#fff5e3;border-color:#e0a030"></i>卡口</span></div>';
+
+const META_SKIP = new Set(['group', 'num', 'title', 'summary']);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// HTML 片段转纯文字（给悬停提示 title 用）
+const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.trim(); };
+
+function buildNav() {
+  let html = '<div class="brand"><div class="brand-mark">' + esc(SITE.mark) + '</div><div><div class="brand-name">'
+    + esc(SITE.title) + '</div><div class="brand-sub">' + esc(SITE.subtitle) + '</div></div></div>';
+  let group = null;
+  for (const d of DOCS) {
+    if (d.meta.group && d.meta.group !== group) { group = d.meta.group; html += '<div class="nav-group">' + esc(group) + '</div>'; }
+    html += '<a class="nav-item" href="#' + d.id + '" data-id="' + d.id + '"><span class="nav-num">'
+      + esc(d.meta.num || '·') + '</span><span>' + esc(d.title) + '</span></a>';
+  }
+  html += '<div class="side-actions"><button class="btn" data-pdf="all">导出完整手册 PDF</button></div>';
+  document.getElementById('side').innerHTML = html;
+}
+
+function head(d, withActions) {
+  const m = d.meta;
+  let h = '<header class="page-head">';
+  if (m.group) h += '<div class="crumb">' + esc(SITE.title) + '<span class="dot"></span>' + esc(m.group) + '</div>';
+  h += '<div class="title-row">' + (m.num ? '<span class="title-num">' + esc(m.num) + '</span>' : '') + '<h1>' + esc(d.title) + '</h1></div>';
+  if (m.summary) h += '<p class="lead">' + esc(m.summary) + '</p>';
+  const cards = Object.entries(m).filter(([k]) => !META_SKIP.has(k));
+  if (cards.length) {
+    h += '<div class="meta">' + cards.map(([k, v]) =>
+      '<div class="meta-card' + (k === '卡口' ? ' gate' : '') + '"><div class="meta-k">' + esc(k) + '</div><div class="meta-v">' + esc(v) + '</div></div>').join('') + '</div>';
+  }
+  if (withActions && !single) h += '<div class="head-actions"><button class="btn" data-pdf="page">导出本页 PDF</button> '
+    + '<button class="btn" data-pdf="all">导出完整手册 PDF</button><span class="pdf-status"></span></div>';
+  return h + '</header>';
+}
+
+// 段落里连着写的几个要点拆成一行一条：一段里埋着 (a)(b)(c)(d) 四五个要点时，挤在一起很难看清。
+// 只认从第一个开始、按顺序出现的序号（a→b→c、1→2→3），至少两个才拆，所以“(见 R-020)”“f(1)”这类不会误拆；
+// 在 code、链接、加粗里面的序号也不拆。
+const ENUMS = [
+  { re: /[（(]([a-z])[)）]/g, nth: m => m.charCodeAt(0) - 97, label: m => m },
+  { re: /[（(](\d{1,2})[)）]/g, nth: m => +m - 1, label: m => m },
+  { re: /([①-⑳])/g, nth: m => m.charCodeAt(0) - 0x2460, label: m => String(m.charCodeAt(0) - 0x245f) },
+  { re: /(?<![\w.（(])(\d{1,2})[)）]/g, nth: m => +m - 1, label: m => m },
+];
+const BLOCK_CHILD = 'p,ul,ol,div,table,pre,blockquote,figure,details';
+function tagDepth(s) {
+  let d = 0;
+  for (const t of s.matchAll(/<(\/?)(\w+)[^>]*>/g)) if (!/^(br|wbr|img|input|col)$/i.test(t[2])) d += t[1] ? -1 : 1;
+  return d;
+}
+function splitEnum(node) {
+  if (node.querySelector(BLOCK_CHILD)) return;
+  const html = node.innerHTML;
+  for (const { re, nth, label } of ENUMS) {
+    const cuts = [];
+    for (const m of html.matchAll(re)) {
+      if (nth(m[1]) !== cuts.length) continue;
+      const before = html.slice(0, m.index);
+      if (/\w$/.test(before) || before.lastIndexOf('<') > before.lastIndexOf('>') || tagDepth(before) !== 0) continue;
+      cuts.push({ at: m.index, end: m.index + m[0].length, mark: label(m[1]) });
+    }
+    if (cuts.length < 2) continue;
+    const items = cuts.map((c, i) => html.slice(c.end, i + 1 < cuts.length ? cuts[i + 1].at : html.length)
+      .trim().replace(/\s*[；;，,、]\s*(?:以及|并且|和|或)?\s*$/, ''));
+    if (items.some(t => !t.replace(/<[^>]+>/g, '').trim())) return;
+    // 前面几条都只有一句时，最后一条句号后面的话是在总结整组（如“若这些理由不重要，建议……”），放到列表下面
+    let tail = '';
+    const last = items[items.length - 1], stop = last.indexOf('。');
+    if (stop > 0 && stop < last.length - 1 && !items.slice(0, -1).some(t => t.includes('。')) && tagDepth(last.slice(0, stop)) === 0) {
+      tail = last.slice(stop + 1).trim(); items[items.length - 1] = last.slice(0, stop + 1);
+    }
+    const lead = html.slice(0, cuts[0].at).trim();
+    const list = '<ol class="enum">' + items.map((t, i) => '<li><span class="enum-mark">' + esc(cuts[i].mark) + '</span><span>' + t + '</span></li>').join('') + '</ol>';
+    if (node.tagName === 'P') { node.insertAdjacentHTML('afterend', list + (tail ? '<p>' + tail + '</p>' : '')); lead ? node.innerHTML = lead : node.remove(); }
+    else node.innerHTML = lead + list + (tail ? '<div class="enum-tail">' + tail + '</div>' : '');
+    return;
+  }
+}
+
+// 文档里的相对路径（实测截图、日志、另一篇文档）按文档自己所在的目录解析：页面在 docs/site/ 下，原样用会全部找不到。
+// 指向另一篇已收录文档的链接改成页内跳转，其余文件在新窗口打开
+function fixLinks(box, src) {
+  if (src == null) return;
+  const dir = src.slice(0, src.lastIndexOf('/') + 1);
+  box.querySelectorAll('img[src], a[href]').forEach(n => {
+    const attr = n.tagName === 'IMG' ? 'src' : 'href', raw = n.getAttribute(attr);
+    if (!raw || /^([a-z][\w+.-]*:|#|\/)/i.test(raw)) return;
+    const [p, frag] = raw.split('#');
+    let rel; try { rel = decodeURIComponent(p); } catch (e) { rel = p; }
+    const parts = [];
+    for (const s of (dir + rel).split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); }
+    const path = parts.join('/'), doc = attr === 'href' && DOCS.find(x => x.src === path);
+    if (doc) { n.setAttribute('href', '#' + encodeURIComponent(doc.id)); return; }
+    n.setAttribute(attr, fileUrl(path) + (frag ? '#' + frag : ''));
+    if (attr === 'href') n.target = '_blank';
+  });
+}
+function mdHtml(md, src) {
+  const box = document.createElement('div');
+  box.innerHTML = marked.parse(md || '');
+  fixLinks(box, src);
+  return box.innerHTML;
+}
+
+// 在分隔符后面（或括号前面）加 <wbr>：只给浏览器断行的机会，不改文字本身，复制出来还是原样
+const breakable = s => s.split(/(?<=[\/._:=&|?,-])(?=.)|(?=[{(\[])/).map(esc).join('<wbr>');
+// 纯文字里的编号（R-002、ADR-0001、RK-04）包成不断行的整体，免得窄列或行尾断成“R-”和“002”；
+// 表格里的长英文标识符（password_changed_at、'Asia/Shanghai'）再加断点，核验台卡片这种窄容器里不再撑出横向滚动
+const ID_RE = /\b[A-Z]{1,5}-\d{1,5}\b/, LONG_RE = /[A-Za-z0-9_.\/:=&|?{}()\[\]'"-]{13,}/;
+const CELL_RE = new RegExp(LONG_RE.source + '|' + ID_RE.source, 'g'), TEXT_RE = new RegExp(ID_RE.source, 'g');
+function tidyText(root, inTable) {
+  // 流程图源码、代码块、行内代码一律不碰：改了流程图源码会画错
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => n.parentElement.closest('code,pre,.nw,.mermaid,svg,script,style,textarea') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(n => {
+    const s = n.nodeValue; let html = '', last = 0, hit = false;
+    for (const m of s.matchAll(inTable ? CELL_RE : TEXT_RE)) {
+      hit = true;
+      html += esc(s.slice(last, m.index)) + (m[0].length >= 13 ? breakable(m[0]) : '<span class="nw">' + esc(m[0]) + '</span>');
+      last = m.index + m[0].length;
+    }
+    if (!hit) return;
+    const tpl = document.createElement('template'); tpl.innerHTML = html + esc(s.slice(last));
+    n.replaceWith(tpl.content);
+  });
+}
+// 流程图里的字先下载好再画：中文字体按字符分成很多小包，只在图里出现的字不会提前下载，
+// Mermaid 就按后备字体量框，正式字体到了以后文字比框宽、被截掉。document.fonts.ready 只等已经开始下载的包，所以要点名加载
+async function loadDiagramFonts(root) {
+  const text = [...root.querySelectorAll('.mermaid')].map(m => m.textContent).join('');
+  if (!text || !document.fonts) return;
+  const specs = ['14px', '600 14px', '12.5px'].flatMap(s => [s + ' "Noto Sans SC"', s + ' Inter']);
+  try { await withTimeout(Promise.all(specs.map(f => document.fonts.load(f, text))).then(() => document.fonts.ready), 4000); } catch (e) { /* 字体没到也照画 */ }
+}
+// 逐张画图，每张用自己的编号。不用 mermaid.run：它给每张图起名 mermaid-<当前毫秒>，
+// 同一毫秒里画好几张小图时名字重复，Mermaid 按名字找图，就把文字量到别的图上、甚至把整张图画空
+// （第二大脑设计页的实体关系图是空的；私有化交付页的框按别的图的缩放量，文字伸出框外）
+let diagramSeq = 0;
+async function drawDiagrams(root) {
+  await loadDiagramFonts(root);
+  for (const m of root.querySelectorAll('.mermaid')) {
+    const id = 'mermaid-dg' + (++diagramSeq);
+    try {
+      const { svg, bindFunctions } = await mermaid.render(id, m.textContent.trim(), m);
+      m.innerHTML = svg;
+      if (bindFunctions) bindFunctions(m);
+    } catch (e) {
+      console.error(e);
+      document.getElementById('d' + id)?.remove();
+      m.innerHTML = '<p class="diagram-error">流程图有语法错误（Syntax error in diagram）：' + esc(String(e && e.message || e).slice(0, 300)) + '</p>';
+    }
+  }
+}
+
+function enhance(el) {
+  // 核验台顶部的进度块每 3 秒原地重画、不再经过这里，所以也不拆：否则首次显示和重画后的样子对不上
+  el.querySelectorAll('.prose p, .prose li, .prose td').forEach(x => { if (!x.closest('.rv-now')) splitEnum(x); });
+  // 表格列宽按内容分配：每列取平均“显示长度”（汉字算 1，字母数字算 0.55），开 0.85 次方压平差距，最窄 8%。
+  // 原来按列数套固定比例，第一列放长句、其余列很短时（如接口规范的「规则」列）会被挤成细细一条。
+  // 表头相同的表格（如数据字典里几十张表的字段表）合在一起算，列对得齐。
+  const vis = s => { let v = 0; for (const ch of s) v += ch.charCodeAt(0) > 0x2e80 ? 1 : 0.55; return v; };
+  const tables = [...el.querySelectorAll('table')], stats = new Map();
+  const sigOf = t => [...t.rows[0].cells].map(c => c.textContent.trim()).join('|');
+  // 列数不设上限：原来 8 列以上的表（需求表、风险登记）不算列宽，表头不换行，整张表被撑出横向滚动条
+  const sized = t => t.rows.length > 1 && t.rows[0].cells.length >= 2;
+  tables.filter(sized).forEach(t => {
+    const rows = [...t.rows], n = rows[0].cells.length, sig = sigOf(t);
+    let st = stats.get(sig);
+    if (!st) stats.set(sig, st = { sum: Array(n).fill(0), count: 0, head: [...rows[0].cells].map(c => vis(c.textContent.trim())) });
+    rows.slice(1).forEach(r => { [...r.cells].slice(0, n).forEach((c, i) => st.sum[i] += Math.min(vis(c.textContent.trim()), 200)); st.count++; });
+  });
+  // 算出的比例只是建议：表格用自动布局，浏览器保证每列至少放得下最长的一个词（display_name、INTEGER 不会被拆开），
+  // 多出来的宽度再按比例分
+  tables.forEach(t => {
+    if (sized(t)) {
+      const st = stats.get(sigOf(t));
+      const wt = st.sum.map((s, i) => Math.pow(Math.max(s / st.count, st.head[i] * 1.1, 2), 0.85));
+      let pct = wt.map(x => Math.max(x / wt.reduce((a, b) => a + b, 0) * 100, 8));
+      const k = 100 / pct.reduce((a, b) => a + b, 0); pct = pct.map(x => x * k);
+      t.classList.add('fixed');
+      if (st.sum.length >= 6) t.classList.add('dense');
+      if (st.sum.length >= 8) t.classList.add('dense8');
+      t.insertAdjacentHTML('afterbegin', '<colgroup>' + pct.map(x => '<col style="width:' + x.toFixed(1) + '%">').join('') + '</colgroup>');
+    }
+    // 表格里的长路径、长名字在 / . _ - ? & = | 等处换行，不在单词中间断开（查询串 ?view=a|b&type 原来没有断点，撑宽整列）
+    t.querySelectorAll('td code').forEach(c => { if (!c.children.length && c.textContent.length > 12) c.innerHTML = breakable(c.textContent); });
+    tidyText(t, true);
+    const w = document.createElement('div'); w.className = 'table-wrap'; t.replaceWith(w); w.appendChild(t);
+  });
+  el.querySelectorAll('.prose p, .prose li').forEach(x => { if (!x.closest('table')) tidyText(x, false); });
+  const labels = { NOTE: '说明', TIP: '要点', WARNING: '注意', IMPORTANT: '关键' };
+  el.querySelectorAll('blockquote').forEach(bq => {
+    const p = bq.querySelector('p'); if (!p) return;
+    const m = p.innerHTML.match(/^\s*\[!(NOTE|TIP|WARNING|IMPORTANT)\]\s*(?:<br>)?/);
+    if (!m) return;
+    p.innerHTML = p.innerHTML.slice(m[0].length);
+    bq.className = 'callout ' + m[1].toLowerCase();
+    bq.insertAdjacentHTML('afterbegin', '<div class="callout-label">' + labels[m[1]] + '</div>');
+  });
+  el.querySelectorAll('pre code.language-mermaid').forEach(c => {
+    let code = c.textContent;
+    if (/^\s*(flowchart|graph)\b/.test(code)) code += '\n' + CLASSDEFS;
+    const fig = document.createElement('figure'); fig.className = 'diagram';
+    const div = document.createElement('div'); div.className = 'mermaid'; div.textContent = code;
+    fig.appendChild(div);
+    c.parentElement.replaceWith(fig);
+    if (/(class\s+[\w,]+\s+|:::)(step|branch|gate|cond)\b/.test(code)) fig.insertAdjacentHTML('afterend', LEGEND);
+  });
+}
+
+// 很高的图打印时允许跨页，其余图保持在一页内
+function markTall(root) {
+  root.querySelectorAll('figure.diagram svg').forEach(svg => {
+    const vb = svg.viewBox.baseVal;
+    if (vb && vb.width && vb.height / vb.width > 1.3) svg.closest('figure').classList.add('tall');
+  });
+}
+
+/* 画布：缩放、拖动、适应、全屏。
+   做法：把 SVG 放进一个绝对定位的层，拖动用 transform 平移；缩放改 SVG 自己的显示宽高（viewBox 不变）。
+   不用 transform 的 scale 缩放：浏览器对 transform 缩放下 foreignObject 里的文字处理不一致，
+   缩到 90% 时节点文字就偏出框外一截；改显示宽高和 Mermaid 自己按页宽缩放是同一条路，文字和框一起缩。
+   普通滚轮留给页面滚动；按住 Ctrl 滚轮、或在全屏时滚轮才缩放，避免看文档时误缩放。 */
+function zoomable(fig) {
+  const svg = fig.querySelector('svg'); if (!svg) return;
+  const vb = svg.viewBox.baseVal;
+  const W = vb && vb.width ? vb.width : svg.getBoundingClientRect().width;
+  const H = vb && vb.height ? vb.height : svg.getBoundingClientRect().height;
+  svg.removeAttribute('style'); svg.setAttribute('width', W); svg.setAttribute('height', H);
+  const view = document.createElement('div'); view.className = 'dz-view';
+  const inner = document.createElement('div'); inner.className = 'dz-inner';
+  inner.appendChild(svg); view.appendChild(inner);
+  fig.querySelector('.mermaid').replaceWith(view);
+  fig.insertAdjacentHTML('afterbegin', '<div class="dz-bar"><button data-z="out" title="缩小">−</button><span class="dz-pct"></span>'
+    + '<button data-z="in" title="放大">＋</button><button data-z="fit" title="适应画布">适应</button>'
+    + '<button data-z="full" title="全屏查看">全屏</button></div>');
+  fig.insertAdjacentHTML('beforeend', '<div class="dz-hint">拖动移动画布 · Ctrl + 滚轮缩放 · 双击放大</div>');
+  const pct = fig.querySelector('.dz-pct');
+  const st = { s: 1, x: 0, y: 0 };
+  const apply = () => {
+    svg.style.width = W * st.s + 'px'; svg.style.height = H * st.s + 'px';
+    inner.style.transform = `translate(${st.x}px,${st.y}px)`; pct.textContent = Math.round(st.s * 100) + '%';
+  };
+  const isFull = () => document.fullscreenElement === fig;
+  function fit() {
+    const cw = view.clientWidth || fig.clientWidth;
+    if (isFull()) {
+      const ch = view.clientHeight;
+      st.s = Math.min(cw / W, ch / H) * 0.94;
+    } else {
+      // 普通模式按宽度适应，画布高度跟着图走、整张图都显示出来，长图靠页面滚动看。
+      // 原来画布最高是窗口的 78%，竖向的流程图（大多数步骤图）底部被截掉一截，要拖动才看得到
+      st.s = Math.min(1, (cw - 32) / W);
+      view.style.height = H * st.s + 72 + 'px';
+    }
+    const vh = view.clientHeight;
+    st.x = (cw - W * st.s) / 2;
+    st.y = Math.max(44, (vh - H * st.s) / 2);
+    apply();
+  }
+  function zoomAt(f, px, py) {
+    const ns = Math.min(6, Math.max(0.1, st.s * f));
+    st.x = px - (px - st.x) * ns / st.s; st.y = py - (py - st.y) * ns / st.s; st.s = ns; apply();
+  }
+  // 按钮缩放以画布“看得见的那段”的中心为准：画布比窗口高时，整个画布的中心可能在屏幕外
+  const center = () => {
+    const r = view.getBoundingClientRect(), top = Math.max(0, -r.top), bottom = Math.min(r.height, window.innerHeight - r.top);
+    return [view.clientWidth / 2, bottom > top ? (top + bottom) / 2 : view.clientHeight / 2];
+  };
+  fig.querySelector('.dz-bar').addEventListener('click', e => {
+    const z = e.target.dataset.z; if (!z) return;
+    if (z === 'in') zoomAt(1.25, ...center());
+    if (z === 'out') zoomAt(0.8, ...center());
+    if (z === 'fit') fit();
+    if (z === 'full') isFull() ? document.exitFullscreen() : fig.requestFullscreen();
+  });
+  fig.addEventListener('fullscreenchange', () => { fig.querySelector('[data-z=full]').textContent = isFull() ? '退出全屏' : '全屏'; requestAnimationFrame(fit); });
+  view.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey && !isFull()) return;
+    e.preventDefault();
+    const r = view.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  view.addEventListener('dblclick', e => { const r = view.getBoundingClientRect(); zoomAt(1.5, e.clientX - r.left, e.clientY - r.top); });
+  let drag = null;
+  view.addEventListener('pointerdown', e => { if (e.button !== 0) return; drag = { x: e.clientX - st.x, y: e.clientY - st.y }; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); });
+  view.addEventListener('pointermove', e => { if (!drag) return; st.x = e.clientX - drag.x; st.y = e.clientY - drag.y; apply(); });
+  const end = () => { drag = null; view.classList.remove('dragging'); };
+  view.addEventListener('pointerup', end); view.addEventListener('pointercancel', end);
+  fit();
+}
+
+function buildToc(el) {
+  const hs = [...el.querySelectorAll('.prose h2')];
+  hs.forEach((h, i) => h.id = 'sec-' + (i + 1));
+  document.getElementById('toc').innerHTML = hs.length < 2 ? '' :
+    '<div class="toc-title">本页内容</div>' + hs.map(h => '<a href="#' + h.id + '" data-sec>' + esc(h.textContent) + '</a>').join('');
+  document.querySelectorAll('[data-sec]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.getAttribute('href').slice(1)).scrollIntoView({ behavior: 'smooth' }); });
+}
+
+function pager(i) {
+  const p = DOCS[i - 1], n = DOCS[i + 1];
+  return '<div class="pager">' + (p ? '<a href="#' + p.id + '"><small>上一篇</small>' + esc(p.title) + '</a>' : '<span></span>')
+    + (n ? '<a class="next" href="#' + n.id + '"><small>下一篇</small>' + esc(n.title) + '</a>' : '') + '</div>';
+}
+
+/* 动态效果（样式说明见 CSS 里“动态效果”一段）。用 Web Animations 临时加动画，fill: backwards 只管等待期间，
+   结束后元素回到原样：不会有元素停在半透明状态，自动刷新（keepScroll）时不重播。 */
+const MOTION = !single && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE = 'cubic-bezier(.2,.7,.2,1)';
+function fx(node, frames, opts) { try { node.animate(frames, { easing: EASE, fill: 'backwards', ...opts }); } catch (e) { /* 老浏览器没有 animate：不加动画 */ } }
+function animateEnter(el) {
+  if (!MOTION) return;
+  // 只做前 14 块：再往下的在首屏外，加了也看不到，还会拖慢长页面
+  const items = [...el.children].flatMap(c => c.classList.contains('prose') ? [...c.children] : [c]).slice(0, 14);
+  // 只平移不缩放：流程图在淡入期间排版，缩放会让 Mermaid 量错文字宽度（以前踩过）
+  items.forEach((x, i) => fx(x, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: i * 40 }));
+}
+// 按“从左上到右下”的顺序出现，大致就是流程的先后
+const sweep = n => { const r = n.getBoundingClientRect(); return r.top + r.left; };
+function revealDiagram(fig) {
+  const svg = fig.querySelector('svg'); if (!svg) return;
+  if (!/flowchart/.test(svg.getAttribute('aria-roledescription') || '')) { fx(svg, [{ opacity: 0 }, { opacity: 1 }], { duration: 500 }); return; }
+  const nodes = [...svg.querySelectorAll('g.node')].sort((a, b) => sweep(a) - sweep(b));
+  const links = [...svg.querySelectorAll('path.flowchart-link')].sort((a, b) => sweep(a) - sweep(b));
+  // 节点多时缩短间隔，整张图 1 秒左右出完
+  const gap = Math.min(70, 900 / Math.max(nodes.length, 1)), span = gap * nodes.length;
+  svg.querySelectorAll('g.cluster').forEach(c => fx(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 400 }));
+  // 节点只做透明度：g.node 的位置写在 transform 属性上，动画改 transform 会把节点挪走
+  nodes.forEach((n, i) => fx(n, [{ opacity: 0 }, { opacity: 1 }], { duration: 360, delay: 80 + i * gap }));
+  links.forEach((p, i) => {
+    const delay = 160 + (links.length > 1 ? i * span / links.length : 0);
+    let len = 0; try { len = p.getTotalLength(); } catch (e) { /* 取不到长度就只淡入 */ }
+    // 实线“画”出来；虚线本来就有 dasharray，画线会把虚线变实，只淡入
+    if (len && p.classList.contains('edge-pattern-solid')) {
+      const dash = len + ' ' + len;
+      fx(p, [{ strokeDasharray: dash, strokeDashoffset: len, opacity: 0 }, { strokeDasharray: dash, strokeDashoffset: len * 0.7, opacity: 1, offset: 0.3 }, { strokeDasharray: dash, strokeDashoffset: 0, opacity: 1 }], { duration: 560, delay });
+    } else fx(p, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay });
+  });
+  svg.querySelectorAll('g.edgeLabel').forEach(l => fx(l, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 260 + span }));
+}
+const diagramIO = MOTION && 'IntersectionObserver' in window
+  ? // 用“上边进入视口下方 85% 处”触发，不用比例阈值：很高的图永远到不了 20% 可见
+    new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { diagramIO.unobserve(e.target); revealDiagram(e.target); } }), { rootMargin: '0px 0px -15% 0px' })
+  : null;
+// 顶部阅读进度 + 右侧目录跟随当前小节；滚动时每帧最多算一次
+const progressBar = single ? null : document.body.appendChild(Object.assign(document.createElement('div'), { id: 'read-progress' }));
+let scrollRaf = 0;
+function updateScrollFx() {
+  scrollRaf = 0;
+  if (!progressBar) return;
+  const h = document.documentElement.scrollHeight - innerHeight;
+  progressBar.style.transform = 'scaleX(' + (h > 0 ? Math.min(1, scrollY / h) : 0) + ')';
+  const hs = [...document.querySelectorAll('#doc .prose h2[id]')];
+  const cur = hs.filter(x => x.getBoundingClientRect().top < 140).pop() || hs[0];
+  document.querySelectorAll('#toc a[data-sec]').forEach(a => a.classList.toggle('on', !!cur && a.getAttribute('href') === '#' + cur.id));
+}
+window.addEventListener('scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(updateScrollFx); }, { passive: true });
+
+let current = null;
+async function show(id, opts = {}) {
+  let i = DOCS.findIndex(x => x.id === id); if (i < 0) i = 0;
+  const d = DOCS[i], el = document.getElementById('doc');
+  const keepY = window.scrollY;
+  current = d;
+  await refreshReview();
+  if (d.kind === 'review') await fetchProgress();
+  if (d.kind === 'review') el.innerHTML = head(d, false) + '<div class="prose">' + reviewHtml() + '</div>';
+  else el.innerHTML = reviewBar(d) + head(d, true) + '<div class="prose">' + mdHtml(d.md, d.src) + '</div>' + (single ? '' : pager(i));
+  enhance(el);
+  if (diagramIO) diagramIO.disconnect();
+  if (!opts.keepScroll) animateEnter(el);
+  if (!single) buildToc(el);
+  document.querySelectorAll('.nav-item').forEach(a => a.classList.toggle('on', a.dataset.id === d.id));
+  document.querySelector('.side').classList.remove('open');
+  document.title = single ? d.title : d.title + ' · ' + SITE.title;
+  if (!opts.keepScroll) window.scrollTo(0, 0);
+  await drawDiagrams(el);
+  markTall(el);
+  if (!single) el.querySelectorAll('figure.diagram').forEach(zoomable);
+  if (diagramIO && !opts.keepScroll) el.querySelectorAll('figure.diagram').forEach(f => diagramIO.observe(f));
+  // 自动刷新后回到原来看的位置，不跳回页首
+  const saved = sessionStorage.getItem('rv-scroll');
+  if (opts.keepScroll) window.scrollTo(0, keepY);
+  else if (saved !== null) { sessionStorage.removeItem('rv-scroll'); window.scrollTo(0, Number(saved)); }
+  updateScrollFx();
+  document.body.dataset.ready = '1';
+}
+
+/* 导出 PDF：用浏览器自带的打印引擎实时生成，文字可选中、流程图是矢量的，清晰度最好。
+   点击后弹出打印窗口，目标选“另存为 PDF”即可；文件名默认取页面标题。 */
+function status(t) { document.querySelectorAll('.pdf-status').forEach(s => s.textContent = t); }
+function printWithTitle(title, after) {
+  const old = document.title; document.title = title;
+  const done = () => { document.title = old; window.removeEventListener('afterprint', done); after && after(); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+function printPage() { printWithTitle(current.title + ' · ' + SITE.title); }
+async function printAll() {
+  status('正在生成完整手册，流程图较多，请稍候…');
+  let box = document.getElementById('print-all');
+  if (!box) { box = document.createElement('div'); box.id = 'print-all'; document.body.appendChild(box); }
+  const cover = '<section class="cover"><div class="title-row"><span class="title-num">' + esc(SITE.mark) + '</span><h1>' + esc(SITE.title) + '</h1></div>'
+    + '<p class="lead">' + esc(SITE.subtitle) + '</p><p class="lead" style="font-size:14px">导出时间：' + new Date().toLocaleString('zh-CN') + '</p>'
+    + '<ol>' + DOCS.map(d => '<li>' + esc((d.meta.num ? d.meta.num + ' ' : '') + d.title) + '</li>').join('') + '</ol></section>';
+  box.innerHTML = cover + DOCS.map(d => '<section class="pa-doc">' + head(d, false) + '<div class="prose">' + mdHtml(d.md, d.src) + '</div></section>').join('');
+  enhance(box);
+  await drawDiagrams(box);
+  markTall(box);
+  status('');
+  document.body.classList.add('printing-all');
+  printWithTitle(SITE.title + '（完整版）', () => { document.body.classList.remove('printing-all'); box.innerHTML = ''; });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pdf]'); if (!b) return;
+  b.dataset.pdf === 'all' ? printAll() : printPage();
+});
+
+
+/* 核验台：用 serve.py 打开时状态是实时的，按钮能点；直接双击打开时只显示构建那一刻的状态。
+   改动由用户在对话里提，Claude 改完文件后，服务的版本号会变，页面 3 秒内自动刷新，
+   被改到的阶段变成“改过，待重新核验”。 */
+const REVIEW_EMBED = JSON.parse(document.getElementById('review-data').textContent);
+const SERVED = location.protocol === 'http:' || location.protocol === 'https:';
+let review = REVIEW_EMBED ? { ...REVIEW_EMBED, live: false } : null;
+async function refreshReview() {
+  if (!SERVED || !REVIEW_EMBED) return;
+  try { const r = await fetch('/api/review', { cache: 'no-store' }); if (r.ok) review = { ...(await r.json()), live: true }; } catch (e) { /* 服务没开：保留嵌入的状态 */ }
+}
+const RV_NAMES = { passed: '已通过', changed: '改过，待重新核验', pending: '等前面的阶段', locked: '未开放' };
+const rvKind = s => s.current ? 'current' : s.status;
+const rvLabel = s => s.current
+  ? (s.status === 'changed' ? ((s.unanswered || []).length ? '有新问题，请回答' : '改过，请重新核验') : '当前：待你核验')
+  : (s.status === 'passed' && (s.writing_back || s.answers_pending) ? '已通过 · 答案回写中' : RV_NAMES[s.status]);
+// 原型、截图等文件：用 serve.py 打开时从网站根目录（项目根目录）取；直接打开时从页面所在目录退回根目录
+const fileUrl = p => (SERVED && REVIEW_EMBED ? '/' : (SITE.root_rel || '')) + p.split('/').map(encodeURIComponent).join('/');
+
+function rvActions(s) {
+  if (s.status === 'locked') return '<span class="rv-hint">' + esc(s.locked_reason || '还没到这一步') + '</span>';
+  if (s.status === 'passed') return '<span class="rv-hint">✓ ' + esc(s.passed_at) + ' 核验通过</span>'
+    + (review.live ? '<button class="btn" data-rv-reopen="' + esc(s.id) + '">撤销</button>' : '');
+  if (!s.current) return '<span class="rv-hint">' + (s.status === 'changed' ? esc(s.changed_reason || '通过后文件改过') + '，轮到它时请重新核验。' : '等前面的阶段核验通过后再看。') + '</span>';
+  // Claude 用 devflow_review.py wait 在后台等结果时，点完它自己接着做；没在等就要回对话说一声（答案已经存下，不用再答）
+  const next = !review.live ? '' : review.waiting ? 'Claude 在等这一步，点完它自己接着做，不用回对话。' : '点完回对话说一声“好了”，Claude 就接着做，不用再答一遍。';
+  return '<button class="btn primary" data-rv-pass="' + esc(s.id) + '"' + (review.live ? '' : ' disabled') + '>'
+    + ((s.questions || []).length ? '提交答案并核验通过' : '核验通过，进入下一步') + '</button>'
+    + '<span class="rv-hint">' + next + '要改的地方在对话里告诉 Claude，改完这里会自动刷新。</span>';
+}
+
+/* 问题：卡口时还没定的事，Claude 写进 review.json 这一阶段的 questions（选项、推荐答案、理由）。
+   当前阶段在卡片里作答，默认选中推荐答案（或上次的答案），全按推荐就直接点通过；答案和通过一起提交。
+   页面自动刷新会重画卡片，已经选的存在 rvDraft 里，重画后不丢。 */
+const rvDraft = {};
+let rvNotice = null;  // 刚点完通过时页面顶部的提示：Claude 会不会自己接着做
+const rvAnswer = (s, q) => (rvDraft[s.id] && q.id in rvDraft[s.id]) ? rvDraft[s.id][q.id] : (q.answer || q.recommended || '');
+function rvQuestions(s) {
+  const qs = s.questions || []; if (!qs.length) return '';
+  const edit = s.current && review.live;
+  let h = '<div class="rv-qs"><div class="rv-qs-head">' + (edit
+    ? qs.length + ' 个问题待你回答：已经选好推荐答案，要改就改，然后点下面的按钮一起提交'
+    : s.current ? qs.length + ' 个问题：要用 serve.py 打开的页面才能作答' : '这一阶段的问题') + '</div>';
+  for (const q of qs) {
+    const cur = rvAnswer(s, q), opts = q.options || [];
+    h += '<div class="rv-q" data-rv-q="' + esc(q.id) + '"><div class="rv-q-text"><span class="rv-q-id">' + esc(q.id) + '</span>' + esc(q.text || '') + '</div>';
+    if (q.why && (edit || !q.answer)) h += '<div class="rv-q-why">推荐「' + esc(q.recommended || '') + '」：' + esc(q.why) + '</div>';
+    if (!edit) {
+      h += '<div class="rv-q-ans">' + (q.answer ? '答：' + esc(q.answer) + (q.answer === q.recommended ? '<small>推荐答案</small>' : '') : '<small>还没回答</small>') + '</div></div>';
+      continue;
+    }
+    const name = 'rvq-' + s.id + '-' + q.id, other = !!cur && !opts.includes(cur);
+    h += opts.length
+      ? '<div class="rv-q-opts">' + opts.map(o => '<label class="rv-opt"><input type="radio" name="' + esc(name) + '" value="' + esc(o) + '"' + (o === cur ? ' checked' : '') + '>'
+          + esc(o) + (o === q.recommended ? '<small>推荐</small>' : '') + '</label>').join('')
+        + '<label class="rv-opt rv-other"><input type="radio" name="' + esc(name) + '" value="" data-rv-other' + (other ? ' checked' : '') + '>其他：'
+        + '<input type="text" data-rv-text value="' + esc(other ? cur : '') + '" placeholder="写你的答案"></label></div>'
+      : '<textarea class="rv-q-input" data-rv-text rows="2" placeholder="写你的答案">' + esc(cur) + '</textarea>';
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+function rvReadQ(box) {
+  const r = box.querySelector('input[type=radio]:checked'), t = box.querySelector('[data-rv-text]');
+  if (r && !r.hasAttribute('data-rv-other')) return r.value;
+  return t ? t.value.trim() : '';
+}
+function rvOnAnswer(e) {
+  const box = e.target.closest('[data-rv-q]'); if (!box) return;
+  // 在“其他”里打字就自动选中“其他”
+  if (e.target.matches('input[data-rv-text]')) { const o = box.querySelector('[data-rv-other]'); if (o) o.checked = true; }
+  const sid = box.closest('.rv-stage').id.slice(3);
+  (rvDraft[sid] = rvDraft[sid] || {})[box.dataset.rvQ] = rvReadQ(box);
+}
+document.addEventListener('input', rvOnAnswer);
+document.addEventListener('change', rvOnAnswer);
+
+// 通过后 Claude 把答案写进文档：写的时候阶段照样算已通过；写完列出改了哪些 Markdown，点开看逐行改动
+function rvWriteback(s) {
+  if (s.status === 'passed' && (s.writing_back || s.answers_pending)) return '<div class="rv-wb">答案已记下，Claude 正在写进文档；写完这里会列出改了什么，这一阶段保持已通过。</div>';
+  const w = s.writeback; if (s.status !== 'passed' || !w || !w.diff) return '';
+  const lines = w.diff.split('\n');
+  const add = lines.filter(l => l[0] === '+' && !l.startsWith('+++')).length, del = lines.filter(l => l[0] === '-' && !l.startsWith('---')).length;
+  // 逐行改动不用 diff 的 +/- 符号：Markdown 列表本身以“- ”开头，拼在一起成了“-- ”“+- ”，看不出是加还是删
+  const row = l => {
+    if (l.startsWith('---')) return '';
+    if (l.startsWith('+++')) return '<span class="f">' + esc(l.slice(4)) + '</span>';
+    const m = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)/); if (m) return '<span class="h">第 ' + m[1] + ' 行附近</span>';
+    const k = { '+': ['a', '加'], '-': ['d', '删'] }[l[0]];
+    return k ? '<span class="' + k[0] + '"><i>' + k[1] + '</i>' + esc(l.slice(1)) + '</span>' : '<span><i></i>' + esc(l.startsWith(' ') ? l.slice(1) : l) + '</span>';
+  };
+  return '<details class="rv-wb"><summary>' + esc(w.at) + ' Claude 把你的答案写进了 ' + (w.files || []).map(f => '<code>' + esc(f) + '</code>').join('、')
+    + '（加 ' + add + ' 行、删 ' + del + ' 行），阶段保持已通过。点开看改了什么</summary><pre class="rv-diff">'
+    + lines.map(row).filter(Boolean).join('\n') + '</pre></details>';
+}
+
+/* 阶段卡片里直接展开一篇文档（如数据字典），不用跳页就能逐个核对。
+   文档按「## 分组 / ### 小节」组织：小节第一段当说明，小节里表格的行数当数量（数据字典里就是字段数）。
+   默认收起成一张总览表，点一行展开那一节；带搜索（按名字、说明、表格内容）和全部展开。 */
+function rvInline(e) {
+  const d = DOCS.find(x => x.src === e.path);
+  if (!d) return '<p><a target="_blank" href="' + fileUrl(e.path) + '">' + esc(e.title || e.path) + '</a></p>';
+  const tmp = document.createElement('div');
+  tmp.innerHTML = mdHtml(d.md, d.src);
+  const groups = []; let g = null, sec = null;
+  for (const n of [...tmp.children]) {
+    if (n.tagName === 'H2') { groups.push(g = { title: n.textContent, secs: [] }); sec = null; }
+    else if (n.tagName === 'H3') { if (!g) groups.push(g = { title: '', secs: [] }); g.secs.push(sec = { title: n.textContent, intro: '', body: '', rows: 0 }); }
+    else if (sec) {
+      // 实测证据的小节第一段写“通过｜怎么验的”：结果显示成绿色或红色的小标签，一眼看出哪条没过
+      if (!sec.intro && !sec.body && n.tagName === 'P') sec.intro = n.innerHTML.replace(/^\s*(通过|不通过|部分通过|未实测)\s*[｜|]\s*/,
+        (m, k) => '<span class="rv-result ' + (k === '通过' ? 'ok' : 'bad') + '">' + k + '</span>');
+      else { sec.body += n.outerHTML; sec.rows += n.querySelectorAll('tbody tr').length; }
+    }
+  }
+  const gs = groups.filter(x => x.secs.length);
+  if (!gs.length) return '';
+  const unitS = e.section || '节', unitR = e.unit || '行';
+  const nSec = gs.reduce((a, x) => a + x.secs.length, 0), nRow = gs.reduce((a, x) => a + x.secs.reduce((b, y) => b + y.rows, 0), 0);
+  const total = nSec + ' ' + unitS + (nRow ? '，' + nRow + ' ' + unitR : '');
+  return '<div class="rv-inline"><div class="rv-inline-bar"><div><b>' + esc(e.title || d.title) + '</b><span class="rv-inline-count" data-unit="' + unitS + '" data-total="' + total + '">' + total + '</span></div>'
+    + '<div class="rv-inline-tools"><input type="search" class="rv-filter" placeholder="' + esc(e.placeholder || '搜名字、说明或内容') + '" data-rv-filter><button class="btn" data-rv-expand>' + (e.open ? '全部收起' : '全部展开') + '</button></div></div>'
+    + gs.map(x => '<div class="rv-group">' + (x.title ? '<div class="rv-group-title">' + esc(x.title) + '<span>' + x.secs.length + ' ' + unitS + '</span></div>' : '')
+      + x.secs.map(y => '<details class="rv-sec"' + (e.open ? ' open' : '') + '><summary><span class="rv-caret"></span><code>' + esc(y.title) + '</code><span class="rv-sec-intro" title="' + esc(plain(y.intro)) + '">' + y.intro
+        + '</span><span class="rv-sec-n">' + (y.rows ? y.rows + ' ' + unitR : '') + '</span></summary><div class="rv-sec-body">' + y.body + '</div></details>').join('') + '</div>').join('')
+    + '</div>';
+}
+
+function rvStage(s, i) {
+  const open = s.current || s.status === 'changed';
+  const docs = DOCS.filter(d => d.src && s.resolved.includes(d.src));
+  const inDocs = new Set(docs.map(d => d.src));
+  const others = s.resolved.filter(f => !inDocs.has(f));
+  // 说明里的相对路径按项目根目录解析（review.json 里写的路径都相对项目根目录）
+  let b = s.note ? '<div class="rv-note">' + mdHtml(s.note, '') + '</div>' : '';
+  if (docs.length || others.length) {
+    b += '<div class="rv-look"><b>要看的</b><ul>'
+      + docs.map(d => '<li><a href="#' + encodeURIComponent(d.id) + '">' + esc(d.title) + '</a></li>').join('')
+      + (others.length ? '<li>其他文件：' + others.slice(0, 10).map(f => '<a target="_blank" href="' + fileUrl(f) + '">' + esc(f.split('/').pop()) + '</a>').join('、')
+        + (others.length > 10 ? ' 等 ' + others.length + ' 个' : '') + '</li>' : '') + '</ul></div>';
+  }
+  for (const e of [].concat(s.inline || [])) b += rvInline(typeof e === 'string' ? { path: e } : e);
+  for (const e of s.embeds || []) {
+    b += open
+      ? '<div class="rv-embed"><div class="rv-embed-bar"><span>' + esc(e.title) + '（可以直接在这里点）</span><a target="_blank" href="' + fileUrl(e.path) + '">新窗口打开</a></div>'
+        + '<iframe src="' + fileUrl(e.path) + '" loading="lazy"></iframe></div>'
+      : '<p><a target="_blank" href="' + fileUrl(e.path) + '">' + esc(e.title) + '</a></p>';
+  }
+  if (s.checks && s.checks.length) b += '<div class="rv-checks"><b>核验要点</b><ul>' + s.checks.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul></div>';
+  b += rvQuestions(s) + rvWriteback(s);
+  b += '<div class="rv-actions">' + rvActions(s) + '</div>';
+  return '<details class="rv-stage is-' + rvKind(s) + '" id="rv-' + esc(s.id) + '"' + (open ? ' open' : '') + '><summary>'
+    + '<span class="rv-no">' + (s.status === 'passed' ? '✓' : i + 1) + '</span><span class="rv-title">' + esc(s.title) + '</span>'
+    + ([].concat(s.gate || []).length ? '<span class="rv-gate">卡口：' + esc([].concat(s.gate).join('、')) + '</span>' : '') + '<span class="rv-badge">' + rvLabel(s) + '</span></summary>'
+    + '<div class="rv-body">' + b + '</div></details>';
+}
+
+function reviewHtml() {
+  const st = review.stages, cur = st.find(s => s.current);
+  let h = review.live ? '' : '<div class="rv-offline">这是直接打开的页面，只能看、不能点。要点「核验通过」，在项目根目录运行 '
+    + '<code>python &lt;插件根目录&gt;/tools/docs-build/serve.py --project .</code>，再打开 http://127.0.0.1:8765/</div>';
+  if (rvNotice && Date.now() - rvNotice.at < 120000) h += '<div class="rv-notice">' + esc(rvNotice.text) + '</div>';
+  if (review.live) h += '<div id="rv-now">' + rvNowHtml() + '</div>';
+  h += '<div class="rv-summary"><span>已通过 ' + review.passed + ' / ' + review.available + '</span><div class="rv-progress"><i style="width:'
+    + (review.available ? review.passed / review.available * 100 : 0) + '%"></i></div><span>'
+    + (cur ? '当前：' + esc(cur.title) : '开放的阶段都已通过') + '</span></div>';
+  // 阶段流程用一排能换行的步骤块，不用 Mermaid：八个阶段排成一行，图会缩到看不清。点步骤块跳到对应阶段
+  h += '<div class="rv-flow">' + st.map((s, i) => (i ? '<span class="rv-arrow">→</span>' : '')
+    + '<a class="rv-step is-' + rvKind(s) + '" data-rv-jump="' + esc(s.id) + '"><b>' + (i + 1) + '. ' + esc(s.title) + '</b><small>'
+    + rvLabel(s) + '</small></a>').join('') + '</div>';
+  h += '<div class="legend">' + RV_LEGEND + '</div>';
+  return h + st.map(rvStage).join('');
+}
+
+/* 核验台顶部「现在」：Claude 用 progress 命令记下这一段要做的几项、估计用时、失败次数，hook 记下最近动作和停下时间，
+   服务合成 /api/progress。“几秒前”和“几点做完”在页面里按本机时间算。
+   这一块每 3 秒原地换掉，不算进 /api/version：那样每次都要整页重画，嵌入的原型会重新加载、打断正在看的地方 */
+let rvProg = null;
+async function fetchProgress() {
+  if (!SERVED || !REVIEW_EMBED) return;
+  try { const r = await fetch('/api/progress', { cache: 'no-store' }); if (r.ok) rvProg = await r.json(); } catch (e) { /* 服务没开：这一块不显示 */ }
+}
+const RV_IDLE = 20 * 60;  // 和 devflow_review.py、hook 里的 IDLE_GAP 一致：超过这么久没动作，按空闲算
+const rvSpan = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' 分钟' : Math.floor(m / 60) + ' 小时' + (m % 60 ? ' ' + m % 60 + ' 分钟' : ''); };
+const rvAgo = s => s < 60 ? Math.max(0, Math.round(s)) + ' 秒前' : rvSpan(s) + '前';
+function rvClock(t) {
+  const d = new Date(t * 1000), today = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(today)) / 86400000);
+  return diff === 0 ? hm : diff === 1 ? '明天 ' + hm : (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 ' + hm;
+}
+function rvNowHtml() {
+  const p = rvProg; if (!p || (!p.task && !p.activity)) return '';
+  const t = p.task, a = p.activity, now = Date.now() / 1000;
+  // 卡住压过一切；在等核验时 Claude 其实没停（在后台等结果），所以排在“停下了”前面
+  const kind = t && t.state === 'blocked' ? 'blocked' : p.waiting ? 'waiting' : a && a.stopped_at ? 'stopped'
+    : a && a.last && now - a.last > RV_IDLE ? 'idle' : 'running';
+  // “停下了”只说明这一轮结束了，不一定在等你：在等飞书、后台还有任务（跑完会叫醒它）、还是轮到你，分开写
+  const stopped = !a ? '' : a.phone ? 'Claude 在等你在飞书上点'
+    : a.bg ? 'Claude 这一轮做完了，后台还有 ' + a.bg + ' 个任务在跑' : 'Claude 这一轮做完了，下一步等你';
+  const label = { running: 'Claude 正在做', waiting: 'Claude 在等你核验当前阶段', stopped: stopped,
+    idle: '超过 20 分钟没有动作', blocked: '卡住了，需要你' }[kind];
+  let h = '<div class="rv-now-head"><span class="rv-now-state"><i></i>' + label + '</span>';
+  const meta = [p.step ? '步骤 ' + esc(p.step + (p.step_name ? ' ' + p.step_name : '')) : '',
+    p.active ? '需求 ' + esc(String(p.active).split('/').pop()) : ''].filter(Boolean);
+  if (meta.length) h += '<span class="rv-now-meta">' + meta.join(' · ') + '</span>';
+  if (a && a.stopped_at && kind !== 'running') h += '<span class="rv-now-last">停在 ' + rvClock(a.stopped_at) + '（' + rvAgo(now - a.stopped_at) + '）</span>';
+  else if (a && a.last) h += '<span class="rv-now-last">最近：' + esc(a.what || '有动作') + ' · ' + rvAgo(now - a.last) + '</span>';
+  h += '</div>';
+  if (kind === 'idle') h += '<div class="rv-now-basis">可能在跑一个很久的命令，也可能对话已经关了；这段时间不算进用时。</div>';
+  if (kind === 'stopped') {
+    const why = [a.said ? (a.phone ? '问的是：' : '它最后说：') + '“' + esc(a.said) + '”' : '',
+      a.bg && !a.phone ? '后台任务跑完时会叫醒它接着做；要它先做别的，直接在对话里说。' : ''].filter(Boolean);
+    if (why.length) h += '<div class="rv-now-basis">' + why.join('<br>') + '</div>';
+  }
+  if (!t) return '<div class="rv-now is-' + kind + '">' + h
+    + (kind === 'running' ? '<div class="rv-now-basis">这一段 Claude 还没记下要做的几项，所以估不出完成时间。</div>' : '') + '</div>';
+
+  h += '<div class="rv-now-task"><div class="rv-now-title"><b>' + esc(t.title) + '</b><span>'
+    + (t.total ? t.done + ' / ' + t.total + ' 项 · ' : '') + '已用 ' + rvSpan(t.active_s)
+    + (t.estimate_s ? ' · 开工时估计 ' + rvSpan(t.estimate_s) : '') + '</span></div>';
+  if (t.note) h += '<div class="rv-now-basis">' + esc(t.note) + '</div>';
+  if (t.total) h += '<div class="rv-progress"><i style="width:' + (t.done / t.total * 100) + '%"></i></div>';
+  const why = t.basis ? '<span class="rv-now-basis">依据：' + esc(t.basis) + '</span>' : '';
+  if (t.state === 'done') h += '<div class="rv-now-eta"><b>✓ 已做完</b>' + (t.finished_at ? '（' + rvClock(t.finished_at) + '）' : '') + '</div>';
+  else if (kind === 'blocked') { /* 卡住时不报完成时间：要等你给了办法才知道 */ }
+  else if (t.remaining_s == null) h += '<div class="rv-now-eta"><b>完成时间估不出来</b>' + why + '</div>';
+  // 停着、空闲时钟点会一直往后推，报“接着做还要多久”比报一个会变的钟点诚实
+  else if (kind === 'running') h += '<div class="rv-now-eta"><b>预计 ' + rvClock(now + t.remaining_s) + ' 左右做完</b>（还要约 ' + rvSpan(t.remaining_s) + '）' + why + '</div>';
+  else h += '<div class="rv-now-eta"><b>接着做的话，还要约 ' + rvSpan(t.remaining_s) + '</b>（停着的时间不算）' + why + '</div>';
+  if (t.items.length) h += '<ol class="rv-now-items">' + t.items.map((it, i) => '<li class="' + it.status + '"><span>'
+    + { done: '✓', doing: '▶', todo: '○' }[it.status] + '</span><span>' + (i + 1) + '. ' + esc(it.text)
+    + (it.fails && it.status !== 'done' ? ' <em>验证没过 ' + it.fails + ' / ' + t.fail_limit + ' 次' + (it.last_fail ? '：' + esc(it.last_fail) : '') + '</em>' : '')
+    + '</span></li>').join('') + '</ol>';
+  const rs = t.review && review && review.stages.find(s => s.id === t.review);
+  if (t.review && kind !== 'blocked' && !(rs && rs.status === 'passed'))
+    h += '<div class="rv-now-review">' + (t.state === 'done' ? '已做完，请你核验' : '做完后请你核验') + '：「' + esc(t.review_title || t.review) + '」</div>';
+  h += '</div>';
+  if (kind === 'blocked') {
+    const b = t.blocked || {};
+    h += '<div class="rv-now-block"><b>' + esc(b.reason || '卡住了') + '</b>'
+      + ((b.tried || []).length ? '<div>试过：</div><ol>' + b.tried.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '')
+      + '<div>需要你：' + (b.need ? esc(b.need) : '看 Claude 在对话里的说明') + '</div>'
+      + '<small>回到对话回复 Claude：给个办法、补上缺的东西，或者让它换个方向。它解除“卡住”后接着做，这一项重新有 ' + t.fail_limit + ' 次机会。</small></div>';
+  }
+  return '<div class="rv-now is-' + kind + '">' + h + '</div>';
+}
+function rvNowPaint() { const box = document.getElementById('rv-now'); if (box) box.innerHTML = rvNowHtml(); }
+
+const RV_LEGEND = '<span><i style="background:#eaf7f1;border-color:#2e9e77"></i>已通过</span>'
+  + '<span><i style="background:#fff5e3;border-color:#e0a030"></i>当前</span>'
+  + '<span><i style="background:#fdecec;border-color:#d0453a"></i>改过待重新核验</span>'
+  + '<span><i style="background:#f4f4f7;border-color:#c9c8d3"></i>等前面的阶段</span>'
+  + '<span><i style="background:#fff;border-color:#a5a3b5;border-style:dashed"></i>未开放</span>';
+
+// 文档页顶部的核验条：这篇文档属于哪个阶段、什么状态，当前阶段可以直接在这里点通过
+function reviewBar(d) {
+  if (!review || !d.src) return '';
+  const mine = review.stages.filter(x => x.resolved.includes(d.src));
+  const s = mine.find(x => x.current) || mine[0];
+  if (!s) return '';
+  const n = review.stages.indexOf(s) + 1;
+  // 有问题要回答的阶段不在这里直接通过：答题区在核验台的卡片里
+  const nq = (s.questions || []).length;
+  return '<div class="rv-bar' + (s.status === 'passed' ? ' passed' : '') + '"><span>核验第 ' + n + ' 阶段「' + esc(s.title) + '」：' + rvLabel(s) + '</span><span class="sp"></span>'
+    + (s.current && !nq ? '<button class="btn primary" data-rv-pass="' + esc(s.id) + '"' + (review.live ? '' : ' disabled') + '>核验通过</button>' : '')
+    + (s.current && nq ? '<a class="btn primary" href="#review" data-rv-goto="' + esc(s.id) + '">回核验台回答 ' + nq + ' 个问题</a>' : '<a class="btn" href="#review">回核验台</a>') + '</div>';
+}
+
+let lastVersion = null;
+async function fetchVersion() { try { return await (await fetch('/api/version', { cache: 'no-store' })).json(); } catch (e) { return null; } }
+document.addEventListener('click', e => {
+  const x = e.target.closest('[data-rv-expand]');
+  if (x) {  // 全部展开 / 全部收起：只动搜索后还看得见的小节
+    const secs = [...x.closest('.rv-inline').querySelectorAll('.rv-sec:not([hidden])')];
+    const openAll = secs.some(s => !s.open);
+    secs.forEach(s => s.open = openAll);
+    x.textContent = openAll ? '全部收起' : '全部展开';
+    return;
+  }
+  const g = e.target.closest('[data-rv-goto]');
+  if (g) {  // 文档页顶部条的“回核验台回答问题”：回到核验台后直接滚到这一阶段的卡片
+    e.preventDefault();
+    const sid = g.getAttribute('data-rv-goto');
+    history.pushState(null, '', '#review');
+    show('review').then(() => document.getElementById('rv-' + sid)?.scrollIntoView({ behavior: 'smooth' }));
+    return;
+  }
+  const j = e.target.closest('[data-rv-jump]'); if (!j) return;
+  const card = document.getElementById('rv-' + j.getAttribute('data-rv-jump'));
+  if (card) { card.open = true; card.scrollIntoView({ behavior: 'smooth' }); }
+});
+// 搜索：名字或说明命中就整节显示；否则只留命中的行。有搜索词时命中的小节自动展开
+document.addEventListener('input', e => {
+  const f = e.target.closest('[data-rv-filter]'); if (!f) return;
+  const q = f.value.trim().toLowerCase(), box = f.closest('.rv-inline');
+  let hit = 0;
+  box.querySelectorAll('.rv-sec').forEach(sec => {
+    const head = !q || sec.querySelector('summary').textContent.toLowerCase().includes(q);
+    let rows = 0;
+    sec.querySelectorAll('tbody tr').forEach(tr => { tr.hidden = !(head || tr.textContent.toLowerCase().includes(q)); if (!tr.hidden) rows++; });
+    sec.hidden = !(head || rows);
+    sec.open = !!q && !sec.hidden;
+    if (!sec.hidden) hit++;
+  });
+  box.querySelectorAll('.rv-group').forEach(g => g.hidden = !g.querySelector('.rv-sec:not([hidden])'));
+  const c = box.querySelector('.rv-inline-count');
+  c.textContent = q ? '找到 ' + hit + ' ' + c.dataset.unit : c.dataset.total;
+});
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-rv-pass],[data-rv-reopen]'); if (!btn || btn.disabled) return;
+  const pass = btn.hasAttribute('data-rv-pass');
+  const id = btn.getAttribute(pass ? 'data-rv-pass' : 'data-rv-reopen');
+  const st = review.stages.find(x => x.id === id);
+  let answers;
+  if (pass && st && (st.questions || []).length) {
+    answers = Object.fromEntries(st.questions.map(q => [q.id, rvAnswer(st, q).trim()]));
+    const miss = st.questions.filter(q => !answers[q.id]).map(q => q.id);
+    if (miss.length) {
+      alert('还有问题没回答：' + miss.join('、'));
+      document.querySelector('#rv-' + CSS.escape(id) + ' [data-rv-q="' + CSS.escape(miss[0]) + '"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+  }
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/review/' + (pass ? 'pass' : 'reopen'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answers }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(data.error || '操作失败'); btn.disabled = false; return; }
+    review = { ...data, live: true };
+    delete rvDraft[id];
+    if (pass) rvNotice = { at: Date.now(), text: '「' + (st ? st.title : id) + '」已通过' + (answers ? '，答案已记下' : '') + '。'
+      + (data.waiting ? 'Claude 在等这个结果，会自己接着做，不用回对话。' : '回到对话说一声“好了”，Claude 就接着做' + (answers ? '，不用再答一遍。' : '。')) };
+    lastVersion = await fetchVersion();
+  } catch (err) { alert('核验服务没有响应，请确认 serve.py 还在运行'); btn.disabled = false; return; }
+  // 通过后回到核验台，滚到下一个待核验的阶段
+  if (current.kind === 'review') await show('review', { keepScroll: !pass }); else location.hash = 'review';
+  if (pass && review.current) setTimeout(() => document.getElementById('rv-' + review.current)?.scrollIntoView({ behavior: 'smooth' }), 200);
+});
+// Claude 改完文件或重新生成页面后自动刷新：页面本身变了就整页重载，只是阶段文件变了就重画当前页
+async function poll() {
+  const v = await fetchVersion(); if (!v) return;
+  if (lastVersion && v.site !== lastVersion.site) { sessionStorage.setItem('rv-scroll', String(scrollY)); location.reload(); return; }
+  if (lastVersion && v.v !== lastVersion.v) { lastVersion = v; await show(current.id, { keepScroll: true }); return; }
+  lastVersion = v;
+  if (document.getElementById('rv-now')) { await fetchProgress(); rvNowPaint(); }
+}
+if (SERVED && REVIEW_EMBED) { poll(); setInterval(poll, 3000); }
+
+if (!single) buildNav();
+// 浏览器给的 hash 是百分号编码的，中文文件夹名做的编号要先解码才能对上
+const hashId = () => { const h = location.hash.slice(1); try { return decodeURIComponent(h); } catch (e) { return h; } };
+window.addEventListener('hashchange', () => { const id = hashId(); if (DOCS.some(x => x.id === id)) show(id); });
+show(hashId());
+</script>
+</body>
+</html>

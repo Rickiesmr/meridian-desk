@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一体远控 · 样式页（风格 A Sequoia 原生）</title>
+<style>
+/* 样式页：风格 A 的令牌和基础组件全部状态。变量值与 tokens.json 一致；S5 起由构建脚本从 tokens.json 生成，现在是手写版。
+   2026-12-08 按“高级感、苹果风、动效丰富”重做。 */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif;
+  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI Variable Display", "Microsoft YaHei UI", sans-serif;
+  --spring: cubic-bezier(.32,.72,0,1); --ease: cubic-bezier(.25,.1,.25,1);
+  --bg:#ECECF0; --card:#fff; --hair:rgba(0,0,0,.1); --field:rgba(118,118,128,.12); --track:rgba(120,120,128,.24); --knob:#fff;
+  --t1:#1D1D1F; --t2:rgba(60,60,67,.82); --t3:rgba(60,60,67,.72);
+  --accent:#0066D6; --sel:#0066D6; --green:#1A7F37; --orange:#9F5300; --red:#D12C22; --on:#34C759; --focus:rgba(0,102,214,.45); --stbg:rgba(118,118,128,.1); --btn2:#fff; --sheet:rgba(246,246,248,.86);
+}
+.dark {
+  --bg:#161618; --card:rgba(255,255,255,.06); --hair:rgba(255,255,255,.1); --field:rgba(118,118,128,.24); --track:rgba(120,120,128,.36); --knob:rgba(99,99,102,.9);
+  --t1:#F5F5F7; --t2:rgba(235,235,245,.7); --t3:rgba(235,235,245,.56);
+  --green:#30D158; --orange:#FF9F0A; --red:#FF6961; --on:#30D158; --focus:rgba(10,132,255,.55); --stbg:rgba(118,118,128,.2); --btn2:rgba(255,255,255,.1); --sheet:rgba(44,44,46,.86);
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; background: var(--bg); color: var(--t1); transition: background .45s var(--ease), color .45s var(--ease); }
+button { font: inherit; color: inherit; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 32px 24px 90px; }
+header { display: flex; align-items: center; gap: 12px; }
+h1 { font: 700 28px/1.1 var(--font-d); letter-spacing: -.02em; margin: 0; flex: 1; }
+h2 { font: 600 19px/1.2 var(--font-d); letter-spacing: -.01em; margin: 44px 0 6px; }
+.lead { color: var(--t2); margin: 6px 0 0; max-width: 640px; }
+.hint { color: var(--t3); font-size: 12px; margin: 0 0 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.panel { background: var(--card); border-radius: 12px; box-shadow: 0 0 0 .5px var(--hair); padding: 18px; }
+.lbl { color: var(--t3); font-size: 11.5px; margin-top: 6px; }
+
+/* 颜色 */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.sw-c { height: 64px; border-radius: 12px; box-shadow: 0 0 0 .5px var(--hair) inset; }
+.swatches code { font: 11px/1.4 ui-monospace, "SF Mono", "Cascadia Mono", monospace; color: var(--t3); display: block; }
+
+/* 字体 */
+.type > div { margin: 6px 0; }
+
+/* 按钮 */
+.btn { position: relative; height: 34px; padding: 0 18px; border-radius: 10px; border: 0; cursor: pointer; font-weight: 590; font-size: 13px; background: var(--btn2); color: var(--t1); box-shadow: 0 0 0 .5px var(--hair), 0 1px 2px rgba(0,0,0,.06); transition: transform .3s var(--spring), filter .2s; }
+.btn:hover, .btn.is-hover { filter: brightness(.97); }
+.dark .btn:hover, .dark .btn.is-hover { filter: brightness(1.15); }
+.btn:active, .btn.is-press { transform: scale(.96); }
+.btn:focus-visible, .btn.is-focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+.btn[disabled] { opacity: .4; cursor: not-allowed; transform: none; }
+.btn.pri { background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(0,102,214,.3); overflow: hidden; }
+.btn.pri::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.22), transparent 55%); }
+.btn.plain { background: none; box-shadow: none; color: var(--accent); padding: 0 8px; }
+.btn.destr { color: var(--red); }
+.btn.destr.fill { background: var(--red); color: #fff; box-shadow: none; }
+.btn.loading { width: 34px; padding: 0; border-radius: 17px; color: transparent; }
+.btn .ring { position: absolute; inset: 7px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 状态 */
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; padding: 3px 9px 3px 7px; border-radius: 99px; background: var(--stbg); color: var(--t2); }
+.st i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; position: relative; }
+.st.direct { color: var(--green); } .st.relay { color: var(--orange); } .st.err { color: var(--red); } .st.busy { color: var(--accent); }
+.dark .st.busy { color: #409CFF; }
+.st.direct i::after, .st.busy i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: br 2.4s var(--ease) infinite; }
+@keyframes br { 0% { transform: scale(1); opacity: .6; } 70%,100% { transform: scale(2.8); opacity: 0; } }
+
+/* 列表 */
+.rows { position: relative; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--hair); overflow: hidden; max-width: 560px; }
+.selbg { position: absolute; left: 4px; right: 4px; border-radius: 9px; background: var(--sel); transition: top .55s var(--spring), height .55s var(--spring); }
+.r { position: relative; display: grid; grid-template-columns: 38px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
+.r + .r::before { content: ""; position: absolute; top: 0; left: 64px; right: 14px; height: .5px; background: var(--hair); }
+.r .ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(180deg,#f7f7f9,#e9e9ee); color: #1d1d1f; }
+.dark .r .ico { background: linear-gradient(180deg,#3a3a3e,#2a2a2e); color: #f5f5f7; }
+.r .nm { font-weight: 590; font-size: 13.5px; } .r .sub { color: var(--t2); font-size: 11.5px; }
+.r.on { color: #fff; } .r.on .sub { color: rgba(255,255,255,.82); } .r.on .st { background: rgba(255,255,255,.22); color: #fff; }
+.r.dim .nm, .r.dim .ico { opacity: .45; }
+
+/* 分段控件、开关、输入 */
+.seg { display: inline-flex; position: relative; padding: 2px; border-radius: 8px; background: var(--field); }
+.seg button { position: relative; z-index: 1; border: 0; background: none; padding: 3px 14px; font-size: 12px; cursor: pointer; border-radius: 6px; }
+.seg .k { position: absolute; top: 2px; bottom: 2px; border-radius: 6px; background: var(--knob); box-shadow: 0 1px 3px rgba(0,0,0,.14), 0 0 0 .5px rgba(0,0,0,.05); transition: left .45s var(--spring), width .45s var(--spring); }
+.sw { width: 38px; height: 22px; border-radius: 11px; background: var(--track); position: relative; border: 0; cursor: pointer; transition: background .35s var(--ease); }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.25); transition: transform .45s var(--spring), width .2s var(--ease); }
+.sw:active::after { width: 22px; }
+.sw[aria-checked="true"] { background: var(--on); }
+.sw[aria-checked="true"]::after { transform: translateX(16px); }
+.sw[aria-checked="true"]:active::after { transform: translateX(12px); }
+.sw[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.sw:focus-visible, .seg button:focus-visible, .r:focus-visible, .chk:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.field { height: 28px; padding: 0 10px; border-radius: 8px; border: 0; background: var(--field); color: var(--t1); font: inherit; width: 240px; transition: box-shadow .25s var(--ease); }
+.field:focus { outline: 0; box-shadow: 0 0 0 3px var(--focus); }
+.field.err { box-shadow: 0 0 0 1.5px var(--red); animation: shake .45s var(--spring); }
+@keyframes shake { 20% { transform: translateX(-5px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.ferr { color: var(--red); font-size: 11.5px; margin-top: 5px; }
+.chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; border-radius: 6px; }
+.chk input { appearance: none; width: 16px; height: 16px; border-radius: 4px; background: var(--card); box-shadow: 0 0 0 .5px var(--hair), 0 1px 2px rgba(0,0,0,.1); position: relative; margin: 0; transition: background .2s; }
+.chk input:checked { background: var(--accent); }
+.chk input:checked::after { content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); animation: pop .35s var(--spring); }
+@keyframes pop { from { transform: rotate(45deg) scale(0); } }
+
+/* 被控提示条：屏幕顶部浮动胶囊 */
+.hud { display: inline-flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 16px; color: #fff; font-size: 12.5px; background: rgba(30,30,32,.72); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 0 0 .5px rgba(255,255,255,.18), 0 12px 30px rgba(0,0,0,.35); }
+.hud .rec { width: 8px; height: 8px; border-radius: 50%; background: #30D158; box-shadow: 0 0 0 0 rgba(48,209,88,.6); animation: rec 2s infinite; }
+@keyframes rec { 70% { box-shadow: 0 0 0 8px rgba(48,209,88,0); } 100% { box-shadow: 0 0 0 0 rgba(48,209,88,0); } }
+.hud .btn { height: 28px; padding: 0 12px; font-size: 12px; background: #ff453a; color: #fff; box-shadow: none; }
+
+/* 弹窗（sheet） */
+.sheet { width: 380px; padding: 22px 22px 18px; border-radius: 14px; background: var(--sheet); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 0 0 .5px var(--hair), 0 26px 60px rgba(0,0,0,.28); text-align: center; animation: sheetIn .6s var(--spring); }
+@keyframes sheetIn { from { opacity: 0; transform: translateY(-14px) scale(.96); } }
+.sheet .av { width: 52px; height: 52px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 600 20px var(--font-d); background: linear-gradient(135deg, #5e9bff, #8c6bff); }
+.sheet h4 { margin: 0 0 6px; font: 600 15px var(--font-d); }
+.sheet p { margin: 0; color: var(--t2); font-size: 12.5px; }
+.sheet .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.cd { position: relative; height: 3px; border-radius: 2px; background: var(--field); margin-top: 14px; overflow: hidden; }
+.cd i { position: absolute; inset: 0; background: var(--accent); transform-origin: left; animation: cd 60s linear forwards; }
+@keyframes cd { to { transform: scaleX(0); } }
+.cdt { color: var(--t3); font-size: 11.5px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+/* 通知（系统通知样式） */
+.ntf { display: grid; grid-template-columns: 34px 1fr; gap: 10px; width: 340px; padding: 12px 14px; border-radius: 16px; background: var(--sheet); backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px); box-shadow: 0 0 0 .5px var(--hair), 0 10px 30px rgba(0,0,0,.18); animation: ntf .7s var(--spring); }
+@keyframes ntf { from { opacity: 0; transform: translateX(40px); } }
+.ntf .app { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #3d8bff, #6b5bff); display: grid; place-items: center; color: #fff; font-weight: 700; }
+.ntf b { display: block; font-size: 13px; } .ntf span { color: var(--t2); font-size: 12.5px; }
+
+/* 权限步骤 */
+.perm { max-width: 520px; }
+.perm .r { grid-template-columns: 30px 1fr auto; cursor: default; }
+.perm .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #fff; }
+.ok-ic { color: var(--green); font-size: 13px; font-weight: 590; display: inline-flex; gap: 5px; align-items: center; }
+.ok-ic svg { animation: pop2 .5s var(--spring); } @keyframes pop2 { from { transform: scale(0); } }
+.spin2 { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--field); border-top-color: var(--t2); animation: spin .8s linear infinite; }
+
+/* 空 / 出错 / 加载 */
+.states { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.empty { text-align: center; padding: 26px 18px; }
+.empty .art { width: 64px; height: 64px; margin: 0 auto 12px; color: var(--t3); }
+.empty b { display: block; font: 600 15px var(--font-d); margin-bottom: 4px; }
+.empty p { color: var(--t2); margin: 0 0 14px; font-size: 12.5px; }
+.sk { height: 12px; border-radius: 6px; margin: 10px 0; background: linear-gradient(90deg, var(--field) 0%, var(--hair) 50%, var(--field) 100%); background-size: 200% 100%; animation: sk 1.4s var(--ease) infinite; }
+@keyframes sk { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>一体远控 样式页</h1><div class="seg" id="mode"><div class="k"></div><button class="cur" data-m="light">浅色</button><button data-m="dark">深色</button></div></header>
+  <p class="lead">风格 A：macOS Sequoia 原生。苹果系统色，文字用色按 WCAG AA 调深；Windows 上用 Mica / Acrylic 材质和 Segoe UI Variable 字体对应。每个组件都列出全部状态。</p>
+
+  <h2>颜色</h2>
+  <p class="hint">颜色只表示状态：绿 = 直连 / 已授权，橙 = 经中继 / 提醒，红 = 异常 / 危险，蓝 = 选中、主按钮、被控中。对比度数值见 design-system.md。</p>
+  <div class="swatches" id="sws"></div>
+
+  <h2>字体</h2>
+  <div class="panel type">
+    <div style="font:700 28px/1.1 var(--font-d);letter-spacing:-.02em">设备　28 大标题</div>
+    <div style="font:600 22px/1.1 var(--font-d);letter-spacing:-.01em">办公室 Win 台式机　22 页面标题</div>
+    <div style="font:600 19px/1.2 var(--font-d)">MacBook Pro（家）　19 检查器标题</div>
+    <div style="font:600 16px/1.3 var(--font-d)">李明 想控制这台电脑　16 弹窗标题</div>
+    <div style="font-size:13.5px;font-weight:590">客厅 Mac mini　13.5 列表名称</div>
+    <div style="font-size:13px">打开「允许被控」后，你的其他电脑就能连到这台。　13 正文</div>
+    <div style="font-size:12px;color:var(--t2)">Windows 11 专业版，版本 0.1.0　12 说明</div>
+    <div style="font-size:11.5px;color:var(--t3)">我的电脑　11.5 分组标题</div>
+  </div>
+
+  <h2>按钮</h2>
+  <p class="hint">主按钮一屏最多一个。按下时缩到 96%，弹簧回弹。</p>
+  <div class="row"><button class="btn pri">连接</button><button class="btn pri is-hover">悬停</button><button class="btn pri is-press">按下</button><button class="btn pri is-focus">键盘焦点</button><button class="btn pri" disabled>不可用</button><button class="btn pri loading" id="ld"><span class="ring"></span></button><button class="btn pri" id="demo">点我看收成转圈</button></div>
+  <div class="row" style="margin-top:12px"><button class="btn">查看原因</button><button class="btn" disabled>兜底远程桌面</button><button class="btn plain">重新检测连接</button><button class="btn destr">收回分享</button><button class="btn destr fill">断开</button></div>
+
+  <h2>状态</h2>
+  <div class="row">
+    <span class="st direct"><i></i>直连 12 毫秒</span><span class="st relay"><i></i>经中继 86 毫秒</span><span class="st"><i></i>3 天前在线</span><span class="st"><i></i>未开放控制</span>
+    <span class="st busy"><i></i>正在被 李明 控制</span><span class="st relay"><i></i>等待本机登录</span><span class="st err"><i></i>推流异常</span><span class="st err"><i></i>版本过旧，需升级到 0.2</span><span class="st"><i></i>正在重连</span>
+  </div>
+
+  <h2>设备列表</h2>
+  <p class="hint">点任意一行：选中高亮滑过去。离线的行变淡但仍可选，用来看原因。</p>
+  <div class="rows" id="rows"><div class="selbg"></div>
+    <button class="r on"><span class="ico"><svg width="24" height="24" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="4" width="21" height="13.5" rx="1.6"/><path d="M9.5 22h7M13 17.5V22"/></svg></span><span><div class="nm">办公室 Win 台式机</div><div class="sub">Windows 11 专业版</div></span><span class="st direct"><i></i>直连 12 毫秒</span></button>
+    <button class="r"><span class="ico"><svg width="24" height="24" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5" y="6" width="16" height="11" rx="1.4"/><path d="M2.5 19.5h21"/></svg></span><span><div class="nm">MacBook Pro（家）</div><div class="sub">macOS 15.4</div></span><span class="st relay"><i></i>经中继 86 毫秒</span></button>
+    <button class="r"><span class="ico"><svg width="24" height="24" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="3.5" y="10" width="19" height="6.5" rx="2.4"/></svg></span><span><div class="nm">客厅 Mac mini</div><div class="sub">macOS 15.2</div></span><span class="st err"><i></i>推流异常</span></button>
+    <button class="r dim"><span class="ico"><svg width="24" height="24" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5" y="6" width="16" height="11" rx="1.4"/><path d="M2.5 19.5h21"/></svg></span><span><div class="nm">书房旧笔记本</div><div class="sub">Windows 11 家庭版</div></span><span class="st"><i></i>3 天前在线</span></button>
+  </div>
+
+  <h2>分段控件 · 开关 · 输入框 · 复选框</h2>
+  <div class="panel">
+    <div class="row">
+      <div class="seg" id="seg"><div class="k"></div><button class="cur">全部</button><button>我的电脑</button><button>分享给我的</button></div>
+      <span style="flex:1"></span>
+      <span>允许被控</span><button class="sw" role="switch" aria-checked="true" aria-label="允许被控"></button>
+      <span>兜底远程桌面</span><button class="sw" role="switch" aria-checked="false" aria-label="兜底远程桌面"></button>
+      <span style="color:var(--t3)">Win 家庭版不支持</span><button class="sw" role="switch" aria-checked="false" aria-disabled="true" aria-label="不可用"></button>
+    </div>
+    <div class="row" style="margin-top:18px;align-items:flex-start">
+      <div><input class="field" placeholder="输入 iPhone 上显示的 4 位配对码"><div class="lbl">在 iPhone 的 Moonlight 里添加本机后会显示</div></div>
+      <div><input class="field" id="pin" value="47"><div class="ferr" id="pinerr" hidden>配对码是 4 位数字，还差 2 位</div><button class="btn plain" id="pinbtn" style="margin-top:6px">试试出错状态</button></div>
+      <label class="chk"><input type="checkbox">总是允许 李明，以后不再询问</label>
+    </div>
+  </div>
+
+  <h2>被控提示条</h2>
+  <p class="hint">被控电脑屏幕顶部正中，控制方关不掉；绿点呼吸表示正在被看。</p>
+  <div class="hud"><span class="rec"></span>李明 正在控制这台电脑，12 分钟<button class="btn">断开</button></div>
+
+  <h2>允许连接弹窗</h2>
+  <p class="hint">从窗口顶部滑出；底部细条 60 秒走完自动拒绝。</p>
+  <div class="sheet">
+    <div class="av">李</div>
+    <h4>李明 想控制这台电脑</h4>
+    <p>对方能看到你的屏幕，用键盘鼠标操作。你随时可以在屏幕顶部点「断开」。</p>
+    <label class="chk" style="margin-top:14px"><input type="checkbox">总是允许 李明</label>
+    <div class="cd"><i></i></div><div class="cdt" id="cdt">60 秒后自动拒绝</div>
+    <div class="acts"><button class="btn">拒绝</button><button class="btn pri">允许</button></div>
+  </div>
+
+  <h2>系统通知</h2>
+  <div class="row" style="align-items:flex-start">
+    <div class="ntf"><div class="app">远</div><div><b>客厅 Mac mini 已离线 10 分钟</b><span>可能是睡眠或断网。重新上线时会再通知你。</span></div></div>
+    <div class="ntf" style="animation-delay:.15s"><div class="app">远</div><div><b>本机组网登录 12 天后过期</b><span>过期后别人连不上这台。去 Tailscale 后台对这台关闭过期。</span></div></div>
+  </div>
+
+  <h2>权限引导（Mac 首次向导）</h2>
+  <div class="rows perm">
+    <div class="r"><span class="ic" style="background:#5e5ce6"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><rect x="1.5" y="3" width="13" height="9" rx="1.5"/></svg></span><span><div class="nm">屏幕录制</div><div class="sub">让别人看到这台电脑的画面</div></span><span class="ok-ic"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 7.5l3 3 6-7"/></svg>已授权</span></div>
+    <div class="r"><span class="ic" style="background:#0066D6"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><circle cx="8" cy="4" r="1.6"/><path d="M3 6.5h10M8 6.5v7M5.5 14l2.5-4 2.5 4"/></svg></span><span><div class="nm">辅助功能</div><div class="sub">让别人用键盘鼠标操作</div></span><button class="btn">去授权</button></div>
+    <div class="r"><span class="ic" style="background:#ff9f0a"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.5"><path d="M11.5 10.5A5 5 0 0 1 5.5 4.5a5 5 0 1 0 6 6z"/></svg></span><span><div class="nm">接电源时不睡眠</div><div class="sub">睡着了别人就连不上</div></span><span class="spin2"></span></div>
+  </div>
+
+  <h2>加载 · 空 · 出错</h2>
+  <div class="states">
+    <div class="panel"><div class="sk" style="width:55%"></div><div class="sk" style="width:80%"></div><div class="sk" style="width:35%"></div><div class="lbl">加载：骨架条闪光，不用整页转圈</div></div>
+    <div class="panel empty"><svg class="art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="8" y="12" width="48" height="30" rx="3"/><path d="M24 52h16M32 42v10"/><path d="M26 27h12M32 21v12" stroke-dasharray="2 3"/></svg><b>还没有别的电脑</b><p>在另一台电脑上装好一体远控，用同一个账号登录，它就会出现在这里。</p><button class="btn">复制下载链接</button></div>
+    <div class="panel empty"><svg class="art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="32" cy="32" r="22"/><path d="M32 20v15M32 42v1.5" stroke-width="2.5" stroke-linecap="round"/></svg><b>组网服务没有运行</b><p>没有它就看不到也连不上别的电脑。点「重新启动」试一次，还不行就重启电脑。</p><button class="btn pri">重新启动</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var keys = [['--accent','主按钮 / 选中'],['--green','直连 / 已授权'],['--orange','经中继 / 提醒'],['--red','异常 / 危险'],['--on','开关打开'],['--t1','标题文字'],['--t2','正文说明'],['--t3','分组标题'],['--card','卡片'],['--field','输入框底'],['--hair','分隔线'],['--bg','窗口底']];
+  function draw() { var cs = getComputedStyle(document.body); document.getElementById('sws').innerHTML = keys.map(function (k) { return '<div><div class="sw-c" style="background:var(' + k[0] + ')"></div><div style="margin-top:6px">' + k[1] + '</div><code>' + cs.getPropertyValue(k[0]).trim() + '</code></div>'; }).join(''); }
+  function segInit(seg, cb) {
+    var k = seg.querySelector('.k');
+    function mv() { var c = seg.querySelector('.cur'); k.style.left = c.offsetLeft + 'px'; k.style.width = c.offsetWidth + 'px'; }
+    [].forEach.call(seg.querySelectorAll('button'), function (b) { b.onclick = function () { seg.querySelector('.cur').classList.remove('cur'); b.classList.add('cur'); mv(); cb && cb(b); }; });
+    mv(); addEventListener('resize', mv);
+  }
+  segInit(document.getElementById('mode'), function (b) { document.body.classList.toggle('dark', b.dataset.m === 'dark'); draw(); });
+  segInit(document.getElementById('seg'));
+  var rows = document.getElementById('rows'), bg = rows.querySelector('.selbg');
+  function sel() { var on = rows.querySelector('.r.on'); bg.style.top = on.offsetTop + 2 + 'px'; bg.style.height = on.offsetHeight - 4 + 'px'; }
+  [].forEach.call(rows.querySelectorAll('.r'), function (r) { r.onclick = function () { rows.querySelector('.on').classList.remove('on'); r.classList.add('on'); sel(); }; });
+  sel();
+  [].forEach.call(document.querySelectorAll('.sw'), function (s) { s.onclick = function () { if (s.getAttribute('aria-disabled') === 'true') return; s.setAttribute('aria-checked', s.getAttribute('aria-checked') !== 'true'); }; });
+  var demo = document.getElementById('demo');
+  demo.onclick = function () { var t = demo.textContent; demo.innerHTML = '<span class="ring"></span>'; demo.classList.add('loading'); setTimeout(function () { demo.classList.remove('loading'); demo.textContent = t; }, 1600); };
+  document.getElementById('pinbtn').onclick = function () { var p = document.getElementById('pin'); p.classList.remove('err'); p.offsetWidth; p.classList.add('err'); document.getElementById('pinerr').hidden = false; };
+  var n = 60, cdt = document.getElementById('cdt'); setInterval(function () { n = n > 0 ? n - 1 : 60; cdt.textContent = n + ' 秒后自动拒绝'; }, 1000);
+  draw();
+})();
+</script>
+</body>
+</html>

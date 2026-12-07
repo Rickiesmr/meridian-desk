@@ -1,0 +1,78 @@
+# Pr_RemoteControl · 上下文快照
+> 最后更新：2026-12-08 ｜ 更新者：Claude
+
+<!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
+     中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
+
+## 1. 项目是什么
+“一体远控”（工作名，代码命名待 Q10 定）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目**源码级合并**成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，家人朋友小圈子使用，不需要 RustDesk。参考资料：用户的搭建手册（下载文件夹里的 remote-control-setup(1).html）。当前阶段：**需求阶段（devflow 第 1 步），还没有代码**。
+
+## 2. 技术栈与运行
+- 技术栈已确认（2026-12-08 系统层卡口）（`docs/adr/0001-技术栈.md`）：单仓多组件，`upstream/` 放三个上游分叉（git 子模块），`src/` 放自写代码，各用原生工具链从源码构建、打成一个安装包。
+  - 组网服务 onedesk-svc：Go，tailscaled v1.106.4 源码 + 守护 + 设备间协议；Win 系统服务（wintun.dll），Mac LaunchDaemon（utun）。
+  - 推流进程 onedesk-host：Sunshine 分叉 v2026.914.233613，C++23，CMake；Windows 只能用 MSYS2 MinGW。
+  - 主界面 onedesk：moonlight-qt 分叉 v6.2.0，Qt 6.11 QML，qmake；Windows 只能用 MSVC。
+- 测试命令：`python tools/test.py`（检查脚本违规演示 → 全部检查 → gofmt/vet/go test）；需 `PYTHONIOENCODING=utf-8`。
+- 组网服务：`cd src/svc && go build -o ../../build/ ./cmd/onedesk-svc`；tailscaled：`cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled`。
+- 环境变量：`ONEDESK_DATA_DIR`（开发和测试时把服务数据目录改到别处）。
+- 本机工具链（2026-12-08 代装，用户已逐个确认）：Go 1.27.4（`C:\Program Files\Go`）；Qt 6.11.3 msvc2022_64（`C:\Qt\6.11.3\msvc2022_64`，含 qtshadertools，用 scratchpad 的 qt_fetch.py 从官方仓库按 sha1 校验下载，因为 aqtinstall 不认 6.11 布局）；MSYS2（`C:\msys64`，UCRT64：gcc 16.2、cmake 4.5.1、ninja、boost、qt6-static 等 Sunshine 依赖，已装好）；.NET SDK 9.0.321（Sunshine 配置要用）；VS 2026 Community C++ 桌面工作负载（MSVC 14.50 + Windows SDK 10.0.26100，已装好；命令行编译前先跑 `VC\Auxiliary\Build\vcvars64.bat`）。另有 Python 3.12、git 2.52、Node v26、Docker 29、RTX 5080。Mac 版用 GitHub 私有仓库 + Actions 构建（D-S2-7）。
+
+## 3. 目录结构与关键文件
+- `AGENTS.md`：给没装 devflow 插件的 AI 看的流程精简版。
+- `.devflow/state.json`：devflow 状态（当前需求、步骤、卡口、test_cmd、deferred）。
+- `specs/001-一体化远控/spec.md`：需求说明（R-001～R-019、已定决定 D-01～D-08、待确认 Q9～Q13、待实验验证项）。
+- `docs/system/roadmap.md`：演进路线和单向门；`docs/system/glossary.md`：术语表。
+- `docs/adr/0001-技术栈.md`：技术栈、上游合并方式、实验 E1～E7。
+- `docs/standards/`：12 份工程规范（注释、上游分叉、测试、UI、前端、后端、接口与协议、本机数据与配置、组件、功能设计、提交与发布、打包安装更新），各规范里的检查脚本在 `tools/check/`（`all.py` 跑全部，`test_checks.py` 是违规演示，`commit_msg.py` 作 commit-msg 钩子）。
+- `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数。
+- `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
+- `docs/system/data-dictionary.md`：本机数据文件字段登记。`.github/workflows/ci.yml`：Win + Mac 跑测试、编组网服务和 tailscaled（未推送）。
+- `docs/system/design-system.md` + `docs/system/design-system/`（samples.html 三个苹果系风格样张、styleguide.html 样式页、tokens.json 深浅令牌和动效）。
+- `.devflow/review.json`：核验台阶段计划；`docs/site/index.html`：生成的集合页面（核验台）。
+- `.gitignore`：已忽略 devflow 本机临时文件和 `**/site/vendor/`。
+- 已 `git init`（分支 main），还没有提交，还没有远程仓库。
+
+## 4. 架构与数据流
+未设计。
+
+## 5. 当前进度
+- 已完成：devflow 初始化（2026-12-07）。
+- 卡口「需求」2026-12-07 已通过（Q9～Q13 回写为 D-09～D-13）。
+- 卡口「系统层」2026-12-08 已通过（风格 A、Mac 用 GitHub Actions、AI 代装工具链）。
+- S4 工程规范已写完（2026-12-08）。
+- Windows 工具链已全部装好（2026-12-08）。
+- S5 进行中（2026-12-08）：仓库结构、组网服务骨架（11 个单测全绿）、tailscaled v1.106.4 本机编通、检查脚本和违规演示、test_cmd、CI 文件已完成。
+- 实验 E6 已验证（2026-12-08）：三个组件都能在本机从源码编通——主界面 `build/mlq/app/release/Moonlight.exe`（`tools/build/moonlight.cmd`），推流进程 `build/sunshine/sunshine.exe`（`tools/build/sunshine.sh`，从 PowerShell 启动 MSYS2），组网服务和 tailscaled 在 `build/`。
+- S5 还剩：建 GitHub 私有仓库并推送（gh 已登录，外发前要用户在对话里确认），看 Mac 构建。
+- deferred（见 `.devflow/state.json`）：S5 剩余项、实验 E3/E5/E7、第 2 步测试代码。
+
+## 6. 关键决策与约定
+- 开发流程用 devflow，类型新系统、规模大；profile 记为 `web`，但实际是桌面客户端：“数据库”换成本机配置文件，“接口”换成模块接口和设备间控制协议。
+- D-02 源码级合并（用户选定，推荐过外壳整合）：一个安装包一套界面，运行时至少分系统服务（组网+守护）、推流工作进程、用户界面三部分。
+- D-05 每人用自己的 Tailscale 官方账号，跨人用设备分享；D-08 同账号自动配对、跨人首次需被控端点允许。
+- 整体许可证 GPL-3.0（Sunshine、Moonlight 均 GPL-3.0；Tailscale、Headscale 为 BSD-3）。Sunshine 仓库已迁到 SunshineStream/Sunshine。
+- D-S2-6：跨人分享不在软件里存 Tailscale API 密钥，改为打开 Tailscale 后台分享页。
+- 视觉：用户要求“高级感、苹果风、动效丰富”（否掉了第一版 wx-theme 暗色）。推荐风格 A macOS Sequoia 原生（候选 B visionOS 玻璃、C Pro 石墨），深浅跟随系统；招牌元素是检查器里的电脑渲染图 + 实时连接路径；苹果系统色做文字时已调深到 WCAG AA。代码只用 tokens.json 生成的令牌，间距 4 的倍数。
+- 文档、交流用中文。
+
+## 7. 已知问题与坑
+- 编 Sunshine 要从 PowerShell / cmd 启动 MSYS2（`MSYSTEM=UCRT64`、`MSYS2_PATH_TYPE=inherit`，跑 `tools/build/sunshine.sh`），不要从 Git Bash 里启动：那样 USERPROFILE、APPDATA、PROCESSOR_ARCHITECTURE 传不进去，FFmpeg 下载名缺架构、npm 找不到、dotnet 装 WiX 报 path1 为空。Sunshine 配置要 .NET SDK（已装 9.0.321）和原生 Node。
+- Sunshine 完整历史极大（克隆 500 MB 还没完），子模块一律用 `--depth 1 --shallow-submodules` 浅克隆固定标签。
+- Git Bash 的 heredoc 里写 Windows 路径会把 `\6` 之类转成控制字符，改文件里的路径用编辑工具，别用 sed/heredoc。
+- 新装的 Go 不在已打开终端的 PATH 里，`tools/test.py` 会退回 `C:\Program Files\Go\bin\go.exe`。
+- 运行 devflow 的 Python 脚本时加环境变量 `PYTHONIOENCODING=utf-8`，否则 Windows 控制台中文乱码。
+- 核验台服务：`python <devflow插件>/tools/docs-build/serve.py --project .`，打开 http://127.0.0.1:8765/ 。
+`/devflow:doctor` 自检（2026-12-07）：必须项全部就绪。缺项与退路：
+- [建议] Trail of Bits 缺 `fp-check`：安装 `/plugin marketplace add trailofbits/skills` 后在 `/plugin` 里装 fp-check。退路：第 7 步安全发现的误报筛查改为人工逐条复核。
+- [可选] 缺 Java + TLA+ 工具：第 4 步状态机验证改用手工推演，并在设计文档写明“未做模型检查”。需要时装 Java 并下载 tla2tools.jar，设置环境变量 `TLA2TOOLS`、`JAVA`。
+- 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
+
+## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：实验 E6 通过：Sunshine（MSYS2）和 moonlight-qt（MSVC + Qt 6.11.3）在本机编通；装 .NET SDK 9。
+- 2026-12-08：S5 骨架大半：git init、子模块、组网服务骨架、检查脚本 + 违规演示、test_cmd、CI；对比度检查查出浅色 text3 只有 4.49，调到 0.72（4.74）。
+- 2026-12-08：S4 写完 12 份工程规范；代装 Go、Qt 6.11.3，MSYS2 和 VS C++ 安装中；暂做不了的检查记入 deferred。
+- 2026-12-08：卡口「系统层」通过。
+- 2026-12-08：按用户反馈重做风格样张为苹果系三款（A Sequoia 原生推荐）、令牌、样式页、动效清单。
+- 2026-12-08：S2 技术栈 ADR 0001（调研 Sunshine、moonlight-qt、Tailscale 嵌入方式）；S3 三个风格样张、令牌、样式页；核验台开放「技术栈与设计系统」。
+- 2026-12-07：第 1 步需求说明、演进路线、术语表初稿；无上下文评审 15 条全部采纳；建核验台。
+- 2026-12-07：初始化 devflow：建 `.devflow/state.json`、`specs/`、`AGENTS.md`、`.gitignore`、本快照。

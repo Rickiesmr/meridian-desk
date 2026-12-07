@@ -1,0 +1,58 @@
+"""一条命令跑全部测试和检查（docs/standards/testing.md 03）：python tools/test.py
+
+依次：检查脚本的违规演示 → 全部检查 → Go 单元测试（src/svc）。
+C++（src/host）和 QML（src/ui）的测试在对应组件有代码后加进 STEPS。
+任何一步失败就以非零退出，devflow 的 test_cmd 和 CI 都用它。
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def go() -> str:
+    """找 go：PATH 里没有时用 Windows 默认安装位置（新装后当前终端的 PATH 可能还没刷新）。"""
+    found = shutil.which("go")
+    if found:
+        return found
+    default = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Go/bin/go.exe"
+    if default.exists():
+        return str(default)
+    sys.exit("找不到 go，先安装 Go（见 PROJECT_SNAPSHOT.md 第 2 节）")
+
+
+STEPS = [
+    ("检查脚本违规演示", [sys.executable, "tools/check/test_checks.py"], ROOT),
+    ("全部检查", [sys.executable, "tools/check/all.py"], ROOT),
+    ("Go 格式", None, ROOT / "src/svc"),  # gofmt -l 有输出就算失败，单独处理
+    ("Go vet", [go(), "vet", "./..."], ROOT / "src/svc"),
+    ("Go 单元测试", [go(), "test", "./..."], ROOT / "src/svc"),
+]
+
+
+def main() -> int:
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    failed = []
+    for name, cmd, cwd in STEPS:
+        print(f"== {name}", flush=True)
+        if cmd is None:
+            gofmt = str(Path(go()).with_name("gofmt" + Path(go()).suffix))
+            out = subprocess.run([gofmt, "-l", "."], cwd=cwd, capture_output=True, text=True).stdout.strip()
+            ok = not out
+            if out:
+                print("这些文件没 gofmt：\n" + out)
+        else:
+            ok = subprocess.run(cmd, cwd=cwd, env=env).returncode == 0
+        if not ok:
+            failed.append(name)
+    print("\n全部通过" if not failed else f"\n失败：{'、'.join(failed)}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

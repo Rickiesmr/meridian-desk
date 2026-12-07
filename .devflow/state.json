@@ -1,0 +1,19 @@
+{
+  "active": "specs/001-一体化远控",
+  "type": "新系统",
+  "scale": "大",
+  "profile": "web",
+  "step": "S5",
+  "gates": {
+    "需求": "2026-12-07 核验通过",
+    "系统层": "2026-12-08 核验通过"
+  },
+  "preauth": false,
+  "tests_locked": false,
+  "test_cmd": "python tools/test.py",
+  "deferred": [
+    "S5 剩余：建 GitHub 私有仓库并推送、看 Mac 构建（需用户在对话里确认外发）",
+    "实验 E3（Mac 屏幕录制周期弹窗）、E5（免 PIN 预置证书配对）、E7（wintun 许可复核）",
+    "第 2 步测试代码和全红检查"
+  ]
+}

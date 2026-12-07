@@ -1,0 +1,9 @@
+[submodule "upstream/tailscale"]
+	path = upstream/tailscale
+	url = https://github.com/tailscale/tailscale.git
+[submodule "upstream/sunshine"]
+	path = upstream/sunshine
+	url = https://github.com/SunshineStream/Sunshine.git
+[submodule "upstream/moonlight-qt"]
+	path = upstream/moonlight-qt
+	url = https://github.com/moonlight-stream/moonlight-qt.git
