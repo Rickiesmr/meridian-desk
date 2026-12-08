@@ -785,7 +785,8 @@ func (*ControlUpdate_Ended) isControlUpdate_Update() {}
 // 会话结束。
 type Ended struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// ENDED_BY_HOST（提示条点断开）/ SHARE_REVOKED / NOT_OPEN（关了允许被控）/ RECONNECT_TIMEOUT / BANNER_FAILED（例外结束后提示条没补出）。
+	// ENDED_BY_HOST（提示条点断开）/ SHARE_REVOKED / NOT_OPEN（关了允许被控）/ RECONNECT_TIMEOUT /
+	// GRANT_INVALID（放行码 60 秒没用）/ BANNER_FAILED（后台模式退出、例外结束后提示条没补出）；控制端自己 EndSession 时为空。
 	Code          string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

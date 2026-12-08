@@ -1854,7 +1854,7 @@ func (x *Settings) GetPaired() []*PairedPhone {
 // 一项系统权限的检查结果。
 type Permission struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 屏幕录制 / 辅助功能 / 防火墙放行。
+	// 屏幕录制 / 辅助功能 / 防火墙（界面上就显示这几个字，验收测试按它精确匹配）。
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// 是否已授权。
 	Granted       bool `protobuf:"varint,2,opt,name=granted,proto3" json:"granted,omitempty"`

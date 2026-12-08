@@ -23,7 +23,7 @@ flowchart LR
 | 错误码 | 界面文字 | 可重试 | 谁会返回 | 需求 |
 |---|---|---|---|---|
 | `BUSY` | 正在被 {} 控制 | 稍后 | RequestControl | R-006 第 4 条 |
-| `DENIED` | 对方拒绝 | 是 | RequestControl | R-006 第 2 条 |
+| `DENIED` | 对方拒绝 | 是 | RequestControl（等提示条时点了断开也回它） | R-006 第 2 条 |
 | `NO_ANSWER` | 无人响应 | 是 | RequestControl | R-006 第 2 条 |
 | `CANCELED` | 已取消请求 | 是 | RequestControl | — |
 | `NOT_OPEN` | 未开放控制 | 否 | RequestControl | R-004 |
@@ -33,7 +33,7 @@ flowchart LR
 | `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay | R-006 第 6 条 |
 | `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作 | 单向门 U-7 |
 | `IN_SESSION` | 正在被控制，结束后再改 | 稍后 | 本机 IPC 危险操作；本机被非本人控制时的 Connect、RemoteRestart、FallbackPlan | 单向门 U-7、U-10 |
-| `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl | R-012、单向门 U-4 |
+| `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl、RequestControl 的 Ended | R-012、单向门 U-4 |
 | `HOST_ABNORMAL` | 推流服务异常 | 远程重启后 | RequestControl | R-009 |
 | `RECONNECT_TIMEOUT` | 60 秒内没能重新连上 | 是 | 串流窗口；RequestControl 的 Ended | R-018 |
 | `FALLBACK_OFF` | 那台电脑没开启兜底远程桌面 | 否 | FallbackPlan | R-010 |
@@ -42,7 +42,7 @@ flowchart LR
 | `ENDED_BY_HOST` | 对方断开了控制 | 是 | RequestControl 的 Ended | R-012 |
 | `SHARE_REVOKED` | 分享已收回 | 否 | RequestControl 的 Ended | R-006 第 5 条 |
 | `RATE_LIMITED` | 请求太频繁，稍后再试 | 稍后 | RequestControl | 安全设计 |
-| `GRANT_INVALID` | 放行已失效，请重新连接 | 是 | AuthorizeStream | 安全设计 |
+| `GRANT_INVALID` | 放行已失效，请重新连接 | 是 | AuthorizeStream、RequestControl 的 Ended（放行码 60 秒没用） | 安全设计 |
 | `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | PushClipboard | 单向门 U-9 |
 | `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard（含不是会话另一端发来的）、SwitchDisplay | D-13 |
 | `UNAVAILABLE` | 连不上那台电脑的一体远控 | 是 | 所有设备间请求 | — |

@@ -17,4 +17,23 @@ const (
 
 	// MaxFailures 次失败后标为“推流服务异常”并停止自动重启（R-009）。
 	MaxFailures = 3
+
+	// AskTimeout 内电脑前的人没回答允许弹窗，自动拒绝，回“无人响应”（R-006 第 2 条）。
+	AskTimeout = 60 * time.Second
+
+	// BannerTimeout 内后台模式没回报“提示条已显示”，就不放行，回 BANNER_FAILED（单向门 U-4，design.md「提示条判定规则」）。
+	BannerTimeout = 2 * time.Second
+
+	// GrantTTL 内放行码没被用来开流，会话结束（design.md「请求控制和放行」第 5 条）。
+	GrantTTL = 60 * time.Second
+
+	// ReconnectGrace 是推流断开后等同一个控制端重新开流的时间（R-018）。
+	ReconnectGrace = 60 * time.Second
+
+	// KickAckTimeout 内推流进程没回报“已断开”，就重启推流进程（design.md「状态机验证」F1）。
+	KickAckTimeout = 5 * time.Second
+
+	// RequestIDMemory 内同一请求编号重复送达只处理一次，包括已经回过拒绝的（api.md 去重规则）。
+	// 取 2 分钟：比控制端等一次请求最长的 60 秒询问加重发间隔都长。
+	RequestIDMemory = 2 * time.Minute
 )

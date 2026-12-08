@@ -364,6 +364,9 @@ def events(s):
                 h.queue = h.queue[1:]
                 h.start_next()
             emit(f"{head} 被{'拒绝' if code == 'DENIED' else '60 秒无人响应'}", f)
+    if mode == "banner":
+        # 提示条已弹出、回报还没到时点了断开：这次请求作拒绝处理（一致性检查一般 6）
+        emit("电脑前的人在回报前点了提示条上的断开", lambda h: h.end("DENIED"))
     if mode in ("session", "grace"):
         emit("电脑前的人点提示条上的断开", lambda h: h.end("ENDED_BY_HOST"))
 
@@ -371,7 +374,7 @@ def events(s):
     if mode == "banner":
         emit("2 秒内没收到提示条回报", lambda h: h.end("BANNER_FAILED"))
     if mode == "session" and host[3] == "unused":
-        emit("放行码 60 秒没被用", lambda h: h.end("GRANT_TIMEOUT"))
+        emit("放行码 60 秒没被用", lambda h: h.end("GRANT_INVALID"))
     if mode == "grace":
         emit("重连宽限 60 秒到", lambda h: h.end("RECONNECT_TIMEOUT"))
 

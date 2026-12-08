@@ -1,7 +1,7 @@
 // 推流进程 ↔ 组网服务的本机控制通道（specs/001-一体化远控/design.md「推流授权」）。
 //
 // 传输：Win 命名管道 \\.\pipe\onedesk-host，Mac Unix 套接字 /var/run/onedesk-host.sock，gRPC。
-// 服务端（组网服务）只接受推流进程本身：Win 校验对端进程映像路径和签名，Mac 校验对端 uid 和代码签名。
+// 服务端（组网服务）只接受推流进程本身：Win 校验对端进程映像路径和签名，Mac 用对端的 audit token 校验进程身份和代码签名（不用 pid，防复用）。
 // 推流进程（Sunshine 分叉）里的调用方集中在 src/host/，上游文件只留挂钩（docs/standards/upstream.md）。
 syntax = "proto3";
 
@@ -35,6 +35,7 @@ service HostCtl {
   rpc Commands(Empty) returns (stream HostCommand);
 
   // Kicked 推流进程把 kick 指令里的客户端真正断开（会话、音视频流都停了）之后调用。
+  // 指令里的客户端已经不在（断网走了，或拿到放行码后从没连上）时也要立刻回 Kicked。
   // 组网服务收到它才收起提示条、放下一个请求；5 秒没收到就重启推流进程（第 4 步模型检查 F1：
   // 否则会出现“画面还在推，提示条已收”，以及上一路没断、下一路已经开始的两路画面）。
   rpc Kicked(KickedRequest) returns (Empty);

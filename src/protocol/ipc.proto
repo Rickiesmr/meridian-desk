@@ -366,7 +366,7 @@ message Settings {
 
 // 一项系统权限的检查结果。
 message Permission {
-  // 屏幕录制 / 辅助功能 / 防火墙放行。
+  // 屏幕录制 / 辅助功能 / 防火墙（界面上就显示这几个字，验收测试按它精确匹配）。
   string name = 1;
   // 是否已授权。
   bool granted = 2;
