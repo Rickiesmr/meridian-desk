@@ -3,13 +3,13 @@
   "type": "新系统",
   "scale": "大",
   "profile": "web",
-  "step": "2",
+  "step": "3",
   "gates": {
     "需求": "2026-12-07 核验通过",
     "系统层": "2026-12-08 核验通过"
   },
   "preauth": false,
-  "tests_locked": false,
+  "tests_locked": true,
   "test_cmd": "python tools/test.py",
   "deferred": [
     "实验 E3（Mac 屏幕录制周期弹窗，需用户的 Mac）、E5（免 PIN 预置证书配对）、E7（wintun 许可，发布前复核）"

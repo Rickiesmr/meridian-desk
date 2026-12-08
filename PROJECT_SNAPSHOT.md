@@ -12,7 +12,8 @@
   - 组网服务 onedesk-svc：Go，tailscaled v1.106.4 源码 + 守护 + 设备间协议；Win 系统服务（wintun.dll），Mac LaunchDaemon（utun）。
   - 推流进程 onedesk-host：Sunshine 分叉 v2026.914.233613，C++23，CMake；Windows 只能用 MSYS2 MinGW。
   - 主界面 onedesk：moonlight-qt 分叉 v6.2.0，Qt 6.11 QML，qmake；Windows 只能用 MSVC。
-- 测试命令：`python tools/test.py`（检查脚本违规演示 → 全部检查 → gofmt/vet/go test）；需 `PYTHONIOENCODING=utf-8`。
+- 测试命令：`python tools/test.py`（检查脚本违规演示 → 全部检查 → gofmt/vet/go test → 验收测试）；需 `PYTHONIOENCODING=utf-8`。`--strict` 时验收“待实现”也算失败（第 5 步完成标准）。
+- 验收测试：`python tests/acceptance/run.py`（默认“待实现”不算失败）；`--expect-red` 是第 2 步卡口：每条红在“还没实现”+ 干跑（动作返回占位值、断言不中断）查测试代码自己的错。
 - 组网服务：`cd src/svc && go build -o ../../build/ ./cmd/onedesk-svc`；tailscaled：`cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled`。
 - 环境变量：`ONEDESK_DATA_DIR`（开发和测试时把服务数据目录改到别处）。
 - 本机工具链（2026-12-08 代装，用户已逐个确认）：Go 1.27.4（`C:\Program Files\Go`）；Qt 6.11.3 msvc2022_64（`C:\Qt\6.11.3\msvc2022_64`，含 qtshadertools，用 scratchpad 的 qt_fetch.py 从官方仓库按 sha1 校验下载，因为 aqtinstall 不认 6.11 布局）；MSYS2（`C:\msys64`，UCRT64：gcc 16.2、cmake 4.5.1、ninja、boost、qt6-static 等 Sunshine 依赖，已装好）；.NET SDK 9.0.321（Sunshine 配置要用）；VS 2026 Community C++ 桌面工作负载（MSVC 14.50 + Windows SDK 10.0.26100，已装好；命令行编译前先跑 `VC\Auxiliary\Build\vcvars64.bat`）。另有 Python 3.12、git 2.52、Node v26、Docker 29、RTX 5080。Mac 版用 GitHub 私有仓库 + Actions 构建（D-S2-7）。
@@ -25,6 +26,7 @@
 - `docs/adr/0001-技术栈.md`：技术栈、上游合并方式、实验 E1～E7。
 - `docs/standards/`：12 份工程规范（注释、上游分叉、测试、UI、前端、后端、接口与协议、本机数据与配置、组件、功能设计、提交与发布、打包安装更新），各规范里的检查脚本在 `tools/check/`（`all.py` 跑全部，`test_checks.py` 是违规演示，`commit_msg.py` 作 commit-msg 钩子）。
 - `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数。
+- `tests/acceptance/`：验收测试 54 条（unittest，已锁定）。`driver.py` 是业务动作层，目前每个动作 `return pending(...)`，第 3 步定接口后接真实组件；文件头写了给驱动层的约定（新电脑默认状态、假时钟测时长、Attempt 是活的、用例不许 try/except）。`run.py` 是运行器。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
 - `docs/system/data-dictionary.md`：本机数据文件字段登记。`.github/workflows/ci.yml`：Win + Mac 跑测试、编组网服务和 tailscaled（已全绿）。
 - `docs/system/design-system.md` + `docs/system/design-system/`（samples.html 三个苹果系风格样张、styleguide.html 样式页、tokens.json 深浅令牌和动效）。
@@ -44,7 +46,8 @@
 - S5 进行中（2026-12-08）：仓库结构、组网服务骨架（11 个单测全绿）、tailscaled v1.106.4 本机编通、检查脚本和违规演示、test_cmd、CI 文件已完成。
 - 实验 E6 已验证（2026-12-08）：三个组件都能在本机从源码编通——主界面 `build/mlq/app/release/Moonlight.exe`（`tools/build/moonlight.cmd`），推流进程 `build/sunshine/sunshine.exe`（`tools/build/sunshine.sh`，从 PowerShell 启动 MSYS2），组网服务和 tailscaled 在 `build/`。
 - S5 骨架完成（2026-12-08）：代码在 GitHub 私有仓库 Rickiesmr/onedesk（main 分支），CI 在 Windows 和 macOS 上全绿，Mac 版组网服务和 tailscaled 已能在 CI 编出。
-- 下一步：第 2 步写验收测试（按 spec.md 的测试计划），然后第 3 步设计（原型、组件、本机数据、协议、安全）。
+- 第 2 步完成（2026-12-08）：验收测试 54 条（自动）+ 17 条实测用例写进 spec.md 测试计划；无上下文评审 32 条全部采纳；`run.py --expect-red` 全红且干跑无错；`tests_locked=true`。
+- 下一步：第 3 步设计——3a 原型【卡口】→ 3b 组件 → 3c 本机数据 → 3d 设备间协议和本机 IPC（定了之后接验收驱动层）→ 3e 安全 → 无上下文设计评审 → 单向门清单【卡口】。
 - deferred（见 `.devflow/state.json`）：实验 E3、E5、E7。
 
 ## 6. 关键决策与约定
@@ -64,6 +67,7 @@
 - Git Bash 的 heredoc 里写 Windows 路径会把 `\6` 之类转成控制字符，改文件里的路径用编辑工具，别用 sed/heredoc。
 - 新装的 Go 不在已打开终端的 PATH 里，`tools/test.py` 会退回 `C:\Program Files\Go\bin\go.exe`。
 - 运行 devflow 的 Python 脚本时加环境变量 `PYTHONIOENCODING=utf-8`，否则 Windows 控制台中文乱码。
+- 验收驱动层每个动作必须写 `return pending(...)`（少了 return 干跑时会返回 None）；干跑靠给所有 `assertXxx` 包一层吞掉断言失败，只 patch `fail()` 不够（assertTrue 直接 raise）。
 - 核验台服务：`python <devflow插件>/tools/docs-build/serve.py --project .`，打开 http://127.0.0.1:8765/ 。
 `/devflow:doctor` 自检（2026-12-07）：必须项全部就绪。缺项与退路：
 - [建议] Trail of Bits 缺 `fp-check`：安装 `/plugin marketplace add trailofbits/skills` 后在 `/plugin` 里装 fp-check。退路：第 7 步安全发现的误报筛查改为人工逐条复核。
@@ -71,6 +75,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：第 2 步完成：验收测试 54 条 + 运行器（全红、干跑、禁 try）、守护策略单测改字面边界（变异验证会红）、测试计划和追溯表更新；测试锁定。
 - 2026-12-08：S5 完成：首次提交并推送到 GitHub 私有仓库，CI 两平台全绿；修上游补丁检查的真 bug（CI 首跑查出）。
 - 2026-12-08：实验 E6 通过：Sunshine（MSYS2）和 moonlight-qt（MSVC + Qt 6.11.3）在本机编通；装 .NET SDK 9。
 - 2026-12-08：S5 骨架大半：git init、子模块、组网服务骨架、检查脚本 + 违规演示、test_cmd、CI；对比度检查查出浅色 text3 只有 4.49，调到 0.72（4.74）。

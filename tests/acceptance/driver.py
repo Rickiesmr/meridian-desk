@@ -1,0 +1,335 @@
+"""验收测试的驱动层：用业务语言描述“一群电脑、几个人、一个假的组网”，用例只调用这里的动作。
+
+第 2 步只定动作的名字和含义（用例层），每个动作都抛 Pending；第 3 步定了本机 IPC 和设备间协议
+（src/protocol/）后，再把这些动作接到真实的组网服务、推流进程和主界面上。
+
+给实现驱动层的约定（用例依赖这些，改了要先改用例）：
+- 组网不连真实 Tailscale：由假的 LocalAPI 模拟账号、设备、分享和 WhoIs；时间由 Fleet.advance 推进的假时钟决定。
+- 返回“秒数”的动作（登录、重新检测、断开、出第一帧）：由驱动用假时钟从动作发出起，测到界面或画面上可观察到变化为止；
+  不转述程序自己报的数。
+- 返回“文字”的动作：返回界面上实际显示的文字，不是内部状态码。
+- 新造的电脑（Fleet.computer，默认 ready=True）：已安装、已登录组网、「允许被控」已打开、系统权限齐全、在线、一个显示器。
+  ready=False 表示刚装好：没登录、没开「允许被控」、没授权。
+- Attempt 是“活的”：同一次连接尝试的结果会随后续事件（对方允许、拒绝、超时）更新；session 只在真正连上后才有值。
+- 验收用例里不写 try/except（会把 Pending 吞掉变成假通过），运行器会检查。
+
+需要两台真机才能判断的部分（画面清晰度、真实延迟、真机重启）见 specs/001-一体化远控/spec.md「测试计划」的实测用例。
+"""
+from __future__ import annotations
+
+import collections
+import sys
+from dataclasses import dataclass, field
+
+# 干跑模式：运行器在 --expect-red 卡口里打开，让 pending() 返回占位值而不是抛错，
+# 这样能把用例从头执行到尾，查出测试代码自己的错（拼错动作名、对 None 调方法）。
+DRY_RUN = False
+
+
+class Pending(NotImplementedError):
+    """驱动层还没接上。验收运行器把这种失败算作“红在还没实现”。"""
+
+
+def pending(what: str):
+    if DRY_RUN:
+        return _placeholder(sys._getframe(1))
+    raise Pending(f"还没实现：{what}（第 3 步定接口后接驱动层）")
+
+
+@dataclass
+class Row:
+    """设备列表里的一行（R-004、R-008、R-017）。"""
+    name: str
+    group: str                 # “我的电脑” / “分享给我的”
+    os: str                    # “Windows” / “macOS”
+    online: bool
+    open_for_control: bool     # 「允许被控」是否打开
+    is_self: bool = False      # 标“本机”
+    connection: str = ""       # “直连” / “中继”，离线时为空
+    label: str = ""            # 状态文字：“未开放控制”“正在被 某人 控制”“版本过旧，需升级到 ≥ x.y”“推流服务异常”“等待本机登录”“离线”；正常在线为空
+    can_connect: bool = True
+
+
+@dataclass
+class Permission:
+    """「允许被控」的一项系统权限检查（R-003）。"""
+    name: str                  # “屏幕录制”“辅助功能”“防火墙”
+    granted: bool
+    action: str = ""           # 界面上这一项的文字：已授权为“已授权”，未授权为按钮“去授权”
+
+
+class Session:
+    """一个远程控制会话，从控制端看（R-007、R-012、R-018）。"""
+
+    def frame(self) -> dict:
+        """最近一帧：{"width", "height", "fps", "bitrate_kbps", "display"}；没有画面时返回空字典。"""
+        return pending("读会话画面")
+
+    def has_audio(self) -> bool:
+        return pending("读会话声音")
+
+    def state(self) -> str:
+        """“已连接” / “正在重连” / “已断开：原因”（原因非空）。"""
+        return pending("读会话状态")
+
+    def set_quality(self, width: int, height: int, fps: int, bitrate_kbps: int):
+        return pending("调整会话画质")
+
+    def displays(self) -> list[str]:
+        """被控端的显示器名称，顺序不代表主次。"""
+        return pending("列出被控端显示器")
+
+    def main_display(self) -> str:
+        """被控端系统设定的主显示器名称。"""
+        return pending("读被控端主显示器")
+
+    def switch_display(self, name: str):
+        return pending("切换被控端显示器")
+
+    def disconnect(self):
+        return pending("控制端断开会话")
+
+
+@dataclass
+class Attempt:
+    """一次连接尝试，活对象：字段会随对方允许、拒绝、超时更新（见模块说明）。"""
+    connected: bool
+    message: str = ""          # 没连上时控制端看到的文字：“对方拒绝”“无人响应”“正在被 某人 控制”“等待对方允许”……
+    seconds_to_first_frame: float | None = None
+    session: Session | None = None
+    asked_for: list[str] = field(default_factory=list)  # 控制端被要求做的事：“输入 PIN”“打开浏览器”；同账号应为空
+
+
+@dataclass
+class Notice:
+    """软件弹出的提醒或通知（R-013、R-014）。"""
+    text: str
+    link: str = ""
+
+
+class Computer:
+    """一台装了（或没装）本软件的电脑。所有动作都以“在这台电脑上的人”视角发生。"""
+
+    def __init__(self, fleet: "Fleet", name: str, owner: str, os: str, **traits):
+        self.fleet, self.name, self.owner, self.os, self.traits = fleet, name, owner, os, traits
+
+    # 安装与组网（R-001、R-002、R-013）
+    def installed_components(self) -> set[str]:
+        return pending("列出安装包装上的组件")
+
+    def login(self) -> float:
+        """在首次向导点“登录”并在（假的）浏览器完成授权，返回到界面显示本机组网地址用了几秒。"""
+        return pending("首次向导登录组网")
+
+    def tailnet_address(self) -> str:
+        return pending("读本机组网地址")
+
+    def notices(self) -> list[Notice]:
+        return pending("读本机的提醒和通知")
+
+    # 被控（R-003、R-011、R-016）
+    def allow_control(self, on: bool = True) -> list[Permission]:
+        return pending("切换「允许被控」并返回权限检查结果")
+
+    def grant(self, permission: str):
+        """模拟用户在系统设置里授予一项权限。"""
+        return pending("授予系统权限")
+
+    def control_status(self) -> str:
+        """“可被控” / “未开放控制” / “缺少权限”。"""
+        return pending("读本机被控状态")
+
+    def reboot(self):
+        """重启，停在登录界面（Mac 开了 FileVault 时停在解锁界面）。"""
+        return pending("重启电脑")
+
+    def log_in(self):
+        """电脑前的人在登录界面登录（Mac 开了 FileVault 时含解锁）。"""
+        return pending("本机登录")
+
+    # 设备列表与连接（R-004、R-005、R-008、R-017）
+    def device_list(self) -> list[Row]:
+        return pending("读设备列表")
+
+    def row_detail(self, target: "Computer") -> str:
+        """点开列表里某台电脑后看到的说明文字。"""
+        return pending("读设备详情")
+
+    def connect(self, target: "Computer") -> Attempt:
+        return pending("点击设备发起连接")
+
+    def recheck_connection(self, target: "Computer") -> float:
+        """点“重新检测”，返回多少秒后列表上的连接方式更新。"""
+        return pending("重新检测连接方式")
+
+    def relay_help(self, target: "Computer") -> list[str]:
+        return pending("读中继的原因和处理步骤")
+
+    # 被控电脑前的人（R-006、R-012）
+    def allow_prompts(self) -> list[str]:
+        """屏幕上排队的“某人 想控制这台电脑”弹窗，按先后顺序。"""
+        return pending("读允许连接弹窗")
+
+    def answer_prompt(self, requester: str, choice: str, always: bool = False):
+        """choice：“允许” / “拒绝”。always：勾选“总是允许此人”。屏幕上没有这个人的弹窗时报错（测试写错）。"""
+        return pending("回答允许连接弹窗")
+
+    def banner(self) -> str | None:
+        """被控提示条上的文字（格式见术语表「控制者显示名」）；没有提示条时为 None。"""
+        return pending("读被控提示条")
+
+    def banner_in_streamed_picture(self) -> bool:
+        """推给控制方的画面里是否带着提示条（R-012：不应带）。"""
+        return pending("比较本地屏幕和推流画面里的提示条")
+
+    def try_close_banner_remotely(self) -> bool:
+        """控制方在会话里用远程鼠标点提示条右上角、再按 Esc 和 Alt+F4（Mac 为 ⌘W），返回提示条是否消失。"""
+        return pending("控制方尝试关闭被控提示条")
+
+    def banner_disconnect(self) -> float:
+        """在提示条上点“断开”，返回控制端画面停止更新用了几秒。"""
+        return pending("从提示条断开")
+
+    def clipboard(self) -> str:
+        return pending("读本机剪贴板")
+
+    def copy(self, text: str):
+        return pending("在本机复制文字")
+
+    # 守护和兜底（R-009、R-010）
+    def kill_streaming_process(self):
+        return pending("让推流进程异常退出")
+
+    def streaming_running(self) -> bool:
+        return pending("推流进程是否在运行")
+
+    def remote_restart(self, target: "Computer") -> str:
+        """在控制端点“远程重启服务”，返回界面文字：“已重启”或“无权操作”。"""
+        return pending("远程重启服务")
+
+    def enable_fallback(self, on: bool = True) -> str:
+        """切换兜底远程桌面，返回开启前弹出的确认提示文字（关闭时为空）。"""
+        return pending("切换兜底远程桌面")
+
+    def fallback_connect(self, target: "Computer") -> str:
+        """点“用兜底远程桌面连接”，返回界面文字：“已连上” / “无权操作” / 不支持或未开启的原因（含下载链接时一并返回）。"""
+        return pending("兜底远程桌面连接")
+
+    # 分享（R-006）
+    def share_to(self, person: str):
+        return pending("把本机分享给某人")
+
+    def revoke_share(self, person: str):
+        return pending("收回分享")
+
+    def always_allowed(self) -> list[str]:
+        return pending("读“总是允许”名单")
+
+    # 设置、更新、关于（R-014、R-015、R-019）
+    def settings(self) -> dict:
+        """本机设置页上用户能改的值：{"allow_control", "fallback_desktop", "quality"}，不含版本号和内部字段。"""
+        return pending("读本机设置")
+
+    def about(self) -> dict:
+        """“关于”页：{"license", "source_url", "third_party": [...], "version", "commit"}。"""
+        return pending("读关于页")
+
+    def update_to(self, version: str):
+        return pending("一键更新到新版本")
+
+    def enter_pairing_pin(self, pin: str) -> str:
+        """在本机设置“输入配对 PIN”里输入，返回界面文字：“配对成功” / “PIN 不正确”。"""
+        return pending("输入配对 PIN")
+
+
+class Phone:
+    """装了官方 Tailscale 和官方 Moonlight 的 iPhone（R-019）。"""
+
+    def __init__(self, fleet: "Fleet", name: str, owner: str):
+        self.fleet, self.name, self.owner = fleet, name, owner
+
+    def add_host(self, computer: Computer) -> str:
+        """在 Moonlight 里添加电脑，返回 Moonlight 显示的 PIN。"""
+        return pending("iPhone 添加电脑")
+
+    def connect(self, computer: Computer) -> Attempt:
+        return pending("iPhone 连接电脑")
+
+
+@dataclass
+class Fleet:
+    """一个测试场景：假的组网（每人一个账号）、可推进的时钟、若干电脑。"""
+    computers: list[Computer] = field(default_factory=list)
+
+    def computer(self, name: str, owner: str, os: str = "win", *, ready: bool = True,
+                 edition: str = "pro", filevault: bool = False, protocol: str = "1.0",
+                 displays: int = 1, extra_node: bool = False) -> Computer:
+        """加一台电脑。owner 是组网账号；edition 只对 Windows 有意义（pro / home）；
+        extra_node：这台电脑同时装了官方 Tailscale 客户端，在组网里多出一个节点（R-004 补充说明）。"""
+        return pending("在假组网里加一台电脑")
+
+    def phone(self, name: str, owner: str) -> Phone:
+        return pending("在假组网里加一部 iPhone")
+
+    def other_device(self, name: str, owner: str):
+        """同账号下没装本软件的设备（如 NAS）。"""
+        return pending("在假组网里加一台没装本软件的设备")
+
+    def accept_share(self, computer: Computer, person: str):
+        """被分享人在 Tailscale 里接受分享。"""
+        return pending("接受设备分享")
+
+    def advance(self, seconds: float):
+        return pending("推进时钟")
+
+    def idle(self, computer: Computer, hours: float, on_power: bool = True):
+        """让电脑空闲（无人操作）若干小时；驱动要核对系统的防睡眠声明（Win powercfg /requests、Mac pmset -g assertions）。"""
+        return pending("模拟电脑空闲")
+
+    def block_direct(self, computer: Computer, blocked: bool = True):
+        """让这台电脑的直连打不通（模拟 UDP 41641 被挡），只能走中继。"""
+        return pending("模拟直连受阻")
+
+    def change_network(self, computer: Computer, outage_seconds: float = 5):
+        """模拟换网络（Wi-Fi 切手机热点或 IP 变化）：断网 outage_seconds 秒后以新 IP 恢复。"""
+        return pending("模拟切换网络")
+
+    def go_offline(self, computer: Computer):
+        return pending("让电脑离线")
+
+    def set_key_expiry(self, computer: Computer, days: int):
+        return pending("设置组网登录剩余有效期")
+
+    def release(self, version: str):
+        return pending("发布一个新版本")
+
+    def reachable_from(self, computer: Computer, service: str, where: str) -> bool:
+        """从非组网地址能否连上这台电脑的某个服务。service：“推流”“设备间协议”“兜底远程桌面”；where：“局域网”“公网”。"""
+        return pending("从非组网地址探测服务端口")
+
+    def installer_size_mb(self, os: str) -> float:
+        """打好的安装包体积（R-001：Win、Mac 各不超过 200 MB）。"""
+        return pending("读安装包体积")
+
+
+# ---- 干跑占位值 ----
+
+def _placeholder(frame):
+    """按被调用动作的返回类型给一个“空但能用”的值，让用例能往下执行。"""
+    self = frame.f_locals.get("self")
+    fn = getattr(type(self), frame.f_code.co_name, None) if self is not None else None
+    ann = str(getattr(fn, "__annotations__", {}).get("return", "None"))
+    simple = {"str": "", "float": 0.0, "bool": False, "set[str]": set(), "str | None": ""}
+    if ann in simple:
+        return simple[ann]
+    if ann.startswith("list"):
+        return []
+    if ann == "dict":
+        return collections.defaultdict(str)
+    if ann == "Computer":
+        return Computer(self, "干跑", "dry", "win")
+    if ann == "Phone":
+        return Phone(self, "干跑", "dry")
+    if ann == "Attempt":
+        return Attempt(connected=False, seconds_to_first_frame=0.0, session=Session())
+    return None

@@ -1,6 +1,7 @@
 """一条命令跑全部测试和检查（docs/standards/testing.md 03）：python tools/test.py
 
-依次：检查脚本的违规演示 → 全部检查 → Go 单元测试（src/svc）。
+依次：检查脚本的违规演示 → 全部检查 → Go 格式、vet、单元测试（src/svc）→ 验收测试（tests/acceptance）。
+验收测试默认允许“待实现”；加 --strict 时待实现也算失败。
 C++（src/host）和 QML（src/ui）的测试在对应组件有代码后加进 STEPS。
 任何一步失败就以非零退出，devflow 的 test_cmd 和 CI 都用它。
 """
@@ -32,10 +33,14 @@ STEPS = [
     ("Go 格式", None, ROOT / "src/svc"),  # gofmt -l 有输出就算失败，单独处理
     ("Go vet", [go(), "vet", "./..."], ROOT / "src/svc"),
     ("Go 单元测试", [go(), "test", "./..."], ROOT / "src/svc"),
+    ("验收测试", [sys.executable, "tests/acceptance/run.py"], ROOT),
 ]
 
 
 def main() -> int:
+    # --strict：验收测试里“待实现”也算失败（第 5 步实现完成的标准，见 tests/acceptance/run.py）
+    if "--strict" in sys.argv[1:]:
+        STEPS[-1][1].append("--strict")
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     failed = []
     for name, cmd, cwd in STEPS:
