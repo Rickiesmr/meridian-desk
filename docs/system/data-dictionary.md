@@ -59,6 +59,19 @@ flowchart LR
 | `paired_phones[].person_id` | 字符串 | 配对时对手机组网地址 WhoIs 得到的用户编号；连接时指纹和用户编号都要对上 | 数字字符串 | R-019、design.md 安全设计 |
 | `paired_phones[].paired_at` | 时间 | 配对时间 | RFC 3339 | R-019 |
 
+### 推流服务端身份（stream-identity）
+
+- 位置：Win 是和 settings.json 同目录的 `stream-identity.bin`，内容用 DPAPI 机器范围加密；Mac 是 System 钥匙串里服务名 `onedesk-stream-identity`、账户 `onedesk` 的通用密码（存十六进制）。测试构建存明文 `stream-identity.json`。
+- 归属模块：`src/svc/pairing/`。首次启动生成，推流进程启动时经 `hostctl.GetServerIdentity` 取走，只在内存里用（单向门 U-11）。
+- 敏感度：高（私钥）。不进日志。内容坏了或被删就重新生成；控制端每次开流都从 `Allowed` 拿最新证书，不受影响。
+- 当前版本：1（字段增减时按 JSON 字段名兼容，不单独写 schema_version）。
+
+| 字段 | 类型 | 含义 | 取值 | 需求 |
+|---|---|---|---|---|
+| `cert_pem` | 字符串 | 推流服务端证书，RSA 2048 自签名、20 年（照 Sunshine 自己生成的格式，moonlight 只认这种） | PEM | R-005、D-08 |
+| `key_pem` | 字符串 | 证书私钥 | PEM（PKCS#8） | R-005 |
+| `unique_id` | 字符串 | 推流服务的 uniqueid（serverinfo 里报给客户端），重启不变 | UUID v4 大写 | R-004、实验 E5 |
+
 ### history.jsonl（连接记录）
 
 - 位置：和 settings.json 同目录；一行一条 JSON，只追加。

@@ -23,6 +23,7 @@ import (
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
 	onet "onedesk/svc/net"
+	"onedesk/svc/pairing"
 	"onedesk/svc/protocol/hostctlpb"
 	"onedesk/svc/protocol/ipcpb"
 	"onedesk/svc/protocol/peerpb"
@@ -45,9 +46,10 @@ type Options struct {
 	Settings     config.Settings
 	SaveSettings func(config.Settings) error
 	AppVersion   string
-	InstallID    string // 安装编号；同一台电脑的多个节点合成一行（R-004）
-	OS           string // win / mac
-	OSDisplay    string // 列表第二行的系统版本文字
+	InstallID    string           // 安装编号；同一台电脑的多个节点合成一行（R-004）
+	OS           string           // win / mac
+	OSDisplay    string           // 列表第二行的系统版本文字
+	Identity     pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
 }
 
 // Node 是一台电脑上的组网服务。

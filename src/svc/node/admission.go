@@ -44,7 +44,8 @@ func (n *Node) apply(e admission.Effect) {
 	case admission.Allowed:
 		self := n.o.Net.State().Self
 		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Allowed{Allowed: &peerpb.Allowed{
-			GrantToken: string(e.Grant), StreamEndpoint: hostPort(self.Addr, StreamPort)}}}, false)
+			GrantToken: string(e.Grant), StreamEndpoint: hostPort(self.Addr, StreamPort),
+			StreamServerCertPem: n.o.Identity.CertPEM}}}, false) // 控制端没配对过，靠它钉证书（实验 E5）
 	case admission.Refused:
 		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: e.Code, Detail: e.Detail}}}, true)
 	case admission.Ended:

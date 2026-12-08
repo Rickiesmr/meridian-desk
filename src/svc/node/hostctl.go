@@ -10,7 +10,7 @@ import (
 	"onedesk/svc/protocol/hostctlpb"
 )
 
-// hostServer 是给推流进程的控制通道（hostctl.proto）。iPhone 配对、服务端证书在 K-11 接。
+// hostServer 是给推流进程的控制通道（hostctl.proto）。iPhone 配对在 K-11 接。
 type hostServer struct {
 	hostctlpb.UnimplementedHostCtlServer
 	n *Node
@@ -46,4 +46,10 @@ func (s *hostServer) Commands(_ *hostctlpb.Empty, stream grpc.ServerStreamingSer
 	n.mu.Unlock()
 	defer func() { n.mu.Lock(); n.cmdSubs.remove(id); n.mu.Unlock() }()
 	return pump(stream.Context(), ch, stream.Send)
+}
+
+// GetServerIdentity 把推流服务端证书、私钥、uniqueid 交给推流进程（只在它内存里用，单向门 U-11）。
+func (s *hostServer) GetServerIdentity(context.Context, *hostctlpb.Empty) (*hostctlpb.ServerIdentity, error) {
+	id := s.n.o.Identity
+	return &hostctlpb.ServerIdentity{CertPem: id.CertPEM, KeyPem: id.KeyPEM, UniqueId: id.UniqueID}, nil
 }

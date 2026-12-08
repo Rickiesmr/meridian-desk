@@ -16,6 +16,7 @@ import (
 	onet "onedesk/svc/net"
 	"onedesk/svc/net/tsnode"
 	"onedesk/svc/node"
+	"onedesk/svc/pairing"
 )
 
 // runReal 是发布构建的组网服务：内嵌 tailscaled、本机通道、登录后在组网地址上开设备间协议（K-01）。
@@ -28,6 +29,10 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 			return err
 		}
 	}
+	id, err := pairing.LoadIdentity(identityStore(dir))
+	if err != nil {
+		return err
+	}
 	ts, err := tsnode.Start(ctx, tsnode.Options{StateDir: filepath.Join(dir, "tailscale"),
 		Logf: func(f string, a ...any) { log.Debug(fmt.Sprintf(f, a...), "from", "tailscaled") }})
 	if err != nil {
@@ -39,7 +44,7 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	}
 	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
-		AppVersion:   version, InstallID: settings.InstallID, OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS]})
+		AppVersion:   version, InstallID: settings.InstallID, Identity: id, OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS]})
 	go servePeerWhenOnline(ctx, ts, n, log)
 	return n.ServeLocal(ctx, ipcLn, hostLn)
 }

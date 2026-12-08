@@ -14,6 +14,7 @@ import (
 	onet "onedesk/svc/net"
 	"onedesk/svc/net/fakenet"
 	"onedesk/svc/node"
+	"onedesk/svc/pairing"
 )
 
 // runTestNet 用假组网跑完整的组网服务（design.md「验收驱动层架构」）。只在 build tag fakenet 的测试构建里存在。
@@ -50,9 +51,14 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	}
 	osName := os.Getenv("ONEDESK_FAKE_OS")
 	osDisplay := map[string]string{"win": "Windows 11 专业版", "mac": "macOS 15.4"}[osName]
+	// 测试构建用普通文件存推流服务端身份（发布构建用 DPAPI / 钥匙串，identity_*.go）
+	id, err := pairing.LoadIdentity(pairing.FileStore(filepath.Join(dir, "stream-identity.json")))
+	if err != nil {
+		return true, err
+	}
 	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
-		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay})
+		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, Identity: id})
 	log.Info("假组网模式启动", "ipc", ipcLn.Addr().String(), "hostctl", hostLn.Addr().String())
 	return true, n.Serve(ctx, peerLn, ipcLn, hostLn)
 }
