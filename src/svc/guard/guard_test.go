@@ -15,9 +15,14 @@ type fakeSys struct {
 	fwErr                     error
 }
 
-func (f *fakeSys) ConsoleUser() bool { return f.console }
-func (f *fakeSys) FileVault() bool   { return f.filevault }
-func (f *fakeSys) OnPower() bool     { return f.power }
+func (f *fakeSys) Console() Console {
+	if f.console {
+		return ConsoleDesktop
+	}
+	return ConsoleNoUser
+}
+func (f *fakeSys) FileVault() bool { return f.filevault }
+func (f *fakeSys) OnPower() bool   { return f.power }
 func (f *fakeSys) KeepAwake(on bool) error {
 	f.awake = on
 	f.awakeCalls++

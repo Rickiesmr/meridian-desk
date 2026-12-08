@@ -15,8 +15,10 @@ import (
 	stdnet "net"
 	"strconv"
 	"sync"
+	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 
 	"onedesk/svc/admission"
@@ -52,6 +54,14 @@ type Options struct {
 	OSDisplay    string           // 列表第二行的系统版本文字
 	Identity     pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
 	System       guard.System     // 防睡眠、防火墙、登录状态（guard/）
+
+	// LocalCreds 是本机通道（ipc、hostctl）的传输凭据：发布构建由它从对端进程取身份放进 AuthInfo（node/local.go）。
+	LocalCreds credentials.TransportCredentials
+	// InsecureLocal：不校验本机接口调用方。只有验收测试构建设（本机通道是回环端口，驱动扮演后台模式）。
+	InsecureLocal bool
+	// LaunchAgent 把主界面的后台模式拉进当前控制台会话（Win：刚登录时等不及系统的登录自启，D-16 的 3 秒）。
+	// 为空时不拉（Mac 由 launchd 在登录时拉 LaunchAgent；测试构建由驱动扮演）。
+	LaunchAgent func()
 }
 
 // Node 是一台电脑上的组网服务。
@@ -72,6 +82,8 @@ type Node struct {
 	peers    map[string]*peerInfo             // 按节点编号：握手过的电脑
 	banner   *ipcpb.Banner                    // 当前提示条，后台模式重新订阅时补发
 	asks     *ipcpb.AskQueue                  // 当前允许弹窗队列，同上
+	console  guard.Console                    // 上次交给准入状态机的控制台状态
+	agents   int                              // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
 }
 
 // control 是被控端一条 RequestControl 流。
@@ -89,7 +101,8 @@ func New(o Options) *Node {
 	return n
 }
 
-// SystemChanged 重读系统状态（登录、电源），按设置调整防睡眠和防火墙，再把状态推给订阅者。
+// SystemChanged 重读系统状态（登录、锁屏、电源），按设置调整防睡眠和防火墙，控制台变了告诉准入状态机
+// （提示条例外，design.md「提示条判定规则」），再把状态推给订阅者。
 // 系统状态变化时由 watchSystem 调；验收测试构建在假组网每次下发状态后同步调，应用完才回报（fakenet）。
 func (n *Node) SystemChanged() {
 	n.mu.Lock()
@@ -98,7 +111,53 @@ func (n *Node) SystemChanged() {
 	if err := n.guard.Apply(s); err != nil {
 		n.o.Log.Warn("调整防睡眠或防火墙出错", "err", err)
 	}
+	// 比较和交给状态机在同一把锁里：两处同时调 SystemChanged 时，状态机看到的顺序和实际变化一致
+	n.mu.Lock()
+	launch := false
+	if c := n.guard.Snapshot().Console; c != n.console {
+		// 刚有人登录到屏幕前、还没有后台模式：马上拉一个进来，提示条才赶得上 3 秒补出（D-16）
+		launch = n.console == guard.ConsoleNoUser && n.agents == 0
+		n.console = c
+		n.handleLocked(admission.ConsoleChanged{Console: admissionConsole(c), Now: n.o.Clock.Now()})
+	}
+	n.mu.Unlock()
+	if launch && n.o.LaunchAgent != nil {
+		n.o.LaunchAgent()
+	}
 	n.pushStatus()
+}
+
+// admissionConsole 把 guard 读到的控制台状态换成准入状态机的（两个包互不依赖，各有一份）。
+func admissionConsole(c guard.Console) admission.Console {
+	switch c {
+	case guard.ConsoleLocked:
+		return admission.ConsoleLocked
+	case guard.ConsoleNoUser:
+		return admission.ConsoleNoUser
+	}
+	return admission.ConsoleDesktop
+}
+
+// agentStartGrace：组网服务起来后等这么久还没有后台模式来订阅、屏幕前又有人，就拉一个
+// （组网服务崩溃重启后，原来的后台模式一两秒内会重新订阅，不要多拉一个）。
+const agentStartGrace = 5 * time.Second
+
+// ensureAgent 组网服务起来时屏幕前已经有人（服务重启、升级）而没有后台模式，就拉一个进来（LaunchAgent）。
+func (n *Node) ensureAgent(ctx context.Context) {
+	if n.o.LaunchAgent == nil {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(agentStartGrace):
+	}
+	n.mu.Lock()
+	need := n.console != guard.ConsoleNoUser && n.agents == 0
+	n.mu.Unlock()
+	if need {
+		n.o.LaunchAgent()
+	}
 }
 
 // watchSystem 跟着系统状态变化（电源插拔、登录注销）调 SystemChanged，直到 ctx 结束。
@@ -133,11 +192,16 @@ func (n *Node) Serve(ctx context.Context, peerLn, ipcLn, hostLn stdnet.Listener)
 
 // ServeLocal 提供本机的 ipc、hostctl，并开始发现其他电脑，直到 ctx 结束。没登录组网时也要能用（首次向导登录）。
 func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) error {
-	ipcSrv, hostSrv := grpc.NewServer(), grpc.NewServer()
+	var opts []grpc.ServerOption
+	if n.o.LocalCreds != nil {
+		opts = append(opts, grpc.Creds(n.o.LocalCreds))
+	}
+	ipcSrv, hostSrv := grpc.NewServer(opts...), grpc.NewServer(opts...)
 	ipcpb.RegisterOnedeskServer(ipcSrv, &ipcServer{n: n})
 	hostctlpb.RegisterHostCtlServer(hostSrv, &hostServer{n: n})
 	go n.discover(ctx)
 	go n.watchSystem(ctx)
+	go n.ensureAgent(ctx)
 	return serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})
 }
 

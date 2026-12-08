@@ -12,7 +12,8 @@ import (
 //   - ipc：SYSTEM、管理员全部权限，交互式登录用户（IU）读写——单向门 U-7“本机任何交互式登录用户能连”；
 //   - hostctl：只有 SYSTEM（推流进程由组网服务以 SYSTEM 身份拉起）。
 //
-// 还没做的（K-05 安全细则）：hostctl 再校验对端进程映像路径和签名；ipc 危险操作只认当前控制台会话。
+// ipc 里提示条回报、允许弹窗、后台模式订阅只认当前控制台会话里登记过的主界面（localcreds_windows.go，K-05）。
+// 还没做的：hostctl 再校验对端是推流进程本身（映像路径和签名），随守护拉起推流进程（K-07）和打包签名（K-12）。
 const (
 	ipcPipe  = `\\.\pipe\onedesk`
 	hostPipe = `\\.\pipe\onedesk-host`

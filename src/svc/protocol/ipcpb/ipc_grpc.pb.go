@@ -93,8 +93,8 @@ type OnedeskClient interface {
 	// 只有当前控制台会话里、映像路径和签名校验通过的 onedesk 进程收得到事件（design.md「提示条判定规则」）。
 	WatchHost(ctx context.Context, in *Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[HostEvent], error)
 	// ReportBannerShown 后台模式回报提示条已经显示（单向门 U-4：没回报就不推流）。来源校验同 WatchHost，不合格的回报忽略。
-	// 只认 request_id 等于当前“等提示条”那次请求的回报：同一个人前一次请求的迟到回报不算（第 4 步模型检查 F4）。
-	ReportBannerShown(ctx context.Context, in *RequestRef, opts ...grpc.CallOption) (*Result, error)
+	// 只认 request_id、show_seq 都等于组网服务正在等的那一次：前一次请求、前一次显示的迟到回报不算（第 4 步模型检查 F4、F5）。
+	ReportBannerShown(ctx context.Context, in *BannerShownReport, opts ...grpc.CallOption) (*Result, error)
 	// AnswerRequest 电脑前的人点允许 / 拒绝。危险操作（只接受控制台用户）。
 	AnswerRequest(ctx context.Context, in *AnswerRequestMessage, opts ...grpc.CallOption) (*Result, error)
 	// EndHostedSession 提示条上点“断开”。任何本机用户都能做（只会缩小权限）。
@@ -296,7 +296,7 @@ func (c *onedeskClient) WatchHost(ctx context.Context, in *Empty, opts ...grpc.C
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Onedesk_WatchHostClient = grpc.ServerStreamingClient[HostEvent]
 
-func (c *onedeskClient) ReportBannerShown(ctx context.Context, in *RequestRef, opts ...grpc.CallOption) (*Result, error) {
+func (c *onedeskClient) ReportBannerShown(ctx context.Context, in *BannerShownReport, opts ...grpc.CallOption) (*Result, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
 	err := c.cc.Invoke(ctx, Onedesk_ReportBannerShown_FullMethodName, in, out, cOpts...)
@@ -454,8 +454,8 @@ type OnedeskServer interface {
 	// 只有当前控制台会话里、映像路径和签名校验通过的 onedesk 进程收得到事件（design.md「提示条判定规则」）。
 	WatchHost(*Empty, grpc.ServerStreamingServer[HostEvent]) error
 	// ReportBannerShown 后台模式回报提示条已经显示（单向门 U-4：没回报就不推流）。来源校验同 WatchHost，不合格的回报忽略。
-	// 只认 request_id 等于当前“等提示条”那次请求的回报：同一个人前一次请求的迟到回报不算（第 4 步模型检查 F4）。
-	ReportBannerShown(context.Context, *RequestRef) (*Result, error)
+	// 只认 request_id、show_seq 都等于组网服务正在等的那一次：前一次请求、前一次显示的迟到回报不算（第 4 步模型检查 F4、F5）。
+	ReportBannerShown(context.Context, *BannerShownReport) (*Result, error)
 	// AnswerRequest 电脑前的人点允许 / 拒绝。危险操作（只接受控制台用户）。
 	AnswerRequest(context.Context, *AnswerRequestMessage) (*Result, error)
 	// EndHostedSession 提示条上点“断开”。任何本机用户都能做（只会缩小权限）。
@@ -530,7 +530,7 @@ func (UnimplementedOnedeskServer) FallbackPlan(context.Context, *DeviceRef) (*Fa
 func (UnimplementedOnedeskServer) WatchHost(*Empty, grpc.ServerStreamingServer[HostEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchHost not implemented")
 }
-func (UnimplementedOnedeskServer) ReportBannerShown(context.Context, *RequestRef) (*Result, error) {
+func (UnimplementedOnedeskServer) ReportBannerShown(context.Context, *BannerShownReport) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportBannerShown not implemented")
 }
 func (UnimplementedOnedeskServer) AnswerRequest(context.Context, *AnswerRequestMessage) (*Result, error) {
@@ -794,7 +794,7 @@ func _Onedesk_WatchHost_Handler(srv interface{}, stream grpc.ServerStream) error
 type Onedesk_WatchHostServer = grpc.ServerStreamingServer[HostEvent]
 
 func _Onedesk_ReportBannerShown_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RequestRef)
+	in := new(BannerShownReport)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -806,7 +806,7 @@ func _Onedesk_ReportBannerShown_Handler(srv interface{}, ctx context.Context, de
 		FullMethod: Onedesk_ReportBannerShown_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(OnedeskServer).ReportBannerShown(ctx, req.(*RequestRef))
+		return srv.(OnedeskServer).ReportBannerShown(ctx, req.(*BannerShownReport))
 	}
 	return interceptor(ctx, in, info, handler)
 }

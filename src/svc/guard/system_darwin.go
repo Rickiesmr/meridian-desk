@@ -1,4 +1,5 @@
-// Mac 的 guard.System：/dev/console 看有没有人登录、fdesetup 读 FileVault、pmset 读电源、caffeinate 防睡眠（R-011、R-016）。
+// Mac 的 guard.System：/dev/console 看有没有人登录、ioreg 看是否锁屏、fdesetup 读 FileVault、pmset 读电源、
+// caffeinate 防睡眠（R-011、R-012 例外、R-016）。
 package guard
 
 import (
@@ -11,8 +12,14 @@ import (
 	"time"
 )
 
+// macState 是轮询的那几项系统状态。
+type macState struct {
+	console Console
+	power   bool
+}
+
 type darwinSystem struct {
-	poll poller[[2]bool] // 控制台有人登录、接着电源
+	poll poller[macState]
 
 	mu        sync.Mutex
 	caffeine  *exec.Cmd
@@ -22,27 +29,39 @@ type darwinSystem struct {
 }
 
 // NewSystem 返回本平台的系统实现（组网服务是 root LaunchDaemon）。
+// 每秒轮询一次：解锁后提示条限 1 秒补出（R-012），补出计时从这里发现解锁算起。电源变化不急，借着同一个轮询读。
 func NewSystem() System {
 	s := &darwinSystem{}
-	s.poll = poller[[2]bool]{read: func() [2]bool { return [2]bool{consoleUser(), acPower()} }, interval: 5 * time.Second}
+	s.poll = poller[macState]{read: func() macState { return macState{console(), acPower()} }, interval: time.Second}
 	return s
 }
 
-func (s *darwinSystem) ConsoleUser() bool        { return consoleUser() }
+func (s *darwinSystem) Console() Console         { return console() }
 func (s *darwinSystem) OnPower() bool            { return acPower() }
 func (s *darwinSystem) Changed() <-chan struct{} { return s.poll.wait() }
 
 // Firewall：Mac 自带的应用防火墙默认关着，开着时也按程序签名放行；推流和设备间协议只在 utun 上监听组网地址，不用建规则。
 func (*darwinSystem) Firewall(bool) (bool, error) { return true, nil }
 
-// consoleUser：/dev/console 的属主是当前登录到屏幕前的用户，登录窗口时是 root（R-011“等待本机登录”）。
-func consoleUser() bool {
+// console：/dev/console 的属主是当前登录到屏幕前的用户，登录窗口（含快速切换用户时）是 root（R-011“等待本机登录”）；
+// 有人登录时再看 IORegistry 根节点的 IOConsoleUsers：在控制台上的那个用户带 CGSSessionScreenIsLocked 就是锁屏。
+// root 守护进程拿不到 CGSessionCopyCurrentDictionary（要在用户的图形会话里），ioreg 读的是同一份数据。
+func console() Console {
 	fi, err := os.Stat("/dev/console")
 	if err != nil {
-		return false
+		return ConsoleNoUser
 	}
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && st.Uid != 0
+	if st, ok := fi.Sys().(*syscall.Stat_t); !ok || st.Uid == 0 {
+		return ConsoleNoUser
+	}
+	out, err := exec.Command("/usr/sbin/ioreg", "-n", "Root", "-d1", "-a").Output()
+	if err != nil {
+		return ConsoleDesktop
+	}
+	if screenLocked(out) {
+		return ConsoleLocked
+	}
+	return ConsoleDesktop
 }
 
 // acPower：pmset -g ps 第一行是 “Now drawing from 'AC Power'” 或 'Battery Power'；读不出来按接着电源算（同 Win）。

@@ -24,6 +24,11 @@ const (
 	// BannerTimeout 内后台模式没回报“提示条已显示”，就不放行，回 BANNER_FAILED（单向门 U-4，design.md「提示条判定规则」）。
 	BannerTimeout = 2 * time.Second
 
+	// BannerRestore：会话中锁屏、UAC 安全桌面结束后，提示条要在这么久内补出（R-012 补充说明）；没补出就结束会话（BANNER_FAILED）。
+	BannerRestore = 1 * time.Second
+	// BannerRestoreAfterLogin：从登录界面刚登录时的补出时限。组网服务要先把后台模式拉进新会话，1 秒做不到（D-16）。
+	BannerRestoreAfterLogin = 3 * time.Second
+
 	// GrantTTL 内放行码没被用来开流，会话结束（design.md「请求控制和放行」第 5 条）。
 	GrantTTL = 60 * time.Second
 

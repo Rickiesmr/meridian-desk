@@ -49,8 +49,8 @@ service Onedesk {
   // 只有当前控制台会话里、映像路径和签名校验通过的 onedesk 进程收得到事件（design.md「提示条判定规则」）。
   rpc WatchHost(Empty) returns (stream HostEvent);
   // ReportBannerShown 后台模式回报提示条已经显示（单向门 U-4：没回报就不推流）。来源校验同 WatchHost，不合格的回报忽略。
-  // 只认 request_id 等于当前“等提示条”那次请求的回报：同一个人前一次请求的迟到回报不算（第 4 步模型检查 F4）。
-  rpc ReportBannerShown(RequestRef) returns (Result);
+  // 只认 request_id、show_seq 都等于组网服务正在等的那一次：前一次请求、前一次显示的迟到回报不算（第 4 步模型检查 F4、F5）。
+  rpc ReportBannerShown(BannerShownReport) returns (Result);
   // AnswerRequest 电脑前的人点允许 / 拒绝。危险操作（只接受控制台用户）。
   rpc AnswerRequest(AnswerRequestMessage) returns (Result);
   // EndHostedSession 提示条上点“断开”。任何本机用户都能做（只会缩小权限）。
@@ -284,8 +284,8 @@ message HostEvent {
   oneof event {
     // 允许请求队列有变化（队首是正在问的那个）。
     AskQueue ask_queue = 1;
-    // 要显示提示条（会话开始）；显示后调 ReportBannerShown。同一 request_id 再来一次是更新内容
-    // （进出重连宽限），不用再回报。
+    // 要显示提示条（会话开始、进出重连宽限、锁屏或登录界面回到普通桌面后补出）。同一 request_id 再来一次是更新内容。
+    // 每收到一次，画到屏幕上（第一帧交换完）后都调 ReportBannerShown 带回 request_id、show_seq；要不要这次回报由组网服务判断。
     Banner show_banner = 2;
     // 会话结束，收起提示条。
     string hide_banner_reason = 3;
@@ -330,6 +330,16 @@ message Banner {
   string since = 4;
   // 重连宽限中：提示条在控制者后面加“（正在重连）”（design.md「状态图」）。
   bool reconnecting = 5;
+  // 第几次要求显示：会话开始、例外结束后补出时加一，ReportBannerShown 带回（第 4 步 F5：解锁前的旧回报不能算补出）。
+  uint32 show_seq = 6;
+}
+
+// ReportBannerShown 的请求：哪一次提示条已经画到屏幕上。
+message BannerShownReport {
+  // Banner.request_id。
+  string request_id = 1;
+  // Banner.show_seq。
+  uint32 show_seq = 2;
 }
 
 // iPhone PIN 配对提示。

@@ -1384,8 +1384,8 @@ type HostEvent_AskQueue struct {
 }
 
 type HostEvent_ShowBanner struct {
-	// 要显示提示条（会话开始）；显示后调 ReportBannerShown。同一 request_id 再来一次是更新内容
-	// （进出重连宽限），不用再回报。
+	// 要显示提示条（会话开始、进出重连宽限、锁屏或登录界面回到普通桌面后补出）。同一 request_id 再来一次是更新内容。
+	// 每收到一次，画到屏幕上（第一帧交换完）后都调 ReportBannerShown 带回 request_id、show_seq；要不要这次回报由组网服务判断。
 	ShowBanner *Banner `protobuf:"bytes,2,opt,name=show_banner,json=showBanner,proto3,oneof"`
 }
 
@@ -1561,7 +1561,9 @@ type Banner struct {
 	// 会话开始时间（UTC，RFC 3339）。
 	Since string `protobuf:"bytes,4,opt,name=since,proto3" json:"since,omitempty"`
 	// 重连宽限中：提示条在控制者后面加“（正在重连）”（design.md「状态图」）。
-	Reconnecting  bool `protobuf:"varint,5,opt,name=reconnecting,proto3" json:"reconnecting,omitempty"`
+	Reconnecting bool `protobuf:"varint,5,opt,name=reconnecting,proto3" json:"reconnecting,omitempty"`
+	// 第几次要求显示：会话开始、例外结束后补出时加一，ReportBannerShown 带回（第 4 步 F5：解锁前的旧回报不能算补出）。
+	ShowSeq       uint32 `protobuf:"varint,6,opt,name=show_seq,json=showSeq,proto3" json:"show_seq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1631,6 +1633,68 @@ func (x *Banner) GetReconnecting() bool {
 	return false
 }
 
+func (x *Banner) GetShowSeq() uint32 {
+	if x != nil {
+		return x.ShowSeq
+	}
+	return 0
+}
+
+// ReportBannerShown 的请求：哪一次提示条已经画到屏幕上。
+type BannerShownReport struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Banner.request_id。
+	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// Banner.show_seq。
+	ShowSeq       uint32 `protobuf:"varint,2,opt,name=show_seq,json=showSeq,proto3" json:"show_seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BannerShownReport) Reset() {
+	*x = BannerShownReport{}
+	mi := &file_ipc_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BannerShownReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BannerShownReport) ProtoMessage() {}
+
+func (x *BannerShownReport) ProtoReflect() protoreflect.Message {
+	mi := &file_ipc_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BannerShownReport.ProtoReflect.Descriptor instead.
+func (*BannerShownReport) Descriptor() ([]byte, []int) {
+	return file_ipc_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *BannerShownReport) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *BannerShownReport) GetShowSeq() uint32 {
+	if x != nil {
+		return x.ShowSeq
+	}
+	return 0
+}
+
 // iPhone PIN 配对提示。
 type PinAsk struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1644,7 +1708,7 @@ type PinAsk struct {
 
 func (x *PinAsk) Reset() {
 	*x = PinAsk{}
-	mi := &file_ipc_proto_msgTypes[20]
+	mi := &file_ipc_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1656,7 +1720,7 @@ func (x *PinAsk) String() string {
 func (*PinAsk) ProtoMessage() {}
 
 func (x *PinAsk) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[20]
+	mi := &file_ipc_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1669,7 +1733,7 @@ func (x *PinAsk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinAsk.ProtoReflect.Descriptor instead.
 func (*PinAsk) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{20}
+	return file_ipc_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PinAsk) GetPairingId() string {
@@ -1703,7 +1767,7 @@ type Notice struct {
 
 func (x *Notice) Reset() {
 	*x = Notice{}
-	mi := &file_ipc_proto_msgTypes[21]
+	mi := &file_ipc_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1715,7 +1779,7 @@ func (x *Notice) String() string {
 func (*Notice) ProtoMessage() {}
 
 func (x *Notice) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[21]
+	mi := &file_ipc_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1728,7 +1792,7 @@ func (x *Notice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Notice.ProtoReflect.Descriptor instead.
 func (*Notice) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{21}
+	return file_ipc_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Notice) GetKind() string {
@@ -1774,7 +1838,7 @@ type AnswerRequestMessage struct {
 
 func (x *AnswerRequestMessage) Reset() {
 	*x = AnswerRequestMessage{}
-	mi := &file_ipc_proto_msgTypes[22]
+	mi := &file_ipc_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1786,7 +1850,7 @@ func (x *AnswerRequestMessage) String() string {
 func (*AnswerRequestMessage) ProtoMessage() {}
 
 func (x *AnswerRequestMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[22]
+	mi := &file_ipc_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1799,7 +1863,7 @@ func (x *AnswerRequestMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnswerRequestMessage.ProtoReflect.Descriptor instead.
 func (*AnswerRequestMessage) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{22}
+	return file_ipc_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AnswerRequestMessage) GetRequestId() string {
@@ -1844,7 +1908,7 @@ type Settings struct {
 
 func (x *Settings) Reset() {
 	*x = Settings{}
-	mi := &file_ipc_proto_msgTypes[23]
+	mi := &file_ipc_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1856,7 +1920,7 @@ func (x *Settings) String() string {
 func (*Settings) ProtoMessage() {}
 
 func (x *Settings) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[23]
+	mi := &file_ipc_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1869,7 +1933,7 @@ func (x *Settings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Settings.ProtoReflect.Descriptor instead.
 func (*Settings) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{23}
+	return file_ipc_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Settings) GetAllowControl() bool {
@@ -1927,7 +1991,7 @@ type Permission struct {
 
 func (x *Permission) Reset() {
 	*x = Permission{}
-	mi := &file_ipc_proto_msgTypes[24]
+	mi := &file_ipc_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1939,7 +2003,7 @@ func (x *Permission) String() string {
 func (*Permission) ProtoMessage() {}
 
 func (x *Permission) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[24]
+	mi := &file_ipc_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1952,7 +2016,7 @@ func (x *Permission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Permission.ProtoReflect.Descriptor instead.
 func (*Permission) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{24}
+	return file_ipc_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Permission) GetName() string {
@@ -1984,7 +2048,7 @@ type PairedPhone struct {
 
 func (x *PairedPhone) Reset() {
 	*x = PairedPhone{}
-	mi := &file_ipc_proto_msgTypes[25]
+	mi := &file_ipc_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1996,7 +2060,7 @@ func (x *PairedPhone) String() string {
 func (*PairedPhone) ProtoMessage() {}
 
 func (x *PairedPhone) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[25]
+	mi := &file_ipc_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2009,7 +2073,7 @@ func (x *PairedPhone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairedPhone.ProtoReflect.Descriptor instead.
 func (*PairedPhone) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{25}
+	return file_ipc_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PairedPhone) GetId() string {
@@ -2044,7 +2108,7 @@ type PairedRef struct {
 
 func (x *PairedRef) Reset() {
 	*x = PairedRef{}
-	mi := &file_ipc_proto_msgTypes[26]
+	mi := &file_ipc_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2056,7 +2120,7 @@ func (x *PairedRef) String() string {
 func (*PairedRef) ProtoMessage() {}
 
 func (x *PairedRef) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[26]
+	mi := &file_ipc_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2069,7 +2133,7 @@ func (x *PairedRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairedRef.ProtoReflect.Descriptor instead.
 func (*PairedRef) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{26}
+	return file_ipc_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PairedRef) GetId() string {
@@ -2092,7 +2156,7 @@ type PinMessage struct {
 
 func (x *PinMessage) Reset() {
 	*x = PinMessage{}
-	mi := &file_ipc_proto_msgTypes[27]
+	mi := &file_ipc_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2104,7 +2168,7 @@ func (x *PinMessage) String() string {
 func (*PinMessage) ProtoMessage() {}
 
 func (x *PinMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[27]
+	mi := &file_ipc_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2117,7 +2181,7 @@ func (x *PinMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinMessage.ProtoReflect.Descriptor instead.
 func (*PinMessage) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{27}
+	return file_ipc_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PinMessage) GetPin() string {
@@ -2147,7 +2211,7 @@ type Shares struct {
 
 func (x *Shares) Reset() {
 	*x = Shares{}
-	mi := &file_ipc_proto_msgTypes[28]
+	mi := &file_ipc_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2159,7 +2223,7 @@ func (x *Shares) String() string {
 func (*Shares) ProtoMessage() {}
 
 func (x *Shares) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[28]
+	mi := &file_ipc_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2172,7 +2236,7 @@ func (x *Shares) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Shares.ProtoReflect.Descriptor instead.
 func (*Shares) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{28}
+	return file_ipc_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Shares) GetShares() []*Share {
@@ -2206,7 +2270,7 @@ type Share struct {
 
 func (x *Share) Reset() {
 	*x = Share{}
-	mi := &file_ipc_proto_msgTypes[29]
+	mi := &file_ipc_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2218,7 +2282,7 @@ func (x *Share) String() string {
 func (*Share) ProtoMessage() {}
 
 func (x *Share) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[29]
+	mi := &file_ipc_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2231,7 +2295,7 @@ func (x *Share) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Share.ProtoReflect.Descriptor instead.
 func (*Share) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{29}
+	return file_ipc_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Share) GetPersonId() string {
@@ -2281,7 +2345,7 @@ type HistoryEntry struct {
 
 func (x *HistoryEntry) Reset() {
 	*x = HistoryEntry{}
-	mi := &file_ipc_proto_msgTypes[30]
+	mi := &file_ipc_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2293,7 +2357,7 @@ func (x *HistoryEntry) String() string {
 func (*HistoryEntry) ProtoMessage() {}
 
 func (x *HistoryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[30]
+	mi := &file_ipc_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2306,7 +2370,7 @@ func (x *HistoryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryEntry.ProtoReflect.Descriptor instead.
 func (*HistoryEntry) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{30}
+	return file_ipc_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *HistoryEntry) GetAt() string {
@@ -2357,7 +2421,7 @@ type AlwaysAllowMessage struct {
 
 func (x *AlwaysAllowMessage) Reset() {
 	*x = AlwaysAllowMessage{}
-	mi := &file_ipc_proto_msgTypes[31]
+	mi := &file_ipc_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2369,7 +2433,7 @@ func (x *AlwaysAllowMessage) String() string {
 func (*AlwaysAllowMessage) ProtoMessage() {}
 
 func (x *AlwaysAllowMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[31]
+	mi := &file_ipc_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2382,7 +2446,7 @@ func (x *AlwaysAllowMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlwaysAllowMessage.ProtoReflect.Descriptor instead.
 func (*AlwaysAllowMessage) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{31}
+	return file_ipc_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *AlwaysAllowMessage) GetPersonId() string {
@@ -2410,7 +2474,7 @@ type UrlReply struct {
 
 func (x *UrlReply) Reset() {
 	*x = UrlReply{}
-	mi := &file_ipc_proto_msgTypes[32]
+	mi := &file_ipc_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2422,7 +2486,7 @@ func (x *UrlReply) String() string {
 func (*UrlReply) ProtoMessage() {}
 
 func (x *UrlReply) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[32]
+	mi := &file_ipc_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2435,7 +2499,7 @@ func (x *UrlReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UrlReply.ProtoReflect.Descriptor instead.
 func (*UrlReply) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{32}
+	return file_ipc_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UrlReply) GetUrl() string {
@@ -2460,7 +2524,7 @@ type UpdateInfo struct {
 
 func (x *UpdateInfo) Reset() {
 	*x = UpdateInfo{}
-	mi := &file_ipc_proto_msgTypes[33]
+	mi := &file_ipc_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2472,7 +2536,7 @@ func (x *UpdateInfo) String() string {
 func (*UpdateInfo) ProtoMessage() {}
 
 func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_ipc_proto_msgTypes[33]
+	mi := &file_ipc_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2485,7 +2549,7 @@ func (x *UpdateInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInfo.ProtoReflect.Descriptor instead.
 func (*UpdateInfo) Descriptor() ([]byte, []int) {
-	return file_ipc_proto_rawDescGZIP(), []int{33}
+	return file_ipc_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *UpdateInfo) GetAvailable() bool {
@@ -2633,7 +2697,7 @@ const file_ipc_proto_rawDesc = "" +
 	"\twho_login\x18\x03 \x01(\tR\bwhoLogin\x12\x1f\n" +
 	"\vfrom_device\x18\x04 \x01(\tR\n" +
 	"fromDevice\x12!\n" +
-	"\fseconds_left\x18\x05 \x01(\rR\vsecondsLeft\"\x94\x01\n" +
+	"\fseconds_left\x18\x05 \x01(\rR\vsecondsLeft\"\xaf\x01\n" +
 	"\x06Banner\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x10\n" +
@@ -2641,7 +2705,12 @@ const file_ipc_proto_rawDesc = "" +
 	"\vfrom_device\x18\x03 \x01(\tR\n" +
 	"fromDevice\x12\x14\n" +
 	"\x05since\x18\x04 \x01(\tR\x05since\x12\"\n" +
-	"\freconnecting\x18\x05 \x01(\bR\freconnecting\"H\n" +
+	"\freconnecting\x18\x05 \x01(\bR\freconnecting\x12\x19\n" +
+	"\bshow_seq\x18\x06 \x01(\rR\ashowSeq\"M\n" +
+	"\x11BannerShownReport\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x19\n" +
+	"\bshow_seq\x18\x02 \x01(\rR\ashowSeq\"H\n" +
 	"\x06PinAsk\x12\x1d\n" +
 	"\n" +
 	"pairing_id\x18\x01 \x01(\tR\tpairingId\x12\x1f\n" +
@@ -2703,7 +2772,7 @@ const file_ipc_proto_rawDesc = "" +
 	"UpdateInfo\x12\x1c\n" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
-	"\x05notes\x18\x03 \x01(\tR\x05notes2\xa8\r\n" +
+	"\x05notes\x18\x03 \x01(\tR\x05notes2\xaf\r\n" +
 	"\aOnedesk\x12@\n" +
 	"\fWatchAccount\x12\x15.onedesk.ipc.v1.Empty\x1a\x17.onedesk.ipc.v1.Account0\x01\x12:\n" +
 	"\x05Login\x12\x15.onedesk.ipc.v1.Empty\x1a\x1a.onedesk.ipc.v1.LoginReply\x127\n" +
@@ -2718,8 +2787,8 @@ const file_ipc_proto_rawDesc = "" +
 	"\rPushClipboard\x12\x1d.onedesk.ipc.v1.ClipboardText\x1a\x16.onedesk.ipc.v1.Result\x12B\n" +
 	"\rRemoteRestart\x12\x19.onedesk.ipc.v1.DeviceRef\x1a\x16.onedesk.ipc.v1.Result\x12L\n" +
 	"\fFallbackPlan\x12\x19.onedesk.ipc.v1.DeviceRef\x1a!.onedesk.ipc.v1.FallbackPlanReply\x12?\n" +
-	"\tWatchHost\x12\x15.onedesk.ipc.v1.Empty\x1a\x19.onedesk.ipc.v1.HostEvent0\x01\x12G\n" +
-	"\x11ReportBannerShown\x12\x1a.onedesk.ipc.v1.RequestRef\x1a\x16.onedesk.ipc.v1.Result\x12M\n" +
+	"\tWatchHost\x12\x15.onedesk.ipc.v1.Empty\x1a\x19.onedesk.ipc.v1.HostEvent0\x01\x12N\n" +
+	"\x11ReportBannerShown\x12!.onedesk.ipc.v1.BannerShownReport\x1a\x16.onedesk.ipc.v1.Result\x12M\n" +
 	"\rAnswerRequest\x12$.onedesk.ipc.v1.AnswerRequestMessage\x1a\x16.onedesk.ipc.v1.Result\x12A\n" +
 	"\x10EndHostedSession\x12\x15.onedesk.ipc.v1.Empty\x1a\x16.onedesk.ipc.v1.Result\x12>\n" +
 	"\vGetSettings\x12\x15.onedesk.ipc.v1.Empty\x1a\x18.onedesk.ipc.v1.Settings\x12B\n" +
@@ -2744,7 +2813,7 @@ func file_ipc_proto_rawDescGZIP() []byte {
 	return file_ipc_proto_rawDescData
 }
 
-var file_ipc_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_ipc_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_ipc_proto_goTypes = []any{
 	(*Empty)(nil),                // 0: onedesk.ipc.v1.Empty
 	(*Result)(nil),               // 1: onedesk.ipc.v1.Result
@@ -2766,20 +2835,21 @@ var file_ipc_proto_goTypes = []any{
 	(*AskQueue)(nil),             // 17: onedesk.ipc.v1.AskQueue
 	(*Ask)(nil),                  // 18: onedesk.ipc.v1.Ask
 	(*Banner)(nil),               // 19: onedesk.ipc.v1.Banner
-	(*PinAsk)(nil),               // 20: onedesk.ipc.v1.PinAsk
-	(*Notice)(nil),               // 21: onedesk.ipc.v1.Notice
-	(*AnswerRequestMessage)(nil), // 22: onedesk.ipc.v1.AnswerRequestMessage
-	(*Settings)(nil),             // 23: onedesk.ipc.v1.Settings
-	(*Permission)(nil),           // 24: onedesk.ipc.v1.Permission
-	(*PairedPhone)(nil),          // 25: onedesk.ipc.v1.PairedPhone
-	(*PairedRef)(nil),            // 26: onedesk.ipc.v1.PairedRef
-	(*PinMessage)(nil),           // 27: onedesk.ipc.v1.PinMessage
-	(*Shares)(nil),               // 28: onedesk.ipc.v1.Shares
-	(*Share)(nil),                // 29: onedesk.ipc.v1.Share
-	(*HistoryEntry)(nil),         // 30: onedesk.ipc.v1.HistoryEntry
-	(*AlwaysAllowMessage)(nil),   // 31: onedesk.ipc.v1.AlwaysAllowMessage
-	(*UrlReply)(nil),             // 32: onedesk.ipc.v1.UrlReply
-	(*UpdateInfo)(nil),           // 33: onedesk.ipc.v1.UpdateInfo
+	(*BannerShownReport)(nil),    // 20: onedesk.ipc.v1.BannerShownReport
+	(*PinAsk)(nil),               // 21: onedesk.ipc.v1.PinAsk
+	(*Notice)(nil),               // 22: onedesk.ipc.v1.Notice
+	(*AnswerRequestMessage)(nil), // 23: onedesk.ipc.v1.AnswerRequestMessage
+	(*Settings)(nil),             // 24: onedesk.ipc.v1.Settings
+	(*Permission)(nil),           // 25: onedesk.ipc.v1.Permission
+	(*PairedPhone)(nil),          // 26: onedesk.ipc.v1.PairedPhone
+	(*PairedRef)(nil),            // 27: onedesk.ipc.v1.PairedRef
+	(*PinMessage)(nil),           // 28: onedesk.ipc.v1.PinMessage
+	(*Shares)(nil),               // 29: onedesk.ipc.v1.Shares
+	(*Share)(nil),                // 30: onedesk.ipc.v1.Share
+	(*HistoryEntry)(nil),         // 31: onedesk.ipc.v1.HistoryEntry
+	(*AlwaysAllowMessage)(nil),   // 32: onedesk.ipc.v1.AlwaysAllowMessage
+	(*UrlReply)(nil),             // 33: onedesk.ipc.v1.UrlReply
+	(*UpdateInfo)(nil),           // 34: onedesk.ipc.v1.UpdateInfo
 }
 var file_ipc_proto_depIdxs = []int32{
 	5,  // 0: onedesk.ipc.v1.DeviceList.devices:type_name -> onedesk.ipc.v1.Device
@@ -2792,13 +2862,13 @@ var file_ipc_proto_depIdxs = []int32{
 	17, // 7: onedesk.ipc.v1.HostEvent.ask_queue:type_name -> onedesk.ipc.v1.AskQueue
 	19, // 8: onedesk.ipc.v1.HostEvent.show_banner:type_name -> onedesk.ipc.v1.Banner
 	14, // 9: onedesk.ipc.v1.HostEvent.clipboard:type_name -> onedesk.ipc.v1.ClipboardText
-	20, // 10: onedesk.ipc.v1.HostEvent.pin_requested:type_name -> onedesk.ipc.v1.PinAsk
-	21, // 11: onedesk.ipc.v1.HostEvent.notice:type_name -> onedesk.ipc.v1.Notice
+	21, // 10: onedesk.ipc.v1.HostEvent.pin_requested:type_name -> onedesk.ipc.v1.PinAsk
+	22, // 11: onedesk.ipc.v1.HostEvent.notice:type_name -> onedesk.ipc.v1.Notice
 	18, // 12: onedesk.ipc.v1.AskQueue.asks:type_name -> onedesk.ipc.v1.Ask
-	24, // 13: onedesk.ipc.v1.Settings.permissions:type_name -> onedesk.ipc.v1.Permission
-	25, // 14: onedesk.ipc.v1.Settings.paired:type_name -> onedesk.ipc.v1.PairedPhone
-	29, // 15: onedesk.ipc.v1.Shares.shares:type_name -> onedesk.ipc.v1.Share
-	30, // 16: onedesk.ipc.v1.Shares.history:type_name -> onedesk.ipc.v1.HistoryEntry
+	25, // 13: onedesk.ipc.v1.Settings.permissions:type_name -> onedesk.ipc.v1.Permission
+	26, // 14: onedesk.ipc.v1.Settings.paired:type_name -> onedesk.ipc.v1.PairedPhone
+	30, // 15: onedesk.ipc.v1.Shares.shares:type_name -> onedesk.ipc.v1.Share
+	31, // 16: onedesk.ipc.v1.Shares.history:type_name -> onedesk.ipc.v1.HistoryEntry
 	0,  // 17: onedesk.ipc.v1.Onedesk.WatchAccount:input_type -> onedesk.ipc.v1.Empty
 	0,  // 18: onedesk.ipc.v1.Onedesk.Login:input_type -> onedesk.ipc.v1.Empty
 	0,  // 19: onedesk.ipc.v1.Onedesk.Logout:input_type -> onedesk.ipc.v1.Empty
@@ -2812,15 +2882,15 @@ var file_ipc_proto_depIdxs = []int32{
 	8,  // 27: onedesk.ipc.v1.Onedesk.RemoteRestart:input_type -> onedesk.ipc.v1.DeviceRef
 	8,  // 28: onedesk.ipc.v1.Onedesk.FallbackPlan:input_type -> onedesk.ipc.v1.DeviceRef
 	0,  // 29: onedesk.ipc.v1.Onedesk.WatchHost:input_type -> onedesk.ipc.v1.Empty
-	12, // 30: onedesk.ipc.v1.Onedesk.ReportBannerShown:input_type -> onedesk.ipc.v1.RequestRef
-	22, // 31: onedesk.ipc.v1.Onedesk.AnswerRequest:input_type -> onedesk.ipc.v1.AnswerRequestMessage
+	20, // 30: onedesk.ipc.v1.Onedesk.ReportBannerShown:input_type -> onedesk.ipc.v1.BannerShownReport
+	23, // 31: onedesk.ipc.v1.Onedesk.AnswerRequest:input_type -> onedesk.ipc.v1.AnswerRequestMessage
 	0,  // 32: onedesk.ipc.v1.Onedesk.EndHostedSession:input_type -> onedesk.ipc.v1.Empty
 	0,  // 33: onedesk.ipc.v1.Onedesk.GetSettings:input_type -> onedesk.ipc.v1.Empty
-	23, // 34: onedesk.ipc.v1.Onedesk.UpdateSettings:input_type -> onedesk.ipc.v1.Settings
-	27, // 35: onedesk.ipc.v1.Onedesk.SubmitPairingPin:input_type -> onedesk.ipc.v1.PinMessage
-	26, // 36: onedesk.ipc.v1.Onedesk.Unpair:input_type -> onedesk.ipc.v1.PairedRef
+	24, // 34: onedesk.ipc.v1.Onedesk.UpdateSettings:input_type -> onedesk.ipc.v1.Settings
+	28, // 35: onedesk.ipc.v1.Onedesk.SubmitPairingPin:input_type -> onedesk.ipc.v1.PinMessage
+	27, // 36: onedesk.ipc.v1.Onedesk.Unpair:input_type -> onedesk.ipc.v1.PairedRef
 	0,  // 37: onedesk.ipc.v1.Onedesk.GetShares:input_type -> onedesk.ipc.v1.Empty
-	31, // 38: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:input_type -> onedesk.ipc.v1.AlwaysAllowMessage
+	32, // 38: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:input_type -> onedesk.ipc.v1.AlwaysAllowMessage
 	0,  // 39: onedesk.ipc.v1.Onedesk.SharePageUrl:input_type -> onedesk.ipc.v1.Empty
 	0,  // 40: onedesk.ipc.v1.Onedesk.CheckUpdate:input_type -> onedesk.ipc.v1.Empty
 	0,  // 41: onedesk.ipc.v1.Onedesk.ApplyUpdate:input_type -> onedesk.ipc.v1.Empty
@@ -2840,14 +2910,14 @@ var file_ipc_proto_depIdxs = []int32{
 	1,  // 55: onedesk.ipc.v1.Onedesk.ReportBannerShown:output_type -> onedesk.ipc.v1.Result
 	1,  // 56: onedesk.ipc.v1.Onedesk.AnswerRequest:output_type -> onedesk.ipc.v1.Result
 	1,  // 57: onedesk.ipc.v1.Onedesk.EndHostedSession:output_type -> onedesk.ipc.v1.Result
-	23, // 58: onedesk.ipc.v1.Onedesk.GetSettings:output_type -> onedesk.ipc.v1.Settings
+	24, // 58: onedesk.ipc.v1.Onedesk.GetSettings:output_type -> onedesk.ipc.v1.Settings
 	1,  // 59: onedesk.ipc.v1.Onedesk.UpdateSettings:output_type -> onedesk.ipc.v1.Result
 	1,  // 60: onedesk.ipc.v1.Onedesk.SubmitPairingPin:output_type -> onedesk.ipc.v1.Result
 	1,  // 61: onedesk.ipc.v1.Onedesk.Unpair:output_type -> onedesk.ipc.v1.Result
-	28, // 62: onedesk.ipc.v1.Onedesk.GetShares:output_type -> onedesk.ipc.v1.Shares
+	29, // 62: onedesk.ipc.v1.Onedesk.GetShares:output_type -> onedesk.ipc.v1.Shares
 	1,  // 63: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:output_type -> onedesk.ipc.v1.Result
-	32, // 64: onedesk.ipc.v1.Onedesk.SharePageUrl:output_type -> onedesk.ipc.v1.UrlReply
-	33, // 65: onedesk.ipc.v1.Onedesk.CheckUpdate:output_type -> onedesk.ipc.v1.UpdateInfo
+	33, // 64: onedesk.ipc.v1.Onedesk.SharePageUrl:output_type -> onedesk.ipc.v1.UrlReply
+	34, // 65: onedesk.ipc.v1.Onedesk.CheckUpdate:output_type -> onedesk.ipc.v1.UpdateInfo
 	1,  // 66: onedesk.ipc.v1.Onedesk.ApplyUpdate:output_type -> onedesk.ipc.v1.Result
 	42, // [42:67] is the sub-list for method output_type
 	17, // [17:42] is the sub-list for method input_type
@@ -2882,7 +2952,7 @@ func file_ipc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ipc_proto_rawDesc), len(file_ipc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   34,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

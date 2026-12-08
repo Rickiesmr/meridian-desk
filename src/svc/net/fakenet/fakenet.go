@@ -245,6 +245,7 @@ func (w wireNode) node() onet.Node {
 
 type wireSystem struct {
 	ConsoleUser bool `json:"console_user"`
+	Locked      bool `json:"locked"`
 	FileVault   bool `json:"filevault"`
 	OnPower     bool `json:"on_power"`
 }
@@ -267,7 +268,7 @@ func (s wireState) toState() onet.State {
 	return st
 }
 
-// System 返回假组网模拟的操作系统（guard.System）：登录、FileVault、电源由驱动经假组网服务器设，
+// System 返回假组网模拟的操作系统（guard.System）：登录、锁屏、FileVault、电源由驱动经假组网服务器设，
 // 防睡眠声明回报给服务器，服务器据此决定 Fleet.idle 时这台“电脑”会不会睡着（R-016）。
 // 防火墙不模拟：规则总是“建成了”。
 func (n *Net) System() guard.System { return (*fakeSystem)(n) }
@@ -280,7 +281,15 @@ func (s *fakeSystem) now() wireSystem {
 	return s.sys
 }
 
-func (s *fakeSystem) ConsoleUser() bool           { return s.now().ConsoleUser }
+func (s *fakeSystem) Console() guard.Console {
+	switch w := s.now(); {
+	case !w.ConsoleUser:
+		return guard.ConsoleNoUser
+	case w.Locked:
+		return guard.ConsoleLocked
+	}
+	return guard.ConsoleDesktop
+}
 func (s *fakeSystem) FileVault() bool             { return s.now().FileVault }
 func (s *fakeSystem) OnPower() bool               { return s.now().OnPower }
 func (s *fakeSystem) Firewall(bool) (bool, error) { return true, nil }

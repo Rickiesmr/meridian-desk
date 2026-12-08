@@ -6,6 +6,8 @@ import (
 	"io"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"onedesk/svc/admission"
 	"onedesk/svc/protocol/ipcpb"
@@ -13,7 +15,7 @@ import (
 )
 
 // ipcServer 是给主界面（窗口和后台模式）的本机接口（ipc.proto）。K-01 只接最薄一条路要用的几个，其余回未实现。
-// “危险操作只接受控制台用户”、跳板限制（单向门 U-7、U-10）在 K-05、K-06 接。
+// 后台模式的订阅、提示条回报、允许弹窗的回答只认当前控制台会话里的主界面（node/local.go，K-05）；跳板限制（U-10）在 K-06 接。
 type ipcServer struct {
 	ipcpb.UnimplementedOnedeskServer
 	n *Node
@@ -192,9 +194,14 @@ func (n *Node) forward(rid string, call func(peerpb.PeerClient) (*peerpb.Ack, er
 }
 
 // WatchHost 给后台模式推提示条和允许弹窗。订阅时先补发当前的，后台模式重启后不会漏掉。
+// 只给当前控制台会话里的主界面：别的会话里的后台模式画的提示条电脑前的人看不到，不能算数（「提示条判定规则」第 2 条）。
 func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[ipcpb.HostEvent]) error {
 	n := s.n
+	if !n.consoleAgent(stream.Context()) {
+		return status.Error(codes.PermissionDenied, "只接受当前控制台会话里的一体远控后台模式")
+	}
 	n.mu.Lock()
+	n.agents++
 	id, ch := n.hostSubs.add()
 	if n.asks != nil {
 		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_AskQueue{AskQueue: n.asks}}
@@ -206,7 +213,8 @@ func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[
 	defer func() {
 		n.mu.Lock()
 		n.hostSubs.remove(id)
-		gone := len(n.hostSubs.m) == 0
+		n.agents--
+		gone := n.agents == 0
 		n.mu.Unlock()
 		if gone {
 			n.handle(admission.AgentLost{Now: n.o.Clock.Now()}) // 后台模式没了，提示条也就没了（单向门 U-4）
@@ -215,13 +223,20 @@ func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[
 	return pump(stream.Context(), ch, stream.Send)
 }
 
-// ReportBannerShown 后台模式回报提示条已显示。来源校验（当前控制台会话、外观条件）在 K-05 接。
-func (s *ipcServer) ReportBannerShown(_ context.Context, r *ipcpb.RequestRef) (*ipcpb.Result, error) {
-	s.n.handle(admission.BannerShown{ID: admission.RequestID(r.RequestId), Now: s.n.o.Clock.Now()})
+// ReportBannerShown 后台模式回报提示条已显示（带回 request_id 和 show_seq，状态机只认它正在等的那一次）。
+func (s *ipcServer) ReportBannerShown(ctx context.Context, r *ipcpb.BannerShownReport) (*ipcpb.Result, error) {
+	if !s.n.consoleAgent(ctx) {
+		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil // 不合格的回报忽略（ipc.proto）
+	}
+	s.n.handle(admission.BannerShown{ID: admission.RequestID(r.RequestId), Seq: r.ShowSeq, Now: s.n.o.Clock.Now()})
 	return &ipcpb.Result{}, nil
 }
 
-func (s *ipcServer) AnswerRequest(_ context.Context, r *ipcpb.AnswerRequestMessage) (*ipcpb.Result, error) {
+// AnswerRequest 电脑前的人回答允许弹窗。危险操作：只接受当前控制台会话里的主界面（ipc.proto，单向门 U-7）。
+func (s *ipcServer) AnswerRequest(ctx context.Context, r *ipcpb.AnswerRequestMessage) (*ipcpb.Result, error) {
+	if !s.n.consoleAgent(ctx) {
+		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil
+	}
 	s.n.handle(admission.Answered{ID: admission.RequestID(r.RequestId), Allow: r.Allow, Always: r.Always, Now: s.n.o.Clock.Now()})
 	return &ipcpb.Result{}, nil
 }

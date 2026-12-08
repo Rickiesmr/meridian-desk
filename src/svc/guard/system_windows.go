@@ -1,4 +1,5 @@
-// Windows 的 guard.System：电源请求防睡眠、GetSystemPowerStatus 读电源、netsh 建只放行组网地址的入站规则（R-003、R-016）。
+// Windows 的 guard.System：电源请求防睡眠、GetSystemPowerStatus 读电源、netsh 建只放行组网地址的入站规则（R-003、R-016），
+// WTS 读控制台会话是登录界面、锁屏还是普通桌面（R-012 例外，K-05）。
 package guard
 
 import (
@@ -25,8 +26,14 @@ const tailnetRange = "100.64.0.0/10"
 // firewallRecheck：规则在的话多久再核对一次（design.md「安全」每 60 秒校验；系统升级、别的软件可能删掉）。
 const firewallRecheck = 60 * time.Second
 
+// winState 是轮询的那几项系统状态。
+type winState struct {
+	power   bool
+	console Console
+}
+
 type windowsSystem struct {
-	power poller[bool]
+	poll poller[winState]
 
 	mu        sync.Mutex
 	req       syscall.Handle // 防睡眠的电源请求，0 表示还没建
@@ -37,15 +44,17 @@ type windowsSystem struct {
 }
 
 // NewSystem 返回本平台的系统实现。组网服务以 SYSTEM 身份运行，防火墙和电源请求都要这个身份。
+// 轮询 250 毫秒：解锁后提示条限 1 秒补出（R-012），补出计时从这里发现解锁算起，发现得越晚屏幕上空着越久。
+// 两个系统调用都很便宜，不用接服务控制处理器的会话通知。
 func NewSystem() System {
-	return &windowsSystem{power: poller[bool]{read: acPower, interval: 10 * time.Second}}
+	return &windowsSystem{poll: poller[winState]{read: func() winState { return winState{acPower(), console()} },
+		interval: 250 * time.Millisecond}}
 }
 
-// ConsoleUser：Win 推流进程在登录界面也在跑（SYSTEM 身份进用户会话），不等登录，恒为真（R-011）。
-func (*windowsSystem) ConsoleUser() bool          { return true }
 func (*windowsSystem) FileVault() bool            { return false }
 func (s *windowsSystem) OnPower() bool            { return acPower() }
-func (s *windowsSystem) Changed() <-chan struct{} { return s.power.wait() }
+func (s *windowsSystem) Console() Console         { return console() }
+func (s *windowsSystem) Changed() <-chan struct{} { return s.poll.wait() }
 
 var (
 	kernel32              = syscall.NewLazyDLL("kernel32.dll")
@@ -53,7 +62,52 @@ var (
 	procPowerCreateReq    = kernel32.NewProc("PowerCreateRequest")
 	procPowerSetRequest   = kernel32.NewProc("PowerSetRequest")
 	procPowerClearRequest = kernel32.NewProc("PowerClearRequest")
+	procActiveConsole     = kernel32.NewProc("WTSGetActiveConsoleSessionId")
+
+	wtsapi32          = syscall.NewLazyDLL("wtsapi32.dll")
+	procWTSQuerySess  = wtsapi32.NewProc("WTSQuerySessionInformationW")
+	procWTSFreeMemory = wtsapi32.NewProc("WTSFreeMemory")
 )
+
+// wtsInfoEx 是 WTSINFOEXW（Level 1）的前半段，到 DomainName 为止；后面的时间和计数用不到。
+// Level 后面有 4 字节填充：联合体里有 LARGE_INTEGER，按 8 字节对齐。
+type wtsInfoEx struct {
+	Level          uint32
+	_              uint32
+	SessionID      uint32
+	SessionState   uint32
+	SessionFlags   int32 // WTS_SESSIONSTATE_LOCK = 0，UNLOCK = 1，UNKNOWN = -1
+	WinStationName [33]uint16
+	UserName       [21]uint16
+	DomainName     [18]uint16
+}
+
+// console 读控制台会话（design.md「提示条判定规则」第 1 条）：没有控制台会话或会话里没人登录是登录界面，
+// 会话标记为锁定是锁屏。读失败按普通桌面算（要等提示条，不会跳过）。
+// UAC 安全桌面这里判断不了：输入桌面按会话分开，会话 0 里的服务看不到控制台会话的。那时提示条窗口还在，
+// 只是被安全桌面盖住，离开后自己就回来了，没有“补出”这一步（evidence.md 记了要真机验的 T-R012-4）。
+func console() Console {
+	sid, _, _ := procActiveConsole.Call()
+	if uint32(sid) == 0xFFFFFFFF {
+		return ConsoleNoUser // 正在切换会话，屏幕前是登录界面
+	}
+	const wtsSessionInfoEx = 25
+	var buf *wtsInfoEx
+	var n uint32
+	if r, _, _ := procWTSQuerySess.Call(0, sid, wtsSessionInfoEx, uintptr(unsafe.Pointer(&buf)), uintptr(unsafe.Pointer(&n))); r == 0 {
+		return ConsoleDesktop
+	}
+	defer procWTSFreeMemory.Call(uintptr(unsafe.Pointer(buf)))
+	switch {
+	case buf.Level != 1 || n < uint32(unsafe.Sizeof(*buf)):
+		return ConsoleDesktop
+	case buf.UserName[0] == 0:
+		return ConsoleNoUser
+	case buf.SessionFlags == 0:
+		return ConsoleLocked
+	}
+	return ConsoleDesktop
+}
 
 // acPower 读 GetSystemPowerStatus 的 ACLineStatus：0 用电池，1 接着电源，255 未知（台式机常见）按接着电源算。
 func acPower() bool {

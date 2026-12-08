@@ -1,5 +1,6 @@
 // Package guard 管被控端“随时连得上”要的系统条件（design.md「组网服务的模块」guard/，K-03）：
-// 防睡眠（R-016）、Win 防火墙放行（R-003）、系统权限清单（R-003）、Mac 等待本机登录（R-011）。
+// 防睡眠（R-016）、Win 防火墙放行（R-003）、系统权限清单（R-003）、Mac 等待本机登录（R-011）、
+// 控制台此刻能不能画出提示条（锁屏、登录界面，R-012 例外，K-05）。
 //
 // 规则在这里（纯函数 + 一个记状态的 Guard），碰操作系统的部分在 System 接口后面：发布构建按平台实现
 // （system_windows.go、system_darwin.go），验收测试构建由假组网模拟（net/fakenet），所以两种构建用同一套规则。
@@ -15,8 +16,9 @@ import (
 
 // System 是 guard 对操作系统的全部依赖。读状态的方法要快（实现自己缓存），Guard 会在持锁时读。
 type System interface {
-	// ConsoleUser：本机控制台有人登录。Mac 推流进程是用户 LaunchAgent，没人登录就推不了流（R-011）；Win 不看它。
-	ConsoleUser() bool
+	// Console：控制台会话此刻的样子（design.md「提示条判定规则」第 1 条，只由这里用系统 API 判定）。
+	// 读不出来时返回 ConsoleDesktop：当成普通桌面就要等提示条，宁可连不上也不跳过提示条（单向门 U-4）。
+	Console() Console
 	// FileVault：Mac 开了 FileVault（重启后要本机解锁，控制端列表据此提示，R-011）。Win 恒为假。
 	FileVault() bool
 	// OnPower：接着电源。台式机、读不出来时为真（宁可多防一次睡眠，也不让被控端睡着）。
@@ -29,6 +31,15 @@ type System interface {
 	// Changed 返回一个通道，上面几项（登录、电源）下次可能变化时关闭。
 	Changed() <-chan struct{}
 }
+
+// Console 是控制台会话此刻的样子。
+type Console int
+
+const (
+	ConsoleDesktop Console = iota // 普通桌面：提示条画得出来
+	ConsoleLocked                 // 锁屏：用户还登录着，后台模式还在，只是画不到屏幕上
+	ConsoleNoUser                 // 登录界面：没人登录。Mac 推流进程是用户 LaunchAgent，这时推不了流（R-011）
+)
 
 // HostPermissions 是 Mac 推流进程回报的权限（hostctl.ReportPermissions）。
 type HostPermissions struct {
@@ -76,7 +87,8 @@ func WantAwake(s config.Settings, onPower bool) bool {
 
 // Snapshot 是某一刻的系统状态，给别的模块读（不持有 Guard 的锁）。
 type Snapshot struct {
-	ConsoleUser bool
+	Console     Console
+	ConsoleUser bool // Console 不是 ConsoleNoUser
 	FileVault   bool
 	OnPower     bool
 	FirewallOK  bool
@@ -103,7 +115,8 @@ func (g *Guard) System() System { return g.sys }
 func (g *Guard) Apply(s config.Settings) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.snap.ConsoleUser = g.sys.ConsoleUser()
+	g.snap.Console = g.sys.Console()
+	g.snap.ConsoleUser = g.snap.Console != ConsoleNoUser
 	g.snap.FileVault = g.sys.FileVault()
 	g.snap.OnPower = g.sys.OnPower()
 	var errs []error

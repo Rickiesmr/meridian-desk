@@ -1,0 +1,160 @@
+//go:build windows
+
+// Windows 本机通道的调用方身份（node/local.go，design.md「提示条判定规则」第 2 条）和把后台模式拉进控制台会话。
+// 命名管道只在本机，不加密；建连接时用 GetNamedPipeClientProcessId 取对端进程，再取它的会话号和映像路径。
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	stdnet "net"
+	"path/filepath"
+	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+	"google.golang.org/grpc/credentials"
+)
+
+// localCreds 返回本机通道的传输凭据。
+func localCreds() credentials.TransportCredentials { return pipeCreds{} }
+
+type pipeCreds struct{}
+
+// ServerHandshake 只取对端身份、不改连接。取不到时身份为空，node 把它当“不是后台模式”（宁可拒绝）。
+func (pipeCreds) ServerHandshake(conn stdnet.Conn) (stdnet.Conn, credentials.AuthInfo, error) {
+	c := &pipeCaller{}
+	if f, ok := conn.(interface{ Fd() uintptr }); ok { // go-winio 的管道连接
+		var pid uint32
+		if windows.GetNamedPipeClientProcessId(windows.Handle(f.Fd()), &pid) == nil &&
+			windows.ProcessIdToSessionId(pid, &c.session) == nil {
+			c.pid = pid
+			c.path = imagePath(pid)
+		}
+	}
+	return conn, c, nil
+}
+
+// ClientHandshake：本机通道凭据只用在服务端。
+func (pipeCreds) ClientHandshake(context.Context, string, stdnet.Conn) (stdnet.Conn, credentials.AuthInfo, error) {
+	return nil, nil, errors.New("本机通道凭据只用在服务端")
+}
+
+// Info 是 gRPC 要的协议说明。
+func (pipeCreds) Info() credentials.ProtocolInfo {
+	return credentials.ProtocolInfo{SecurityProtocol: "onedesk-pipe"}
+}
+
+// Clone：没有可变状态，返回自己。
+func (p pipeCreds) Clone() credentials.TransportCredentials { return p }
+
+// OverrideServerName：服务端用不到。
+func (pipeCreds) OverrideServerName(string) error { return nil }
+
+// pipeCaller 是命名管道对端进程的身份。
+type pipeCaller struct {
+	pid, session uint32
+	path         string
+}
+
+// AuthType 是 gRPC 的 AuthInfo 要的名字。
+func (*pipeCaller) AuthType() string { return "onedesk-pipe" }
+
+// ConsoleAgent：对端在当前控制台会话里，映像路径就是安装时登记的主界面。
+// 还没校验代码签名：现在的构建没签名，随打包（K-12）加上，那之前靠登记路径在只有管理员能写的目录里。
+func (c *pipeCaller) ConsoleAgent() bool {
+	if c.pid == 0 || c.session != windows.WTSGetActiveConsoleSessionId() {
+		return false
+	}
+	agent := registeredAgent()
+	return agent != "" && c.path != "" && strings.EqualFold(filepath.Clean(c.path), filepath.Clean(agent))
+}
+
+// imagePath 是进程的映像完整路径；取不到时为空。
+func imagePath(pid uint32) string {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n := uint32(len(buf))
+	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil {
+		return ""
+	}
+	return windows.UTF16ToString(buf[:n])
+}
+
+// registeredAgent 是安装时登记的主界面路径（HKLM Run 里 onedesk-agent 的值，形如 "C:\...\onedesk.exe" --agent）；没登记为空。
+func registeredAgent() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	v, _, err := k.GetStringValue(agentValue)
+	if err != nil {
+		return ""
+	}
+	return commandPath(v)
+}
+
+// commandPath 取命令行的程序路径：带引号时取引号里的，否则取第一个空格前的。
+func commandPath(cmd string) string {
+	if rest, ok := strings.CutPrefix(cmd, `"`); ok {
+		path, _, found := strings.Cut(rest, `"`)
+		if !found {
+			return ""
+		}
+		return path
+	}
+	path, _, _ := strings.Cut(cmd, " ")
+	return path
+}
+
+// agentLauncher 返回 node.Options.LaunchAgent：用控制台会话用户的令牌启动登记的主界面（--agent）。
+// 刚登录时系统按 Run 自启要等桌面起来、还有启动延迟，赶不上提示条 3 秒补出（D-16）；后台模式自己只留一个实例，
+// 之后 Run 再拉起的那个会自己退出（src/app/onedeskui.cpp）。
+func agentLauncher(log *slog.Logger) func() {
+	return func() {
+		if err := launchAgent(); err != nil {
+			log.Warn("把后台模式拉进控制台会话失败，等系统登录自启", "err", err)
+		}
+	}
+}
+
+func launchAgent() error {
+	agent := registeredAgent()
+	if agent == "" {
+		return errors.New("没登记主界面路径")
+	}
+	var tok windows.Token
+	if err := windows.WTSQueryUserToken(windows.WTSGetActiveConsoleSessionId(), &tok); err != nil {
+		return fmt.Errorf("取控制台会话的用户令牌：%w", err)
+	}
+	defer tok.Close()
+	var env *uint16
+	if err := windows.CreateEnvironmentBlock(&env, tok, false); err != nil {
+		return fmt.Errorf("建用户环境变量：%w", err)
+	}
+	defer windows.DestroyEnvironmentBlock(env)
+	cmd, err := windows.UTF16PtrFromString(fmt.Sprintf(`"%s" --agent`, agent))
+	if err != nil {
+		return err
+	}
+	desktop, err := windows.UTF16PtrFromString(`winsta0\default`)
+	if err != nil {
+		return err
+	}
+	si := windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfo{})), Desktop: desktop}
+	var pi windows.ProcessInformation
+	if err := windows.CreateProcessAsUser(tok, nil, cmd, nil, nil, false, windows.CREATE_UNICODE_ENVIRONMENT, env, nil, &si, &pi); err != nil {
+		return fmt.Errorf("启动后台模式：%w", err)
+	}
+	windows.CloseHandle(pi.Thread)
+	windows.CloseHandle(pi.Process)
+	return nil
+}

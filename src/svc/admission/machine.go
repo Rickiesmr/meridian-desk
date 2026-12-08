@@ -7,8 +7,11 @@
 //
 // 这套规则经第 4 步穷举验证（specs/001-一体化远控/verification/admission_model.py），
 // 这里每个事件对应模型里的一步；改规则先改模型并重跑 run_all.py（项目 skill admission-model-check）。
-// 还没接进来的：iPhone 不经 RequestControl 直接开流的路径（K-11），
-// 等提示条时“判定为例外”直接进会话中（design.md「提示条判定规则」，K-05）。
+// 还没接进来的：iPhone 不经 RequestControl 直接开流的路径（K-11）。
+//
+// 提示条例外（R-012、D-16，design.md「提示条判定规则」，模型里的锁屏 / 注销故障和修复 F5）：控制台在锁屏、
+// 安全桌面、登录界面时画不出提示条，等提示条时直接进会话中，后台模式断开也不结束会话；回到普通桌面后重发提示条，
+// 解锁限 1 秒、刚登录限 3 秒补出，没补出就结束（BANNER_FAILED）。
 package admission
 
 import (
@@ -73,6 +76,7 @@ type Request struct {
 // Options 是新建 Machine 的参数。
 type Options struct {
 	AllowControl bool              // 「允许被控」开着没有（settings.json）
+	Console      Console           // 开机时控制台的样子（Win 重启后停在登录界面也能被连，R-011）
 	AlwaysAllow  []PersonID        // 勾过“总是允许”的人（trust.json）
 	NewToken     func() GrantToken // 生成放行码；生产用 crypto/rand，测试用固定序列
 }
@@ -90,12 +94,17 @@ type Machine struct {
 	always map[PersonID]bool
 	token  func() GrantToken
 	done   map[RequestID]time.Time // 已经回过 Refused / Ended 的请求和回的时间，重复送达不再处理
+
+	console   Console
+	seq       uint32 // 最近一次要求回报的 ShowBanner 的编号；只认带着它的回报（F4、F5）
+	restoring bool   // 例外结束了，正在限时等提示条补出
+	rgen      uint64 // TimerRestore 的代数，和 gen 分开（会话中的放行码计时器还在跑）
 }
 
 // New 返回一个空闲的状态机。
 func New(o Options) *Machine {
 	m := &Machine{mode: Idle, allow: o.AllowControl, always: map[PersonID]bool{}, token: o.NewToken,
-		done: map[RequestID]time.Time{}}
+		done: map[RequestID]time.Time{}, console: o.Console}
 	for _, p := range o.AlwaysAllow {
 		m.always[p] = true
 	}
@@ -126,9 +135,16 @@ func (m *Machine) Handle(ev Event) []Effect {
 	case Answered:
 		m.answer(o, e)
 	case BannerShown:
-		// 只认当前这次请求的回报：同一个人上一次请求的迟到回报不算（第 4 步 F4）
-		if m.mode == WaitBanner && m.cur.ID == e.ID {
+		// 只认当前这次请求、当前这次显示的回报：上一次请求、锁屏前那次显示的迟到回报都不算（第 4 步 F4、F5）
+		if m.cur == nil || m.cur.ID != e.ID || e.Seq != m.seq {
+			break
+		}
+		switch {
+		case m.mode == WaitBanner:
 			m.toSession(o, e.Now)
+		case m.restoring && (m.mode == InSession || m.mode == Grace):
+			m.restoring = false
+			m.rgen++ // 补出了，作废补出计时器
 		}
 	case Authorize:
 		m.authorize(o, e)
@@ -136,7 +152,7 @@ func (m *Machine) Handle(ev Event) []Effect {
 		// 推流断开只开始宽限，不结束会话：调画质、切显示器时 Moonlight 也会断开再开流（R-018）
 		if m.mode == InSession && m.used && m.cur.FP == e.FP {
 			m.enter(o, Grace, TimerGrace, e.Now.Add(timing.ReconnectGrace))
-			o.add(ShowBanner{ID: m.cur.ID, From: m.cur.From, Reconnecting: true})
+			o.add(ShowBanner{ID: m.cur.ID, Seq: m.seq, From: m.cur.From, Reconnecting: true})
 		}
 	case DisplaySwitched:
 		// 记下当前显示器：之后重连、调画质重开流时 AuthorizeStream 回它，不会切回原来那块（一致性检查 Q6）
@@ -165,10 +181,13 @@ func (m *Machine) Handle(ev Event) []Effect {
 	case AllowControlChanged:
 		m.setAllow(o, e)
 	case AgentLost:
-		// 后台模式没了，提示条也就没了：不算例外，结束（单向门 U-4，design.md「提示条判定规则」第 1 条）
-		if m.mode == WaitBanner || m.mode == InSession || m.mode == Grace {
+		// 后台模式没了，提示条也就没了：不算例外，结束（单向门 U-4，design.md「提示条判定规则」第 1 条）。
+		// 控制台本来就在例外里（注销到登录界面时后台模式随用户会话退出）不结束，回到普通桌面后由补出计时把关。
+		if m.console == ConsoleDesktop && (m.mode == WaitBanner || m.mode == InSession || m.mode == Grace) {
 			m.end(o, "BANNER_FAILED", e.Now)
 		}
+	case ConsoleChanged:
+		m.consoleChanged(o, e)
 	case TimerFired:
 		m.timer(o, e)
 	}
@@ -272,10 +291,42 @@ func (m *Machine) startNext(o *out, now time.Time) {
 	m.showBanner(o, now)
 }
 
-// showBanner：先显示提示条、收到回报才放行（单向门 U-4）。
+// showBanner：先显示提示条、收到回报才放行（单向门 U-4）。控制台在例外里时画不出来，判定为例外直接进会话中，
+// 提示条照样发给后台模式（锁屏时它还在），回到普通桌面后再要它补出。
 func (m *Machine) showBanner(o *out, now time.Time) {
-	o.add(ShowBanner{ID: m.cur.ID, From: m.cur.From})
+	m.seq++
+	o.add(ShowBanner{ID: m.cur.ID, Seq: m.seq, From: m.cur.From})
+	if m.console != ConsoleDesktop {
+		m.toSession(o, now)
+		return
+	}
 	m.enter(o, WaitBanner, TimerBanner, now.Add(timing.BannerTimeout))
+}
+
+// consoleChanged：进例外时停掉补出计时（等提示条的判定为例外）；回到普通桌面时，会话中、宽限中的提示条要限时补出。
+func (m *Machine) consoleChanged(o *out, e ConsoleChanged) {
+	prev := m.console
+	m.console = e.Console
+	if e.Console != ConsoleDesktop {
+		m.restoring = false
+		m.rgen++
+		if m.mode == WaitBanner {
+			m.toSession(o, e.Now)
+		}
+		return
+	}
+	if prev == ConsoleDesktop || (m.mode != InSession && m.mode != Grace) {
+		return
+	}
+	limit := timing.BannerRestore
+	if prev == ConsoleNoUser {
+		limit = timing.BannerRestoreAfterLogin
+	}
+	m.seq++
+	o.add(ShowBanner{ID: m.cur.ID, Seq: m.seq, From: m.cur.From, Reconnecting: m.mode == Grace})
+	m.restoring = true
+	m.rgen++
+	o.add(Arm{Timer: Timer{Kind: TimerRestore, Gen: m.rgen, At: e.Now.Add(limit)}})
 }
 
 func (m *Machine) toSession(o *out, now time.Time) {
@@ -310,8 +361,8 @@ func (m *Machine) authorize(o *out, e Authorize) {
 		return
 	}
 	if e.Launch && m.mode == Grace {
-		m.enter(o, InSession, timerNone, time.Time{})     // 宽限内重新开流，回到会话；宽限计时器随之作废
-		o.add(ShowBanner{ID: m.cur.ID, From: m.cur.From}) // 去掉“（正在重连）”
+		m.enter(o, InSession, timerNone, time.Time{})                 // 宽限内重新开流，回到会话；宽限计时器随之作废
+		o.add(ShowBanner{ID: m.cur.ID, Seq: m.seq, From: m.cur.From}) // 去掉“（正在重连）”
 	}
 	o.add(AuthorizeReply{Allowed: true, Display: m.cur.Display})
 }
@@ -320,6 +371,8 @@ func (m *Machine) authorize(o *out, e Authorize) {
 // 会话和宽限要先踢掉推流、等推流进程回报 Kicked，才收提示条、放下一个（第 4 步 F1）；
 // 等提示条时还没有放行码，不可能有画面，直接收提示条。
 func (m *Machine) end(o *out, code string, now time.Time) {
+	m.restoring = false
+	m.rgen++
 	if m.mode == WaitBanner {
 		o.add(Refused{To: m.cur.ID, Code: code})
 		o.add(HideBanner{ID: m.cur.ID})
@@ -379,6 +432,12 @@ func (m *Machine) setAllow(o *out, e AllowControlChanged) {
 }
 
 func (m *Machine) timer(o *out, e TimerFired) {
+	if e.Timer.Kind == TimerRestore {
+		if e.Timer.Gen == m.rgen && m.restoring && (m.mode == InSession || m.mode == Grace) {
+			m.end(o, "BANNER_FAILED", e.Timer.At)
+		}
+		return
+	}
 	if e.Timer.Gen != m.gen {
 		return // 过期的计时器：那个阶段已经过去了
 	}

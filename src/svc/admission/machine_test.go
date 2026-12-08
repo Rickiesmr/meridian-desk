@@ -24,11 +24,12 @@ type rig struct {
 	now    time.Time
 	last   []Effect
 	timers map[TimerKind]Timer
+	seqs   map[RequestID]uint32 // 每个请求最近一次 ShowBanner 带的编号，后台模式回报时带回
 	n      int
 }
 
 func newRig(t *testing.T, o Options) *rig {
-	r := &rig{t: t, now: t0, timers: map[TimerKind]Timer{}}
+	r := &rig{t: t, now: t0, timers: map[TimerKind]Timer{}, seqs: map[RequestID]uint32{}}
 	o.NewToken = func() GrantToken { r.n++; return GrantToken(fmt.Sprintf("tok%d", r.n)) }
 	r.m = New(o)
 	return r
@@ -39,8 +40,11 @@ func open(t *testing.T) *rig { return newRig(t, Options{AllowControl: true}) }
 func (r *rig) do(ev Event) []Effect {
 	r.last = r.m.Handle(ev)
 	for _, e := range r.last {
-		if a, ok := e.(Arm); ok {
-			r.timers[a.Timer.Kind] = a.Timer
+		switch v := e.(type) {
+		case Arm:
+			r.timers[v.Timer.Kind] = v.Timer
+		case ShowBanner:
+			r.seqs[v.ID] = v.Seq
 		}
 	}
 	return r.last
@@ -62,7 +66,10 @@ func (r *rig) fire(k TimerKind) []Effect {
 	return r.do(TimerFired{Timer: tm})
 }
 
-func (r *rig) shown(id string) []Effect { return r.do(BannerShown{ID: RequestID(id), Now: r.now}) }
+// shown 是后台模式按最近一次 ShowBanner 回报。
+func (r *rig) shown(id string) []Effect {
+	return r.do(BannerShown{ID: RequestID(id), Seq: r.seqs[RequestID(id)], Now: r.now})
+}
 
 func (r *rig) launch(id string, grant GrantToken) AuthorizeReply {
 	return reply(r.t, r.do(Authorize{FP: CertFP("fp-" + id), Addr: Addr("addr-" + id), Grant: grant, Launch: true, Now: r.now}))

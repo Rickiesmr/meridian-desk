@@ -7,7 +7,7 @@ func NewSystem() System { return otherSystem{} }
 
 type otherSystem struct{}
 
-func (otherSystem) ConsoleUser() bool           { return true }
+func (otherSystem) Console() Console            { return ConsoleDesktop }
 func (otherSystem) FileVault() bool             { return false }
 func (otherSystem) OnPower() bool               { return true }
 func (otherSystem) KeepAwake(bool) error        { return nil }

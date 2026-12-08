@@ -45,7 +45,8 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	}
 	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
-		AppVersion:   version, InstallID: settings.InstallID, Identity: id, System: guard.NewSystem(), OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS]})
+		AppVersion:   version, InstallID: settings.InstallID, Identity: id, System: guard.NewSystem(), OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS],
+		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log)})
 	go servePeerWhenOnline(ctx, ts, n, log)
 	return n.ServeLocal(ctx, ipcLn, hostLn)
 }

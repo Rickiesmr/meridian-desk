@@ -54,7 +54,7 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
 		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, Identity: id,
-		System: fn.System()})
+		System: fn.System(), InsecureLocal: true}) // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
 	nd.Store(n)
 	// 节点建好（防睡眠已按设置声明）再开端口、写地址文件：驱动看到地址时这台电脑的状态已经是对的
 	peerLn, err := fn.Listen(onet.PeerPort)

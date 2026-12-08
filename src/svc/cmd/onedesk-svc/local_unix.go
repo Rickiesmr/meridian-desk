@@ -10,7 +10,8 @@ import (
 // 本机通道（ipc.proto、hostctl.proto 开头）：Unix 套接字。
 // 两个套接字都要让普通用户连：主界面是用户进程；Mac 的推流进程也是用户身份（单向门 U-11，读不了 System 钥匙串）。
 //
-// 还没做的（K-05 安全细则）：用对端的 audit token 校验进程身份和代码签名（hostctl 只认推流进程本身）。
+// ipc 里提示条回报、允许弹窗、后台模式订阅只认控制台用户运行的、登记过的主界面（localcreds_darwin.go，K-05）。
+// 还没做的：hostctl 只认推流进程本身、用 audit token 校验代码签名，随守护（K-07）和打包签名（K-12）。
 const (
 	ipcSock  = "/var/run/onedesk.sock"
 	hostSock = "/var/run/onedesk-host.sock"

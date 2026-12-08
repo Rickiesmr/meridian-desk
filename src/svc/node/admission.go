@@ -17,6 +17,11 @@ import (
 func (n *Node) handle(ev admission.Event) []admission.Effect {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	return n.handleLocked(ev)
+}
+
+// handleLocked 同 handle，调用方已持有 mu。
+func (n *Node) handleLocked(ev admission.Event) []admission.Effect {
 	es := n.adm.Handle(ev)
 	// 本人、总是允许的请求一进来就直接等提示条：不给控制端发“等待对方允许”，界面不会闪一下（R-005 不弹允许）
 	straight := map[admission.RequestID]bool{}
@@ -61,7 +66,10 @@ func (n *Node) apply(e admission.Effect) {
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_AskQueue{AskQueue: q}})
 	case admission.ShowBanner:
 		b := &ipcpb.Banner{RequestId: string(e.ID), Who: e.From.Name, FromDevice: e.From.Device,
-			Since: n.o.Clock.Now().UTC().Format(time.RFC3339), Reconnecting: e.Reconnecting}
+			Since: n.o.Clock.Now().UTC().Format(time.RFC3339), Reconnecting: e.Reconnecting, ShowSeq: e.Seq}
+		if n.banner != nil && n.banner.RequestId == b.RequestId {
+			b.Since = n.banner.Since // 同一会话的更新（重连、补出），会话开始时间不变
+		}
 		n.banner = b
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_ShowBanner{ShowBanner: b}})
 	case admission.HideBanner:

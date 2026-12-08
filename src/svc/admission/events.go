@@ -26,9 +26,10 @@ type Answered struct {
 	Now    time.Time
 }
 
-// BannerShown：后台模式回报提示条已经显示（ipc.ReportBannerShown，来源已校验）。
+// BannerShown：后台模式回报提示条已经显示（ipc.ReportBannerShown，来源已校验）。Seq 是 ShowBanner 带去的那个。
 type BannerShown struct {
 	ID  RequestID
+	Seq uint32
 	Now time.Time
 }
 
@@ -77,6 +78,22 @@ type AllowControlChanged struct {
 // AgentLost：当前控制台会话里的后台模式断开了（提示条随之消失）。
 type AgentLost struct{ Now time.Time }
 
+// ConsoleChanged：控制台会话能不能画出提示条变了。只由组网服务用系统 API 判定（design.md「提示条判定规则」第 1 条），
+// 后台模式没连上不算例外。
+type ConsoleChanged struct {
+	Console Console
+	Now     time.Time
+}
+
+// Console 是控制台会话此刻的样子。
+type Console int
+
+const (
+	ConsoleDesktop Console = iota // 普通桌面：提示条画得出来
+	ConsoleLocked                 // 锁屏、UAC 安全桌面：后台模式还在，只是画不到屏幕上
+	ConsoleNoUser                 // 登录界面：没人登录，后台模式不在
+)
+
 // DisplaySwitched：当前会话的控制端要切换采集的显示器（peer.SwitchDisplay，已按切换编号去重）。
 type DisplaySwitched struct {
 	ID      RequestID // 会话的请求编号
@@ -100,6 +117,7 @@ func (ShareRevoked) event()        {}
 func (AllowControlChanged) event() {}
 func (AgentLost) event()           {}
 func (DisplaySwitched) event()     {}
+func (ConsoleChanged) event()      {}
 func (TimerFired) event()          {}
 
 // at 是事件发生的时间；计时器事件按它定的时刻算。
@@ -131,6 +149,8 @@ func at(ev Event) time.Time {
 		return e.Now
 	case DisplaySwitched:
 		return e.Now
+	case ConsoleChanged:
+		return e.Now
 	case TimerFired:
 		return e.Timer.At
 	}
@@ -141,15 +161,17 @@ func at(ev Event) time.Time {
 type TimerKind int
 
 const (
-	timerNone   TimerKind = iota
-	TimerAsk              // 允许弹窗 60 秒没人回答
-	TimerBanner           // 提示条 2 秒没回报
-	TimerGrant            // 放行码 60 秒没用
-	TimerGrace            // 重连宽限 60 秒到
-	TimerKick             // 推流进程 5 秒没回报 Kicked
+	timerNone    TimerKind = iota
+	TimerAsk               // 允许弹窗 60 秒没人回答
+	TimerBanner            // 提示条 2 秒没回报
+	TimerGrant             // 放行码 60 秒没用
+	TimerGrace             // 重连宽限 60 秒到
+	TimerKick              // 推流进程 5 秒没回报 Kicked
+	TimerRestore           // 例外结束后提示条没在限时内补出（解锁 1 秒、刚登录 3 秒，D-16）
 )
 
 // Timer 是一个计时器。到点时原样放进 TimerFired 交回来；Gen 对不上的会被忽略，所以不用取消旧的。
+// TimerRestore 有自己的一套 Gen：它和放行码、宽限计时器同时在跑，不能互相作废。
 type Timer struct {
 	Kind TimerKind
 	Gen  uint64
@@ -187,9 +209,11 @@ type Ended struct {
 // AskQueue：允许弹窗的队列变了，推给后台模式（ipc.HostEvent.ask_queue）。
 type AskQueue struct{ Asks []Request }
 
-// ShowBanner：让后台模式显示提示条，显示后它回报 BannerShown。同一 ID 再来一次是更新内容（进出重连宽限），不用再回报。
+// ShowBanner：让后台模式显示提示条，显示后它带着 Seq 回报 BannerShown。同一 ID 再来一次是更新内容（进出重连宽限）
+// 或例外结束后补出；只有 Seq 变了的那次状态机才在等回报。
 type ShowBanner struct {
 	ID           RequestID
+	Seq          uint32
 	From         Requester
 	Reconnecting bool // 宽限中：提示条加“（正在重连）”
 }
