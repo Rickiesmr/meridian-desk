@@ -464,6 +464,7 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
   7. 新放行码：出画面。
 
   实验带出来的设计改动（已改进本文和 proto）：`Allowed` 加被控端推流服务端证书；`hostctl.ServerIdentity` 加推流服务的 uniqueid（实验版 Sunshine 不配对就不保存它，每次重启都变，控制端会把它当成另一台电脑），由组网服务生成并保存；TLS 校验时“有未用放行码”也放行非开流请求。另外看到客户端被强行结束后，Sunshine 的旧会话要等它自己超时才清掉（日志里 active sessions 变成 2），单会话要靠组网服务在会话结束时发 `kick` 收尾，第 5 步写组件测试。真机跨两台电脑和跨组网账号的验证，在 K-01 曳光弹里做。
+- **E10 已通过（2026-12-09）**：`experiments/E10/`（`result.md`）。C++ 两端用 Qt 自带的 QtGrpc 连本机通道（`unix://名字`，底层 QLocalSocket：Win 命名管道、Mac Unix 套接字），一元调用和服务端流都通；gRPC C++ 1.85 在 Windows 上连不了命名管道也连不了 AF_UNIX，不用它。推流进程用 Sunshine 本来就静态链的 Qt（MSYS2 `qt6-static` 6.12.1，含 QtGrpc），不加运行时依赖；主界面用 Qt 6.11.3 的 qtgrpc 模块。Mac 一侧随 CI 和真机实测验。
 - E3、E7、E8、E9 未做，进第 4、5 步前做（`.devflow/state.json` 的 `deferred`），结论回写本文件和 ADR。
 
 ## 评审记录

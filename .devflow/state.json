@@ -14,7 +14,6 @@
   "tests_locked": true,
   "test_cmd": "python tools/test.py",
   "deferred": [
-    "实验 E10（C++ 两端怎么连本机通道：主界面用 Qt 自带 QtGrpc 经 QLocalSocket 连 Win 命名管道 / Mac 套接字；推流进程用 gRPC C++，它不支持 Win 命名管道，试 AF_UNIX；需用户同意装 MSYS2 grpc 和 Qt 6.11.3 的 qtgrpc 模块）",
     "实验 E3（Mac 屏幕录制周期弹窗，需用户的 Mac）、E7（wintun 许可，发布前复核）、E8（分享后被控端能否看到被分享人节点及 WhoIs、“分享给我的”判断字段）、E9（Mac 授权屏幕录制后推流进程是否要重启）",
     "验收测试驱动层接真实组件（K-01 已接：组网、设备列表、连接；其余动作随各切片接）",
     "设计系统样张补 OdTable（连接记录表），第 5 步写组件时补"

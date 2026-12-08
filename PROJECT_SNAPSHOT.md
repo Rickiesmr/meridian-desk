@@ -16,7 +16,7 @@
 - 验收测试：`python tests/acceptance/run.py`（默认“待实现”不算失败）；`--expect-red` 是第 2 步卡口：每条红在“还没实现”+ 干跑（动作返回占位值、断言不中断）查测试代码自己的错。
 - 组网服务：`cd src/svc && go build -o ../../build/ ./cmd/onedesk-svc`；tailscaled：`cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled`。
 - 环境变量：`ONEDESK_DATA_DIR`（开发和测试时把服务数据目录改到别处）。
-- 本机工具链（2026-12-08 代装，用户已逐个确认）：Go 1.27.4（`C:\Program Files\Go`）；Qt 6.11.3 msvc2022_64（`C:\Qt\6.11.3\msvc2022_64`，含 qtshadertools，用 scratchpad 的 qt_fetch.py 从官方仓库按 sha1 校验下载，因为 aqtinstall 不认 6.11 布局）；MSYS2（`C:\msys64`，UCRT64：gcc 16.2、cmake 4.5.1、ninja、boost、qt6-static 等 Sunshine 依赖，已装好）；.NET SDK 9.0.321（Sunshine 配置要用）；VS 2026 Community C++ 桌面工作负载（MSVC 14.50 + Windows SDK 10.0.26100，已装好；命令行编译前先跑 `VC\Auxiliary\Build\vcvars64.bat`）。协议工具（2026-12-08 装）：buf 1.76.0、protoc 36.2（winget，装在 `%LOCALAPPDATA%\Microsoft\WinGet\Packages` 下，新终端才进 PATH，`tools/proto.py` 会自己找）；protoc-gen-go v1.36.12、protoc-gen-go-grpc v1.6.2（`go install`，在 `~/go/bin`）。另有 Python 3.12、git 2.52、Node v26、Docker 29、RTX 5080、Java 25。Mac 版用 GitHub 私有仓库 + Actions 构建（D-S2-7）。
+- 本机工具链（2026-12-08 代装，用户已逐个确认）：Go 1.27.4（`C:\Program Files\Go`）；Qt 6.11.3 msvc2022_64（`C:\Qt\6.11.3\msvc2022_64`，含 qtshadertools，用 scratchpad 的 qt_fetch.py 从官方仓库按 sha1 校验下载，因为 aqtinstall 不认 6.11 布局）；MSYS2（`C:\msys64`，UCRT64：gcc 16.2、cmake 4.5.1、ninja、boost、qt6-static 等 Sunshine 依赖，已装好）；.NET SDK 9.0.321（Sunshine 配置要用）；VS 2026 Community C++ 桌面工作负载（MSVC 14.50 + Windows SDK 10.0.26100，已装好；命令行编译前先跑 `VC\Auxiliary\Build\vcvars64.bat`）。协议工具（2026-12-08 装）：buf 1.76.0、protoc 36.2（winget，装在 `%LOCALAPPDATA%\Microsoft\WinGet\Packages` 下，新终端才进 PATH，`tools/proto.py` 会自己找）；protoc-gen-go v1.36.12、protoc-gen-go-grpc v1.6.2（`go install`，在 `~/go/bin`）。C++ 的 gRPC（2026-12-09 装，用户经飞书同意）：Qt 6.11.3 的 qtgrpc 模块（官方源 sha1 校验，已并进 `C:\Qt.11.3\msvc2022_64`）、MSYS2 `mingw-w64-ucrt-x86_64-qt6-grpc` 6.12.1（只用它的 qtprotobufgen / qtgrpcgen）和 `mingw-w64-ucrt-x86_64-grpc` 1.85（E10 试过不能用，是 qt6-grpc 的依赖，留着）。另有 Python 3.12、git 2.52、Node v26、Docker 29、RTX 5080、Java 25。Mac 版用 GitHub 私有仓库 + Actions 构建（D-S2-7）。
 
 ## 3. 目录结构与关键文件
 - `AGENTS.md`：给没装 devflow 插件的 AI 看的流程精简版。
@@ -59,7 +59,7 @@
 - 第 5 步进行中（2026-12-08）：K-01 先写了准入状态机 `src/svc/admission/`，单元测试 21 条、覆盖率 93.8%。开工前一致性检查（严重 7 / 一般 15 / 建议 9）全部处理：状态机 3 处漏洞已改并同步模型（重跑通过）；用户在飞书确认 6 项设计改动（`peer.WatchStatus` 推送状态、契约补 FileVault / 控制端剪贴板 / 配对结果 / 重连提示条等字段、iPhone TLS 规则、已有会话再连接复用、K-01 改为 Win 控制 Mac 并加「验收驱动层架构」、切显示器只走 hostctl）。核验台第 1、4、5、6 阶段因改动退回待重新核验。
 - K-01 自动验收打通（2026-12-09）：核验台 1～6 阶段已重新通过；验收驱动层接上真实组网服务（`tests/acceptance/live.py`、`fakenet.py`），T-R002-1、T-R005-1 变绿（其余 52 条仍待实现、0 失败）；把提示条回报去掉 T-R005-1 会变红，说明提示条闸门真起作用。
 - K-01 发布构建接线（2026-12-09）：`src/svc/net/tsnode/` 内嵌 tailscaled（系统网卡，Win 网卡名 onedesk、Mac utun，UDP 41641）实现 `net.Tailnet`；本机通道 Win 命名管道 `\\.\pipe\onedesk`、`onedesk-host`（SDDL 限权），Mac `/var/run/onedesk.sock`、`onedesk-host.sock`（`cmd/onedesk-svc/local_*.go`）；`real.go` 首次启动生成 `install_id`，登录后在组网地址开 47910。Win、Mac 都能编过，还没在真机上跑（要管理员，且会和已装的官方 Tailscale 抢 41641）。
-- 卡住（2026-12-09）：推流进程和主界面都是 C++，要用 gRPC 连本机通道。查到：gRPC C++ 不支持 Win 命名管道（AF_UNIX 支持是否已合入未确认）；Qt 的 QtGrpc 有 `unix://` 方案、底层是 QLocalSocket（Win 上即命名管道），本机 Qt 没装 qtgrpc 模块；MSYS2 有 grpc 1.85、qt6-grpc 6.12.1 包（未装）。已提议实验 E10，等用户同意装工具。
+- 实验 E10 已通过（2026-12-09，`experiments/E10/result.md`）：主界面和推流进程都用 Qt 自带的 QtGrpc 连本机通道（`unix://onedesk`、`unix://onedesk-host`，Win 上即命名管道），设计不变；gRPC C++ 在 Win 上连不了命名管道和 AF_UNIX，不用。推流进程用 MSYS2 静态 Qt 6.12.1（本来就链，含 QtGrpc），代码生成器取同版本 `qt6-grpc` 包（`QT_HOST_PATH=/ucrt64`）。
 - 接下来：K-01 真机部分剩推流补丁 host-authorize-hook 和 client-skip-pin 接 hostctl、主界面设备页和串流窗口、后台模式提示条，最后 Win 控制 Mac 真机实测写 evidence.md；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
@@ -91,6 +91,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：实验 E10：C++ 两端用 QtGrpc 连本机通道（命名管道 / Unix 套接字），设计不变。
 - 2026-12-09：K-01 发布构建接线：内嵌 tailscaled、命名管道 / Unix 套接字本机通道、安装编号。
 - 2026-12-09：K-01 验收驱动层：假组网服务器、组网服务测试构建（net/fakenet、clock、node）、testproxy；T-R002-1、T-R005-1 自动验收绿；加“发布构建不含假组网”检查。
 - 2026-12-08：一致性检查 6 项设计决定落进 design 和三个 proto（WatchStatus、PairingFinished、Status.filevault 等），状态机加切显示器和重连提示条。
