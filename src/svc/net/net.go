@@ -1,0 +1,88 @@
+// Package net 是组网服务看到的组网：本机和其他节点、WhoIs、在组网地址上监听和拨号（design.md「组网服务的模块」net/）。
+//
+// 发布构建由内嵌 tailscaled 实现（还没接，K-01 真机部分）；验收测试的 fakenet 构建由 net/fakenet 连假组网服务器实现。
+// 其他模块只依赖这里的接口，所以准入、设备间协议、设备列表在两种构建里是同一份代码。
+package net
+
+import (
+	"context"
+	stdnet "net"
+	"sync"
+	"time"
+)
+
+// Node 是组网里的一个节点。
+type Node struct {
+	ID       string // 节点编号（tailcfg StableNodeID）
+	Name     string // 节点名（电脑名）
+	UserID   string // 节点所属用户编号；准入只按它认人（单向门 U-3）
+	UserName string // 用户显示名
+	Addr     string // 组网地址 100.x
+	OS       string // win / mac / ios / linux……
+	Online   bool
+	Shared   bool // 别人分享进本组网的节点（“分享给我的”，字段待实验 E8 确认）
+}
+
+// Who 是 WhoIs 的结果：一个组网地址背后的人和设备。
+type Who struct {
+	UserID   string
+	UserName string
+	NodeID   string
+	NodeName string
+}
+
+// State 是某一刻的组网状态。
+type State struct {
+	LoggedIn  bool
+	LoginName string // 登录名（邮箱），只在设置页显示，不进日志
+	Self      Node
+	Peers     []Node // 本机能看到的其他节点（含离线的）
+}
+
+// Tailnet 是组网服务对组网的全部依赖。
+type Tailnet interface {
+	// State 返回当前组网状态。
+	State() State
+	// Changed 返回一个通道，状态下次变化时关闭。
+	Changed() <-chan struct{}
+	// WhoIs 问组网地址 addr（不含端口）背后是谁；不认识时返回错误。
+	WhoIs(addr string) (Who, error)
+	// Listen 在本机组网地址的 port 上监听。接受的连接 RemoteAddr 是对端组网地址。
+	Listen(port int) (stdnet.Listener, error)
+	// Dial 连另一个节点组网地址上的 port。
+	Dial(ctx context.Context, addr string, port int) (stdnet.Conn, error)
+	// Login 开始登录，返回要在浏览器里打开的地址。
+	Login(ctx context.Context) (string, error)
+}
+
+// Notifier 帮实现者做 Changed：每次 Notify 关闭当前通道并换一个新的。
+type Notifier struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// Wait 返回下次 Notify 时关闭的通道。
+func (n *Notifier) Wait() <-chan struct{} {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ch == nil {
+		n.ch = make(chan struct{})
+	}
+	return n.ch
+}
+
+// Notify 通知所有等待者。
+func (n *Notifier) Notify() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ch != nil {
+		close(n.ch)
+	}
+	n.ch = make(chan struct{})
+}
+
+// PeerPort 是设备间协议的端口（单向门 U-1）。
+const PeerPort = 47910
+
+// Epoch 是假组网时钟的起点，测试和日志里好认。
+var Epoch = time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)

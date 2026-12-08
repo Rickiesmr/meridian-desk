@@ -1,0 +1,236 @@
+"""假组网服务器：验收测试里代替 Tailscale（specs/001-一体化远控/design.md「验收驱动层架构」）。
+
+跑在驱动层进程里（两个线程），组网服务的测试构建（Go，build tag fakenet，src/svc/net/fakenet）连它：
+- HTTP：组网状态（长轮询）、时钟、WhoIs、登录、登记监听端口；
+- 路由端口：一台“电脑”连另一台的组网地址时经它转发，它按令牌认出拨号方，先给对端写一行 "FROM <组网地址>"。
+  对端地址由这里写，不由拨号方自报，所以 WhoIs 认人的路径和真实组网一样不信消息内容。
+
+只模拟用例用到的事：账号（每人一个）、电脑 / iPhone / 没装本软件的设备、分享（分享并接受后被分享人能看到那台电脑）、
+在线离线、登录、时钟。直连 / 中继、过期时间等用到时再加。
+"""
+from __future__ import annotations
+
+import json
+import secrets
+import socket
+import socketserver
+import threading
+import time
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+LONG_POLL_SECONDS = 20
+
+
+@dataclass
+class Node:
+    token: str
+    id: str
+    name: str
+    owner: str               # 组网账号（人）
+    os: str                  # win / mac / ios / linux
+    addr: str                # 组网地址 100.64.x.y
+    logged_in: bool = True
+    online: bool = False      # 组网服务起来、开了设备间协议端口才算上线（tailscaled 内嵌在组网服务里）
+    listen: dict[int, int] = field(default_factory=dict)  # 组网端口 → 本机回环端口
+    shared_to: set[str] = field(default_factory=set)       # 分享给了谁且对方已接受
+
+    def user_id(self) -> str:
+        return "u-" + self.owner
+
+
+class FakeNet:
+    def __init__(self):
+        self._cond = threading.Condition()
+        self.version = 0
+        self.now = 0.0               # 从 2026-12-08 00:00 UTC 起的秒数（src/svc/net/net.go Epoch）
+        self.nodes: dict[str, Node] = {}
+        self.acks: dict[str, int] = {}
+        self._http = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
+        self._router = _Router(("127.0.0.1", 0), _RouterHandler)
+        self._router.net = self
+        for target in (self._http.serve_forever, self._router.serve_forever):
+            threading.Thread(target=target, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self._http.server_address[1]}"
+        self.router = f"127.0.0.1:{self._router.server_address[1]}"
+
+    def close(self):
+        self._http.shutdown()
+        self._router.shutdown()
+
+    # ---- 驱动层用 ----
+
+    def add(self, name: str, owner: str, os: str, logged_in: bool = True, online: bool = False) -> Node:
+        """online：iPhone、没装本软件的设备直接在线；装了本软件的电脑等组网服务起来才在线。"""
+        with self._cond:
+            i = len(self.nodes) + 1
+            n = Node(token=f"t{i}-{secrets.token_hex(8)}", id=f"n{i}", name=name, owner=owner, os=os,
+                     addr=f"100.64.0.{i}", logged_in=logged_in, online=online)
+            self.nodes[n.token] = n
+            self._bump()
+            return n
+
+    def update(self, fn):
+        """在锁里改状态（上下线、分享……），改完通知所有长轮询。"""
+        with self._cond:
+            fn()
+            self._bump()
+
+    def advance(self, seconds: float):
+        with self._cond:
+            self.now += seconds
+            self._bump()
+
+    def wait_acked(self, tokens: list[str], timeout: float = 10) -> bool:
+        """等这些电脑都应用了当前版本（含到点的计时器）。"""
+        deadline = time.monotonic() + timeout
+        with self._cond:
+            want = self.version
+            while not all(self.acks.get(t, -1) >= want for t in tokens):
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return False
+                self._cond.wait(left)
+        return True
+
+    def _bump(self):
+        self.version += 1
+        self._cond.notify_all()
+
+    # ---- 组网服务用（HTTP 处理里调用） ----
+
+    def visible(self, viewer: Node, other: Node) -> bool:
+        if other is viewer or not viewer.logged_in or not other.logged_in:
+            return False
+        return other.owner == viewer.owner or viewer.owner in other.shared_to
+
+    def state(self, n: Node) -> dict:
+        def node(o: Node) -> dict:
+            return {"id": o.id, "name": o.name, "user_id": o.user_id(), "user_name": o.owner, "addr": o.addr,
+                    "os": o.os, "online": o.online, "shared": o.owner != n.owner}
+        return {"version": self.version, "now": self.now, "logged_in": n.logged_in,
+                "login_name": f"{n.owner}@example.com" if n.logged_in else "",
+                "self": node(n) if n.logged_in else {},
+                "peers": [node(o) for o in self.nodes.values() if self.visible(n, o)]}
+
+    def by_addr(self, addr: str) -> Node | None:
+        return next((o for o in self.nodes.values() if o.addr == addr), None)
+
+
+def _handler(net: FakeNet):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _reply(self, code: int, body=None):
+            b = json.dumps(body if body is not None else {}).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def _me(self) -> Node | None:
+            return net.nodes.get(self.headers.get("X-Fakenet-Token", ""))
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            q = parse_qs(u.query)
+            if u.path == "/info":
+                return self._reply(200, {"router": net.router})
+            me = self._me()
+            if me is None:
+                return self._reply(403, {"error": "令牌不对"})
+            if u.path == "/state":
+                since = int(q.get("since", ["-1"])[0])
+                with net._cond:
+                    net._cond.wait_for(lambda: net.version != since, LONG_POLL_SECONDS)
+                    return self._reply(200, net.state(me))
+            if u.path == "/whois":
+                with net._cond:
+                    o = net.by_addr(q.get("addr", [""])[0])
+                    if o is None or not (o is me or net.visible(me, o)):
+                        return self._reply(404, {"error": "不认识"})
+                    return self._reply(200, {"user_id": o.user_id(), "user_name": o.owner, "node_id": o.id, "node_name": o.name})
+            self._reply(404)
+
+        def do_POST(self):
+            me = self._me()
+            if me is None:
+                return self._reply(403, {"error": "令牌不对"})
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if self.path == "/ack":
+                with net._cond:
+                    net.acks[me.token] = max(net.acks.get(me.token, -1), body["version"])
+                    net._cond.notify_all()
+                return self._reply(200)
+            if self.path == "/listen":
+                with net._cond:
+                    me.listen[body["port"]] = body["local"]
+                    if body["port"] == 47910:
+                        me.online = True
+                        net._bump()
+                return self._reply(200)
+            if self.path == "/login":
+                return self._reply(200, {"url": f"https://login.fakenet.test/a/{me.token}"})
+            self._reply(404)
+
+    return H
+
+
+class _Router(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+    net: FakeNet
+
+
+class _RouterHandler(socketserver.StreamRequestHandler):
+    def handle(self):
+        net: FakeNet = self.server.net
+        parts = self.rfile.readline().decode().split()
+        if len(parts) != 4 or parts[0] != "DIAL":
+            return
+        _, token, addr, port = parts
+        with net._cond:
+            src, dst = net.nodes.get(token), net.by_addr(addr)
+            ok = src is not None and dst is not None and dst.online and net.visible(src, dst)
+            local = dst.listen.get(int(port)) if ok else None
+        if local is None:
+            self.wfile.write(b"ERR unreachable\n")
+            return
+        try:
+            out = socket.create_connection(("127.0.0.1", local), timeout=5)
+        except OSError:
+            self.wfile.write(b"ERR refused\n")
+            return
+        out.settimeout(None)
+        out.sendall(f"FROM {src.addr}\n".encode())
+        self.wfile.write(b"OK\n")
+        self.wfile.flush()
+        _splice(self.connection, out, self.rfile)
+
+
+def _splice(a: socket.socket, b: socket.socket, a_reader):
+    """双向转发，直到一边关闭。a 已经被 a_reader 读过一行，缓冲里可能还有剩下的字节。"""
+    def copy(src_read, dst: socket.socket):
+        try:
+            while True:
+                data = src_read(65536)
+                if not data:
+                    break
+                dst.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for s in (dst,):
+                try:
+                    s.shutdown(socket.SHUT_WR)
+                except OSError:
+                    pass
+
+    t = threading.Thread(target=copy, args=(b.recv, a), daemon=True)
+    t.start()
+    copy(a_reader.read1, b)
+    t.join()
+    b.close()

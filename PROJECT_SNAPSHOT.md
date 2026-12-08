@@ -26,7 +26,7 @@
 - `docs/system/roadmap.md`：演进路线和单向门；`docs/system/glossary.md`：术语表。
 - `docs/adr/0001-技术栈.md`：技术栈、上游合并方式、实验 E1～E7。
 - `docs/standards/`：12 份工程规范（注释、上游分叉、测试、UI、前端、后端、接口与协议、本机数据与配置、组件、功能设计、提交与发布、打包安装更新），各规范里的检查脚本在 `tools/check/`（`all.py` 跑全部，`test_checks.py` 是违规演示，`commit_msg.py` 作 commit-msg 钩子）。
-- `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数，`admission/` 准入状态机（纯函数式 `Machine.Handle(事件) []动作`，不碰网络和时钟；`events.go` 事件和动作，`machine_test.go` 单元测试）。
+- `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数，`admission/` 准入状态机（纯函数式 `Machine.Handle(事件) []动作`，不碰网络和时钟；`events.go` 事件和动作，`machine_test.go` 单元测试）。`clock/` 时钟（真 / 假），`net/` 组网接口（`net/fakenet` 只在 build tag fakenet 的测试构建里），`node/` 把各模块接成一台电脑上的组网服务（peer、ipc、hostctl 服务端，发现设备，执行准入动作），`cmd/testproxy` 测试用 JSON↔gRPC 转发。
 - `tests/acceptance/`：验收测试 54 条（unittest，已锁定）。`driver.py` 是业务动作层，目前每个动作 `return pending(...)`，第 3 步定接口后接真实组件；文件头写了给驱动层的约定（新电脑默认状态、假时钟测时长、Attempt 是活的、用例不许 try/except）。`run.py` 是运行器。
 - `experiments/E5/`：实验 E5（免 PIN 推流授权）的补丁（`patches/`，已从子模块撤下）、假授权桩 `onedesk_e5.h`、脚本 `run_e5.py`（起实验版 Sunshine 端口 49989，Moonlight 用便携目录）、结果 `result.md`。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
@@ -57,7 +57,8 @@
 - 协议工具补齐（2026-12-08）：装 buf、protoc 和 Go 生成插件；契约补齐注释，lint、格式、生成代码是否最新接进 `tools/test.py` 和 CI；deferred 里的这一项清掉（C++ 生成留到第 5 步）。
 - 第 4 步状态机验证完成（2026-12-08）：没装 TLA+，用 Python 显式状态穷举 `specs/001-一体化远控/verification/admission_model.py`（一条命令 `python specs/001-一体化远控/verification/run_all.py`，约 5 分钟、十几 GB 内存；项目 skill `.claude/skills/admission-model-check/`）。查出 3 个问题已改设计：F1 加“收尾中”状态 + `hostctl.Kicked`；F2 推流进程发现 `Commands` 流断开就断开全部客户端；F4 只认当前 request_id 的提示条回报。并发测试 T-C4-1～4 写进 spec.md。核验台「接口、安全与单向门」阶段因设计改动需重新核验。
 - 第 5 步进行中（2026-12-08）：K-01 先写了准入状态机 `src/svc/admission/`，单元测试 21 条、覆盖率 93.8%。开工前一致性检查（严重 7 / 一般 15 / 建议 9）全部处理：状态机 3 处漏洞已改并同步模型（重跑通过）；用户在飞书确认 6 项设计改动（`peer.WatchStatus` 推送状态、契约补 FileVault / 控制端剪贴板 / 配对结果 / 重连提示条等字段、iPhone TLS 规则、已有会话再连接复用、K-01 改为 Win 控制 Mac 并加「验收驱动层架构」、切显示器只走 hostctl）。核验台第 1、4、5、6 阶段因改动退回待重新核验。
-- 接下来：用户在核验台重新核验 1、4、5、6 阶段 → K-01 做验收驱动层支架（fakenet、假时钟、fakehost）→ K-01 接 net/peer/ipc、推流授权挂钩、主界面设备页和后台模式提示条；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
+- K-01 自动验收打通（2026-12-09）：核验台 1～6 阶段已重新通过；验收驱动层接上真实组网服务（`tests/acceptance/live.py`、`fakenet.py`），T-R002-1、T-R005-1 变绿（其余 52 条仍待实现、0 失败）；把提示条回报去掉 T-R005-1 会变红，说明提示条闸门真起作用。
+- 接下来：K-01 真机部分——内嵌 tailscaled 实现 `net.Tailnet`、发布构建的本机通道（命名管道 / Unix 套接字）、推流补丁 host-authorize-hook 和 client-skip-pin 接 hostctl、主界面设备页和串流窗口、后台模式提示条，最后 Win 控制 Mac 真机实测写 evidence.md；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -88,6 +89,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：K-01 验收驱动层：假组网服务器、组网服务测试构建（net/fakenet、clock、node）、testproxy；T-R002-1、T-R005-1 自动验收绿；加“发布构建不含假组网”检查。
 - 2026-12-08：一致性检查 6 项设计决定落进 design 和三个 proto（WatchStatus、PairingFinished、Status.filevault 等），状态机加切显示器和重连提示条。
 - 2026-12-08：第 5 步开工：准入状态机 Go 实现和单元测试；一致性检查后补状态图、Ended 错误码、任务依赖（E8、E9、T-C4）、默认画质、术语别名；状态机补 3 处漏洞并同步模型。
 - 2026-12-08：装 buf 1.76.0、protoc 36.2、Go 生成插件；契约补 80 处注释，buf lint 通过；生成 Go 代码；`tools/proto.py` 接进 test.py 和 CI。
@@ -97,4 +99,3 @@
 - 2026-12-08：第 3 步 3b～3e 设计：design.md、src/protocol 契约、数据字典 5 个文件、术语表代码命名、风险登记；无上下文评审 28 条全部改进；核验台开放数据和单向门两阶段。
 - 2026-12-08：3a 可点击原型（风格 A）：设备列表 + 检查器、远程控制窗口、本机设置、分享管理、首次向导、被控提示条、允许弹窗、通知；浏览器脚本逐条点过；核验台开放 UI、功能两阶段。
 - 2026-12-08：第 2 步完成：验收测试 54 条 + 运行器（全红、干跑、禁 try）、守护策略单测改字面边界（变异验证会红）、测试计划和追溯表更新；测试锁定。
-- 2026-12-08：S5 完成：首次提交并推送到 GitHub 私有仓库，CI 两平台全绿；修上游补丁检查的真 bug（CI 首跑查出）。

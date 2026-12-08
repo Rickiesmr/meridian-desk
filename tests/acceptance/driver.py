@@ -1,7 +1,8 @@
 """验收测试的驱动层：用业务语言描述“一群电脑、几个人、一个假的组网”，用例只调用这里的动作。
 
-第 2 步只定动作的名字和含义（用例层），每个动作都抛 Pending；第 3 步定了本机 IPC 和设备间协议
-（src/protocol/）后，再把这些动作接到真实的组网服务、推流进程和主界面上。
+第 2 步只定动作的名字和含义（用例层），每个动作都抛 Pending；第 5 步按切片把动作接到真实组件上（live.py：
+组网服务的测试构建 + 假组网 fakenet.py，驱动扮演主界面、后台模式和推流进程，design.md「验收驱动层架构」）。
+还没接的动作照旧抛 Pending。
 
 给实现驱动层的约定（用例依赖这些，改了要先改用例）：
 - 组网不连真实 Tailscale：由假的 LocalAPI 模拟账号、设备、分享和 WhoIs；时间由 Fleet.advance 推进的假时钟决定。
@@ -19,6 +20,8 @@ from __future__ import annotations
 
 import collections
 import sys
+import threading
+import time
 from dataclasses import dataclass, field
 
 # 干跑模式：运行器在 --expect-red 卡口里打开，让 pending() 返回占位值而不是抛错，
@@ -61,6 +64,9 @@ class Permission:
 class Session:
     """一个远程控制会话，从控制端看（R-007、R-012、R-018）。"""
 
+    def __init__(self, attempt: "Attempt | None" = None):
+        self._attempt = attempt
+
     def frame(self) -> dict:
         """最近一帧：{"width", "height", "fps", "bitrate_kbps", "display"}；没有画面时返回空字典。"""
         return pending("读会话画面")
@@ -70,7 +76,9 @@ class Session:
 
     def state(self) -> str:
         """“已连接” / “正在重连” / “已断开：原因”（原因非空）。"""
-        return pending("读会话状态")
+        if self._attempt is None:
+            return pending("读会话状态")
+        return self._attempt._state
 
     def set_quality(self, width: int, height: int, fps: int, bitrate_kbps: int):
         return pending("调整会话画质")
@@ -98,6 +106,7 @@ class Attempt:
     seconds_to_first_frame: float | None = None
     session: Session | None = None
     asked_for: list[str] = field(default_factory=list)  # 控制端被要求做的事：“输入 PIN”“打开浏览器”；同账号应为空
+    _state: str = ""
 
 
 @dataclass
@@ -112,6 +121,7 @@ class Computer:
 
     def __init__(self, fleet: "Fleet", name: str, owner: str, os: str, **traits):
         self.fleet, self.name, self.owner, self.os, self.traits = fleet, name, owner, os, traits
+        self.live = None  # live.Live：接上真实组件后才有
 
     # 安装与组网（R-001、R-002、R-013）
     def installed_components(self) -> set[str]:
@@ -119,10 +129,19 @@ class Computer:
 
     def login(self) -> float:
         """在首次向导点“登录”并在（假的）浏览器完成授权，返回到界面显示本机组网地址用了几秒。"""
-        return pending("首次向导登录组网")
+        if self.live is None:
+            return pending("首次向导登录组网")
+        lv, t0 = self.live, time.monotonic()
+        url = lv.proxy.call(lv.ipc, live.IPC + "Login").get("auth_url", "")
+        assert url, "Login 没给登录地址"
+        lv.net.update(lambda: setattr(lv.node, "logged_in", True))  # 假浏览器里完成授权
+        lv.wait(lambda: lv.account.get("address"), 30)
+        return time.monotonic() - t0 + self.fleet._elapsed(t0)
 
     def tailnet_address(self) -> str:
-        return pending("读本机组网地址")
+        if self.live is None:
+            return pending("读本机组网地址")
+        return self.live.account.get("address", "")
 
     def notices(self) -> list[Notice]:
         return pending("读本机的提醒和通知")
@@ -149,14 +168,29 @@ class Computer:
 
     # 设备列表与连接（R-004、R-005、R-008、R-017）
     def device_list(self) -> list[Row]:
-        return pending("读设备列表")
+        if self.live is None:
+            return pending("读设备列表")
+        rows = []
+        for d in self.live.settled_devices():
+            online = bool(d.get("online"))
+            link = (d.get("link") or {}).get("kind", "")
+            label = d.get("label", "")
+            text = live.LABEL_TEXT.get(label, label).replace("{}", d.get("controlled_by", "")) if label else ""
+            rows.append(Row(name=d["name"], group={"mine": "我的电脑", "shared": "分享给我的"}[d["group"]],
+                            os={"win": "Windows", "mac": "macOS"}.get(d.get("os", ""), d.get("os", "")),
+                            online=online, open_for_control=bool(d.get("open_for_control")), is_self=bool(d.get("is_self")),
+                            connection={"direct": "直连", "relay": "中继"}.get(link, "") if online and not d.get("is_self") else "",
+                            label=text, can_connect=bool(d.get("can_connect"))))
+        return rows
 
     def row_detail(self, target: "Computer") -> str:
         """点开列表里某台电脑后看到的说明文字。"""
         return pending("读设备详情")
 
     def connect(self, target: "Computer") -> Attempt:
-        return pending("点击设备发起连接")
+        if self.live is None or target.live is None:
+            return pending("点击设备发起连接")
+        return _connect(self, target)
 
     def recheck_connection(self, target: "Computer") -> float:
         """点“重新检测”，返回多少秒后列表上的连接方式更新。"""
@@ -168,7 +202,10 @@ class Computer:
     # 被控电脑前的人（R-006、R-012）
     def allow_prompts(self) -> list[str]:
         """屏幕上排队的“某人 想控制这台电脑”弹窗，按先后顺序。"""
-        return pending("读允许连接弹窗")
+        if self.live is None:
+            return pending("读允许连接弹窗")
+        with self.live.lock:
+            return [f"{a['who']} 想控制这台电脑" for a in self.live.asks]
 
     def answer_prompt(self, requester: str, choice: str, always: bool = False):
         """choice：“允许” / “拒绝”。always：勾选“总是允许此人”。屏幕上没有这个人的弹窗时报错（测试写错）。"""
@@ -176,7 +213,13 @@ class Computer:
 
     def banner(self) -> str | None:
         """被控提示条上的文字（格式见术语表「控制者显示名」）；没有提示条时为 None。"""
-        return pending("读被控提示条")
+        if self.live is None:
+            return pending("读被控提示条")
+        with self.live.lock:
+            b = self.live.banner
+        if b is None:
+            return None
+        return f"{b['who']}（{b['from_device']}）正在控制这台电脑" + ("（正在重连）" if b.get("reconnecting") else "")
 
     def banner_in_streamed_picture(self) -> bool:
         """推给控制方的画面里是否带着提示条（R-012：不应带）。"""
@@ -260,13 +303,28 @@ class Phone:
 class Fleet:
     """一个测试场景：假的组网（每人一个账号）、可推进的时钟、若干电脑。"""
     computers: list[Computer] = field(default_factory=list)
+    _net: object = field(default=None, repr=False)
+    _proxy: object = field(default=None, repr=False)
 
     def computer(self, name: str, owner: str, os: str = "win", *, ready: bool = True,
                  edition: str = "pro", filevault: bool = False, protocol: str = "1.0",
                  displays: int = 1, extra_node: bool = False) -> Computer:
         """加一台电脑。owner 是组网账号；edition 只对 Windows 有意义（pro / home）；
         extra_node：这台电脑同时装了官方 Tailscale 客户端，在组网里多出一个节点（R-004 补充说明）。"""
-        return pending("在假组网里加一台电脑")
+        # 还没接的特性（家庭版、FileVault、别的协议版本、多显示器、多节点）照旧待实现，不悄悄当成默认值
+        if DRY_RUN or (edition, filevault, protocol, displays, extra_node) != ("pro", False, "1.0", 1, False):
+            return pending("在假组网里加一台电脑")
+        if self._net is None:
+            live.build()
+            self._net, self._proxy = live.FakeNet(), live.Proxy()
+        c = Computer(self, name, owner, os, ready=ready)
+        c.live = live.Live(self._net, self._proxy, name, owner, os, ready)
+        self.computers.append(c)
+        return c
+
+    def _elapsed(self, since_monotonic: float) -> float:
+        """假时钟在这段时间里被推进了多少秒（“秒数”类动作 = 实际耗时 + 假时钟推进量）。K-01 里还没人推进，为 0。"""
+        return 0.0
 
     def phone(self, name: str, owner: str) -> Phone:
         return pending("在假组网里加一部 iPhone")
@@ -333,3 +391,49 @@ def _placeholder(frame):
     if ann == "Attempt":
         return Attempt(connected=False, seconds_to_first_frame=0.0, session=Session())
     return None
+
+
+# ---- 接真实组件的动作 ----
+
+import live  # noqa: E402  放在最后：只有接上真实组件的动作才用到它
+
+
+def _connect(me: Computer, target: Computer) -> Attempt:
+    """控制端主界面点连接：ipc.Connect；拿到放行码后由“串流窗口”带放行码向被控端推流进程开流
+    （被控端推流进程由驱动扮演，调被控端的 hostctl.AuthorizeStream，和推流补丁 host-authorize-hook 走同一个接口）。"""
+    a, mine, lv = Attempt(connected=False), me.live, target.live
+    device = next((d["id"] for d in mine.settled_devices() if d["name"] == target.name and not d.get("is_self")), None)
+    if device is None:
+        a.message = "列表里没有这台电脑"
+        return a
+    t0, decided = time.monotonic(), threading.Event()
+
+    def on_msg(m):
+        if "waiting_seconds_left" in m:
+            a.message = "等待对方允许"
+            decided.set()
+        elif m.get("grant"):
+            # 不能在 testproxy 的读线程里同步等回复（回复也要这个线程读），换个线程开流
+            threading.Thread(target=launch, args=(m["grant"]["grant_token"],), daemon=True).start()
+        elif m.get("refused"):
+            a.message = live.code_text(m["refused"]["code"], m["refused"].get("detail", ""))
+            decided.set()
+        elif m.get("ended"):
+            a.connected, a._state = False, "已断开：" + live.code_text(m["ended"]["code"] or "ENDED_BY_HOST")
+            decided.set()
+
+    def launch(grant):
+        r = lv.proxy.call(lv.hostctl, live.HOST + "AuthorizeStream", {
+            "client_cert_sha256": mine.cert_fp, "client_address": mine.node.addr,
+            "grant_token": grant, "is_launch": True})
+        if r.get("allowed"):
+            a.connected, a.message, a._state = True, "", "已连接"
+            a.seconds_to_first_frame = time.monotonic() - t0 + me.fleet._elapsed(t0)
+            a.session = Session(a)
+        else:
+            a.message = live.code_text(r.get("code", ""))
+        decided.set()
+
+    mine.proxy.watch(mine.ipc, live.IPC + "Connect", {"device_id": device, "stream_client_cert_sha256": mine.cert_fp}, on_msg)
+    decided.wait(15)
+    return a

@@ -1,0 +1,259 @@
+//go:build fakenet
+
+// Package fakenet 是只给验收测试用的假组网实现：连驱动层起的假组网服务器（tests/acceptance/fakenet.py），
+// 由它模拟账号、设备、分享、WhoIs 和时钟（design.md「验收驱动层架构」）。
+//
+// 只在 build tag fakenet 下编译，发布构建里没有这份代码：WhoIs 和对端地址在这里由假组网服务器给出，
+// 进了产品就是冒充身份的后门。
+//
+// 连接走服务器的“路由”端口：拨号方报自己的令牌和目标，服务器按令牌认出拨号方的组网地址，
+// 连到目标登记的本机回环端口，先写一行 "FROM <组网地址>" 再转发。对端地址由服务器写，不由拨号方自报。
+package fakenet
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	stdnet "net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"onedesk/svc/clock"
+	onet "onedesk/svc/net"
+)
+
+// Net 是假组网的客户端。
+type Net struct {
+	base   string // 假组网服务器的 HTTP 地址
+	router string // 路由端口地址
+	token  string
+	clk    *clock.Fake
+	http   *http.Client
+
+	mu      sync.Mutex
+	state   onet.State
+	version int64
+	notify  onet.Notifier
+	ready   chan struct{}
+}
+
+// New 连假组网服务器 base（如 http://127.0.0.1:5000），用 token 表明自己是哪台电脑。
+// 返回的时钟随服务器推进；调用方把它交给其他模块。
+func New(base, token string) (*Net, error) {
+	n := &Net{base: strings.TrimRight(base, "/"), token: token, clk: clock.NewFake(onet.Epoch),
+		http: &http.Client{Timeout: 60 * time.Second}, ready: make(chan struct{})}
+	var info struct {
+		Router string `json:"router"`
+	}
+	if err := n.call(context.Background(), "GET", "/info", nil, &info); err != nil {
+		return nil, err
+	}
+	n.router = info.Router
+	return n, nil
+}
+
+// Clock 返回跟着假组网服务器走的时钟。
+func (n *Net) Clock() *clock.Fake { return n.clk }
+
+// Run 长轮询服务器的状态，直到 ctx 结束。每次应用完状态（含到点的计时器）后回报版本号，
+// 驱动的 Fleet.advance 等所有电脑都回报了才返回，用例才不会读到推进之前的界面。
+func (n *Net) Run(ctx context.Context, applied func()) error {
+	var since int64 = -1
+	for ctx.Err() == nil {
+		var s wireState
+		err := n.call(ctx, "GET", fmt.Sprintf("/state?since=%d", since), nil, &s)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			time.Sleep(200 * time.Millisecond)
+			continue
+		}
+		if s.Version == since {
+			continue // 长轮询超时，没变化
+		}
+		since = s.Version
+		n.mu.Lock()
+		n.state, n.version = s.toState(), s.Version
+		n.mu.Unlock()
+		n.notify.Notify()
+		n.clk.Set(onet.Epoch.Add(time.Duration(s.Now * float64(time.Second))))
+		if applied != nil {
+			applied()
+		}
+		_ = n.call(ctx, "POST", "/ack", map[string]int64{"version": s.Version}, nil)
+		select {
+		case <-n.ready:
+		default:
+			close(n.ready)
+		}
+	}
+	return nil
+}
+
+// Ready 在第一次拿到状态后关闭。
+func (n *Net) Ready() <-chan struct{} { return n.ready }
+
+// State 见 net.Tailnet。
+func (n *Net) State() onet.State {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.state
+}
+
+// Changed 见 net.Tailnet。
+func (n *Net) Changed() <-chan struct{} { return n.notify.Wait() }
+
+// WhoIs 见 net.Tailnet。
+func (n *Net) WhoIs(addr string) (onet.Who, error) {
+	var w onet.Who
+	var r struct {
+		UserID   string `json:"user_id"`
+		UserName string `json:"user_name"`
+		NodeID   string `json:"node_id"`
+		NodeName string `json:"node_name"`
+	}
+	if err := n.call(context.Background(), "GET", "/whois?addr="+url.QueryEscape(addr), nil, &r); err != nil {
+		return w, err
+	}
+	return onet.Who{UserID: r.UserID, UserName: r.UserName, NodeID: r.NodeID, NodeName: r.NodeName}, nil
+}
+
+// Login 见 net.Tailnet。
+func (n *Net) Login(ctx context.Context) (string, error) {
+	var r struct {
+		URL string `json:"url"`
+	}
+	err := n.call(ctx, "POST", "/login", nil, &r)
+	return r.URL, err
+}
+
+// Listen 在本机回环地址上开一个端口，向服务器登记成组网地址上的 port。
+func (n *Net) Listen(port int) (stdnet.Listener, error) {
+	l, err := stdnet.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	local := l.Addr().(*stdnet.TCPAddr).Port
+	if err := n.call(context.Background(), "POST", "/listen", map[string]int{"port": port, "local": local}, nil); err != nil {
+		l.Close()
+		return nil, err
+	}
+	return &listener{Listener: l}, nil
+}
+
+// Dial 经服务器的路由端口连到 addr:port。
+func (n *Net) Dial(ctx context.Context, addr string, port int) (stdnet.Conn, error) {
+	var d stdnet.Dialer
+	c, err := d.DialContext(ctx, "tcp", n.router)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Fprintf(c, "DIAL %s %s %d\n", n.token, addr, port)
+	br := bufio.NewReader(c)
+	line, err := br.ReadString('\n')
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	if line = strings.TrimSpace(line); line != "OK" {
+		c.Close()
+		return nil, fmt.Errorf("假组网拨号 %s:%d：%s", addr, port, line)
+	}
+	return &conn{Conn: c, r: br, remote: &stdnet.TCPAddr{IP: stdnet.ParseIP(addr), Port: port}}, nil
+}
+
+func (n *Net) call(ctx context.Context, method, path string, body, out any) error {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, n.base+path, rd)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-Fakenet-Token", n.token)
+	resp, err := n.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("假组网 %s %s：%d %s", method, path, resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// listener 读掉服务器写的 "FROM <组网地址>" 那一行，把它当作连接的对端地址。
+type listener struct{ stdnet.Listener }
+
+func (l *listener) Accept() (stdnet.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		br := bufio.NewReader(c)
+		c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		line, err := br.ReadString('\n')
+		c.SetReadDeadline(time.Time{})
+		addr, ok := strings.CutPrefix(strings.TrimSpace(line), "FROM ")
+		if err != nil || !ok {
+			c.Close() // 不是经路由来的连接：不认
+			continue
+		}
+		return &conn{Conn: c, r: br, remote: &stdnet.TCPAddr{IP: stdnet.ParseIP(addr)}}, nil
+	}
+}
+
+type conn struct {
+	stdnet.Conn
+	r      *bufio.Reader
+	remote stdnet.Addr
+}
+
+func (c *conn) Read(p []byte) (int, error) { return c.r.Read(p) }
+func (c *conn) RemoteAddr() stdnet.Addr    { return c.remote }
+
+type wireNode struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	UserID   string `json:"user_id"`
+	UserName string `json:"user_name"`
+	Addr     string `json:"addr"`
+	OS       string `json:"os"`
+	Online   bool   `json:"online"`
+	Shared   bool   `json:"shared"`
+}
+
+func (w wireNode) node() onet.Node {
+	return onet.Node{ID: w.ID, Name: w.Name, UserID: w.UserID, UserName: w.UserName, Addr: w.Addr, OS: w.OS, Online: w.Online, Shared: w.Shared}
+}
+
+type wireState struct {
+	Version   int64      `json:"version"`
+	Now       float64    `json:"now"` // 从 net.Epoch 起的秒数
+	LoggedIn  bool       `json:"logged_in"`
+	LoginName string     `json:"login_name"`
+	Self      wireNode   `json:"self"`
+	Peers     []wireNode `json:"peers"`
+}
+
+func (s wireState) toState() onet.State {
+	st := onet.State{LoggedIn: s.LoggedIn, LoginName: s.LoginName, Self: s.Self.node()}
+	for _, p := range s.Peers {
+		st.Peers = append(st.Peers, p.node())
+	}
+	return st
+}

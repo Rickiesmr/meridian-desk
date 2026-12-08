@@ -65,6 +65,10 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// 验收测试构建（build tag fakenet）在这里接上假组网跑完整的组网服务；发布构建里 runTestNet 什么都不做
+	if handled, err := runTestNet(ctx, dir, settings, log); handled {
+		return err
+	}
 	<-ctx.Done()
 	log.Info("服务退出")
 	return nil

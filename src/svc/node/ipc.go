@@ -1,0 +1,156 @@
+// 主界面（窗口和后台模式）↔ 组网服务的本机接口服务端（ipc.proto，R-002、R-004、R-005、R-012）。
+package node
+
+import (
+	"context"
+	"io"
+
+	"google.golang.org/grpc"
+
+	"onedesk/svc/admission"
+	"onedesk/svc/protocol/ipcpb"
+	"onedesk/svc/protocol/peerpb"
+)
+
+// ipcServer 是给主界面（窗口和后台模式）的本机接口（ipc.proto）。K-01 只接最薄一条路要用的几个，其余回未实现。
+// “危险操作只接受控制台用户”、跳板限制（单向门 U-7、U-10）在 K-05、K-06 接。
+type ipcServer struct {
+	ipcpb.UnimplementedOnedeskServer
+	n *Node
+}
+
+func (s *ipcServer) account() *ipcpb.Account {
+	st := s.n.o.Net.State()
+	if !st.LoggedIn {
+		return &ipcpb.Account{}
+	}
+	return &ipcpb.Account{LoggedIn: true, DisplayName: st.Self.UserName, LoginName: st.LoginName, Address: st.Self.Addr}
+}
+
+func (n *Node) pushAccount() {
+	a := (&ipcServer{n: n}).account()
+	n.mu.Lock()
+	n.acctSubs.send(a)
+	n.mu.Unlock()
+}
+
+func (s *ipcServer) WatchAccount(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[ipcpb.Account]) error {
+	n := s.n
+	n.mu.Lock()
+	id, ch := n.acctSubs.add()
+	n.mu.Unlock()
+	ch <- s.account()
+	defer func() { n.mu.Lock(); n.acctSubs.remove(id); n.mu.Unlock() }()
+	return pump(stream.Context(), ch, stream.Send)
+}
+
+func (s *ipcServer) Login(ctx context.Context, _ *ipcpb.Empty) (*ipcpb.LoginReply, error) {
+	url, err := s.n.o.Net.Login(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &ipcpb.LoginReply{AuthUrl: url}, nil
+}
+
+func (s *ipcServer) WatchDevices(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[ipcpb.DeviceList]) error {
+	n := s.n
+	n.mu.Lock()
+	id, ch := n.devSubs.add()
+	n.mu.Unlock()
+	ch <- n.deviceList()
+	defer func() { n.mu.Lock(); n.devSubs.remove(id); n.mu.Unlock() }()
+	return pump(stream.Context(), ch, stream.Send)
+}
+
+func (s *ipcServer) GetSettings(context.Context, *ipcpb.Empty) (*ipcpb.Settings, error) {
+	s.n.mu.Lock()
+	defer s.n.mu.Unlock()
+	return &ipcpb.Settings{AllowControl: s.n.settings.AllowControl, FallbackDesktop: s.n.settings.FallbackDesktop}, nil
+}
+
+// Connect 控制一台电脑：转成对方的 peer.RequestControl，把对方的回复原样转给主界面（design.md 第 1～3 条）。
+func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreamingServer[ipcpb.ConnectUpdate]) error {
+	n := s.n
+	p, ok := n.peerByDevice(req.DeviceId)
+	if !ok {
+		return stream.Send(&ipcpb.ConnectUpdate{Update: &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: "UNAVAILABLE"}}})
+	}
+	conn, err := n.dialPeer(p.node.Addr)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	rid := randomID()
+	up, err := peerpb.NewPeerClient(conn).RequestControl(stream.Context(), &peerpb.ControlRequest{
+		RequestId: rid, DisplayIndex: req.DisplayIndex, StreamClientCertSha256: req.StreamClientCertSha256})
+	if err != nil {
+		return err
+	}
+	for {
+		m, err := up.Recv()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		out := &ipcpb.ConnectUpdate{RequestId: rid}
+		switch u := m.Update.(type) {
+		case *peerpb.ControlUpdate_Waiting:
+			out.Update = &ipcpb.ConnectUpdate_WaitingSecondsLeft{WaitingSecondsLeft: u.Waiting.SecondsLeft}
+			out.QueuePosition = u.Waiting.QueuePosition
+		case *peerpb.ControlUpdate_Allowed:
+			out.Update = &ipcpb.ConnectUpdate_Grant{Grant: &ipcpb.Grant{GrantToken: u.Allowed.GrantToken,
+				StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem}}
+		case *peerpb.ControlUpdate_Refused:
+			out.Update = &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: u.Refused.Code, Detail: u.Refused.Detail}}
+		case *peerpb.ControlUpdate_Ended:
+			out.Update = &ipcpb.ConnectUpdate_Ended{Ended: &ipcpb.Result{Code: u.Ended.Code}}
+		default:
+			continue
+		}
+		if err := stream.Send(out); err != nil {
+			return err
+		}
+	}
+}
+
+// WatchHost 给后台模式推提示条和允许弹窗。订阅时先补发当前的，后台模式重启后不会漏掉。
+func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[ipcpb.HostEvent]) error {
+	n := s.n
+	n.mu.Lock()
+	id, ch := n.hostSubs.add()
+	if n.asks != nil {
+		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_AskQueue{AskQueue: n.asks}}
+	}
+	if n.banner != nil {
+		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_ShowBanner{ShowBanner: n.banner}}
+	}
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		n.hostSubs.remove(id)
+		gone := len(n.hostSubs.m) == 0
+		n.mu.Unlock()
+		if gone {
+			n.handle(admission.AgentLost{Now: n.o.Clock.Now()}) // 后台模式没了，提示条也就没了（单向门 U-4）
+		}
+	}()
+	return pump(stream.Context(), ch, stream.Send)
+}
+
+// ReportBannerShown 后台模式回报提示条已显示。来源校验（当前控制台会话、外观条件）在 K-05 接。
+func (s *ipcServer) ReportBannerShown(_ context.Context, r *ipcpb.RequestRef) (*ipcpb.Result, error) {
+	s.n.handle(admission.BannerShown{ID: admission.RequestID(r.RequestId), Now: s.n.o.Clock.Now()})
+	return &ipcpb.Result{}, nil
+}
+
+func (s *ipcServer) AnswerRequest(_ context.Context, r *ipcpb.AnswerRequestMessage) (*ipcpb.Result, error) {
+	s.n.handle(admission.Answered{ID: admission.RequestID(r.RequestId), Allow: r.Allow, Always: r.Always, Now: s.n.o.Clock.Now()})
+	return &ipcpb.Result{}, nil
+}
+
+func (s *ipcServer) EndHostedSession(context.Context, *ipcpb.Empty) (*ipcpb.Result, error) {
+	s.n.handle(admission.HostEnded{Now: s.n.o.Clock.Now()})
+	return &ipcpb.Result{}, nil
+}

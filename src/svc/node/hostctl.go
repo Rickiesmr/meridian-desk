@@ -1,0 +1,49 @@
+// 推流进程 ↔ 组网服务的控制通道服务端（hostctl.proto，单向门 U-2）：开流授权、断开回报、指令下发。
+package node
+
+import (
+	"context"
+
+	"google.golang.org/grpc"
+
+	"onedesk/svc/admission"
+	"onedesk/svc/protocol/hostctlpb"
+)
+
+// hostServer 是给推流进程的控制通道（hostctl.proto）。iPhone 配对、服务端证书在 K-11 接。
+type hostServer struct {
+	hostctlpb.UnimplementedHostCtlServer
+	n *Node
+}
+
+// AuthorizeStream 由准入状态机判定（放行码、会话绑定的指纹和地址，design.md 第 4、5 条）。
+func (s *hostServer) AuthorizeStream(_ context.Context, r *hostctlpb.AuthorizeStreamRequest) (*hostctlpb.AuthorizeStreamReply, error) {
+	es := s.n.handle(admission.Authorize{FP: admission.CertFP(r.ClientCertSha256), Addr: admission.Addr(r.ClientAddress),
+		Grant: admission.GrantToken(r.GrantToken), Launch: r.IsLaunch, Now: s.n.o.Clock.Now()})
+	for _, e := range es {
+		if a, ok := e.(admission.AuthorizeReply); ok {
+			return &hostctlpb.AuthorizeStreamReply{Allowed: a.Allowed, Code: a.Code, DisplayIndex: a.Display}, nil
+		}
+	}
+	return &hostctlpb.AuthorizeStreamReply{Code: "GRANT_INVALID"}, nil
+}
+
+func (s *hostServer) StreamEnded(_ context.Context, r *hostctlpb.StreamEndedRequest) (*hostctlpb.Empty, error) {
+	s.n.handle(admission.StreamEnded{FP: admission.CertFP(r.ClientCertSha256), Now: s.n.o.Clock.Now()})
+	return &hostctlpb.Empty{}, nil
+}
+
+func (s *hostServer) Kicked(_ context.Context, r *hostctlpb.KickedRequest) (*hostctlpb.Empty, error) {
+	s.n.handle(admission.Kicked{FP: admission.CertFP(r.ClientCertSha256), Now: s.n.o.Clock.Now()})
+	return &hostctlpb.Empty{}, nil
+}
+
+// Commands 推流进程订阅指令。这条流断了推流进程要断开全部客户端（hostctl.proto，第 4 步 F2），那是推流进程的事。
+func (s *hostServer) Commands(_ *hostctlpb.Empty, stream grpc.ServerStreamingServer[hostctlpb.HostCommand]) error {
+	n := s.n
+	n.mu.Lock()
+	id, ch := n.cmdSubs.add()
+	n.mu.Unlock()
+	defer func() { n.mu.Lock(); n.cmdSubs.remove(id); n.mu.Unlock() }()
+	return pump(stream.Context(), ch, stream.Send)
+}

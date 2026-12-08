@@ -1,0 +1,117 @@
+// 准入状态机在组网服务里的执行：事件按到达顺序交给 admission.Machine，动作转成发给控制端、后台模式、推流进程的消息
+// （R-005、R-006、R-012，单向门 U-4；第 4 步模型检查依赖这里的先进先出）。
+package node
+
+import (
+	"time"
+
+	"onedesk/svc/admission"
+	"onedesk/svc/protocol/hostctlpb"
+	"onedesk/svc/protocol/ipcpb"
+	"onedesk/svc/protocol/peerpb"
+	"onedesk/svc/timing"
+)
+
+// handle 把一个准入事件交给状态机，并按顺序执行它要的动作（见包注释“并发”）。返回动作，调用方从里面取回复。
+func (n *Node) handle(ev admission.Event) []admission.Effect {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	es := n.adm.Handle(ev)
+	// 本人、总是允许的请求一进来就直接等提示条：不给控制端发“等待对方允许”，界面不会闪一下（R-005 不弹允许）
+	straight := map[admission.RequestID]bool{}
+	for _, e := range es {
+		if b, ok := e.(admission.ShowBanner); ok {
+			straight[b.ID] = true
+		}
+	}
+	for _, e := range es {
+		if q, ok := e.(admission.Queued); ok && straight[q.To] {
+			continue
+		}
+		n.apply(e)
+	}
+	if len(es) > 0 {
+		n.statSubs.send(n.statusLocked()) // 被占用、空闲会改变别人列表上的标签
+	}
+	return es
+}
+
+func (n *Node) apply(e admission.Effect) {
+	switch e := e.(type) {
+	case admission.Queued:
+		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Waiting{Waiting: &peerpb.Waiting{
+			SecondsLeft: uint32(timing.AskTimeout / time.Second), QueuePosition: uint32(e.Position - 1)}}}, false)
+	case admission.Allowed:
+		self := n.o.Net.State().Self
+		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Allowed{Allowed: &peerpb.Allowed{
+			GrantToken: string(e.Grant), StreamEndpoint: hostPort(self.Addr, StreamPort)}}}, false)
+	case admission.Refused:
+		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: e.Code, Detail: e.Detail}}}, true)
+	case admission.Ended:
+		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Ended{Ended: &peerpb.Ended{Code: e.Code}}}, true)
+	case admission.AskQueue:
+		q := &ipcpb.AskQueue{}
+		for _, r := range e.Asks {
+			q.Asks = append(q.Asks, &ipcpb.Ask{RequestId: string(r.ID), Who: r.From.Name, WhoLogin: r.From.Name,
+				FromDevice: r.From.Device, SecondsLeft: uint32(timing.AskTimeout / time.Second)})
+		}
+		n.asks = q
+		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_AskQueue{AskQueue: q}})
+	case admission.ShowBanner:
+		b := &ipcpb.Banner{RequestId: string(e.ID), Who: e.From.Name, FromDevice: e.From.Device,
+			Since: n.o.Clock.Now().UTC().Format(time.RFC3339), Reconnecting: e.Reconnecting}
+		n.banner = b
+		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_ShowBanner{ShowBanner: b}})
+	case admission.HideBanner:
+		n.banner = nil
+		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_HideBannerReason{HideBannerReason: string(e.ID)}})
+	case admission.Kick:
+		n.cmdSubs.send(&hostctlpb.HostCommand{Command: &hostctlpb.HostCommand_KickClientCertSha256{KickClientCertSha256: string(e.FP)}})
+	case admission.SwitchDisplay:
+		n.cmdSubs.send(&hostctlpb.HostCommand{Command: &hostctlpb.HostCommand_SwitchDisplayIndex{SwitchDisplayIndex: e.Display}})
+	case admission.RestartHost:
+		// 守护接进来之前（K-07）只记日志；真推流进程由守护按 R-009 重启
+		n.o.Log.Warn("推流进程 5 秒没回报已断开，需要重启")
+	case admission.Arm:
+		t := e.Timer
+		n.o.Clock.At(t.At, func() { n.handle(admission.TimerFired{Timer: t}) })
+	case admission.SetAlwaysAllow:
+		n.o.Log.Info("总是允许名单变化", "person", string(e.Person), "on", e.On) // 写 trust.json 在 K-06
+	case admission.Record:
+		n.o.Log.Info("会话建立", "request", string(e.ID), "how", string(e.How)) // 写 history.jsonl 在 K-06
+	case admission.AuthorizeReply:
+		// 由调用方（hostctl.AuthorizeStream）从返回值里取
+	}
+}
+
+// sendControl 发给被控端某条 RequestControl 流；last 为真时这是最后一条，之后关流。
+func (n *Node) sendControl(id admission.RequestID, u *peerpb.ControlUpdate, last bool) {
+	c, ok := n.controls[id]
+	if !ok {
+		return // 控制端已经断开（流断了不结束会话，design.md「请求控制和放行」第 3 条），消息没人收
+	}
+	select {
+	case c.ch <- u:
+	default:
+		n.o.Log.Warn("RequestControl 流积压，丢一条", "request", string(id))
+	}
+	if last {
+		delete(n.controls, id)
+		close(c.ch)
+	}
+}
+
+// statusLocked 是本机此刻对别人报的状态（peer.Status）。调用方持有 mu。
+func (n *Node) statusLocked() *peerpb.Status {
+	s := &peerpb.Status{AllowControl: n.settings.AllowControl, PermissionsOk: true,
+		HostState: peerpb.HostState_HOST_STATE_RUNNING, Displays: localDisplays()}
+	if who, _, ok := n.adm.Controller(); ok {
+		s.ControlledBy = who.Name
+	}
+	return s
+}
+
+// localDisplays 是本机的显示器。K-01 只报一块主显示器；读真实显示器在 K-04。
+func localDisplays() []*peerpb.Display {
+	return []*peerpb.Display{{Index: 1, Primary: true, Width: 1920, Height: 1080, Name: "显示器 1（主）"}}
+}

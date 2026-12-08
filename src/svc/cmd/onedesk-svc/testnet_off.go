@@ -1,0 +1,15 @@
+//go:build !fakenet
+
+package main
+
+import (
+	"context"
+	"log/slog"
+
+	"onedesk/svc/config"
+)
+
+// runTestNet 只在验收测试构建里有内容（testnet_on.go）。
+func runTestNet(context.Context, string, config.Settings, *slog.Logger) (bool, error) {
+	return false, nil
+}
