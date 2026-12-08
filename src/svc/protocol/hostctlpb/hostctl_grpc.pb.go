@@ -32,6 +32,7 @@ const (
 	HostCtl_Commands_FullMethodName          = "/onedesk.hostctl.v1.HostCtl/Commands"
 	HostCtl_Kicked_FullMethodName            = "/onedesk.hostctl.v1.HostCtl/Kicked"
 	HostCtl_PairingFinished_FullMethodName   = "/onedesk.hostctl.v1.HostCtl/PairingFinished"
+	HostCtl_ReportPermissions_FullMethodName = "/onedesk.hostctl.v1.HostCtl/ReportPermissions"
 )
 
 // HostCtlClient is the client API for HostCtl service.
@@ -67,6 +68,11 @@ type HostCtlClient interface {
 	// PairingFinished 推流进程完成（或放弃）一次 PIN 配对后调用：成功时带上 iPhone 的客户端证书指纹，
 	// 组网服务据此写 trust.json 的已配对 iPhone，并回复等着的 ipc.SubmitPairingPin（R-019，T-R019-1/2）。
 	PairingFinished(ctx context.Context, in *PairingResult, opts ...grpc.CallOption) (*Empty, error)
+	// ReportPermissions 推流进程启动时和权限变化时（每 2 秒自查一次）回报本进程拿到的系统权限（R-003）。
+	// 只有 Mac 调：屏幕录制、辅助功能是按进程（代码签名）授权的，root 的组网服务查不到别的进程的授权，只能由推流进程自己查
+	// （CGPreflightScreenCaptureAccess、AXIsProcessTrusted）。Win 的“防火墙”由组网服务自己查和建，推流进程不调。
+	// 组网服务据此决定 peer.Status.permissions_ok、设置页的权限清单和本机状态“缺少权限”（K-03 设计补充，2026-12-09）。
+	ReportPermissions(ctx context.Context, in *Permissions, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type hostCtlClient struct {
@@ -156,6 +162,16 @@ func (c *hostCtlClient) PairingFinished(ctx context.Context, in *PairingResult, 
 	return out, nil
 }
 
+func (c *hostCtlClient) ReportPermissions(ctx context.Context, in *Permissions, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, HostCtl_ReportPermissions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // HostCtlServer is the server API for HostCtl service.
 // All implementations must embed UnimplementedHostCtlServer
 // for forward compatibility.
@@ -189,6 +205,11 @@ type HostCtlServer interface {
 	// PairingFinished 推流进程完成（或放弃）一次 PIN 配对后调用：成功时带上 iPhone 的客户端证书指纹，
 	// 组网服务据此写 trust.json 的已配对 iPhone，并回复等着的 ipc.SubmitPairingPin（R-019，T-R019-1/2）。
 	PairingFinished(context.Context, *PairingResult) (*Empty, error)
+	// ReportPermissions 推流进程启动时和权限变化时（每 2 秒自查一次）回报本进程拿到的系统权限（R-003）。
+	// 只有 Mac 调：屏幕录制、辅助功能是按进程（代码签名）授权的，root 的组网服务查不到别的进程的授权，只能由推流进程自己查
+	// （CGPreflightScreenCaptureAccess、AXIsProcessTrusted）。Win 的“防火墙”由组网服务自己查和建，推流进程不调。
+	// 组网服务据此决定 peer.Status.permissions_ok、设置页的权限清单和本机状态“缺少权限”（K-03 设计补充，2026-12-09）。
+	ReportPermissions(context.Context, *Permissions) (*Empty, error)
 	mustEmbedUnimplementedHostCtlServer()
 }
 
@@ -219,6 +240,9 @@ func (UnimplementedHostCtlServer) Kicked(context.Context, *KickedRequest) (*Empt
 }
 func (UnimplementedHostCtlServer) PairingFinished(context.Context, *PairingResult) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method PairingFinished not implemented")
+}
+func (UnimplementedHostCtlServer) ReportPermissions(context.Context, *Permissions) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportPermissions not implemented")
 }
 func (UnimplementedHostCtlServer) mustEmbedUnimplementedHostCtlServer() {}
 func (UnimplementedHostCtlServer) testEmbeddedByValue()                 {}
@@ -360,6 +384,24 @@ func _HostCtl_PairingFinished_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HostCtl_ReportPermissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Permissions)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostCtlServer).ReportPermissions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HostCtl_ReportPermissions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostCtlServer).ReportPermissions(ctx, req.(*Permissions))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // HostCtl_ServiceDesc is the grpc.ServiceDesc for HostCtl service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -390,6 +432,10 @@ var HostCtl_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PairingFinished",
 			Handler:    _HostCtl_PairingFinished_Handler,
+		},
+		{
+			MethodName: "ReportPermissions",
+			Handler:    _HostCtl_ReportPermissions_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

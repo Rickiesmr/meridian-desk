@@ -83,6 +83,10 @@ func (s *peerServer) RequestControl(req *peerpb.ControlRequest, stream grpc.Serv
 		n.mu.Unlock()
 		return status.Error(codes.AlreadyExists, "同一请求编号的流已经开着") // 重复送达只处理一次
 	}
+	if code := n.notReadyLocked(); code != "" {
+		n.mu.Unlock()
+		return stream.Send(&peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: code}}})
+	}
 	n.controls[id] = &control{ch: ch, addr: addr}
 	self := n.o.Net.State().Self
 	n.mu.Unlock()
@@ -263,7 +267,8 @@ func (n *Node) deviceList() *ipcpb.DeviceList {
 		return l
 	}
 	l.Devices = append(l.Devices, &ipcpb.Device{Id: n.o.InstallID, Name: st.Self.Name, Group: "mine", IsSelf: true,
-		Os: n.o.OS, OsDisplay: n.o.OSDisplay, AppVersion: n.o.AppVersion, Online: true, OpenForControl: n.settings.AllowControl})
+		Os: n.o.OS, OsDisplay: n.o.OSDisplay, AppVersion: n.o.AppVersion, Online: true, OpenForControl: n.settings.AllowControl,
+		Label: selfLabel(n.statusLocked())})
 	for _, p := range n.peers {
 		group := "mine"
 		switch {
@@ -285,12 +290,8 @@ func (n *Node) deviceList() *ipcpb.DeviceList {
 			for _, x := range s.Displays {
 				d.Displays = append(d.Displays, &ipcpb.Display{Index: x.Index, Primary: x.Primary, Name: x.Name, Width: x.Width, Height: x.Height})
 			}
-			switch {
-			case !s.AllowControl:
-				d.Label = "not_open"
-			case s.ControlledBy != "":
-				d.Label = "busy"
-			}
+			d.Filevault = s.Filevault
+			d.Label = peerLabel(s)
 		}
 		d.CanConnect = d.Label == ""
 		l.Devices = append(l.Devices, d)
@@ -303,6 +304,33 @@ func (n *Node) deviceList() *ipcpb.DeviceList {
 		return a.Name < b.Name
 	})
 	return l
+}
+
+// peerLabel 是别的电脑那一行的状态标签（src/protocol/errors.md「状态标签」）。一台电脑同时有几种情况时，
+// 先说“要那台电脑前的人做什么”（登录），再说开关和权限，最后才是被占用：前面的不解决，后面的说了也连不上。
+func peerLabel(s *peerpb.Status) string {
+	switch {
+	case s.HostState == peerpb.HostState_HOST_STATE_WAITING_LOGIN:
+		return "waiting_login"
+	case !s.AllowControl:
+		return "not_open"
+	case !s.PermissionsOk:
+		return "missing_permission"
+	case s.ControlledBy != "":
+		return "busy"
+	}
+	return ""
+}
+
+// selfLabel 是本机那一行的状态：空表示“可被控”（errors.md「状态标签」本机行）。
+func selfLabel(s *peerpb.Status) string {
+	switch {
+	case !s.AllowControl:
+		return "not_open"
+	case !s.PermissionsOk:
+		return "missing_permission"
+	}
+	return ""
 }
 
 func (n *Node) pushDevices() {

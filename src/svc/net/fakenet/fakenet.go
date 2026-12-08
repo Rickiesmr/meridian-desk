@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"onedesk/svc/clock"
+	"onedesk/svc/guard"
 	onet "onedesk/svc/net"
 )
 
@@ -38,6 +39,7 @@ type Net struct {
 
 	mu      sync.Mutex
 	state   onet.State
+	sys     wireSystem
 	version int64
 	notify  onet.Notifier
 	ready   chan struct{}
@@ -80,7 +82,7 @@ func (n *Net) Run(ctx context.Context, applied func()) error {
 		}
 		since = s.Version
 		n.mu.Lock()
-		n.state, n.version = s.toState(), s.Version
+		n.state, n.sys, n.version = s.toState(), s.System, s.Version
 		n.mu.Unlock()
 		n.notify.Notify()
 		n.clk.Set(onet.Epoch.Add(time.Duration(s.Now * float64(time.Second))))
@@ -241,8 +243,15 @@ func (w wireNode) node() onet.Node {
 	return onet.Node{ID: w.ID, Name: w.Name, UserID: w.UserID, UserName: w.UserName, Addr: w.Addr, OS: w.OS, Online: w.Online, Shared: w.Shared}
 }
 
+type wireSystem struct {
+	ConsoleUser bool `json:"console_user"`
+	FileVault   bool `json:"filevault"`
+	OnPower     bool `json:"on_power"`
+}
+
 type wireState struct {
 	Version   int64      `json:"version"`
+	System    wireSystem `json:"system"`
 	Now       float64    `json:"now"` // 从 net.Epoch 起的秒数
 	LoggedIn  bool       `json:"logged_in"`
 	LoginName string     `json:"login_name"`
@@ -256,4 +265,26 @@ func (s wireState) toState() onet.State {
 		st.Peers = append(st.Peers, p.node())
 	}
 	return st
+}
+
+// System 返回假组网模拟的操作系统（guard.System）：登录、FileVault、电源由驱动经假组网服务器设，
+// 防睡眠声明回报给服务器，服务器据此决定 Fleet.idle 时这台“电脑”会不会睡着（R-016）。
+// 防火墙不模拟：规则总是“建成了”。
+func (n *Net) System() guard.System { return (*fakeSystem)(n) }
+
+type fakeSystem Net
+
+func (s *fakeSystem) now() wireSystem {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sys
+}
+
+func (s *fakeSystem) ConsoleUser() bool           { return s.now().ConsoleUser }
+func (s *fakeSystem) FileVault() bool             { return s.now().FileVault }
+func (s *fakeSystem) OnPower() bool               { return s.now().OnPower }
+func (s *fakeSystem) Firewall(bool) (bool, error) { return true, nil }
+func (s *fakeSystem) Changed() <-chan struct{}    { return s.notify.Wait() }
+func (s *fakeSystem) KeepAwake(on bool) error {
+	return (*Net)(s).call(context.Background(), "POST", "/awake", map[string]bool{"on": on}, nil)
 }

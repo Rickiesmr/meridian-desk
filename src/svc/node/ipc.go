@@ -62,10 +62,43 @@ func (s *ipcServer) WatchDevices(_ *ipcpb.Empty, stream grpc.ServerStreamingServ
 	return pump(stream.Context(), ch, stream.Send)
 }
 
+// GetSettings 给设置页：开关和权限清单（R-003、R-016）。设置页开着时每 2 秒读一次，授权后不用重启软件就能看到变化。
 func (s *ipcServer) GetSettings(context.Context, *ipcpb.Empty) (*ipcpb.Settings, error) {
-	s.n.mu.Lock()
-	defer s.n.mu.Unlock()
-	return &ipcpb.Settings{AllowControl: s.n.settings.AllowControl, FallbackDesktop: s.n.settings.FallbackDesktop}, nil
+	n := s.n
+	n.mu.Lock()
+	cur := n.settings
+	n.mu.Unlock()
+	out := &ipcpb.Settings{AllowControl: cur.AllowControl, FallbackDesktop: cur.FallbackDesktop, NoSleepOnPower: cur.NoSleepOnPower}
+	for _, p := range n.guard.Snapshot().Permissions(n.o.OS) {
+		out.Permissions = append(out.Permissions, &ipcpb.Permission{Name: p.Name, Granted: p.Granted})
+	}
+	return out, nil
+}
+
+// UpdateSettings 改开关（只读字段忽略），存盘后立刻生效：通知准入状态机、调整防睡眠和防火墙、推状态。
+// 同时也是“去授权”对防火墙的重试（Win 的防火墙由这里重建）。“危险操作只接受控制台用户”（单向门 U-7）在 K-05 接。
+func (s *ipcServer) UpdateSettings(_ context.Context, r *ipcpb.Settings) (*ipcpb.Result, error) {
+	n := s.n
+	n.mu.Lock()
+	old := n.settings
+	next := old
+	next.AllowControl, next.FallbackDesktop, next.NoSleepOnPower = r.AllowControl, r.FallbackDesktop, r.NoSleepOnPower
+	if next != old {
+		if err := n.o.SaveSettings(next); err != nil {
+			n.mu.Unlock()
+			n.o.Log.Error("保存设置出错", "err", err)
+			return &ipcpb.Result{Code: "INTERNAL"}, nil
+		}
+		n.settings = next
+	}
+	n.mu.Unlock()
+	n.o.Log.Info("设置已改", "allow_control", next.AllowControl, "no_sleep_on_power", next.NoSleepOnPower,
+		"fallback_desktop", next.FallbackDesktop)
+	if next.AllowControl != old.AllowControl {
+		n.handle(admission.AllowControlChanged{On: next.AllowControl, Now: n.o.Clock.Now()})
+	}
+	n.SystemChanged()
+	return &ipcpb.Result{}, nil
 }
 
 // Connect 控制一台电脑：转成对方的 peer.RequestControl，把对方的回复原样转给主界面（design.md 第 1～3 条）。

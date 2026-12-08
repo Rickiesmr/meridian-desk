@@ -7,6 +7,7 @@ import (
 	"google.golang.org/grpc"
 
 	"onedesk/svc/admission"
+	"onedesk/svc/guard"
 	"onedesk/svc/protocol/hostctlpb"
 )
 
@@ -52,4 +53,15 @@ func (s *hostServer) Commands(_ *hostctlpb.Empty, stream grpc.ServerStreamingSer
 func (s *hostServer) GetServerIdentity(context.Context, *hostctlpb.Empty) (*hostctlpb.ServerIdentity, error) {
 	id := s.n.o.Identity
 	return &hostctlpb.ServerIdentity{CertPem: id.CertPEM, KeyPem: id.KeyPEM, UniqueId: id.UniqueID}, nil
+}
+
+// ReportPermissions 记下 Mac 推流进程查到的屏幕录制、辅助功能（hostctl.proto）。有变化就推状态，
+// 设置页、本机状态和别人列表上的“缺少权限”随即更新，不用重启软件（R-003）。
+// 授权后推流进程要不要重启才能真正采集，等实验 E9 在真 Mac 上确认；要的话在这里重启推流进程（K-07 的守护）。
+func (s *hostServer) ReportPermissions(_ context.Context, r *hostctlpb.Permissions) (*hostctlpb.Empty, error) {
+	if s.n.guard.SetHost(guard.HostPermissions{ScreenRecording: r.ScreenRecording, Accessibility: r.Accessibility}) {
+		s.n.o.Log.Info("推流进程回报权限", "screen_recording", r.ScreenRecording, "accessibility", r.Accessibility)
+		s.n.pushStatus()
+	}
+	return &hostctlpb.Empty{}, nil
 }

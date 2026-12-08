@@ -6,7 +6,9 @@
   对端地址由这里写，不由拨号方自报，所以 WhoIs 认人的路径和真实组网一样不信消息内容。
 
 只模拟用例用到的事：账号（每人一个）、电脑 / iPhone / 没装本软件的设备、分享（分享并接受后被分享人能看到那台电脑）、
-在线离线、登录、时钟。直连 / 中继、过期时间等用到时再加。
+在线离线、登录、时钟，以及每台电脑的操作系统状态（控制台有没有人登录、FileVault、电源）和睡眠：
+组网服务回报防睡眠声明（/awake），空闲超过系统睡眠时间又没有声明的电脑会睡着、离线（R-016）。
+直连 / 中继、过期时间等用到时再加。
 """
 from __future__ import annotations
 
@@ -21,6 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 LONG_POLL_SECONDS = 20
+# 系统默认多久不操作就睡眠：Win 11 接电源默认 30 分钟（Mac 默认 1 小时以内），取短的
+SLEEP_AFTER_SECONDS = 30 * 60
 
 
 @dataclass
@@ -35,6 +39,11 @@ class Node:
     online: bool = False      # 组网服务起来、开了设备间协议端口才算上线（tailscaled 内嵌在组网服务里）
     listen: dict[int, int] = field(default_factory=dict)  # 组网端口 → 本机回环端口
     shared_to: set[str] = field(default_factory=set)       # 分享给了谁且对方已接受
+    console_user: bool = True   # 屏幕前有人登录（重启后为假，直到 log_in）
+    filevault: bool = False
+    on_power: bool = True
+    awake: bool = False         # 组网服务有没有声明防睡眠（它自己回报，驱动不设）
+    asleep: bool = False
 
     def user_id(self) -> str:
         return "u-" + self.owner
@@ -82,6 +91,17 @@ class FakeNet:
             self.now += seconds
             self._bump()
 
+    def idle(self, n: Node, seconds: float, on_power: bool):
+        """这台电脑没人操作 seconds 秒：先切电源（等所有电脑应用完，防睡眠声明跟上），
+        再看它会不会睡着——超过系统睡眠时间又没有防睡眠声明就睡着、离线；最后推进时钟。"""
+        self.update(lambda: setattr(n, "on_power", on_power))
+        self.wait_acked([o.token for o in self.nodes.values() if o.listen])
+        with self._cond:
+            if seconds >= SLEEP_AFTER_SECONDS and not n.awake:
+                n.asleep, n.online = True, False
+                self._bump()
+        self.advance(seconds)
+
     def wait_acked(self, tokens: list[str], timeout: float = 10) -> bool:
         """等这些电脑都应用了当前版本（含到点的计时器）。"""
         deadline = time.monotonic() + timeout
@@ -110,6 +130,7 @@ class FakeNet:
             return {"id": o.id, "name": o.name, "user_id": o.user_id(), "user_name": o.owner, "addr": o.addr,
                     "os": o.os, "online": o.online, "shared": o.owner != n.owner}
         return {"version": self.version, "now": self.now, "logged_in": n.logged_in,
+                "system": {"console_user": n.console_user, "filevault": n.filevault, "on_power": n.on_power},
                 "login_name": f"{n.owner}@example.com" if n.logged_in else "",
                 "self": node(n) if n.logged_in else {},
                 "peers": [node(o) for o in self.nodes.values() if self.visible(n, o)]}
@@ -165,10 +186,14 @@ def _handler(net: FakeNet):
                     net.acks[me.token] = max(net.acks.get(me.token, -1), body["version"])
                     net._cond.notify_all()
                 return self._reply(200)
+            if self.path == "/awake":  # 不 bump：只是记下，免得组网服务应用状态时回报又触发下一轮
+                with net._cond:
+                    me.awake = bool(body.get("on"))
+                return self._reply(200)
             if self.path == "/listen":
                 with net._cond:
                     me.listen[body["port"]] = body["local"]
-                    if body["port"] == 47910:
+                    if body["port"] == 47910 and not me.asleep:
                         me.online = True
                         net._bump()
                 return self._reply(200)

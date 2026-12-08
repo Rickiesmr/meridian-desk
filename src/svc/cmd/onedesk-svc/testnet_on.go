@@ -9,6 +9,7 @@ import (
 	stdnet "net"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"onedesk/svc/config"
 	onet "onedesk/svc/net"
@@ -31,12 +32,31 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	if err != nil {
 		return true, err
 	}
-	go fn.Run(ctx, nil)
+	// 每次下发的状态（含登录、电源）先让组网服务同步应用完、再回报：驱动等到回报就能断定防睡眠声明已经跟上（Fleet.idle）
+	var nd atomic.Pointer[node.Node]
+	go fn.Run(ctx, func() {
+		if n := nd.Load(); n != nil {
+			n.SystemChanged()
+		}
+	})
 	select {
 	case <-fn.Ready():
 	case <-ctx.Done():
 		return true, nil
 	}
+	osName := os.Getenv("ONEDESK_FAKE_OS")
+	osDisplay := map[string]string{"win": "Windows 11 专业版", "mac": "macOS 15.4"}[osName]
+	// 测试构建用普通文件存推流服务端身份（发布构建用 DPAPI / 钥匙串，identity_*.go）
+	id, err := pairing.LoadIdentity(pairing.FileStore(filepath.Join(dir, "stream-identity.json")))
+	if err != nil {
+		return true, err
+	}
+	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings,
+		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
+		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, Identity: id,
+		System: fn.System()})
+	nd.Store(n)
+	// 节点建好（防睡眠已按设置声明）再开端口、写地址文件：驱动看到地址时这台电脑的状态已经是对的
 	peerLn, err := fn.Listen(onet.PeerPort)
 	if err != nil {
 		return true, err
@@ -49,16 +69,6 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	if err != nil {
 		return true, err
 	}
-	osName := os.Getenv("ONEDESK_FAKE_OS")
-	osDisplay := map[string]string{"win": "Windows 11 专业版", "mac": "macOS 15.4"}[osName]
-	// 测试构建用普通文件存推流服务端身份（发布构建用 DPAPI / 钥匙串，identity_*.go）
-	id, err := pairing.LoadIdentity(pairing.FileStore(filepath.Join(dir, "stream-identity.json")))
-	if err != nil {
-		return true, err
-	}
-	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings,
-		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
-		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, Identity: id})
 	log.Info("假组网模式启动", "ipc", ipcLn.Addr().String(), "hostctl", hostLn.Addr().String())
 	return true, n.Serve(ctx, peerLn, ipcLn, hostLn)
 }

@@ -20,13 +20,16 @@ type Settings struct {
 	AllowControl bool `json:"allow_control"`
 	// FallbackDesktop 对应「兜底远程桌面」开关（R-010）。
 	FallbackDesktop bool `json:"fallback_desktop"`
+	// NoSleepOnPower 对应「接着电源时不睡眠」开关（R-016），默认开。
+	NoSleepOnPower bool `json:"no_sleep_on_power"`
 	// InstallID 是安装编号（UUID v4），首次启动生成；同一台电脑的多个组网节点据此合成一行（R-004）。
 	InstallID string `json:"install_id"`
 }
 
-// Defaults 是首次安装时的设置：默认不允许被控，由首次向导打开，避免装上就被人连。
+// Defaults 是首次安装时的设置：默认不允许被控，由首次向导打开，避免装上就被人连；
+// 防睡眠默认开（R-016：开了允许被控就该随时连得上，关掉要用户自己决定）。
 func Defaults() Settings {
-	return Settings{SchemaVersion: CurrentVersion}
+	return Settings{SchemaVersion: CurrentVersion, NoSleepOnPower: true}
 }
 
 // ErrNewerVersion 表示文件由更新的版本写出。调用方应只读使用并提示升级，不要保存。
@@ -61,7 +64,7 @@ func Load(path string) (Settings, error) {
 	}
 	raw["schema_version"] = max(ver, CurrentVersion)
 	b, _ = json.Marshal(raw)
-	var s Settings
+	s := Defaults() // 文件里没有的字段取默认值（版本 1 发布前加的字段不走迁移，data-dictionary.md）
 	if err := json.Unmarshal(b, &s); err != nil {
 		return Settings{}, err
 	}

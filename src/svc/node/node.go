@@ -22,6 +22,7 @@ import (
 	"onedesk/svc/admission"
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
+	"onedesk/svc/guard"
 	onet "onedesk/svc/net"
 	"onedesk/svc/pairing"
 	"onedesk/svc/protocol/hostctlpb"
@@ -50,6 +51,7 @@ type Options struct {
 	OS           string           // win / mac
 	OSDisplay    string           // 列表第二行的系统版本文字
 	Identity     pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
+	System       guard.System     // 防睡眠、防火墙、登录状态（guard/）
 }
 
 // Node 是一台电脑上的组网服务。
@@ -58,6 +60,7 @@ type Node struct {
 
 	mu       sync.Mutex
 	adm      *admission.Machine
+	guard    *guard.Guard // 自带锁；持 mu 时可以读它的 Snapshot，反过来不行
 	settings config.Settings
 	controls map[admission.RequestID]*control // 被控端：还开着的 RequestControl 流
 	outgoing map[string]string                // 控制端：还开着的 Connect，请求编号 → 对端组网地址（Cancel、Disconnect 转发用）
@@ -81,7 +84,42 @@ type control struct {
 func New(o Options) *Node {
 	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]string{}, peers: map[string]*peerInfo{}}
 	n.adm = admission.New(admission.Options{AllowControl: o.Settings.AllowControl, NewToken: newToken})
+	n.guard = guard.New(o.System)
+	n.SystemChanged() // 开服务前先按设置防睡眠、建防火墙规则，别人一连上来状态就是对的
 	return n
+}
+
+// SystemChanged 重读系统状态（登录、电源），按设置调整防睡眠和防火墙，再把状态推给订阅者。
+// 系统状态变化时由 watchSystem 调；验收测试构建在假组网每次下发状态后同步调，应用完才回报（fakenet）。
+func (n *Node) SystemChanged() {
+	n.mu.Lock()
+	s := n.settings
+	n.mu.Unlock()
+	if err := n.guard.Apply(s); err != nil {
+		n.o.Log.Warn("调整防睡眠或防火墙出错", "err", err)
+	}
+	n.pushStatus()
+}
+
+// watchSystem 跟着系统状态变化（电源插拔、登录注销）调 SystemChanged，直到 ctx 结束。
+func (n *Node) watchSystem(ctx context.Context) {
+	for {
+		ch := n.o.System.Changed()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ch:
+			n.SystemChanged()
+		}
+	}
+}
+
+// pushStatus 把本机状态推给别的电脑（WatchStatus），并刷新本机设备列表（本机那行的状态）。
+func (n *Node) pushStatus() {
+	n.mu.Lock()
+	n.statSubs.send(n.statusLocked())
+	n.mu.Unlock()
+	n.pushDevices()
 }
 
 // Serve 在三个监听上提供服务，直到 ctx 结束：peer 在组网地址上，ipc、hostctl 在本机通道上。
@@ -99,6 +137,7 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 	ipcpb.RegisterOnedeskServer(ipcSrv, &ipcServer{n: n})
 	hostctlpb.RegisterHostCtlServer(hostSrv, &hostServer{n: n})
 	go n.discover(ctx)
+	go n.watchSystem(ctx)
 	return serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})
 }
 

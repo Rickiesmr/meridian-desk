@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"onedesk/svc/admission"
+	"onedesk/svc/guard"
 	"onedesk/svc/protocol/hostctlpb"
 	"onedesk/svc/protocol/ipcpb"
 	"onedesk/svc/protocol/peerpb"
@@ -103,13 +104,34 @@ func (n *Node) sendControl(id admission.RequestID, u *peerpb.ControlUpdate, last
 }
 
 // statusLocked 是本机此刻对别人报的状态（peer.Status）。调用方持有 mu。
+// 推流进程是否真在跑（STARTING、ABNORMAL）随守护在 K-07 接；现在只分“等待本机登录”和正常。
 func (n *Node) statusLocked() *peerpb.Status {
-	s := &peerpb.Status{AllowControl: n.settings.AllowControl, PermissionsOk: true,
-		HostState: peerpb.HostState_HOST_STATE_RUNNING, Displays: localDisplays()}
+	sys := n.guard.Snapshot()
+	s := &peerpb.Status{AllowControl: n.settings.AllowControl, PermissionsOk: guard.AllGranted(sys.Permissions(n.o.OS)),
+		HostState: peerpb.HostState_HOST_STATE_RUNNING, Displays: localDisplays(), FallbackEnabled: n.settings.FallbackDesktop,
+		Filevault: sys.FileVault}
+	if sys.WaitingLogin(n.o.OS) {
+		s.HostState = peerpb.HostState_HOST_STATE_WAITING_LOGIN
+	}
 	if who, _, ok := n.adm.Controller(); ok {
 		s.ControlledBy = who.Name
 	}
 	return s
+}
+
+// notReadyLocked：「允许被控」开着、但这台电脑此刻推不了流时，请求控制直接回的错误码（R-003、R-011）；能推流时为空。
+// 放在准入状态机外面：它只看系统条件，不改会话状态，第 4 步的模型不用变。「允许被控」关着由状态机回 NOT_OPEN。
+func (n *Node) notReadyLocked() string {
+	if !n.settings.AllowControl {
+		return ""
+	}
+	switch st := n.statusLocked(); {
+	case st.HostState == peerpb.HostState_HOST_STATE_WAITING_LOGIN:
+		return "WAITING_LOGIN"
+	case !st.PermissionsOk:
+		return "MISSING_PERMISSION"
+	}
+	return ""
 }
 
 // localDisplays 是本机的显示器。K-01 只报一块主显示器；读真实显示器在 K-04。

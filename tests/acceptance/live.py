@@ -164,14 +164,12 @@ class Live:
         self.node = net.add(name, owner, os_name, logged_in=ready)
         self.dir = Path(tempfile.mkdtemp(prefix="onedesk-acc-"))
         (self.dir / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready}))
-        env = dict(os.environ, ONEDESK_DATA_DIR=str(self.dir), ONEDESK_FAKENET=net.base,
-                   ONEDESK_FAKENET_TOKEN=self.node.token, ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name)
-        self.svc = _start([str(BIN / ("onedesk-svc" + EXE))], env=env,
-                          stdout=open(self.dir / "stdout.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
-        self.ipc = self._addr("ipc.addr")
-        self.hostctl = self._addr("hostctl.addr")
+        self.env = dict(os.environ, ONEDESK_DATA_DIR=str(self.dir), ONEDESK_FAKENET=net.base,
+                        ONEDESK_FAKENET_TOKEN=self.node.token, ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name)
         # 推流客户端证书：每台电脑一张（主界面所在用户的目录里），这里只需要指纹
         self.cert_fp = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
+        # Mac 推流进程查到的系统权限（hostctl.ReportPermissions）；新造的电脑权限齐全，刚装好的都没授权
+        self.perms = {"屏幕录制": ready, "辅助功能": ready}
 
         self.lock = threading.Condition()
         self.account: dict = {}
@@ -180,10 +178,56 @@ class Live:
         self.banner: dict | None = None
         self.asks: list = []
         self.kicked: list[str] = []
-        proxy.watch(self.ipc, IPC + "WatchAccount", {}, self._on("account"))
-        proxy.watch(self.ipc, IPC + "WatchDevices", {}, self._on_devices)
-        proxy.watch(self.ipc, IPC + "WatchHost", {}, self._on_host)       # 后台模式
-        proxy.watch(self.hostctl, HOST + "Commands", {}, self._on_command)  # 推流进程
+        self._boot()
+        if os_name == "win":
+            self.start_host()
+        self.start_session()
+
+    def _boot(self):
+        """开机：起组网服务（系统服务开机就跑），主界面订阅账号和设备列表。"""
+        for f in ("ipc.addr", "hostctl.addr"):
+            (self.dir / f).unlink(missing_ok=True)
+        with self.lock:
+            self.devices, self.devices_at, self.banner, self.asks = [], 0.0, None, []
+        self.svc = _start([str(BIN / ("onedesk-svc" + EXE))], env=self.env,
+                          stdout=open(self.dir / "stdout.txt", "a", encoding="utf-8"), stderr=subprocess.STDOUT)
+        self.ipc = self._addr("ipc.addr")
+        self.hostctl = self._addr("hostctl.addr")
+        self.proxy.watch(self.ipc, IPC + "WatchAccount", {}, self._on("account"))
+        self.proxy.watch(self.ipc, IPC + "WatchDevices", {}, self._on_devices)
+
+    def start_host(self):
+        """推流进程起来：订阅指令，Mac 上回报权限。Win 推流进程开机就在（登录界面也在），Mac 的是用户 LaunchAgent，登录后才起。"""
+        self.proxy.watch(self.hostctl, HOST + "Commands", {}, self._on_command)
+        self.report_permissions()
+
+    def start_session(self):
+        """有人登录到屏幕前：后台模式起来（开机登录后常驻）；Mac 推流进程也随登录起来。"""
+        if self.os == "mac":
+            self.start_host()
+        self.proxy.watch(self.ipc, IPC + "WatchHost", {}, self._on_host)
+
+    def report_permissions(self):
+        if self.os == "mac":
+            self.proxy.call(self.hostctl, HOST + "ReportPermissions",
+                            {"screen_recording": self.perms["屏幕录制"], "accessibility": self.perms["辅助功能"]})
+
+    def reboot(self):
+        """重启：组网服务随系统停掉再起来；屏幕前没人登录，后台模式不在。Win 推流进程在登录界面就起来，Mac 的要等登录。"""
+        self.net.update(lambda: (setattr(self.node, "online", False), self.node.listen.clear(),
+                                 setattr(self.node, "console_user", False)))
+        self.svc.kill()
+        self.svc.wait(10)
+        # 别的电脑先看到它离线，再看到它重新上线（不然重启快到别人察觉不到）
+        self.net.wait_acked([n.token for n in self.net.nodes.values() if n.listen])
+        self._boot()
+        if self.os == "win":
+            self.start_host()
+
+    def log_in(self):
+        self.net.update(lambda: setattr(self.node, "console_user", True))
+        self.start_session()
+        self.net.wait_acked([n.token for n in self.net.nodes.values() if n.listen])
 
     def _addr(self, file: str, timeout: float = 15) -> str:
         f = self.dir / file

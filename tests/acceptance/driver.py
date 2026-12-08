@@ -148,23 +148,48 @@ class Computer:
 
     # 被控（R-003、R-011、R-016）
     def allow_control(self, on: bool = True) -> list[Permission]:
-        return pending("切换「允许被控」并返回权限检查结果")
+        """在设置页拨「允许被控」，返回设置页随即显示的权限清单（ipc.UpdateSettings 后 GetSettings）。"""
+        if self.live is None:
+            return pending("切换「允许被控」并返回权限检查结果")
+        lv = self.live
+        s = lv.proxy.call(lv.ipc, live.IPC + "GetSettings")
+        s["allow_control"] = on
+        r = lv.proxy.call(lv.ipc, live.IPC + "UpdateSettings", s)
+        assert not r.get("code"), f"UpdateSettings 回了 {r}"
+        ps = lv.proxy.call(lv.ipc, live.IPC + "GetSettings").get("permissions") or []
+        return [Permission(name=x["name"], granted=bool(x.get("granted")),
+                           action="已授权" if x.get("granted") else "去授权") for x in ps]
 
     def grant(self, permission: str):
-        """模拟用户在系统设置里授予一项权限。"""
-        return pending("授予系统权限")
+        """模拟用户在系统设置里授予一项权限：Mac 推流进程下一次自查时发现并回报（hostctl.ReportPermissions）。"""
+        if self.live is None or self.os != "mac":
+            return pending("授予系统权限")
+        lv = self.live
+        assert permission in lv.perms, f"Mac 上没有这项权限：{permission}"
+        lv.perms[permission] = True
+        lv.report_permissions()
 
     def control_status(self) -> str:
         """“可被控” / “未开放控制” / “缺少权限”。"""
-        return pending("读本机被控状态")
+        if self.live is None:
+            return pending("读本机被控状态")
+        me = next(d for d in self.live.settled_devices() if d.get("is_self"))
+        label = me.get("label", "")
+        return live.LABEL_TEXT.get(label, label) if label else "可被控"
 
     def reboot(self):
         """重启，停在登录界面（Mac 开了 FileVault 时停在解锁界面）。"""
-        return pending("重启电脑")
+        # Win 停在登录界面要组网服务判定“登录界面例外”（K-05，design.md「提示条判定规则」），假系统还表达不了“在登录界面”；
+        # FileVault 的 Mac 重启后整机离线，要列表的离线行（K-02）。这两种到对应切片再接。
+        if self.live is None or self.os == "win" or self.traits.get("filevault"):
+            return pending("重启电脑")
+        self.live.reboot()
 
     def log_in(self):
         """电脑前的人在登录界面登录（Mac 开了 FileVault 时含解锁）。"""
-        return pending("本机登录")
+        if self.live is None or self.traits.get("filevault"):
+            return pending("本机登录")
+        self.live.log_in()
 
     # 设备列表与连接（R-004、R-005、R-008、R-017）
     def device_list(self) -> list[Row]:
@@ -305,6 +330,7 @@ class Fleet:
     computers: list[Computer] = field(default_factory=list)
     _net: object = field(default=None, repr=False)
     _proxy: object = field(default=None, repr=False)
+    _advanced: list = field(default_factory=list, repr=False)  # （推进时刻，秒数）
 
     def computer(self, name: str, owner: str, os: str = "win", *, ready: bool = True,
                  edition: str = "pro", filevault: bool = False, protocol: str = "1.0",
@@ -317,14 +343,18 @@ class Fleet:
         if self._net is None:
             live.build()
             self._net, self._proxy = live.FakeNet(), live.Proxy()
-        c = Computer(self, name, owner, os, ready=ready)
+        c = Computer(self, name, owner, os, ready=ready, filevault=filevault)
         c.live = live.Live(self._net, self._proxy, name, owner, os, ready)
         self.computers.append(c)
         return c
 
     def _elapsed(self, since_monotonic: float) -> float:
-        """假时钟在这段时间里被推进了多少秒（“秒数”类动作 = 实际耗时 + 假时钟推进量）。K-01 里还没人推进，为 0。"""
-        return 0.0
+        """假时钟在这段时间里被推进了多少秒（“秒数”类动作 = 实际耗时 + 假时钟推进量）。"""
+        return sum(sec for at, sec in self._advanced if at >= since_monotonic)
+
+    def _settle(self):
+        """等所有在线的电脑都应用了最新的组网状态和时钟（含到点的计时器）。"""
+        self._net.wait_acked([n.token for n in self._net.nodes.values() if n.listen])
 
     def phone(self, name: str, owner: str) -> Phone:
         return pending("在假组网里加一部 iPhone")
@@ -338,11 +368,20 @@ class Fleet:
         return pending("接受设备分享")
 
     def advance(self, seconds: float):
-        return pending("推进时钟")
+        if DRY_RUN or self._net is None:
+            return pending("推进时钟")
+        self._advanced.append((time.monotonic(), seconds))
+        self._net.advance(seconds)
+        self._settle()
 
     def idle(self, computer: Computer, hours: float, on_power: bool = True):
-        """让电脑空闲（无人操作）若干小时；驱动要核对系统的防睡眠声明（Win powercfg /requests、Mac pmset -g assertions）。"""
-        return pending("模拟电脑空闲")
+        """让电脑空闲（无人操作）若干小时；驱动要核对系统的防睡眠声明（Win powercfg /requests、Mac pmset -g assertions）。
+        假组网里核对的是组网服务回报的声明（guard.System.KeepAwake）；真机上的声明见实测 T-R016-2。"""
+        if DRY_RUN or computer.live is None:
+            return pending("模拟电脑空闲")
+        self._advanced.append((time.monotonic(), hours * 3600))
+        self._net.idle(computer.live.node, hours * 3600, on_power)
+        self._settle()
 
     def block_direct(self, computer: Computer, blocked: bool = True):
         """让这台电脑的直连打不通（模拟 UDP 41641 被挡），只能走中继。"""
