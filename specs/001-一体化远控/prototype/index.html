@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一体远控 · 可点击原型</title>
+<style>
+/* 一体远控 3a 可点击原型（specs/001-一体化远控，devflow 第 3 步）。
+   风格 A「macOS Sequoia 原生」（D-S2-8），令牌取自 docs/system/design-system/tokens.json；样张 samples.html 的主窗口在这里扩成全部页面：
+   首次向导、设备列表 + 检查器、远程控制窗口、本机设置、分享管理、被控提示条、允许连接弹窗、系统通知。
+   左下角“演示开关”切换平台、深浅色、列表加载 / 空 / 出错，并触发有人请求控制、本机被控、掉线、过期、新版本、会话断网等事件。
+   数据是举例；倒计时类的等待在演示里会标明“演示加速”。 */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI Variable Text", "Microsoft YaHei UI", sans-serif;
+  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI Variable Display", "Microsoft YaHei UI", sans-serif;
+  --spring: cubic-bezier(.32,.72,0,1);
+  --ease: cubic-bezier(.25,.1,.25,1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.45 var(--font); -webkit-font-smoothing: antialiased; background: #111; color: #1d1d1f; overflow-x: hidden; }
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* ---------- 颜色（风格 A，浅色 / 深色） ---------- */
+.desk { --accent:#0066D6; --accent-sh:rgba(0,102,214,.32); --green:#1A7F37; --orange:#9F5300; --red:#D12C22; --focus:rgba(0,122,255,.45);
+  --win: rgba(255,255,255,.72); --win-edge: rgba(0,0,0,.18); --side: rgba(236,236,240,.62); --mid: rgba(255,255,255,.55); --insp: rgba(250,250,252,.78);
+  --card:#fff; --hair: rgba(0,0,0,.1); --field: rgba(118,118,128,.12); --seg-knob:#fff; --track: rgba(120,120,128,.24);
+  --t1:#1d1d1f; --t2: rgba(60,60,67,.82); --t3: rgba(60,60,67,.72);
+  --sel:#0066D6; --sel-text:#fff; --sel-sub: rgba(255,255,255,.82); --sel-side: rgba(0,0,0,.07); --ico-bg: linear-gradient(180deg,#f7f7f9,#e9e9ee); --st-bg: rgba(118,118,128,.1); --btn2:#fff; --glow: rgba(0,122,255,.45);
+  --hud: rgba(246,246,248,.82); --skel: rgba(0,0,0,.06); --skel-hi: rgba(0,0,0,.02);
+  --tint-orange: rgba(255,149,0,.1); --tint-red: rgba(255,59,48,.08); --tint-blue: rgba(0,122,255,.08); --tint-green: rgba(52,199,89,.1); }
+.desk.dark { --accent:#0066D6; --accent-sh:rgba(10,132,255,.35); --green:#30D158; --orange:#FF9F0A; --red:#FF6961; --focus:rgba(10,132,255,.55);
+  --win: rgba(30,30,32,.7); --win-edge: rgba(255,255,255,.14); --side: rgba(40,40,44,.55); --mid: rgba(28,28,30,.55); --insp: rgba(34,34,36,.72);
+  --card: rgba(255,255,255,.06); --hair: rgba(255,255,255,.1); --field: rgba(118,118,128,.24); --seg-knob: rgba(99,99,102,.9); --track: rgba(120,120,128,.36);
+  --t1:#f5f5f7; --t2: rgba(235,235,245,.7); --t3: rgba(235,235,245,.56);
+  --sel-side: rgba(255,255,255,.1); --ico-bg: linear-gradient(180deg,#3a3a3e,#2a2a2e); --st-bg: rgba(118,118,128,.2); --btn2: rgba(255,255,255,.1); --glow: rgba(10,132,255,.55);
+  --hud: rgba(44,44,48,.86); --skel: rgba(255,255,255,.07); --skel-hi: rgba(255,255,255,.03);
+  --tint-orange: rgba(255,159,10,.12); --tint-red: rgba(255,105,97,.1); --tint-blue: rgba(10,132,255,.14); --tint-green: rgba(48,209,88,.12); }
+
+/* ---------- 桌面壁纸（系统桌面，不是产品界面） ---------- */
+.desk { position: relative; min-height: 100vh; display: grid; place-items: center; padding: 64px 24px 72px; overflow: hidden; color: var(--t1); }
+.wall { position: absolute; inset: -10%; z-index: 0; background: linear-gradient(160deg, #9ec5ff 0%, #c9b8ff 45%, #ffd2b8 100%); }
+.dark .wall { background: linear-gradient(160deg, #0b1c48 0%, #2a1650 50%, #4a1d3a 100%); }
+.blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .9; animation: drift 22s ease-in-out infinite alternate; }
+.blob:nth-child(1) { width: 60%; height: 60%; left: -5%; top: 0; background: #6aa8ff; }
+.blob:nth-child(2) { width: 50%; height: 55%; right: -5%; top: 25%; background: #ff9fd0; animation-duration: 28s; animation-delay: -6s; }
+.blob:nth-child(3) { width: 45%; height: 45%; left: 30%; bottom: -10%; background: #ffc98a; animation-duration: 34s; animation-delay: -12s; }
+.dark .blob { opacity: .45; }
+@keyframes drift { 50% { transform: translate(6%, -4%) scale(1.12); } 100% { transform: translate(-5%, 5%) scale(.95); } }
+.menubar { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: 26px; display: flex; align-items: center; gap: 18px; padding: 0 16px; font-size: 12.5px; color: #1d1d1f;
+  background: rgba(255,255,255,.35); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); }
+.dark .menubar { color: #f5f5f7; background: rgba(20,20,24,.35); }
+.menubar b { font-weight: 600; } .menubar .r { margin-left: auto; opacity: .8; }
+
+/* ---------- 窗口 ---------- */
+.window { position: relative; z-index: 1; width: min(1180px, 100%); height: min(720px, calc(100vh - 136px)); min-height: 580px; display: grid; grid-template-columns: 220px minmax(0, 1fr); border-radius: 14px; overflow: hidden; isolation: isolate;
+  background: var(--win); box-shadow: 0 0 0 .5px var(--win-edge), 0 30px 80px rgba(0,0,0,.45), 0 10px 24px rgba(0,0,0,.25);
+  backdrop-filter: blur(50px) saturate(190%); -webkit-backdrop-filter: blur(50px) saturate(190%); animation: winIn .9s var(--spring) both; }
+@keyframes winIn { from { opacity: 0; transform: translateY(18px) scale(.965); } }
+
+.side { background: var(--side); backdrop-filter: blur(40px) saturate(190%); -webkit-backdrop-filter: blur(40px) saturate(190%); border-right: .5px solid var(--hair); padding: 12px 10px; display: flex; flex-direction: column; min-height: 0; }
+.lights { display: flex; gap: 8px; padding: 6px 8px 18px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.18); }
+.lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.side h6 { margin: 10px 10px 4px; font-size: 11px; font-weight: 600; color: var(--t3); }
+.nav { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.nav button { position: relative; z-index: 1; display: flex; align-items: center; gap: 9px; border: 0; background: none; text-align: left; padding: 6px 10px; border-radius: 7px; cursor: pointer; color: var(--t1); font-size: 13px; }
+.nav button svg { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.nav button .badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.nav .pill { position: absolute; left: 0; right: 0; border-radius: 7px; background: var(--sel-side); transition: top .5s var(--spring), height .5s var(--spring); }
+.me { margin-top: auto; padding: 12px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--hair); }
+.me .n { font-weight: 600; font-size: 13px; }
+.me .s { color: var(--t2); font-size: 11.5px; margin: 2px 0 10px; }
+.me .warn { color: var(--orange); font-size: 11.5px; margin-top: 8px; }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.sw { width: 38px; height: 22px; border-radius: 11px; background: var(--track); position: relative; border: 0; cursor: pointer; transition: background .35s var(--ease); flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.25), 0 0 0 .5px rgba(0,0,0,.06); transition: transform .45s var(--spring), width .2s var(--ease); }
+.sw:active::after { width: 22px; }
+.sw[aria-checked="true"] { background: var(--green); }
+.sw[aria-checked="true"]::after { transform: translateX(16px); }
+.sw[aria-checked="true"]:active::after { transform: translateX(12px); }
+.sw[disabled] { opacity: .45; cursor: not-allowed; }
+
+.view { min-width: 0; min-height: 0; display: grid; }
+.view.devices { grid-template-columns: minmax(300px, 1fr) 360px; }
+
+/* 中栏：设备列表 */
+.mid { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--mid); }
+.bar { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; }
+.bar h1 { margin: 0; font: 600 22px/1.1 var(--font-d); letter-spacing: -.01em; flex: 1; }
+.search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--field); color: var(--t3); width: 180px; }
+.search input { border: 0; background: none; outline: 0; width: 100%; font-size: 12.5px; color: var(--t1); }
+.search:focus-within { box-shadow: 0 0 0 3px var(--focus); }
+.seg { display: inline-flex; position: relative; padding: 2px; border-radius: 8px; background: var(--field); margin: 0 18px 10px; align-self: flex-start; }
+.seg button { position: relative; z-index: 1; border: 0; background: none; padding: 3px 12px; font-size: 12px; cursor: pointer; color: var(--t1); border-radius: 6px; }
+.seg .knob { position: absolute; top: 2px; bottom: 2px; border-radius: 6px; background: var(--seg-knob); box-shadow: 0 1px 3px rgba(0,0,0,.14), 0 0 0 .5px rgba(0,0,0,.05); transition: left .45s var(--spring), width .45s var(--spring); }
+.list { position: relative; flex: 1; overflow: auto; padding: 0 12px 16px; }
+.grp { font-size: 11.5px; font-weight: 600; color: var(--t3); padding: 12px 8px 6px; }
+.rows { position: relative; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--hair); overflow: hidden; }
+.selbg { position: absolute; left: 4px; right: 4px; border-radius: 9px; background: var(--sel); transition: top .55s var(--spring), height .55s var(--spring), opacity .3s; z-index: 0; opacity: 0; }
+.row { position: relative; z-index: 1; display: grid; grid-template-columns: 38px minmax(0,1fr) auto 12px; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; color: var(--t1);
+  opacity: 0; transform: translateY(8px); animation: rowIn .7s var(--spring) forwards; }
+@keyframes rowIn { to { opacity: 1; transform: none; } }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 64px; right: 14px; height: .5px; background: var(--hair); }
+.row.on { color: var(--sel-text); }
+.row.on .sub, .row.on .chev { color: var(--sel-sub); }
+.row .ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: var(--ico-bg); transition: transform .4s var(--spring); color: var(--t1); }
+.row:hover .ico { transform: scale(1.06); }
+.row .ico svg { width: 26px; height: 26px; }
+.row .nm { font-weight: 590; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .nm em { font-style: normal; font-size: 11px; font-weight: 500; margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: var(--st-bg); color: var(--t2); }
+.row.on .nm em { background: rgba(255,255,255,.22); color: #fff; }
+.row .sub { color: var(--t2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.dim .nm, .row.dim .ico { opacity: .45; }
+.chev { color: var(--t3); }
+
+/* 状态 */
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; padding: 3px 9px 3px 7px; border-radius: 99px; background: var(--st-bg); color: var(--t2); white-space: nowrap; }
+.st i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; position: relative; flex: none; }
+.st.direct, .st.ok { color: var(--green); } .st.relay, .st.warn { color: var(--orange); } .st.err { color: var(--red); } .st.busy { color: var(--accent); }
+.st.direct i::after, .st.busy i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: breathe 2.4s var(--ease) infinite; }
+@keyframes breathe { 0% { transform: scale(1); opacity: .6; } 70%,100% { transform: scale(2.8); opacity: 0; } }
+.row.on .st { background: rgba(255,255,255,.22); color: #fff; }
+
+/* 加载 / 空 / 出错 */
+.skel { display: grid; grid-template-columns: 38px 1fr 80px; gap: 12px; align-items: center; padding: 12px 14px; }
+.skel span { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--skel) 0%, var(--skel-hi) 50%, var(--skel) 100%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+.skel span:first-child { height: 38px; border-radius: 10px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.empty { margin: 40px auto; max-width: 380px; text-align: center; color: var(--t2); }
+.empty svg { width: 54px; height: 54px; color: var(--t3); }
+.empty h3 { margin: 10px 0 6px; font: 600 16px/1.3 var(--font-d); color: var(--t1); }
+.empty p { margin: 0 0 14px; line-height: 1.6; }
+
+/* 右栏：检查器 */
+.insp { position: relative; border-left: .5px solid var(--hair); background: var(--insp); display: flex; flex-direction: column; padding: 18px 20px; overflow: auto; min-height: 0; }
+.hero { position: relative; height: 172px; flex: none; display: grid; place-items: center; perspective: 900px; }
+.hero .dev { width: 214px; transform-style: preserve-3d; transition: transform .6s var(--spring); filter: drop-shadow(0 22px 26px rgba(0,0,0,.28)); }
+.hero .dev svg { width: 100%; height: auto; display: block; }
+.hero .glow { position: absolute; width: 220px; height: 120px; border-radius: 50%; filter: blur(40px); opacity: .55; background: var(--glow); top: 34px; transition: background .6s; }
+.swap { animation: swap .6s var(--spring); }
+@keyframes swap { from { opacity: 0; transform: translateY(10px) scale(.97); filter: blur(6px); } }
+.insp h2 { margin: 6px 0 2px; font: 600 19px/1.2 var(--font-d); letter-spacing: -.01em; text-align: center; }
+.insp .meta { text-align: center; color: var(--t2); font-size: 12px; }
+.insp .center { display: flex; justify-content: center; margin-top: 8px; }
+.path { margin: 14px 0 4px; height: 74px; position: relative; flex: none; }
+.path svg { width: 100%; height: 100%; overflow: visible; }
+.path .ep { font-size: 10.5px; fill: var(--t2); }
+.flow { stroke-dasharray: 2 9; stroke-linecap: round; animation: flow 1s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -11; } }
+.hop { transform-box: fill-box; transform-origin: center; animation: hop 1.6s var(--ease) infinite; }
+@keyframes hop { 50% { transform: scale(1.18); } }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
+.stat { padding: 10px 12px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--hair); }
+.stat b { display: block; font: 600 20px/1.1 var(--font-d); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.stat small { color: var(--t2); font-size: 11px; }
+.spark { height: 40px; margin-top: 10px; width: 100%; }
+.spark path.l { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 400; stroke-dashoffset: 400; animation: draw 1.4s var(--spring) .15s forwards; }
+.spark path.a { fill: url(#sg); opacity: 0; animation: fade .8s .6s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } } @keyframes fade { to { opacity: 1; } }
+.note { color: var(--t2); font-size: 12px; margin-top: 12px; line-height: 1.6; }
+.callout { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 12px; line-height: 1.6; background: var(--tint-blue); color: var(--t1); }
+.callout.orange { background: var(--tint-orange); } .callout.red { background: var(--tint-red); } .callout.green { background: var(--tint-green); }
+.callout b { display: block; margin-bottom: 2px; }
+.callout ol { margin: 4px 0 0; padding-left: 18px; } .callout li { margin: 3px 0; }
+.waitbar { height: 4px; border-radius: 2px; background: var(--field); overflow: hidden; margin-top: 8px; }
+.waitbar i { display: block; height: 100%; background: var(--accent); width: 100%; transition: width 1s linear; }
+.cta { margin-top: auto; padding-top: 14px; display: flex; gap: 8px; align-items: center; position: relative; }
+
+/* 按钮 */
+.btn { position: relative; height: 34px; padding: 0 16px; border-radius: 10px; border: 0; cursor: pointer; font-weight: 590; font-size: 13px; background: var(--btn2); color: var(--t1); box-shadow: 0 0 0 .5px var(--hair); white-space: nowrap;
+  transition: transform .3s var(--spring), background .25s, border-radius .5s var(--spring); display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.btn:active { transform: scale(.96); }
+.btn.pri { background: var(--accent); color: #fff; box-shadow: 0 6px 16px var(--accent-sh); overflow: hidden; }
+.cta .btn.pri { flex: 1; }
+.btn.pri::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.22), transparent 55%); pointer-events: none; }
+.btn.danger { color: var(--red); } .btn.danger-solid { background: #D12C22; color: #fff; box-shadow: none; }
+.btn.text { background: none; box-shadow: none; color: var(--accent); padding: 0 6px; }
+.btn.sm { height: 28px; padding: 0 12px; font-size: 12px; border-radius: 8px; }
+.btn[disabled] { opacity: .4; cursor: not-allowed; }
+.btn:focus-visible, .row:focus-visible, .nav button:focus-visible, .seg button:focus-visible, .sw:focus-visible, .chk:focus-within, .pin input:focus-visible, select:focus-visible, .lnk:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.btn.loading { flex: 0 0 34px !important; width: 34px; padding: 0; border-radius: 17px; color: transparent !important; }
+.ring { position: absolute; inset: 7px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .7s linear infinite; opacity: 0; }
+.btn:not(.pri) .ring { border-color: var(--hair); border-top-color: var(--accent); }
+.btn.loading .ring { opacity: 1; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.lnk { color: var(--accent); text-decoration: none; cursor: pointer; border: 0; background: none; padding: 0; }
+.lnk:hover { text-decoration: underline; }
+
+/* 弹出菜单 */
+.menu { position: absolute; z-index: 30; min-width: 220px; padding: 5px; border-radius: 10px; background: var(--hud); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: 0 0 0 .5px var(--hair), 0 12px 32px rgba(0,0,0,.22); animation: pop .3s var(--spring); }
+@keyframes pop { from { opacity: 0; transform: scale(.96) translateY(4px); } }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--t1); }
+.menu button:hover, .menu button:focus-visible { background: var(--accent); color: #fff; outline: 0; }
+.menu button small { display: block; color: var(--t2); font-size: 11px; }
+.menu button:hover small { color: rgba(255,255,255,.8); }
+.menu hr { border: 0; height: .5px; background: var(--hair); margin: 4px 6px; }
+
+/* 整页视图（分享管理、本机设置） */
+.page { overflow: auto; background: var(--mid); padding: 0 0 32px; min-height: 0; }
+.page .bar { position: sticky; top: 0; z-index: 2; background: var(--mid); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); }
+.page .inner { max-width: 680px; margin: 0 auto; padding: 0 24px; }
+.page .lead { color: var(--t2); margin: 0 0 6px; line-height: 1.6; }
+.sect { margin-top: 18px; }
+.sect > h3 { margin: 0 0 6px 4px; font-size: 11.5px; font-weight: 600; color: var(--t3); }
+.sect > .foot { margin: 6px 4px 0; color: var(--t2); font-size: 11.5px; line-height: 1.55; }
+.grp-card { border-radius: 12px; background: var(--card); box-shadow: 0 0 0 .5px var(--hair); overflow: hidden; }
+.li { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 44px; }
+.li + .li::before { content: ""; position: absolute; top: 0; left: 14px; right: 0; height: .5px; background: var(--hair); }
+.li .grow { flex: 1; min-width: 0; }
+.li .t { font-size: 13px; }
+.li .d { color: var(--t2); font-size: 11.5px; line-height: 1.5; }
+.li .ic { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: #fff; flex: none; }
+.li .ic svg { width: 16px; height: 16px; }
+.li .ic.blue { background: #0A84FF; } .li .ic.green { background: #34C759; } .li .ic.orange { background: #FF9500; } .li .ic.gray { background: #8E8E93; } .li .ic.purple { background: #AF52DE; } .li .ic.red { background: #FF3B30; }
+.li select { height: 26px; border-radius: 7px; border: 0; background: var(--field); padding: 0 8px; font-size: 12.5px; color: var(--t1); }
+.li input[type=range] { width: 150px; accent-color: var(--accent); }
+.av { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 13px; flex: none; }
+.perm-ok { color: var(--green); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; animation: popin .45s var(--spring); }
+@keyframes popin { from { transform: scale(.6); opacity: 0; } }
+table.hist { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.hist th { text-align: left; font-weight: 600; color: var(--t3); font-size: 11.5px; padding: 8px 14px; border-bottom: .5px solid var(--hair); }
+table.hist td { padding: 9px 14px; border-bottom: .5px solid var(--hair); }
+table.hist tr:last-child td { border-bottom: 0; }
+.pin { display: flex; gap: 8px; align-items: center; }
+.pin input { width: 120px; height: 28px; border-radius: 8px; border: 0; background: var(--field); padding: 0 10px; font-size: 15px; letter-spacing: .3em; font-variant-numeric: tabular-nums; color: var(--t1); outline: 0; }
+.pin input.bad { box-shadow: 0 0 0 2px var(--red); animation: shake .4s var(--ease); }
+@keyframes shake { 20%,60% { transform: translateX(-6px); } 40%,80% { transform: translateX(6px); } }
+.msg-err { color: var(--red); font-size: 11.5px; margin-top: 4px; } .msg-ok { color: var(--green); font-size: 11.5px; margin-top: 4px; }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 12.5px; padding: 12px 14px; }
+.kv dt { color: var(--t2); } .kv dd { margin: 0; word-break: break-all; }
+.mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12px; }
+
+/* 窗口内的弹层（确认、兜底远程桌面结果） */
+.scrim { position: absolute; inset: 0; z-index: 40; background: rgba(0,0,0,.18); display: grid; place-items: start center; padding-top: 0; animation: fade .25s forwards; opacity: 0; }
+.dialog { width: min(420px, calc(100% - 40px)); margin-top: 0; padding: 20px 20px 16px; border-radius: 0 0 14px 14px; background: var(--hud); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
+  box-shadow: 0 0 0 .5px var(--hair), 0 20px 50px rgba(0,0,0,.3); animation: sheet .5s var(--spring); }
+@keyframes sheet { from { transform: translateY(-100%); } }
+.dialog h4 { margin: 0 0 6px; font: 600 16px/1.3 var(--font-d); }
+.dialog p { margin: 0 0 10px; color: var(--t2); line-height: 1.6; }
+.dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+/* 远程控制窗口：从设备渲染图放大到整个窗口 */
+.stream { position: absolute; inset: 0; z-index: 20; background: #000; border-radius: 14px; overflow: hidden; pointer-events: none; opacity: 0; transform-origin: 0 0; }
+.stream.live { pointer-events: auto; opacity: 1; transform: none !important; transition: transform .75s var(--spring), opacity .25s, border-radius .75s var(--spring); }
+.stream.closing { transition: transform .6s var(--spring), opacity .45s .15s; }
+.remote { position: absolute; inset: 0; background: radial-gradient(120% 90% at 20% 10%, #3a6df0, transparent 60%), radial-gradient(90% 80% at 90% 90%, #b04cf0, transparent 60%), #0d1440; transition: filter .4s; }
+.remote.d2 { background: radial-gradient(120% 90% at 80% 20%, #1fb58f, transparent 60%), radial-gradient(90% 80% at 10% 90%, #f0a14c, transparent 60%), #0b2a26; }
+.rwin { position: absolute; border-radius: 10px; background: rgba(255,255,255,.92); box-shadow: 0 20px 50px rgba(0,0,0,.4); overflow: hidden; color: #1d1d1f; }
+.rwin::before { content: ""; display: block; height: 26px; background: #ececec; border-bottom: 1px solid #ddd; }
+.rwin .ln { height: 8px; border-radius: 4px; background: #e2e2e6; margin: 10px 14px; }
+.rwin .txt { margin: 10px 14px; font-size: 12px; }
+.rlabel { position: absolute; right: 16px; bottom: 14px; color: rgba(255,255,255,.7); font-size: 11.5px; }
+.rbar { position: absolute; left: 50%; top: 12px; transform: translate(-50%, -70px); display: flex; gap: 8px; align-items: center; padding: 6px 8px 6px 14px; border-radius: 14px; color: #fff; font-size: 12.5px; white-space: nowrap;
+  background: rgba(30,30,32,.6); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 0 0 .5px rgba(255,255,255,.18), 0 10px 30px rgba(0,0,0,.4); transition: transform .7s var(--spring) .35s; z-index: 3; }
+.stream.live .rbar { transform: translate(-50%, 0); }
+.rbar .btn { height: 28px; padding: 0 12px; font-size: 12px; background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
+.rbar .btn.stop { background: #D12C22; }
+.rbar .st { background: rgba(255,255,255,.14); }
+.rbar .st.direct { color: #30D158; } .rbar .st.relay { color: #FF9F0A; } .rbar .st.warn { color: #FF9F0A; }
+.rbar .clip { opacity: .75; font-size: 11.5px; }
+.rpop { position: absolute; z-index: 4; top: 56px; left: 50%; transform: translateX(-50%); width: 300px; padding: 14px; border-radius: 14px; color: #fff; background: rgba(30,30,32,.78); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); box-shadow: 0 0 0 .5px rgba(255,255,255,.18), 0 20px 40px rgba(0,0,0,.4); animation: pop .3s var(--spring); }
+.rpop h5 { margin: 0 0 10px; font-size: 13px; }
+.rpop label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; font-size: 12.5px; }
+.rpop select { background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 7px; height: 26px; padding: 0 6px; }
+.rpop select option { color: #1d1d1f; }
+.rpop input[type=range] { width: 140px; accent-color: #0A84FF; }
+.rpop .hint { color: rgba(255,255,255,.65); font-size: 11.5px; margin-top: 8px; line-height: 1.5; }
+.toast { position: absolute; z-index: 5; left: 50%; bottom: 22px; transform: translate(-50%, 30px); opacity: 0; padding: 9px 16px; border-radius: 12px; color: #fff; font-size: 12.5px; background: rgba(30,30,32,.72); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); transition: transform .6s var(--spring), opacity .4s; pointer-events: none; white-space: nowrap; }
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+.over { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: rgba(0,0,0,.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; text-align: center; animation: fade .3s forwards; opacity: 0; }
+.over .box { max-width: 380px; }
+.over h3 { margin: 12px 0 6px; font: 600 18px/1.3 var(--font-d); }
+.over p { margin: 0 0 14px; color: rgba(255,255,255,.8); line-height: 1.6; }
+.bigspin { width: 34px; height: 34px; margin: 0 auto; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: spin .8s linear infinite; }
+
+/* 首次向导（整窗） */
+.wiz { position: absolute; inset: 0; z-index: 30; display: grid; grid-template-columns: 300px 1fr; background: var(--win); backdrop-filter: blur(50px) saturate(190%); -webkit-backdrop-filter: blur(50px) saturate(190%); animation: fade .3s forwards; opacity: 0; }
+.wiz-side { background: var(--side); border-right: .5px solid var(--hair); padding: 12px 22px; display: flex; flex-direction: column; }
+.wiz-side .logo { display: flex; align-items: center; gap: 10px; margin: 18px 0 26px; }
+.wiz-side .logo i { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(150deg,#3b8cff,#7a5cff); display: grid; place-items: center; color: #fff; font-style: normal; font-weight: 700; }
+.wiz-side .logo b { font: 600 17px/1.2 var(--font-d); }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { display: flex; gap: 10px; align-items: center; padding: 8px 0; color: var(--t2); }
+.steps li i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11.5px; font-weight: 600; box-shadow: inset 0 0 0 1.2px var(--t3); }
+.steps li.now { color: var(--t1); font-weight: 600; } .steps li.now i { background: var(--accent); color: #fff; box-shadow: none; }
+.steps li.done i { background: var(--green); color: #fff; box-shadow: none; }
+.wiz-main { padding: 48px 56px 28px; display: flex; flex-direction: column; overflow: auto; }
+.wiz-main h2 { margin: 0 0 8px; font: 600 26px/1.2 var(--font-d); letter-spacing: -.015em; }
+.wiz-main .lead { color: var(--t2); line-height: 1.65; max-width: 520px; margin: 0 0 20px; }
+.wiz-main .acts { margin-top: auto; padding-top: 20px; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+.wiz-main .acts .skip { margin-right: auto; }
+.wiz-card { max-width: 520px; }
+
+/* 桌面级元素：被控提示条、允许连接弹窗、系统通知 */
+.banner { position: absolute; z-index: 60; left: 50%; top: 36px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 7px 8px 7px 14px; border-radius: 999px; color: #fff; font-size: 12.5px; white-space: nowrap;
+  background: rgba(0,82,180,.86); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); box-shadow: 0 0 0 .5px rgba(255,255,255,.25), 0 12px 30px rgba(0,0,0,.35); animation: drop .6s var(--spring); }
+@keyframes drop { from { transform: translate(-50%, -60px); opacity: 0; } }
+.banner .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; position: relative; } .banner .dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #fff; animation: breathe 2.4s var(--ease) infinite; }
+.banner .tm { opacity: .8; font-variant-numeric: tabular-nums; }
+.banner .btn { height: 26px; padding: 0 12px; font-size: 12px; border-radius: 13px; background: #fff; color: #0052B4; box-shadow: none; }
+.ask { position: absolute; z-index: 61; left: 50%; top: 36px; transform: translateX(-50%); width: 400px; padding: 16px 16px 12px; border-radius: 16px; background: var(--hud); color: var(--t1);
+  backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%); box-shadow: 0 0 0 .5px var(--hair), 0 24px 60px rgba(0,0,0,.35); animation: drop .6s var(--spring); }
+.ask .top { display: flex; gap: 12px; align-items: center; }
+.ask h4 { margin: 0; font: 600 15px/1.3 var(--font-d); }
+.ask p { margin: 2px 0 0; color: var(--t2); font-size: 12px; line-height: 1.5; }
+.ask .chk { display: flex; gap: 8px; align-items: center; margin: 12px 0 0; font-size: 12.5px; cursor: pointer; border-radius: 6px; }
+.ask .chk input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+.ask .acts { display: flex; gap: 8px; margin-top: 12px; } .ask .acts .btn { flex: 1; }
+.ask .q { margin-top: 10px; font-size: 11.5px; color: var(--t2); }
+.ask .cd { display: flex; justify-content: space-between; color: var(--t2); font-size: 11.5px; margin-top: 10px; }
+.notifs { position: absolute; z-index: 62; right: 16px; top: 36px; display: flex; flex-direction: column; gap: 10px; width: 340px; }
+.ntf { display: flex; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--hud); color: var(--t1); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
+  box-shadow: 0 0 0 .5px var(--hair), 0 14px 36px rgba(0,0,0,.25); animation: slidein .6s var(--spring); font-size: 12.5px; }
+@keyframes slidein { from { transform: translateX(380px); } }
+.ntf .ai { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(150deg,#3b8cff,#7a5cff); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+.ntf b { display: block; } .ntf .tx { color: var(--t2); line-height: 1.5; } .ntf .ac { margin-top: 6px; display: flex; gap: 12px; }
+.ntf .x { margin-left: auto; align-self: flex-start; border: 0; background: none; color: var(--t3); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
+
+/* 演示开关（原型外框，不是产品界面） */
+.demo { position: fixed; z-index: 100; left: 14px; bottom: 14px; width: 288px; max-height: calc(100vh - 28px); overflow: auto; border-radius: 14px; color: #f5f5f7; font-size: 12px;
+  background: rgba(24,24,28,.82); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); box-shadow: 0 0 0 .5px rgba(255,255,255,.16), 0 16px 40px rgba(0,0,0,.45); }
+.demo summary { cursor: pointer; padding: 10px 14px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+.demo summary::after { content: "收起"; opacity: .6; font-weight: 400; } .demo:not([open]) summary::after { content: "展开"; }
+.demo .bd { padding: 0 14px 12px; }
+.demo h6 { margin: 10px 0 5px; font-size: 11px; color: rgba(255,255,255,.6); font-weight: 600; }
+.demo .opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.demo button { border: 0; border-radius: 7px; padding: 4px 9px; background: rgba(255,255,255,.12); color: #fff; cursor: pointer; font-size: 11.5px; }
+.demo button[aria-pressed="true"] { background: #fff; color: #1d1d1f; }
+.demo button:focus-visible { outline: 2px solid #4da3ff; outline-offset: 1px; }
+.demo p { margin: 8px 0 0; color: rgba(255,255,255,.6); line-height: 1.5; }
+
+@media (max-width: 1100px) { .view.devices { grid-template-columns: minmax(280px, 1fr) 320px; } }
+@media (max-width: 980px) { .window { grid-template-columns: 64px minmax(0,1fr); } .side h6, .nav button span:not(.badge), .me { display: none; } .nav button .badge { position: absolute; left: 22px; top: 1px; min-width: 14px; height: 14px; padding: 0 3px; font-size: 9.5px; } .wiz { grid-template-columns: 1fr; } .wiz-side { display: none; } }
+@media (max-width: 760px) { .window { height: auto; min-height: 0; } .view.devices { grid-template-columns: 1fr; } .insp { border-left: 0; border-top: .5px solid var(--hair); }
+  .wiz-main { padding: 28px 22px; } .notifs { width: calc(100% - 32px); } .ask { width: calc(100% - 32px); } .demo { width: calc(100% - 28px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } .row { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="desk" id="desk">
+  <div class="wall" id="wall"><div class="blob"></div><div class="blob"></div><div class="blob"></div></div>
+  <div class="menubar" aria-hidden="true"><b>一体远控</b><span>文件</span><span>编辑</span><span>窗口</span><span class="r" id="clock">周二 14:03</span></div>
+
+  <div class="window" id="win">
+    <aside class="side">
+      <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h6>一体远控</h6>
+      <nav class="nav" id="nav" aria-label="主导航">
+        <div class="pill" id="navpill"></div>
+        <button data-view="devices" class="cur"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.5"/><path d="M5.5 14h5M8 11v3"/></svg><span>设备</span></button>
+        <button data-view="shares"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5" cy="5.5" r="2.2"/><circle cx="11.5" cy="6.5" r="1.8"/><path d="M1.5 13c.4-2.4 1.8-3.6 3.5-3.6S8.1 10.6 8.5 13M9.5 12.5c.3-1.6 1.1-2.5 2-2.5s1.8.9 2 2.5"/></svg><span>分享管理</span></button>
+        <button data-view="settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg><span>本机设置</span><span class="badge" id="setbadge" hidden>1</span></button>
+      </nav>
+      <div class="me" id="me"></div>
+    </aside>
+    <div class="view" id="view"></div>
+
+    <div class="stream" id="stream" aria-hidden="true" role="region" aria-label="远程控制窗口">
+      <div class="remote" id="remote"></div>
+      <div class="rbar" id="rbar"></div>
+      <div id="rpop"></div>
+      <div id="rover"></div>
+      <div class="toast" id="stoast"></div>
+    </div>
+    <div id="modal"></div>
+    <div id="wiz"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <div id="banner"></div>
+  <div id="ask"></div>
+  <div class="notifs" id="notifs" aria-live="polite"></div>
+</div>
+
+<details class="demo" id="demo" open>
+  <summary>演示开关</summary>
+  <div class="bd">
+    <h6>本机系统和外观</h6>
+    <div class="opts" data-k="platform"><button data-v="win">Windows</button><button data-v="mac">macOS</button></div>
+    <div class="opts" data-k="dark" style="margin-top:4px"><button data-v="0">浅色</button><button data-v="1">深色</button></div>
+    <h6>设备列表的数据</h6>
+    <div class="opts" data-k="listState"><button data-v="ok">正常</button><button data-v="loading">加载中</button><button data-v="empty">空</button><button data-v="error">出错</button></div>
+    <h6>分享来的电脑，对方会</h6>
+    <div class="opts" data-k="react"><button data-v="allow">点允许</button><button data-v="deny">点拒绝</button><button data-v="none">不理（60 秒）</button></div>
+    <h6>首次向导</h6>
+    <div class="opts">
+      <button data-act="wizard">重新打开向导</button>
+      <button data-act="wizardTs">装着官方 Tailscale 时</button>
+      <button data-act="wizardFail">登录失败时</button>
+    </div>
+    <h6>别人对这台电脑做的事</h6>
+    <div class="opts">
+      <button data-act="ask1">王芳请求控制</button>
+      <button data-act="ask2">两人先后请求</button>
+      <button data-act="controlled">李华正在控制本机</button>
+    </div>
+    <h6>系统通知</h6>
+    <div class="opts">
+      <button data-act="nOffline">电脑掉线</button>
+      <button data-act="nExpire">登录快过期</button>
+      <button data-act="nUpdate">有新版本</button>
+    </div>
+    <h6>远程控制中（先连上一台）</h6>
+    <div class="opts">
+      <button data-act="netBlip">断网 20 秒后恢复</button>
+      <button data-act="netDead">断网超过 60 秒</button>
+    </div>
+    <p>灰色的“演示开关”、桌面和顶部菜单栏不是产品界面。等待类的动作在演示里加速。“正在控制这台电脑”的提示条只画在被控电脑的屏幕上，不会出现在推给对方的画面里，对方也关不掉。</p>
+  </div>
+</details>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="scr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4c86ff"/><stop offset=".55" stop-color="#9b6bff"/><stop offset="1" stop-color="#ff8ac2"/></linearGradient>
+  <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f2f4"/><stop offset="1" stop-color="#c9c9cf"/></linearGradient>
+  <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A84FF" stop-opacity=".28"/><stop offset="1" stop-color="#0A84FF" stop-opacity="0"/></linearGradient>
+</defs></svg>
+
+<script>
+(function () {
+  'use strict';
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function later(ms, f) { return setTimeout(f, reduce ? Math.min(ms, 50) : ms); }
+
+  /* ---------------- 假数据 ----------------
+     视角：李明，本机“书房电脑”。分组和文字按 spec.md R-004、R-008、R-009、R-011、R-017 与术语表。 */
+  var ME = { person: '李明', account: 'liming@example.com', ip: '100.81.4.12', expireDays: 12 };
+  var S = {
+    platform: 'win', dark: false, listState: 'ok', react: 'allow', view: 'devices', filter: 'all', q: '', cur: 'office',
+    allow: true, perms: { win: { '防火墙放行': true }, mac: { '屏幕录制': true, '辅助功能': true } },
+    noSleep: true, fallback: false, quality: { res: '1920×1080', fps: 60, mbps: 20 },
+    paired: [{ name: '李明的 iPhone', at: '2026-12-01' }],
+    shares: [
+      { who: '王芳', dev: '王芳的笔记本', state: '已接受', always: true, color: '#FF9500' },
+      { who: '张伟', dev: '', state: '等对方接受', always: false, color: '#34C759' }
+    ],
+    controlledBy: null, askQueue: [], updateTo: null, session: null
+  };
+  var DEV = [
+    { id: 'self', g: 'mine', name: '书房电脑', self: true, kind: 'pc', st: 'self' },
+    { id: 'office', g: 'mine', name: '办公室电脑', os: 'macOS 15.4', osk: 'mac', ver: '0.1.0', kind: 'imac', st: 'direct', lat: 12, fps: 60, mbps: 24, displays: 2, fb: true,
+      note: '点对点直连，经你家宽带的 IPv6，不经过任何中转服务器。' },
+    { id: 'mbp', g: 'mine', name: 'MacBook Pro（家）', os: 'macOS 15.4', osk: 'mac', ver: '0.1.0', kind: 'laptop', st: 'relay', lat: 86, fps: 60, mbps: 9, displays: 1, fb: true,
+      note: '现在经东京的中继转发，画面可能卡顿。点「查看原因」逐项排查。' },
+    { id: 'mini', g: 'mine', name: '客厅 Mac mini', os: 'macOS 15.2', osk: 'mac', ver: '0.1.0', kind: 'mini', st: 'err', fb: true,
+      note: '推流服务 5 分钟内连续 3 次退出，已停止自动重启。远程重启通常能恢复；还不行就用兜底远程桌面进去看看。' },
+    { id: 'living', g: 'mine', name: '客厅电脑', os: 'Windows 11 专业版', osk: 'winpro', ver: '0.1.0', kind: 'pc', st: 'closed', fb: false,
+      note: '这台电脑没打开「允许被控」，别人看得到它但连不了。要连就到那台电脑上，在侧栏或本机设置里打开「允许被控」。' },
+    { id: 'imac', g: 'mine', name: '卧室 iMac', os: 'macOS 15.1', osk: 'mac', ver: '0.1.0', kind: 'imac', st: 'waitlogin', fb: true,
+      note: '这台 Mac 重启后还没人登录。Mac 要有人在电脑前登录一次，登录后 30 秒内就能连。' },
+    { id: 'air', g: 'mine', name: '工作室 MacBook Air', os: 'macOS 15.3', osk: 'mac', ver: '0.1.0', kind: 'laptop', st: 'off', ago: '2 小时前在线', filevault: true, fb: true,
+      note: '开了 FileVault 的 Mac 重启后需要本机解锁。解锁之前它连不上组网，所以显示离线。请家人在电脑前输入开机密码。' },
+    { id: 'old', g: 'mine', name: '书房旧笔记本', os: 'Windows 11 家庭版', osk: 'winhome', ver: '0.1.0', kind: 'laptop', st: 'off', ago: '3 天前在线', fb: false,
+      note: '离线超过 10 分钟时，你的其他电脑会收到提醒。它重新上线后会自动出现在这里。' },
+    { id: 'tower', g: 'mine', name: '储藏室旧台式机', os: 'Windows 10 专业版', osk: 'winpro', ver: '0.0.9', kind: 'pc', st: 'old', fb: false,
+      note: '那台电脑装的一体远控太旧，和本机说不通。到那台电脑上打开一体远控，在本机设置里点「更新」，升级到 0.2 以上即可。' },
+    { id: 'mom', g: 'shared', name: '妈妈的电脑', os: 'Windows 11 家庭版', osk: 'winhome', from: '李秀英', ver: '0.1.0', kind: 'laptop', st: 'direct', lat: 18, fps: 60, mbps: 20, displays: 1,
+      note: '李秀英分享给你的电脑。第一次连接时，李秀英要在电脑前点「允许」；勾了“总是允许此人”之后，你就能直接连。' },
+    { id: 'dad', g: 'shared', name: '爸爸的 iMac', os: 'macOS 15.1', osk: 'mac', from: '张建国', ver: '0.1.0', kind: 'imac', st: 'busy', who: '李华',
+      note: '同一时间只能有一个人控制一台电脑。李华断开后，你再连。' }
+  ];
+  function dev(id) { for (var i = 0; i < DEV.length; i++) if (DEV[i].id === id) return DEV[i]; }
+  function selfDev() { var d = dev('self'); d.os = S.platform === 'mac' ? 'macOS 15.4' : 'Windows 11 专业版'; d.kind = S.platform === 'mac' ? 'laptop' : 'pc'; return d; }
+
+  var ICON = {
+    pc: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="4" width="21" height="13.5" rx="1.6"/><path d="M9.5 22h7M13 17.5V22"/></svg>',
+    laptop: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5" y="6" width="16" height="11" rx="1.4"/><path d="M2.5 19.5h21"/></svg>',
+    mini: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="3.5" y="10" width="19" height="6.5" rx="2.4"/><circle cx="7" cy="13.3" r=".6" fill="currentColor"/></svg>',
+    imac: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="3.5" width="21" height="15" rx="1.8"/><path d="M2.5 15.5h21M10 22.5h6l-1-4h-4z"/></svg>'
+  };
+  function hero(kind) {
+    var scr = '<rect x="22" y="14" width="196" height="112" rx="4" fill="url(#scr)"/><rect x="34" y="26" width="92" height="56" rx="4" fill="rgba(255,255,255,.85)"/><rect x="112" y="58" width="86" height="54" rx="4" fill="rgba(255,255,255,.7)"/>';
+    if (kind === 'laptop') return '<svg viewBox="0 0 240 160"><rect x="16" y="8" width="208" height="124" rx="10" fill="#1d1d1f"/>' + scr + '<path d="M0 134h240l-10 14H10z" fill="url(#alu)"/><rect x="100" y="134" width="40" height="4" rx="2" fill="#a5a5ab"/></svg>';
+    if (kind === 'mini') return '<svg viewBox="0 0 240 160"><rect x="30" y="70" width="180" height="46" rx="16" fill="url(#alu)"/><rect x="30" y="104" width="180" height="12" rx="6" fill="#b9b9c0"/><circle cx="52" cy="92" r="3" fill="#7d7d84"/></svg>';
+    if (kind === 'imac') return '<svg viewBox="0 0 240 160"><rect x="16" y="2" width="208" height="128" rx="10" fill="#e9e3f5"/><rect x="22" y="8" width="196" height="102" rx="4" fill="url(#scr)"/><rect x="34" y="20" width="92" height="50" rx="4" fill="rgba(255,255,255,.85)"/><path d="M98 130h44l6 24H92z" fill="url(#alu)"/></svg>';
+    return '<svg viewBox="0 0 240 160"><rect x="14" y="4" width="212" height="128" rx="8" fill="#1d1d1f"/>' + scr + '<path d="M104 132h32l6 18h-44z" fill="url(#alu)"/><rect x="84" y="148" width="72" height="6" rx="3" fill="url(#alu)"/></svg>';
+  }
+
+  /* 状态文字：和 driver.py / 术语表一致（直连、中继、离线、未开放控制、推流服务异常、等待本机登录、版本过旧、正在被 X 控制） */
+  function stLabel(d) {
+    switch (d.st) {
+      case 'direct': return '直连 ' + d.lat + ' 毫秒';
+      case 'relay': return '中继 ' + d.lat + ' 毫秒';
+      case 'err': return '推流服务异常';
+      case 'off': return '离线，' + d.ago;
+      case 'closed': return '未开放控制';
+      case 'waitlogin': return '等待本机登录';
+      case 'old': return '版本过旧，需升级到 ≥ 0.2';
+      case 'busy': return '正在被 ' + d.who + ' 控制';
+      case 'self': return S.allow ? (permsOk() ? '可被控' : '缺少权限') : '未开放控制';
+    }
+  }
+  function stClass(d) {
+    return { direct: 'direct', relay: 'relay', err: 'err', off: '', closed: '', waitlogin: 'warn', old: 'err', busy: 'busy', self: S.allow ? (permsOk() ? 'ok' : 'warn') : '' }[d.st];
+  }
+  function chip(d) { return '<span class="st ' + stClass(d) + '"><i></i>' + esc(stLabel(d)) + '</span>'; }
+  function permsOk() { var p = S.perms[S.platform]; for (var k in p) if (!p[k]) return false; return true; }
+
+  /* ---------------- 侧栏 ---------------- */
+  function renderMe() {
+    var s = selfDev();
+    $('me').innerHTML = '<div class="n">' + esc(s.name) + '</div><div class="s">本机 ' + ME.ip + '，' + stLabel(s) + '</div>' +
+      '<div class="toggle"><span>允许被控</span><button class="sw" role="switch" id="meSw" aria-checked="' + S.allow + '" aria-label="允许被控"></button></div>' +
+      (S.allow && !permsOk() ? '<div class="warn">还缺系统权限，<button class="lnk" data-go="settings">去本机设置授权</button></div>' : '');
+    $('meSw').onclick = function () { toggleAllow(!S.allow); };
+    var g = $('me').querySelector('[data-go]'); if (g) g.onclick = function () { go('settings'); };
+    $('setbadge').hidden = !(S.updateTo || ME.expireDays <= 14);
+  }
+  function toggleAllow(on) {
+    if (!on && S.controlledBy) {
+      confirmBox('关闭「允许被控」？', esc(S.controlledBy.who) + ' 正在控制这台电脑。关闭后会立即断开这次控制，之后别人看得到这台电脑但连不了。', '关闭并断开', function () { endControlled(); S.allow = false; refresh(); });
+      return;
+    }
+    S.allow = on; refresh();
+    toast(on ? (permsOk() ? '已打开「允许被控」，这台电脑可被控' : '已打开「允许被控」，还缺系统权限') : '已关闭「允许被控」');
+  }
+
+  var nav = $('nav'), pill = $('navpill');
+  function movePill() { var c = nav.querySelector('.cur'); if (!c) return; pill.style.top = c.offsetTop + 'px'; pill.style.height = c.offsetHeight + 'px'; }
+  [].forEach.call(nav.querySelectorAll('button'), function (b) { b.onclick = function () { go(b.dataset.view); }; });
+  function go(v) {
+    S.view = v;
+    [].forEach.call(nav.querySelectorAll('button'), function (b) { b.classList.toggle('cur', b.dataset.view === v); if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    movePill(); renderView();
+  }
+
+  /* ---------------- 设备列表 ---------------- */
+  function renderView() {
+    var v = $('view');
+    v.className = 'view ' + S.view;
+    if (S.view === 'devices') {
+      v.innerHTML = '<section class="mid"><div class="bar"><h1>设备</h1><label class="search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg><input id="q" placeholder="搜索电脑" aria-label="搜索电脑" value="' + esc(S.q) + '"></label></div>' +
+        '<div class="seg" id="seg" role="tablist"><div class="knob" id="knob"></div><button data-f="all">全部</button><button data-f="mine">我的电脑</button><button data-f="shared">分享给我的</button></div>' +
+        '<div class="list" id="list"></div></section><section class="insp" id="insp" aria-live="polite"></section>';
+      var seg = $('seg');
+      [].forEach.call(seg.querySelectorAll('button'), function (b) { b.classList.toggle('cur', b.dataset.f === S.filter); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', b.dataset.f === S.filter); b.onclick = function () { S.filter = b.dataset.f; renderView(); }; });
+      $('q').oninput = function (e) { S.q = e.target.value; renderList(); };
+      renderList(); requestAnimationFrame(function () { moveKnob(); });
+      if (document.activeElement === document.body && S.q) $('q').focus();
+    } else if (S.view === 'shares') renderShares();
+    else renderSettings();
+  }
+  function moveKnob() { var seg = $('seg'); if (!seg) return; var c = seg.querySelector('.cur'), k = $('knob'); k.style.left = c.offsetLeft + 'px'; k.style.width = c.offsetWidth + 'px'; }
+
+  function renderList() {
+    var list = $('list'), insp = $('insp');
+    if (S.listState === 'loading') {
+      var sk = ''; for (var i = 0; i < 5; i++) sk += '<div class="skel"><span></span><span style="width:' + (50 + i * 9) + '%"></span><span></span></div>';
+      list.innerHTML = '<div class="grp">我的电脑</div><div class="rows" aria-busy="true" aria-label="正在读取设备列表">' + sk + '</div>';
+      insp.innerHTML = '<div class="empty" style="margin-top:120px"><div class="bigspin" style="border-color:var(--hair);border-top-color:var(--accent)"></div><p style="margin-top:14px">正在读取组网里的电脑…</p></div>';
+      return;
+    }
+    if (S.listState === 'empty') {
+      list.innerHTML = '<div class="empty"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2.5" y="4" width="21" height="13.5" rx="1.6"/><path d="M9.5 22h7M13 17.5V22"/></svg>' +
+        '<h3>账号下还没有别的电脑</h3><p>在另一台电脑上安装一体远控，用同一个 Tailscale 账号登录，它会自动出现在这里。帮家人看电脑的话，让对方在自己的一体远控里把电脑分享给你。</p>' +
+        '<button class="btn" id="cpy">复制安装包下载地址</button></div>';
+      insp.innerHTML = '<div class="empty" style="margin-top:120px"><p>选中一台电脑后，这里显示它的连接方式和操作。</p></div>';
+      $('cpy').onclick = function () { toast('下载地址已复制'); };
+      return;
+    }
+    if (S.listState === 'error') {
+      list.innerHTML = '<div class="empty"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="13" cy="13" r="10"/><path d="M13 7.5v7M13 17.5v.5"/></svg>' +
+        '<h3>读不到设备列表</h3><p>本机的系统服务没有响应，所以看不到组网里的电脑。点「重试」；还不行就退出一体远控再打开，系统服务会自动拉起。</p>' +
+        '<button class="btn pri" id="retry">重试<span class="ring"></span></button></div>';
+      insp.innerHTML = '';
+      $('retry').onclick = function () { var b = this; b.classList.add('loading'); later(1200, function () { setDemo('listState', 'ok'); toast('已重新读到设备列表'); }); };
+      return;
+    }
+    var groups = [['mine', '我的电脑'], ['shared', '分享给我的']], html = '', n = 0, q = S.q.trim();
+    groups.forEach(function (g) {
+      if (S.filter !== 'all' && S.filter !== g[0]) return;
+      var items = DEV.filter(function (d) { return d.g === g[0] && (!q || d.name.indexOf(q) >= 0); });
+      if (!items.length) return;
+      html += '<div class="grp">' + g[1] + '</div><div class="rows"><div class="selbg"></div>';
+      items.forEach(function (d) {
+        if (d.self) selfDev();
+        var sub = d.self ? d.os + '，' + ME.ip : d.os + (d.from ? '，' + d.from + ' 分享' : '');
+        html += '<button class="row' + (d.st === 'off' ? ' dim' : '') + '" data-id="' + d.id + '" style="animation-delay:' + (reduce ? 0 : 80 + n++ * 45) + 'ms">' +
+          '<span class="ico">' + ICON[d.kind] + '</span><span style="min-width:0"><div class="nm">' + esc(d.name) + (d.self ? '<em>本机</em>' : '') + '</div><div class="sub">' + esc(sub) + '</div></span>' + chip(d) +
+          '<svg class="chev" width="7" height="12" viewBox="0 0 7 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 1l5 5-5 5"/></svg></button>';
+      });
+      html += '</div>';
+    });
+    if (!html) html = '<div class="empty"><h3>没有叫“' + esc(q) + '”的电脑</h3><p>换个关键字，或清空搜索看全部。</p></div>';
+    list.innerHTML = html;
+    [].forEach.call(list.querySelectorAll('.row'), function (r) { r.onclick = function () { select(r.dataset.id); }; });
+    var first = list.querySelector('.row');
+    if (!list.querySelector('[data-id="' + S.cur + '"]') && first) S.cur = first.dataset.id;
+    if (first) select(S.cur); else insp.innerHTML = '';
+  }
+  function moveSel() {
+    [].forEach.call(document.querySelectorAll('#list .rows'), function (rows) {
+      var bg = rows.querySelector('.selbg'), on = rows.querySelector('.row.on');
+      if (!bg) return;
+      if (on) { bg.style.opacity = 1; bg.style.top = on.offsetTop + 2 + 'px'; bg.style.height = on.offsetHeight - 4 + 'px'; } else bg.style.opacity = 0;
+    });
+  }
+  function countUp(el, to) {
+    if (reduce) { el.textContent = to; return; }
+    var t0 = performance.now();
+    (function f(t) { var p = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(to * e); if (p < 1) requestAnimationFrame(f); })(t0);
+  }
+  function pathSvg(d) {
+    var ends = '<text class="ep" x="14" y="70">本机</text><text class="ep" x="306" y="70" text-anchor="end">这台电脑</text><circle cx="20" cy="46" r="6" fill="var(--t2)"/>';
+    if (d.st === 'relay') return '<svg viewBox="0 0 320 74" aria-label="经东京中继转发">' + ends + '<circle cx="300" cy="46" r="6" fill="var(--orange)"/>' +
+      '<path d="M26 46 C 90 46, 110 14, 160 14 S 230 46, 294 46" stroke="var(--orange)" stroke-width="2" fill="none" class="flow"/>' +
+      '<g class="hop"><rect x="136" y="2" width="48" height="22" rx="11" fill="var(--card)" stroke="var(--orange)" stroke-width="1"/><text x="160" y="17" text-anchor="middle" font-size="10.5" fill="var(--orange)">东京中继</text></g></svg>';
+    if (d.st === 'direct' || d.st === 'busy') return '<svg viewBox="0 0 320 74" aria-label="点对点直连">' + ends + '<circle cx="300" cy="46" r="6" fill="var(--green)"/>' +
+      '<path d="M26 46 H294" stroke="var(--green)" stroke-width="2.2" fill="none" class="flow"/><text x="160" y="36" text-anchor="middle" font-size="10.5" fill="var(--green)">点对点直连</text></svg>';
+    var why = { err: '组网在线，推流服务没响应', closed: '组网在线，没开放控制', waitlogin: '组网在线，等人登录', old: '组网在线，版本说不通' }[d.st] || '没有连接';
+    return '<svg viewBox="0 0 320 74" aria-label="' + why + '">' + ends + '<circle cx="300" cy="46" r="6" fill="none" stroke="var(--t3)" stroke-width="1.5"/>' +
+      '<path d="M26 46 H294" stroke="var(--t3)" stroke-width="1.5" stroke-dasharray="3 6" fill="none"/><text x="160" y="36" text-anchor="middle" font-size="10.5" fill="var(--t3)">' + why + '</text></svg>';
+  }
+  function spark(d) {
+    var pts = [], base = d.lat || 20;
+    for (var i = 0; i < 24; i++) pts.push(base + Math.sin(i * .9 + base) * base * .18 + (i % 7 === 3 ? base * .35 : 0));
+    var max = Math.max.apply(null, pts) * 1.15, w = 320, h = 40, s = w / (pts.length - 1);
+    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + (i * s).toFixed(1) + ' ' + (h - p / max * h).toFixed(1); }).join(' ');
+    return '<svg class="spark" viewBox="0 0 320 40" preserveAspectRatio="none" aria-label="最近一分钟延迟曲线"><path class="a" d="' + line + ' L320 40 L0 40 Z"/><path class="l" d="' + line + '"/></svg>';
+  }
+
+  var pending = null; // 正在等对方允许的请求（分享来的电脑）
+  function select(id) {
+    S.cur = id; var d = dev(id), insp = $('insp');
+    [].forEach.call(document.querySelectorAll('#list .row'), function (r) { r.classList.toggle('on', r.dataset.id === id); r.setAttribute('aria-pressed', r.dataset.id === id); });
+    moveSel();
+    var live = d.st === 'direct' || d.st === 'relay';
+    var owner = d.g === 'mine';
+    var acts, extra = '';
+    if (d.self) {
+      acts = '<button class="btn pri" id="toSet">打开本机设置</button>';
+      extra = '<div class="callout">这是你正在用的电脑。别的电脑能不能控制它，由侧栏的「允许被控」决定。' + (S.allow && !permsOk() ? '<br>现在还缺系统权限，别人连不上。' : '') + '</div>';
+    } else if (d.st === 'err') {
+      acts = '<button class="btn pri" id="restart">远程重启服务<span class="ring"></span></button><button class="btn" id="fbBtn">兜底远程桌面</button>';
+    } else if (d.st === 'relay') {
+      acts = '<button class="btn pri" id="go">连接<span class="ring"></span></button><button class="btn" id="why">查看原因</button><button class="btn" id="more" aria-label="更多操作" aria-haspopup="menu">···</button>';
+    } else if (d.st === 'direct') {
+      acts = '<button class="btn pri" id="go">' + (owner ? '连接' : '请求控制') + '<span class="ring"></span></button>' + (owner ? '<button class="btn" id="more" aria-label="更多操作" aria-haspopup="menu">···</button>' : '');
+    } else {
+      acts = '<button class="btn pri" disabled>连接</button>' + (owner && d.fb && d.st !== 'off' ? '<button class="btn" id="more" aria-label="更多操作" aria-haspopup="menu">···</button>' : '');
+    }
+    if (!owner) extra += '<div class="callout">' + esc(d.from) + ' 分享给你的电脑：你能请求控制，但远程重启服务和兜底远程桌面只有电脑主人能用，也看不到 ' + esc(d.from) + ' 的其他电脑。</div>';
+    if (d.st === 'off' && d.filevault) extra += '<div class="callout orange"><b>开了 FileVault 的 Mac 重启后需要本机解锁</b>请家人在这台 Mac 前输入开机密码；解锁后它会自动上线。</div>';
+    if (d.st === 'old') extra += '<div class="callout red"><b>版本过旧，需升级到 ≥ 0.2</b>那台电脑是 0.0.9，本机是 0.1.0，设备间协议的大版本不同，不能连接。</div>';
+    insp.innerHTML = '<div class="hero"><div class="glow"></div><div class="dev" id="dev">' + hero(d.kind) + '</div></div>' +
+      '<div class="swap"><h2>' + esc(d.name) + '</h2><div class="meta">' + esc(d.os) + (d.ver ? '，版本 ' + d.ver : '') + (d.from ? '，' + esc(d.from) + ' 分享给你' : '') + '</div><div class="center">' + chip(d) + '</div>' +
+      (d.self ? '' : '<div class="path">' + pathSvg(d) + '</div>') +
+      (live ? '<div class="stats"><div class="stat"><b data-to="' + d.lat + '">0</b><small>毫秒延迟</small></div><div class="stat"><b data-to="' + d.fps + '">0</b><small>帧每秒</small></div><div class="stat"><b data-to="' + d.mbps + '">0</b><small>兆比特每秒</small></div></div>' + spark(d) : '') +
+      (d.note ? '<div class="note">' + esc(d.note) + '</div>' : '') + extra + '<div id="whyBox"></div><div id="waitBox"></div></div><div class="cta">' + acts + '</div>';
+    insp.querySelector('.glow').style.background = d.st === 'relay' ? 'rgba(255,159,10,.45)' : (d.st === 'err' || d.st === 'old') ? 'rgba(255,69,58,.4)' : (d.st === 'off' || d.st === 'closed') ? 'rgba(142,142,147,.3)' : '';
+    $('dev').classList.add('swap');
+    [].forEach.call(insp.querySelectorAll('[data-to]'), function (b) { countUp(b, +b.dataset.to); });
+    if ($('go')) $('go').onclick = function () { owner ? connect(this, d) : requestControl(this, d); };
+    if ($('toSet')) $('toSet').onclick = function () { go('settings'); };
+    if ($('restart')) $('restart').onclick = function () { remoteRestart(this, d); };
+    if ($('fbBtn')) $('fbBtn').onclick = function () { fallbackConnect(d); };
+    if ($('why')) $('why').onclick = function () { showWhy(d); };
+    if ($('more')) $('more').onclick = function (e) { moreMenu(e.currentTarget, d); };
+    if (pending && pending.id === id) renderWait();
+  }
+
+  document.addEventListener('mousemove', function (e) {
+    if (reduce) return; var box = $('insp'), dv = $('dev'); if (!box || !dv) return;
+    var b = box.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) { dv.style.transform = ''; return; }
+    var x = (e.clientX - b.left) / b.width - .5, y = (e.clientY - b.top) / b.height - .5;
+    dv.style.transform = 'rotateY(' + (x * 14) + 'deg) rotateX(' + (-y * 10) + 'deg) translateZ(10px)';
+  });
+
+  function moreMenu(btn, d) {
+    closeMenu();
+    var m = document.createElement('div'); m.className = 'menu'; m.id = 'menu'; m.setAttribute('role', 'menu');
+    var items = [];
+    if (d.st === 'direct' || d.st === 'relay') items.push(['restart', '远程重启服务', '只重启推流服务，不重启电脑']);
+    if (d.fb) items.push(['fb', '用兜底远程桌面连接', '推流服务修不好时用系统自带的远程桌面']);
+    if (!items.length) items.push(['none', '没有可用的操作', '']);
+    m.innerHTML = items.map(function (it) { return '<button role="menuitem" data-a="' + it[0] + '">' + it[1] + (it[2] ? '<small>' + it[2] + '</small>' : '') + '</button>'; }).join('');
+    var cta = btn.parentNode; cta.appendChild(m);
+    m.style.right = '0'; m.style.bottom = '44px';
+    [].forEach.call(m.querySelectorAll('button'), function (b) {
+      b.onclick = function () { closeMenu(); if (b.dataset.a === 'restart') remoteRestart(null, d); if (b.dataset.a === 'fb') fallbackConnect(d); };
+    });
+    m.querySelector('button').focus();
+    setTimeout(function () { document.addEventListener('click', closeMenuOnce); }, 0);
+  }
+  function closeMenuOnce(e) { if (!e.target.closest('#menu')) closeMenu(); }
+  function closeMenu() { var m = $('menu'); if (m) m.remove(); document.removeEventListener('click', closeMenuOnce); }
+
+  /* R-008：中继原因和“重新检测” */
+  function showWhy(d) {
+    $('whyBox').innerHTML = '<div class="callout orange"><b>为什么经中继</b>两台电脑之间打不通点对点，只好经 Tailscale 的中继服务器转发。最常见的原因，按顺序检查：' +
+      '<ol><li>这台电脑所在的路由器没有放行 UDP 41641 端口：在路由器管理页的“端口转发 / 虚拟服务器”里放行。</li><li>宽带没有 IPv6：在路由器里打开 IPv6，或问宽带客服。</li><li>光猫的防火墙等级太高：调到“低”，或改成桥接模式。</li></ol>' +
+      '<div style="margin-top:8px;display:flex;align-items:center;gap:10px"><button class="btn sm" id="recheck">重新检测<span class="ring"></span></button><span id="recheckMsg" style="color:var(--t2)">处理完点这里，10 秒内出结果，不用重启软件。</span></div></div>';
+    $('recheck').onclick = function () {
+      var b = this; b.classList.add('loading'); $('recheckMsg').textContent = '正在检测…';
+      later(2200, function () { d.st = 'direct'; d.lat = 14; d.mbps = 22; d.note = '点对点直连。刚才重新检测后从中继变成了直连。'; renderList(); toast('MacBook Pro（家）现在是直连'); });
+    };
+  }
+
+  /* R-009：远程重启服务 */
+  function remoteRestart(btn, d) {
+    if (btn) btn.classList.add('loading'); else toast('正在重启 ' + d.name + ' 的推流服务…');
+    later(1500, function () {
+      if (d.st === 'err') { d.st = 'direct'; d.lat = 15; d.fps = 60; d.mbps = 21; d.displays = 1; d.note = '推流服务已重启，失败次数已清零。'; }
+      renderList(); toast('已重启 ' + d.name + ' 的推流服务');
+    });
+  }
+
+  /* R-010：兜底远程桌面，按矩阵给结果 */
+  function fallbackConnect(d) {
+    var ctl = S.platform, t = d.osk, title, body, acts;
+    if (!d.fb) {
+      title = '那台电脑没开启兜底远程桌面'; body = '兜底远程桌面要先在被控电脑上打开：到「' + d.name + '」的本机设置里打开「兜底远程桌面」。现在连不了，就请家人帮忙打开。';
+      acts = [['知道了', 'pri']];
+    } else if (t === 'winhome') {
+      title = '不支持：系统没有远程桌面服务'; body = d.name + ' 是 Windows 家庭版，系统自带的远程桌面只能控制别人、不能被控。只能用一体远控的正常连接。'; acts = [['知道了', 'pri']];
+    } else if (t === 'mac') {
+      title = ctl === 'mac' ? '用系统的“屏幕共享”连接' : '用内置的屏幕共享查看器连接';
+      body = (ctl === 'mac' ? '将打开 macOS 自带的“屏幕共享”，' : '将打开一体远控内置的屏幕共享查看器，') + '经组网地址 100.101.7.22 连到 ' + d.name + '。要输入那台 Mac 的系统账号和密码。';
+      acts = [['取消', ''], ['连接', 'pri', 'ok']];
+    } else {
+      if (ctl === 'mac') { title = '需要另装微软 Windows App'; body = 'Mac 没有自带连 Windows 的远程桌面。请先安装微软免费的 Windows App，装好后再点一次。<br><a class="lnk" href="https://apps.apple.com/app/windows-app/id1295203466" target="_blank" rel="noopener">在 App Store 打开 Windows App</a>'; acts = [['知道了', 'pri']]; }
+      else { title = '用系统的“远程桌面连接”连接'; body = '将打开 Windows 自带的远程桌面连接，经组网地址 100.92.3.40 连到 ' + d.name + '。要输入那台电脑的 Windows 账号和密码。'; acts = [['取消', ''], ['连接', 'pri', 'ok']]; }
+    }
+    dialog(title, body, acts, function (k) { if (k === 'ok') toast('已打开系统远程桌面，正在连 ' + d.name); });
+  }
+
+  /* R-005：同账号连接；R-006：分享来的电脑请求控制 */
+  function connect(btn, d) {
+    btn.classList.add('loading');
+    later(900, function () { btn.classList.remove('loading'); openStream(d); });
+  }
+  function requestControl(btn, d) {
+    pending = { id: d.id, left: 60, timer: null };
+    renderWait();
+    var speed = S.react === 'none' ? 100 : 1000;
+    pending.timer = setInterval(function () {
+      if (!pending) return;
+      pending.left--;
+      var bar = document.querySelector('#waitBox .waitbar i'), t = $('waitLeft');
+      if (bar) bar.style.width = (pending.left / 60 * 100) + '%'; if (t) t.textContent = pending.left;
+      if (pending.left <= 0) finishWait('none');
+    }, speed);
+    if (S.react !== 'none') later(2600, function () { if (pending && pending.id === d.id) finishWait(S.react); });
+  }
+  function renderWait() {
+    var box = $('waitBox'); if (!box || !pending) return;
+    var d = dev(pending.id);
+    box.innerHTML = '<div class="callout"><b>已发给 ' + esc(d.from) + '，等对方在电脑前点「允许」</b>那台电脑的屏幕上会弹出“李明 想控制这台电脑”。<span id="waitLeft">' + pending.left + '</span> 秒内没人回应会自动结束。' +
+      (S.react === 'none' ? '（演示加速）' : '') + '<div class="waitbar"><i style="width:' + (pending.left / 60 * 100) + '%"></i></div>' +
+      '<div style="margin-top:8px"><button class="btn sm" id="cancelReq">取消请求</button></div></div>';
+    $('cancelReq').onclick = function () { clearInterval(pending.timer); pending = null; select(d.id); toast('已取消请求'); };
+    var g = $('go'); if (g) { g.disabled = true; g.textContent = '等待对方允许…'; }
+  }
+  function finishWait(how) {
+    var d = dev(pending.id); clearInterval(pending.timer); pending = null;
+    if (S.cur !== d.id) return;
+    if (how === 'allow') { select(d.id); openStream(d); return; }
+    select(d.id);
+    $('waitBox').innerHTML = how === 'deny'
+      ? '<div class="callout red"><b>对方拒绝</b>' + esc(d.from) + ' 拒绝了这次控制。可以打电话问问再请求。</div>'
+      : '<div class="callout orange"><b>无人响应</b>60 秒内没人点「允许」，请求已自动结束。可以马上再请求一次，或打电话请对方到电脑前。</div>';
+    var g = $('go'); if (g) g.textContent = '再请求一次';
+  }
+
+  /* ---------------- 远程控制窗口（R-007、R-018） ---------------- */
+  var stream = $('stream'), win = $('win');
+  function fromHero() {
+    var h = document.querySelector('#dev svg'); if (!h) return 'scale(.3)';
+    h = h.getBoundingClientRect(); var w = win.getBoundingClientRect();
+    return 'translate(' + (h.left - w.left) + 'px,' + (h.top - w.top) + 'px) scale(' + (h.width / w.width) + ',' + (h.height / w.height) + ')';
+  }
+  function openStream(d) {
+    S.session = { d: d, display: 1, conn: d.st === 'relay' ? 'relay' : 'direct' };
+    renderRemote(); renderRbar();
+    stream.classList.remove('closing'); stream.style.transition = 'none'; stream.style.transform = fromHero(); stream.style.opacity = 1;
+    stream.offsetWidth; stream.style.transition = ''; stream.classList.add('live'); stream.setAttribute('aria-hidden', 'false');
+    later(700, function () { stoast('已连接 ' + d.name + '。按 Esc 或点「断开」结束；两边复制的文字会自动同步'); });
+    later(800, function () { var b = $('qBtn'); if (b) b.focus(); });
+  }
+  function renderRemote() {
+    var s = S.session;
+    $('remote').className = 'remote' + (s.display === 2 ? ' d2' : '');
+    $('remote').innerHTML = s.display === 1
+      ? '<div class="rwin" style="left:9%;top:14%;width:46%;height:52%"><div class="txt">季度报表.xlsx　　会议号 123 456 789</div><div class="ln" style="width:85%"></div><div class="ln" style="width:72%"></div><div class="ln" style="width:40%"></div></div><div class="rwin" style="left:46%;top:34%;width:40%;height:46%"><div class="ln" style="width:50%"></div><div class="ln" style="width:78%"></div><div class="ln" style="width:66%"></div></div><div class="rlabel">' + esc(s.d.name) + ' · 显示器 1（主）· ' + S.quality.res + ' ' + S.quality.fps + ' 帧</div>'
+      : '<div class="rwin" style="left:20%;top:20%;width:60%;height:56%"><div class="txt">邮件 — 收件箱</div><div class="ln" style="width:70%"></div><div class="ln" style="width:90%"></div><div class="ln" style="width:55%"></div></div><div class="rlabel">' + esc(s.d.name) + ' · 显示器 2 · ' + S.quality.res + ' ' + S.quality.fps + ' 帧</div>';
+  }
+  function renderRbar() {
+    var s = S.session, d = s.d;
+    var st = s.conn === 'reconnect' ? '<span class="st warn"><i></i>正在重连</span>' : '<span class="st ' + s.conn + '"><i></i>' + (s.conn === 'relay' ? '中继 ' : '直连 ') + (d.lat || 15) + ' 毫秒</span>';
+    $('rbar').innerHTML = '<span>' + esc(d.name) + '</span>' + st +
+      '<button class="btn" id="qBtn" aria-haspopup="dialog">画质</button>' +
+      ((d.displays || 1) > 1 ? '<button class="btn" id="dBtn" aria-haspopup="menu">显示器 ' + s.display + (s.display === 1 ? '（主）' : '') + '</button>' : '') +
+      '<span class="clip" title="文本剪贴板双向同步">剪贴板同步中</span><button class="btn stop" id="stop">断开</button>';
+    $('stop').onclick = disconnect;
+    $('qBtn').onclick = qualityPop;
+    if ($('dBtn')) $('dBtn').onclick = displayPop;
+  }
+  function qualityPop() {
+    var p = $('rpop'); if (p.innerHTML) { p.innerHTML = ''; return; }
+    var q = S.quality;
+    p.innerHTML = '<div class="rpop" role="dialog" aria-label="画质"><h5>画质（只影响这次连接）</h5>' +
+      '<label>分辨率<select id="qr">' + ['1920×1080', '2560×1440', '1280×720'].map(function (r) { return '<option' + (r === q.res ? ' selected' : '') + '>' + r + '</option>'; }).join('') + '</select></label>' +
+      '<label>帧率<select id="qf">' + [60, 30].map(function (r) { return '<option value="' + r + '"' + (r === q.fps ? ' selected' : '') + '>' + r + ' 帧每秒</option>'; }).join('') + '</select></label>' +
+      '<label>码率 <span id="qmv">' + q.mbps + ' 兆比特每秒</span></label><input type="range" id="qm" min="5" max="80" step="1" value="' + q.mbps + '" style="width:100%" aria-label="码率">' +
+      '<div class="hint">默认值在本机设置里改。网络慢时调低码率，字会稍微糊一点。</div></div>';
+    $('qr').onchange = function () { q.res = this.value; renderRemote(); stoast('分辨率改为 ' + q.res); };
+    $('qf').onchange = function () { q.fps = +this.value; renderRemote(); stoast('帧率改为 ' + q.fps + ' 帧每秒'); };
+    $('qm').oninput = function () { q.mbps = +this.value; $('qmv').textContent = q.mbps + ' 兆比特每秒'; };
+    $('qr').focus();
+  }
+  function displayPop() {
+    var p = $('rpop'); if (p.innerHTML) { p.innerHTML = ''; return; }
+    p.innerHTML = '<div class="rpop" role="menu" aria-label="切换显示器" style="width:220px"><h5>切换显示器</h5>' +
+      '<div class="opts" style="display:flex;flex-direction:column;gap:6px"><button class="btn" data-disp="1" style="justify-content:flex-start;background:rgba(255,255,255,' + (S.session.display === 1 ? '.28' : '.1') + ');color:#fff;box-shadow:none">显示器 1（主）　2560×1440</button>' +
+      '<button class="btn" data-disp="2" style="justify-content:flex-start;background:rgba(255,255,255,' + (S.session.display === 2 ? '.28' : '.1') + ');color:#fff;box-shadow:none">显示器 2　　　1920×1080</button></div></div>';
+    [].forEach.call(p.querySelectorAll('[data-disp]'), function (b) { b.onclick = function () { S.session.display = +b.dataset.disp; p.innerHTML = ''; renderRemote(); renderRbar(); stoast('已切到显示器 ' + S.session.display); }; });
+  }
+  function disconnect() {
+    if (!stream.classList.contains('live')) return;
+    clearTimeout(netTimer); clearInterval(netTick);
+    $('rpop').innerHTML = ''; $('rover').innerHTML = '';
+    stream.classList.remove('live'); stream.classList.add('closing'); stream.style.transform = fromHero(); stream.style.opacity = 0; stream.setAttribute('aria-hidden', 'true');
+    S.session = null; toast('已断开');
+  }
+  addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if ($('menu')) { closeMenu(); return; }
+    if ($('rpop').innerHTML) { $('rpop').innerHTML = ''; return; }
+    if ($('modal').innerHTML) { $('modal').innerHTML = ''; return; }
+    disconnect();
+  });
+  var netTimer, netTick;
+  function netDrop(recover) {
+    if (!S.session) { toast('先在设备列表里连上一台电脑，再演示断网'); return; }
+    S.session.conn = 'reconnect'; renderRbar();
+    var t = 0, limit = recover ? 20 : 60;
+    $('rover').innerHTML = '<div class="over"><div class="box"><div class="bigspin"></div><h3>正在重连</h3><p>网络断了，一体远控在自动重连，不用做什么。已等 <span id="netT">0</span> 秒；超过 60 秒还连不上会断开并说明原因。' + (recover ? '' : '（演示加速）') + '</p><button class="btn" id="giveUp" style="background:rgba(255,255,255,.16);color:#fff;box-shadow:none">不等了，断开</button></div></div>';
+    $('giveUp').onclick = disconnect;
+    clearInterval(netTick);
+    netTick = setInterval(function () {
+      t++; var el = $('netT'); if (el) el.textContent = t;
+      if (t >= limit) {
+        clearInterval(netTick);
+        if (recover) { S.session.conn = S.session.d.st === 'relay' ? 'relay' : 'direct'; $('rover').innerHTML = ''; renderRbar(); stoast('已恢复画面（重连用了 ' + t + ' 秒）'); }
+        else { $('rover').innerHTML = '<div class="over"><div class="box"><h3>会话已断开</h3><p>60 秒内没能重新连上「' + esc(S.session.d.name) + '」。原因：那台电脑从组网里消失了，可能断网、关机或睡眠。等它重新上线后再连。</p><button class="btn pri" id="back">回到设备列表</button></div></div>'; $('back').onclick = disconnect; }
+      }
+    }, recover ? 150 : 60);
+  }
+
+  /* ---------------- 分享管理（R-006；分享在 Tailscale 后台完成，D-S2-6） ---------------- */
+  function renderShares() {
+    var v = $('view');
+    var body;
+    if (S.listState === 'loading') body = '<div class="grp-card" aria-busy="true">' + [1, 2].map(function () { return '<div class="skel"><span></span><span></span><span></span></div>'; }).join('') + '</div>';
+    else if (S.listState === 'error') body = '<div class="grp-card"><div class="empty" style="margin:24px auto"><h3>读不到分享名单</h3><p>本机的系统服务没有响应。点「重试」；还不行就退出一体远控再打开。</p><button class="btn pri" id="retry2">重试</button></div></div>';
+    else if (S.listState === 'empty' || !S.shares.length) body = '<div class="grp-card"><div class="empty" style="margin:24px auto"><h3>这台电脑还没分享给任何人</h3><p>要别人帮你看电脑时，点上面的「分享这台电脑」，把邀请链接发给对方。</p></div></div>';
+    else body = '<div class="grp-card">' + S.shares.map(function (s, i) {
+      return '<div class="li"><span class="av" style="background:' + s.color + '">' + esc(s.who.slice(0, 1)) + '</span><div class="grow"><div class="t">' + esc(s.who) + (s.dev ? '<span style="color:var(--t2)">，用「' + esc(s.dev) + '」</span>' : '') + '</div>' +
+        '<div class="d">' + (s.state === '已接受' ? '已接受分享，能请求控制这台电脑' : '邀请已发出，对方还没接受') + '</div></div>' +
+        (s.state === '已接受' ? '<label class="toggle" style="gap:8px;font-size:12px;color:var(--t2)">总是允许<button class="sw" role="switch" data-always="' + i + '" aria-checked="' + s.always + '" aria-label="总是允许 ' + esc(s.who) + '"></button></label>' : '') +
+        '<button class="btn sm danger" data-revoke="' + i + '">收回分享</button></div>';
+    }).join('') + '</div>';
+    v.innerHTML = '<div class="page"><div class="bar"><h1>分享管理</h1></div><div class="inner">' +
+      '<p class="lead">把这台电脑（' + esc(selfDev().name) + '）分享给家人朋友，对方就能请求控制它。每次第一次连接，都要有人在这台电脑前点「允许」。</p>' +
+      '<div class="sect"><div class="grp-card"><div class="li"><span class="ic blue"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.5 9.5l3-3M5 8l-1.5 1.5a2.1 2.1 0 003 3L8 11M11 8l1.5-1.5a2.1 2.1 0 00-3-3L8 5"/></svg></span>' +
+      '<div class="grow"><div class="t">分享这台电脑</div><div class="d">会在浏览器里打开 Tailscale 后台这台电脑的分享页：复制邀请链接发给对方，对方接受后就能在自己的一体远控里看到它。一体远控不保存你的 Tailscale 密钥。</div></div>' +
+      '<button class="btn pri sm" id="share">打开分享页</button></div></div></div>' +
+      '<div class="sect"><h3>已分享给</h3>' + body + '<div class="foot">打开“总是允许”的人，以后连接不用你点「允许」，你不在电脑前也能连。收回分享后 10 秒内，对方列表里这台电脑会消失，正在进行的控制会断开，“总是允许”也一并清除。</div></div>' +
+      '<div class="sect"><h3>最近谁连过</h3><div class="grp-card"><table class="hist"><thead><tr><th>时间</th><th>谁</th><th>从哪台电脑</th><th>时长</th><th>怎么进来的</th></tr></thead><tbody>' +
+      '<tr><td>今天 09:12</td><td>王芳</td><td>王芳的笔记本</td><td>23 分钟</td><td>总是允许</td></tr>' +
+      '<tr><td>昨天 20:41</td><td>李明</td><td>办公室电脑</td><td>1 小时 5 分钟</td><td>本人账号</td></tr>' +
+      '<tr><td>12 月 5 日 15:02</td><td>王芳</td><td>王芳的笔记本</td><td>8 分钟</td><td>你点了允许</td></tr>' +
+      '<tr><td>12 月 5 日 14:58</td><td>张伟</td><td>张伟的台式机</td><td>—</td><td>无人响应，未连上</td></tr></tbody></table></div></div>' +
+      '</div></div>';
+    $('share').onclick = function () { toast('已在浏览器打开 Tailscale 后台的分享页'); };
+    if ($('retry2')) $('retry2').onclick = function () { setDemo('listState', 'ok'); };
+    [].forEach.call(v.querySelectorAll('[data-always]'), function (b) { b.onclick = function () { var s = S.shares[+b.dataset.always]; s.always = !s.always; renderShares(); toast(s.always ? '已总是允许 ' + s.who : '已取消总是允许 ' + s.who + '，下次连接要你点允许'); }; });
+    [].forEach.call(v.querySelectorAll('[data-revoke]'), function (b) {
+      b.onclick = function () {
+        var i = +b.dataset.revoke, s = S.shares[i];
+        confirmBox('收回给 ' + s.who + ' 的分享？', '收回要在 Tailscale 后台确认，点下面的按钮会打开那一页。收回后 10 秒内：' + esc(s.who) + ' 的列表里这台电脑消失；正在控制的话会断开；“总是允许”一并清除。以后再分享，对方第一次连接还要你点允许。', '打开后台并收回', function () {
+          S.shares.splice(i, 1); renderShares(); toast('已收回给 ' + s.who + ' 的分享');
+        });
+      };
+    });
+  }
+
+  /* ---------------- 本机设置 ---------------- */
+  function renderSettings() {
+    var v = $('view'), mac = S.platform === 'mac', perms = S.perms[S.platform], ok = permsOk();
+    var permRows = Object.keys(perms).map(function (k) {
+      var why = { '屏幕录制': '让别人看到这台 Mac 的画面', '辅助功能': '让别人用键盘鼠标操作这台 Mac', '防火墙放行': '让组网里的电脑连得进来（只放行组网地址）' }[k];
+      return '<div class="li"><span class="ic ' + (perms[k] ? 'green' : 'orange') + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="' + (perms[k] ? 'M3.5 8.5l3 3 6-7' : 'M8 4v5M8 11.5v.5') + '"/></svg></span><div class="grow"><div class="t">' + k + '</div><div class="d">' + why + '</div></div>' +
+        (perms[k] ? '<span class="perm-ok">✓ 已授权</span>' : '<button class="btn sm pri" data-grant="' + k + '">去授权<span class="ring"></span></button>') + '</div>';
+    }).join('');
+    v.innerHTML = '<div class="page"><div class="bar"><h1>本机设置</h1></div><div class="inner">' +
+      (S.updateTo ? '<div class="sect"><div class="grp-card"><div class="li"><span class="ic blue"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/></svg></span><div class="grow"><div class="t">一体远控 ' + S.updateTo + ' 可以更新</div><div class="d">修复了 Mac 上偶尔没有声音的问题。更新后设置、配对、分享和系统授权都会保留。</div></div><button class="btn pri sm" id="upd">更新<span class="ring"></span></button></div></div></div>' : '') +
+      '<div class="sect"><h3>被控</h3><div class="grp-card">' +
+      '<div class="li"><span class="ic blue"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.5"/><path d="M5.5 14h5M8 11v3"/></svg></span><div class="grow"><div class="t">允许被控</div><div class="d">' +
+      (!S.allow ? '关着：别人看得到这台电脑，但连不了。' : ok ? '状态：<b style="color:var(--green)">可被控</b>。你的其他电脑能直接连；分享来的人第一次连要你点允许。' : '状态：<b style="color:var(--orange)">缺少权限</b>。把下面标“去授权”的都授权后自动变成可被控，不用重启软件。') +
+      '</div></div><button class="sw" role="switch" id="allowSw" aria-checked="' + S.allow + '" aria-label="允许被控"></button></div>' +
+      (S.allow ? permRows : '') +
+      '<div class="li"><span class="ic purple"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12.5 9.5A5.5 5.5 0 016.5 3.5a5.5 5.5 0 106 6z"/></svg></span><div class="grow"><div class="t">接着电源时不睡眠</div><div class="d">开着「允许被控」时，接着电源的电脑不自动睡眠，空闲多久都能连上。笔记本合上盖子后不保证能连。</div></div><button class="sw" role="switch" id="sleepSw" aria-checked="' + S.noSleep + '" aria-label="接着电源时不睡眠"' + (S.allow ? '' : ' disabled') + '></button></div>' +
+      '</div>' + (S.allow ? '' : '<div class="foot">「接着电源时不睡眠」只在允许被控时有用，所以现在不能改。</div>') + '</div>' +
+      '<div class="sect"><h3>画质默认值（控制别的电脑时）</h3><div class="grp-card">' +
+      '<div class="li"><div class="grow t">分辨率</div><select id="dres" aria-label="默认分辨率"><option>1920×1080</option><option>2560×1440</option><option>1280×720</option></select></div>' +
+      '<div class="li"><div class="grow t">帧率</div><select id="dfps" aria-label="默认帧率"><option value="60">60 帧每秒</option><option value="30">30 帧每秒</option></select></div>' +
+      '<div class="li"><div class="grow"><div class="t">码率</div><div class="d" id="dmv">' + S.quality.mbps + ' 兆比特每秒。网络慢时调低。</div></div><input type="range" id="dm" min="5" max="80" value="' + S.quality.mbps + '" aria-label="默认码率"></div>' +
+      '</div></div>' +
+      '<div class="sect"><h3>兜底远程桌面</h3><div class="grp-card"><div class="li"><span class="ic gray"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="9" rx="1.5"/><path d="M5 14h6M6 7h4"/></svg></span><div class="grow"><div class="t">允许用兜底远程桌面连这台电脑</div><div class="d">' +
+      (mac ? '打开 macOS 的“屏幕共享”，只能从组网地址连。' : '打开 Windows 的“远程桌面”，只能从组网地址连。') + '推流服务修不好时，你在别的电脑上用它进来。只有你自己能用，分享来的人不能用。</div></div>' +
+      '<button class="sw" role="switch" id="fbSw" aria-checked="' + S.fallback + '" aria-label="允许兜底远程桌面"></button></div></div>' +
+      (mac ? '' : '<div class="foot">Windows 家庭版没有远程桌面服务，这个开关在家庭版上是灰的。</div>') + '</div>' +
+      '<div class="sect"><h3>iPhone 配对</h3><div class="grp-card"><div class="li" style="align-items:flex-start"><span class="ic green"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"/><path d="M7 12.5h2"/></svg></span><div class="grow"><div class="t">输入配对 PIN</div>' +
+      '<div class="d">在 iPhone 的 Moonlight 里添加这台电脑，它会显示 4 位 PIN，在这里输入。只有你本人能在这台电脑上输入。（演示用 PIN：4821）</div>' +
+      '<div class="pin" style="margin-top:8px"><input id="pin" inputmode="numeric" maxlength="4" placeholder="····" aria-label="配对 PIN" aria-describedby="pinMsg"><button class="btn sm pri" id="pinGo">配对</button></div><div id="pinMsg" role="status"></div></div></div>' +
+      S.paired.map(function (p, i) { return '<div class="li"><div class="grow"><div class="t">' + esc(p.name) + '</div><div class="d">' + p.at + ' 配对。它连进来时提示条照常显示。</div></div><button class="btn sm danger" data-unpair="' + i + '">取消配对</button></div>'; }).join('') + '</div></div>' +
+      '<div class="sect"><h3>组网账号</h3><div class="grp-card"><dl class="kv"><dt>账号</dt><dd>' + ME.person + '（' + ME.account + '）</dd><dt>本机组网地址</dt><dd class="mono">' + ME.ip + '</dd><dt>本机登录到期</dt><dd>' +
+      (ME.expireDays <= 14 ? '<span style="color:var(--orange)">还剩 ' + ME.expireDays + ' 天</span>。到期后这台电脑会掉出组网。<a class="lnk" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">去 Tailscale 后台关闭这台电脑的过期</a>' : '还剩 160 天') +
+      '</dd></dl><div class="li"><div class="grow d">退出后这台电脑会从组网里消失，别人连不上它。</div><button class="btn sm danger" id="logout">退出登录</button></div></div></div>' +
+      '<div class="sect"><h3>关于</h3><div class="grp-card"><dl class="kv"><dt>版本</dt><dd>0.1.0（提交 <span class="mono">9282345</span>）' + (S.updateTo ? '' : '，已是最新') + '</dd><dt>许可证</dt><dd>GPL-3.0。你可以自由使用、修改和再分发，再分发时要同样公开源码。</dd>' +
+      '<dt>源码</dt><dd><a class="lnk" href="https://example.com/onedesk/source" target="_blank" rel="noopener">https://example.com/onedesk/source</a>（发布时换成正式地址）</dd>' +
+      '<dt>第三方组件</dt><dd>Tailscale（BSD-3-Clause）、Sunshine（GPL-3.0）、Moonlight（GPL-3.0）、FFmpeg（LGPL-2.1 / GPL）、Qt（LGPL-3.0）、libvncclient（GPL-2.0+）、wintun（预编译驱动许可）<br><button class="lnk" id="lic">查看全部许可证原文</button></dd></dl></div></div>' +
+      '</div></div>';
+    $('allowSw').onclick = function () { toggleAllow(!S.allow); };
+    var sl = $('sleepSw'); sl.onclick = function () { if (sl.disabled) return; S.noSleep = !S.noSleep; renderSettings(); };
+    $('fbSw').onclick = function () {
+      if (S.fallback) { S.fallback = false; renderSettings(); toast('已关闭兜底远程桌面'); return; }
+      dialog('打开兜底远程桌面？', '用它连进来时要输入这台电脑的<b>系统账号密码</b>。' + (S.platform === 'mac' ? '这台 Mac 的账号要设了密码才行。' : '这台电脑的 Windows 账号要设了密码才行（只有 PIN 码不行）。') + '<br>它只能从组网地址连，局域网和公网连不上；只有你自己能用。',
+        [['取消', ''], ['打开', 'pri', 'ok']], function (k) { if (k === 'ok') { S.fallback = true; renderSettings(); toast('已打开兜底远程桌面'); } });
+    };
+    [].forEach.call(v.querySelectorAll('[data-grant]'), function (b) {
+      b.onclick = function () {
+        var k = b.dataset.grant; b.classList.add('loading');
+        toast(S.platform === 'mac' ? '已打开系统设置的“隐私与安全性 → ' + k + '”，打开一体远控的开关后回来' : '系统会弹出权限确认，点“是”');
+        later(1600, function () { S.perms[S.platform][k] = true; renderSettings(); renderMe(); if (permsOk()) toast('权限齐了，这台电脑可被控'); });
+      };
+    });
+    $('dres').value = S.quality.res; $('dfps').value = S.quality.fps;
+    $('dres').onchange = function () { S.quality.res = this.value; toast('默认分辨率已改为 ' + this.value); };
+    $('dfps').onchange = function () { S.quality.fps = +this.value; toast('默认帧率已改为 ' + this.value + ' 帧每秒'); };
+    $('dm').oninput = function () { S.quality.mbps = +this.value; $('dmv').textContent = this.value + ' 兆比特每秒。网络慢时调低。'; };
+    $('pin').oninput = function () { this.value = this.value.replace(/\D/g, '').slice(0, 4); this.classList.remove('bad'); $('pinMsg').innerHTML = ''; };
+    $('pin').onkeydown = function (e) { if (e.key === 'Enter') $('pinGo').click(); };
+    $('pinGo').onclick = function () {
+      var p = $('pin'), m = $('pinMsg');
+      if (p.value.length !== 4) { p.classList.remove('bad'); p.offsetWidth; p.classList.add('bad'); m.innerHTML = '<div class="msg-err">PIN 是 4 位数字，看 iPhone 上显示的那串。</div>'; return; }
+      if (p.value !== '4821') { p.classList.remove('bad'); p.offsetWidth; p.classList.add('bad'); m.innerHTML = '<div class="msg-err">PIN 不正确。看清 iPhone 上的 4 位数字再输一次；iPhone 上的 PIN 过期了就在 Moonlight 里重新添加。</div>'; return; }
+      S.paired.push({ name: 'iPhone 15', at: '2026-12-08' }); renderSettings(); toast('配对成功：iPhone 15');
+    };
+    [].forEach.call(v.querySelectorAll('[data-unpair]'), function (b) { b.onclick = function () { var p = S.paired[+b.dataset.unpair]; confirmBox('取消和「' + p.name + '」的配对？', '取消后它要重新输入 PIN 才能连这台电脑。', '取消配对', function () { S.paired.splice(+b.dataset.unpair, 1); renderSettings(); }); }; });
+    $('logout').onclick = function () { confirmBox('退出组网登录？', '退出后这台电脑从组网里消失：你的其他电脑和分享来的人都连不上它，它也看不到别的电脑。重新登录要走一遍首次向导。', '退出登录', function () { openWizard({}); }); };
+    $('lic').onclick = function () { dialog('第三方组件许可证', '安装目录的 licenses 文件夹里有每个组件许可证的原文，源码仓库的 THIRD_PARTY.md 列出了版本和来源。', [['好', 'pri']]); };
+    var u = $('upd'); if (u) u.onclick = function () { u.classList.add('loading'); later(2200, function () { S.updateTo = null; renderSettings(); renderMe(); toast('已更新到 0.2.0，设置和授权都保留了'); }); };
+  }
+
+  /* ---------------- 弹层 ---------------- */
+  function dialog(title, html, acts, cb) {
+    var m = $('modal');
+    m.innerHTML = '<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h4 id="dlgT">' + esc(title) + '</h4><p>' + html + '</p><div class="acts">' +
+      acts.map(function (a, i) { return '<button class="btn ' + (a[1] === 'pri' ? 'pri' : a[1] === 'danger' ? 'danger-solid' : '') + '" data-i="' + i + '">' + a[0] + '</button>'; }).join('') + '</div></div></div>';
+    [].forEach.call(m.querySelectorAll('[data-i]'), function (b) { b.onclick = function () { var a = acts[+b.dataset.i]; m.innerHTML = ''; if (cb) cb(a[2] || (a[1] === 'danger' ? 'ok' : '')); }; });
+    var bs = m.querySelectorAll('[data-i]'); bs[bs.length - 1].focus();
+  }
+  function confirmBox(title, body, okText, fn) { dialog(title, body, [['取消', ''], [okText, 'danger', 'ok']], function (k) { if (k === 'ok') fn(); }); }
+  var tt; function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { el.classList.remove('show'); }, 2600); }
+  var st2; function stoast(t) { var el = $('stoast'); el.textContent = t; el.classList.add('show'); clearTimeout(st2); st2 = setTimeout(function () { el.classList.remove('show'); }, 3200); }
+
+  /* ---------------- 首次向导（R-002、R-003、D-11） ---------------- */
+  var W = null;
+  function openWizard(opt) { var p = S.perms[S.platform]; for (var k in p) p[k] = false; W = { step: 0, ts: !!opt.ts, fail: !!opt.fail, login: 'idle', allow: true }; renderWizard(); }
+  function renderWizard() {
+    var box = $('wiz'); if (!W) { box.innerHTML = ''; return; }
+    var names = ['欢迎', '登录组网', '允许被控', '完成'], mac = S.platform === 'mac';
+    var side = '<div class="wiz-side"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><div class="logo"><i>一</i><b>一体远控</b></div><ol class="steps">' +
+      names.map(function (n, i) { return '<li class="' + (i < W.step ? 'done' : i === W.step ? 'now' : '') + '"><i>' + (i < W.step ? '✓' : i + 1) + '</i>' + n + '</li>'; }).join('') + '</ol></div>';
+    var main = '';
+    if (W.step === 0) {
+      main = '<h2>在你的电脑之间远程控制</h2><p class="lead">一体远控自带组网和远程控制：装好、用 Tailscale 账号登录，你的其他电脑就会出现在列表里，点一下就能控制。不用另装别的软件，不用输配对码。</p>' +
+        (W.ts ? '<div class="callout orange wiz-card"><b>这台电脑开着 Tailscale 官方客户端</b>一体远控自带组网，和官方客户端同时开会抢同一个网络。请先退出官方客户端（' + (mac ? '菜单栏的 Tailscale 图标 → Quit' : '任务栏托盘的 Tailscale 图标 → Exit') + '），再点「重新检测」。<div style="margin-top:8px"><button class="btn sm" id="tsRe">重新检测<span class="ring"></span></button></div></div>' : '') +
+        '<div class="acts"><button class="btn pri" id="wNext"' + (W.ts ? ' disabled' : '') + '>开始</button></div>';
+    } else if (W.step === 1) {
+      var inner = W.login === 'idle' ? '<button class="btn pri" id="wLogin" style="width:240px">用 Tailscale 账号登录</button><p class="note">会在浏览器打开 Tailscale 的登录页，用 Google、微软、苹果或 GitHub 账号都行。家里每台电脑都登录同一个账号。</p>'
+        : W.login === 'wait' ? '<div class="callout wiz-card"><b>已在浏览器打开登录页</b>在浏览器里登录并点「Connect」，完成后这里会自动继续。<div style="margin-top:8px;display:flex;gap:10px;align-items:center"><span class="bigspin" style="width:18px;height:18px;border-width:2px;border-color:var(--hair);border-top-color:var(--accent);margin:0"></span><span style="color:var(--t2)">等你在浏览器里授权…</span><button class="lnk" id="wReopen" style="margin-left:auto">没看到浏览器？再打开一次</button></div></div>'
+        : W.login === 'fail' ? '<div class="callout red wiz-card"><b>登录没完成</b>浏览器里的授权被取消了，或者 5 分钟内没有完成。可以再试一次；连不上 Tailscale 登录页的话，先检查这台电脑能不能上网。</div><div style="margin-top:12px"><button class="btn pri" id="wLogin">再试一次</button></div>'
+        : '<div class="callout green wiz-card"><b>已登录：' + ME.person + '</b>本机组网地址 <span class="mono">' + ME.ip + '</span>。在组网里找到了你的另外 8 台电脑。</div>';
+      main = '<h2>登录组网</h2><p class="lead">组网把你的电脑连成一个虚拟局域网，每台电脑一个固定地址，不管在家还是在外面都能互相找到。</p>' + inner +
+        '<div class="acts"><button class="btn" id="wBack">上一步</button><button class="btn pri" id="wNext"' + (W.login === 'ok' ? '' : ' disabled') + '>继续</button></div>';
+    } else if (W.step === 2) {
+      var perms = S.perms[S.platform];
+      main = '<h2>要让你的其他电脑控制这台吗？</h2><p class="lead">打开后，你账号下的其他电脑能直接控制这台；你分享给别人后，别人第一次连要有人在这台电脑前点「允许」。被控时屏幕上会一直有提示条，随时能断开。</p>' +
+        '<div class="grp-card wiz-card"><div class="li"><div class="grow"><div class="t">允许被控</div><div class="d">' + (W.allow ? (permsOk() ? '状态：<b style="color:var(--green)">可被控</b>' : '状态：<b style="color:var(--orange)">缺少权限</b>，把下面的都授权') : '关着：这台电脑只用来控制别人') + '</div></div><button class="sw" role="switch" id="wAllow" aria-checked="' + W.allow + '" aria-label="允许被控"></button></div>' +
+        (W.allow ? Object.keys(perms).map(function (k) { return '<div class="li"><div class="grow"><div class="t">' + k + '</div><div class="d">' + ({ '屏幕录制': '让别人看到画面', '辅助功能': '让别人用键盘鼠标', '防火墙放行': '只放行组网地址，局域网和公网连不进来' }[k]) + '</div></div>' + (perms[k] ? '<span class="perm-ok">✓ 已授权</span>' : '<button class="btn sm pri" data-wgrant="' + k + '">去授权<span class="ring"></span></button>') + '</div>'; }).join('') : '') + '</div>' +
+        '<div class="acts"><button class="btn text skip" id="wSkip">先不开，以后在本机设置里开</button><button class="btn" id="wBack">上一步</button><button class="btn pri" id="wNext"' + (W.allow && !permsOk() ? ' disabled' : '') + '>继续</button></div>';
+    } else {
+      main = '<h2>可以用了</h2><p class="lead">你的电脑都在「设备」里。点一台，再点「连接」就能控制它。</p><div class="grp-card wiz-card"><div class="li"><div class="grow t">组网</div><span class="perm-ok">✓ 已登录，' + ME.ip + '</span></div>' +
+        '<div class="li"><div class="grow t">这台电脑</div>' + (S.allow ? '<span class="perm-ok">✓ 可被控</span>' : '<span style="color:var(--t2)">只用来控制别人</span>') + '</div><div class="li"><div class="grow t">开机自动运行</div><span class="perm-ok">✓ 已开启</span></div></div>' +
+        '<div class="acts"><button class="btn pri" id="wDone">打开设备列表</button></div>';
+    }
+    box.innerHTML = '<div class="wiz" role="dialog" aria-modal="true" aria-label="首次向导">' + side + '<div class="wiz-main">' + main + '</div></div>';
+    var on = function (id, f) { var e = $(id); if (e) e.onclick = f; };
+    on('wNext', function () { if (W.step === 2) S.allow = W.allow; W.step++; renderWizard(); });
+    on('wBack', function () { W.step--; renderWizard(); });
+    on('tsRe', function () { var b = this; b.classList.add('loading'); later(1200, function () { W.ts = false; renderWizard(); }); });
+    on('wLogin', function () { W.login = 'wait'; renderWizard(); later(2400, function () { if (!W || W.step !== 1) return; W.login = W.fail ? 'fail' : 'ok'; W.fail = false; renderWizard(); }); });
+    on('wReopen', function () { toast('已再次打开登录页'); });
+    on('wAllow', function () { W.allow = !W.allow; renderWizard(); });
+    on('wSkip', function () { W.allow = false; S.allow = false; W.step = 3; renderWizard(); });
+    on('wDone', function () { W = null; renderWizard(); go('devices'); refresh(); });
+    [].forEach.call(box.querySelectorAll('[data-wgrant]'), function (b) { b.onclick = function () { b.classList.add('loading'); later(1300, function () { S.perms[S.platform][b.dataset.wgrant] = true; renderWizard(); }); }; });
+    var f = box.querySelector('.wiz-main .btn.pri:not([disabled])') || box.querySelector('.wiz-main button'); if (f) f.focus();
+  }
+
+  /* ---------------- 别人控制这台电脑：允许弹窗（R-006）、提示条（R-012） ---------------- */
+  var askTimer;
+  function addAsk(who, dev) {
+    if (!S.allow) { toast('「允许被控」关着，别人的请求进不来。先在侧栏打开'); return; }
+    if (S.controlledBy) { toast(who + ' 的请求被自动回绝：这台电脑正在被 ' + S.controlledBy.who + ' 控制'); return; }
+    S.askQueue.push({ who: who, dev: dev, left: 60 });
+    if (S.askQueue.length === 1) startAsk(); else renderAsk();
+  }
+  function startAsk() { clearInterval(askTimer); renderAsk(); askTimer = setInterval(function () { var a = S.askQueue[0]; if (!a) return clearInterval(askTimer); a.left--; if (a.left <= 0) answer('timeout'); else renderAsk(); }, 1000); }
+  function renderAsk() {
+    var a = S.askQueue[0], box = $('ask');
+    if (!a) { box.innerHTML = ''; return; }
+    var keepChk = $('alw') ? $('alw').checked : false;
+    box.innerHTML = '<div class="ask" role="alertdialog" aria-labelledby="askT" aria-describedby="askD"><div class="top"><span class="av" style="background:#FF9500">' + esc(a.who.slice(0, 1)) + '</span><div><h4 id="askT">' + esc(a.who) + ' 想控制这台电脑</h4><p id="askD">' + esc(a.who) + ' 用「' + esc(a.dev) + '」，通过你的分享发来请求。允许后对方能看到屏幕、用键盘鼠标，你随时能断开。</p></div></div>' +
+      '<label class="chk"><input type="checkbox" id="alw"' + (keepChk ? ' checked' : '') + '>总是允许此人（以后不再问，你不在也能连）</label>' +
+      '<div class="acts"><button class="btn" id="deny">拒绝</button><button class="btn pri" id="allowBtn">允许</button></div>' +
+      '<div class="waitbar"><i style="width:' + (a.left / 60 * 100) + '%"></i></div><div class="cd"><span>' + a.left + ' 秒内没人点会自动拒绝</span>' + (S.askQueue.length > 1 ? '<span>还有 ' + (S.askQueue.length - 1) + ' 个请求在排队：' + esc(S.askQueue[1].who) + '</span>' : '') + '</div></div>';
+    $('deny').onclick = function () { answer('deny'); };
+    $('allowBtn').onclick = function () { answer('allow', $('alw').checked); };
+  }
+  function answer(how, always) {
+    var a = S.askQueue.shift(); clearInterval(askTimer);
+    if (how === 'allow') {
+      if (always) { var s = S.shares.filter(function (x) { return x.who === a.who; })[0]; if (s) s.always = true; }
+      var rest = S.askQueue.splice(0); $('ask').innerHTML = '';
+      startControlled(a.who, a.dev);
+      if (rest.length) toast(rest.map(function (r) { return r.who; }).join('、') + ' 的请求已结束，对方会看到“正在被 ' + a.who + ' 控制”');
+      if (S.view === 'shares') renderShares();
+      return;
+    }
+    toast(how === 'deny' ? '已拒绝 ' + a.who + '，对方会看到“对方拒绝”' : '60 秒没人回应，已自动拒绝 ' + a.who + '，对方会看到“无人响应”');
+    if (S.askQueue.length) startAsk(); else $('ask').innerHTML = '';
+  }
+  var ctlTimer;
+  function startControlled(who, from) {
+    S.controlledBy = { who: who, from: from, t: 0 };
+    renderBanner(); clearInterval(ctlTimer);
+    ctlTimer = setInterval(function () { if (!S.controlledBy) return clearInterval(ctlTimer); S.controlledBy.t++; var e = $('bTime'); if (e) e.textContent = fmt(S.controlledBy.t); }, 1000);
+    renderMe();
+  }
+  function fmt(t) { var m = Math.floor(t / 60), s = t % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+  function renderBanner() {
+    var c = S.controlledBy, box = $('banner');
+    if (!c) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="banner" role="status"><span class="dot"></span><span>' + esc(c.who) + '（' + esc(c.from) + '）正在控制这台电脑</span><span class="tm" id="bTime">' + fmt(c.t) + '</span><button class="btn" id="bStop">断开</button></div>';
+    $('bStop').onclick = function () { var w = c.who; endControlled(); toast('已断开 ' + w + ' 的控制'); };
+  }
+  function endControlled() { S.controlledBy = null; clearInterval(ctlTimer); renderBanner(); renderMe(); }
+
+  /* ---------------- 系统通知（R-013、R-014） ---------------- */
+  function notify(title, text, actsHtml, bind) {
+    var n = document.createElement('div'); n.className = 'ntf'; n.setAttribute('role', 'status');
+    n.innerHTML = '<span class="ai">一</span><div><b>' + esc(title) + '</b><div class="tx">' + text + '</div>' + (actsHtml ? '<div class="ac">' + actsHtml + '</div>' : '') + '</div><button class="x" aria-label="关闭通知">×</button>';
+    $('notifs').appendChild(n);
+    n.querySelector('.x').onclick = function () { n.remove(); };
+    if (bind) bind(n);
+    setTimeout(function () { if (n.parentNode) n.remove(); }, 12000);
+  }
+
+  /* ---------------- 演示开关 ---------------- */
+  function setDemo(k, v) {
+    S[k] = k === 'dark' ? v === '1' : v;
+    [].forEach.call(document.querySelectorAll('.demo .opts[data-k="' + k + '"] button'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); });
+    refresh();
+  }
+  [].forEach.call(document.querySelectorAll('.demo .opts[data-k]'), function (o) {
+    var k = o.dataset.k;
+    [].forEach.call(o.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === (k === 'dark' ? (S.dark ? '1' : '0') : S[k]))); b.onclick = function () { setDemo(k, b.dataset.v); }; });
+  });
+  var ACT = {
+    wizard: function () { openWizard({}); }, wizardTs: function () { openWizard({ ts: true }); }, wizardFail: function () { openWizard({ fail: true }); },
+    ask1: function () { addAsk('王芳', '王芳的笔记本'); },
+    ask2: function () { addAsk('王芳', '王芳的笔记本'); setTimeout(function () { addAsk('张伟', '张伟的台式机'); }, 400); },
+    controlled: function () { if (!S.allow) { toast('「允许被控」关着，别人连不进来'); return; } $('ask').innerHTML = ''; S.askQueue = []; clearInterval(askTimer); startControlled('李华', '客厅电脑'); },
+    nOffline: function () { notify('书房旧笔记本 离线了', '已离线超过 10 分钟。可能关机、断网或睡眠；它重新上线后会自动出现在列表里。', '<button class="lnk" data-x="see">在列表里看看</button>', function (n) { n.querySelector('[data-x]').onclick = function () { n.remove(); go('devices'); select('old'); }; }); },
+    nExpire: function () { ME.expireDays = 14; refresh(); notify('本机的组网登录 14 天后过期', '到期后这台电脑会掉出组网、别人连不上。去 Tailscale 后台给这台电脑关闭过期，就不用再管了。', '<a class="lnk" href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">去后台关闭过期</a>'); },
+    nUpdate: function () { S.updateTo = '0.2.0'; refresh(); notify('一体远控 0.2.0 可以更新', '更新后设置、配对、分享和系统授权都会保留。', '<button class="lnk" data-x="u">去更新</button>', function (n) { n.querySelector('[data-x]').onclick = function () { n.remove(); go('settings'); }; }); },
+    netBlip: function () { netDrop(true); }, netDead: function () { netDrop(false); }
+  };
+  [].forEach.call(document.querySelectorAll('.demo [data-act]'), function (b) { b.onclick = function () { ACT[b.dataset.act](); }; });
+
+  function refresh() {
+    $('desk').className = 'desk' + (S.dark ? ' dark' : '');
+    renderMe(); renderView(); if (W) renderWizard();
+    requestAnimationFrame(function () { movePill(); moveKnob(); moveSel(); });
+  }
+  addEventListener('resize', function () { movePill(); moveKnob(); moveSel(); });
+  if (matchMedia('(prefers-color-scheme: dark)').matches) S.dark = true;
+  [].forEach.call(document.querySelectorAll('.demo .opts[data-k="dark"] button'), function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === (S.dark ? '1' : '0'))); });
+  go('devices'); refresh();
+})();
+</script>
+</body>
+</html>

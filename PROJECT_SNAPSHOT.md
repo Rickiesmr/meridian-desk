@@ -21,6 +21,7 @@
 ## 3. 目录结构与关键文件
 - `AGENTS.md`：给没装 devflow 插件的 AI 看的流程精简版。
 - `.devflow/state.json`：devflow 状态（当前需求、步骤、卡口、test_cmd、deferred）。
+- `specs/001-一体化远控/prototype/index.html`：3a 可点击原型（演示开关切平台、深浅色、列表三态、各种事件）。本机预览：在该目录 `python -m http.server 8790`。
 - `specs/001-一体化远控/spec.md`：需求说明（R-001～R-019、已定决定 D-01～D-08、待确认 Q9～Q13、待实验验证项）。
 - `docs/system/roadmap.md`：演进路线和单向门；`docs/system/glossary.md`：术语表。
 - `docs/adr/0001-技术栈.md`：技术栈、上游合并方式、实验 E1～E7。
@@ -47,7 +48,8 @@
 - 实验 E6 已验证（2026-12-08）：三个组件都能在本机从源码编通——主界面 `build/mlq/app/release/Moonlight.exe`（`tools/build/moonlight.cmd`），推流进程 `build/sunshine/sunshine.exe`（`tools/build/sunshine.sh`，从 PowerShell 启动 MSYS2），组网服务和 tailscaled 在 `build/`。
 - S5 骨架完成（2026-12-08）：代码在 GitHub 私有仓库 Rickiesmr/onedesk（main 分支），CI 在 Windows 和 macOS 上全绿，Mac 版组网服务和 tailscaled 已能在 CI 编出。
 - 第 2 步完成（2026-12-08）：验收测试 54 条（自动）+ 17 条实测用例写进 spec.md 测试计划；无上下文评审 32 条全部采纳；`run.py --expect-red` 全红且干跑无错；`tests_locked=true`。
-- 下一步：第 3 步设计——3a 原型【卡口】→ 3b 组件 → 3c 本机数据 → 3d 设备间协议和本机 IPC（定了之后接验收驱动层）→ 3e 安全 → 无上下文设计评审 → 单向门清单【卡口】。
+- 第 3 步进行中（2026-12-08）：3a 可点击原型已做完（`specs/001-一体化远控/prototype/index.html`，单文件，7 个页面 + 系统通知 + 左下角“演示开关”），核验台「UI 核验」「功能核验」已开放，等用户确认（Q17 版本号写法、Q18 提示条位置）。
+- 接下来：原型确认后——3a 原型【卡口】→ 3b 组件 → 3c 本机数据 → 3d 设备间协议和本机 IPC（定了之后接验收驱动层）→ 3e 安全 → 无上下文设计评审 → 单向门清单【卡口】。
 - deferred（见 `.devflow/state.json`）：实验 E3、E5、E7。
 
 ## 6. 关键决策与约定
@@ -75,6 +77,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：3a 可点击原型（风格 A）：设备列表 + 检查器、远程控制窗口、本机设置、分享管理、首次向导、被控提示条、允许弹窗、通知；浏览器脚本逐条点过；核验台开放 UI、功能两阶段。
 - 2026-12-08：第 2 步完成：验收测试 54 条 + 运行器（全红、干跑、禁 try）、守护策略单测改字面边界（变异验证会红）、测试计划和追溯表更新；测试锁定。
 - 2026-12-08：S5 完成：首次提交并推送到 GitHub 私有仓库，CI 两平台全绿；修上游补丁检查的真 bug（CI 首跑查出）。
 - 2026-12-08：实验 E6 通过：Sunshine（MSYS2）和 moonlight-qt（MSVC + Qt 6.11.3）在本机编通；装 .NET SDK 9。
@@ -84,4 +87,3 @@
 - 2026-12-08：按用户反馈重做风格样张为苹果系三款（A Sequoia 原生推荐）、令牌、样式页、动效清单。
 - 2026-12-08：S2 技术栈 ADR 0001（调研 Sunshine、moonlight-qt、Tailscale 嵌入方式）；S3 三个风格样张、令牌、样式页；核验台开放「技术栈与设计系统」。
 - 2026-12-07：第 1 步需求说明、演进路线、术语表初稿；无上下文评审 15 条全部采纳；建核验台。
-- 2026-12-07：初始化 devflow：建 `.devflow/state.json`、`specs/`、`AGENTS.md`、`.gitignore`、本快照。
