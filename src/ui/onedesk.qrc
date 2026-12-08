@@ -1,0 +1,13 @@
+<!-- 主界面 QML 资源（onedesk.pri 挂进 moonlight 的 app.pro）；路径前缀 qrc:/onedesk/ -->
+<RCC>
+    <qresource prefix="/onedesk">
+        <file>Theme.qml</file>
+        <file>base/OdButton.qml</file>
+        <file>base/OdStatus.qml</file>
+        <file>devices/DeviceRow.qml</file>
+        <file>devices/RequestWaitCard.qml</file>
+        <file>pages/DevicesPage.qml</file>
+        <file>host/ControlBanner.qml</file>
+        <file>host/AgentRoot.qml</file>
+    </qresource>
+</RCC>

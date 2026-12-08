@@ -5,7 +5,9 @@ call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\v
 set PATH=C:\Qt\6.11.3\msvc2022_64\bin;%PATH%
 if not exist "%~dp0..\..\build\mlq" mkdir "%~dp0..\..\build\mlq"
 cd /d "%~dp0..\..\build\mlq"
-qmake.exe "%~dp0..\..\upstream\moonlight-qt\moonlight-qt.pro" CONFIG+=release || exit /b 2
+rem ONEDESK_UI_PRI：挂上一体远控的界面（src\ui\onedesk.pri），qmake 时用 protoc 生成本机接口代码，protoc 要在 PATH 里
+rem -r：子项目的 Makefile 也按这次的参数重新生成（不加的话已有构建目录里的 app\Makefile 记着旧参数，界面挂不上）
+qmake.exe -r "%~dp0..\..\upstream\moonlight-qt\moonlight-qt.pro" CONFIG+=release "ONEDESK_UI_PRI=%~dp0..\..\src\ui\onedesk.pri" || exit /b 2
 nmake /nologo release || exit /b 3
 rem Moonlight.exe 依赖 AntiHooking.dll，nmake 不会把它放到 exe 旁边；少了它启动时报 0xC0000135（实验 E5 踩过）
 copy /y AntiHooking\release\AntiHooking.dll app\release\ >nul || exit /b 4

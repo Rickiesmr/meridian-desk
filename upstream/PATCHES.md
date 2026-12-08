@@ -29,3 +29,4 @@
 |---|---|---|---|---|
 | sunshine | `onedesk: host-authorize-hook 推流授权挂钩接组网服务（hostctl）`（`upstream/patches/sunshine/0001-host-authorize-hook.patch`） | TLS 校验和开流改问组网服务；推流服务端身份由组网服务下发、不落盘；kick / 指令流断开断开会话；会话结束回报；不开网页管理界面。逻辑在 `src/host/` | 单向门 U-2、U-4、U-11；第 4 步 F1、F2；实验 E5、E10 | 否（依赖我们的组网服务） |
 | moonlight-qt | `onedesk: client-skip-pin 开流请求带上一次性放行码`（`upstream/patches/moonlight-qt/0001-client-skip-pin.patch`） | 开流请求带 `onedesk_grant`；地址和服务端证书由主界面用组网服务给的，不做 PIN 配对（那部分在 `src/ui/`） | R-005、D-08；实验 E5 | 否（依赖我们的组网服务） |
+| moonlight-qt | `onedesk: ui-home 首页换成设备页、--agent 后台模式`（`upstream/patches/moonlight-qt/0002-ui-home.patch`） | `app.pro` 在 `ONEDESK_UI_PRI` 有值时挂上主仓库 `src/ui/onedesk.pri`；`main.cpp` 注册我们的 QML 类型、首页换成设备页、带 `--agent` 时只跑后台模式（提示条）。界面和视图模型都在 `src/ui/`、`src/app/` | R-002、R-005、R-012；ADR 0001 D-S2-5 | 否（依赖我们的组网服务） |

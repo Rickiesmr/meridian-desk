@@ -1,0 +1,87 @@
+From 8beb36d86d3306a4afa48999ec160abd52b7dac5 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 01:36:45 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20ui-home=20=E9=A6=96=E9=A1=B5?=
+ =?UTF-8?q?=E6=8D=A2=E6=88=90=E8=AE=BE=E5=A4=87=E9=A1=B5=E3=80=81--agent?=
+ =?UTF-8?q?=20=E5=90=8E=E5=8F=B0=E6=A8=A1=E5=BC=8F?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+app.pro 在 ONEDESK_UI_PRI 有值时挂上主仓库 src/ui/onedesk.pri；main.cpp 注册一体远控的
+QML 类型、首页换成设备页、带 --agent 时只跑后台模式（被控提示条）。不传 ONEDESK_UI_PRI 时照原样编。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/app.pro  |  3 +++
+ app/main.cpp | 18 ++++++++++++++++++
+ 2 files changed, 21 insertions(+)
+
+diff --git a/app/app.pro b/app/app.pro
+index 1c0661b3..090739c0 100644
+--- a/app/app.pro
++++ b/app/app.pro
+@@ -449,6 +449,9 @@ wayland {
+     HEADERS += streaming/video/ffmpeg-renderers/pacer/waylandvsyncsource.h
+ }
+ 
++# onedesk: 一体远控主界面（src/ui/onedesk.pri），由 tools/build/moonlight.cmd 传 ONEDESK_UI_PRI；不传时照原样编
++!isEmpty(ONEDESK_UI_PRI): include($$ONEDESK_UI_PRI)
++
+ RESOURCES += \
+     resources.qrc \
+     qml.qrc
+diff --git a/app/main.cpp b/app/main.cpp
+index 2b701d71..35247f3e 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -54,6 +54,10 @@
+ #include "streaming/session.h"
+ #include "settings/streamingpreferences.h"
+ #include "gui/sdlgamepadkeynavigation.h"
++#ifdef ONEDESK_UI
++// onedesk: 一体远控的界面和视图模型在主仓库 src/app、src/ui（onedesk.pri 挂进来）
++#include "onedeskui.h"
++#endif
+ 
+ #if defined(Q_OS_WIN32)
+ #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
+@@ -803,6 +807,13 @@ int main(int argc, char *argv[])
+     }
+ #endif
+ 
++#ifdef ONEDESK_UI
++    // onedesk: 后台模式（--agent，开机自启）不开主窗口，只显示被控提示条；放在命令行解析前，moonlight 的解析器不认这个参数
++    if (onedesk::ui::isAgentMode(app.arguments())) {
++        return onedesk::ui::runAgent(app);
++    }
++#endif
++
+     GlobalCommandLineParser parser;
+     GlobalCommandLineParser::ParseResult commandLineParserResult = parser.parse(app.arguments());
+     switch (commandLineParserResult) {
+@@ -931,6 +942,9 @@ int main(int argc, char *argv[])
+     qputenv("SDL_VIDEO_X11_WMCLASS", "com.moonlight_stream.Moonlight");
+ 
+     // Register our C++ types for QML
++#ifdef ONEDESK_UI
++    onedesk::ui::registerTypes();
++#endif
+     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
+     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
+     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");
+@@ -989,7 +1003,11 @@ int main(int argc, char *argv[])
+ 
+     switch (commandLineParserResult) {
+     case GlobalCommandLineParser::NormalStartRequested:
++#ifdef ONEDESK_UI
++        initialView = onedesk::ui::homeView(); // onedesk: 首页是设备列表（组网服务给的设备），不是 moonlight 的电脑列表
++#else
+         initialView = "qrc:/gui/PcView.qml";
++#endif
+         break;
+     case GlobalCommandLineParser::StreamRequested:
+         {
+-- 
+2.52.0.windows.1
+

@@ -81,6 +81,14 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 	}
 	defer conn.Close()
 	rid := randomID()
+	n.mu.Lock()
+	n.outgoing[rid] = p.node.Addr
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		delete(n.outgoing, rid)
+		n.mu.Unlock()
+	}()
 	up, err := peerpb.NewPeerClient(conn).RequestControl(stream.Context(), &peerpb.ControlRequest{
 		RequestId: rid, DisplayIndex: req.DisplayIndex, StreamClientCertSha256: req.StreamClientCertSha256})
 	if err != nil {
@@ -113,6 +121,41 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 			return err
 		}
 	}
+}
+
+// Cancel 取消还在等对方允许的请求：转给对端的 CancelRequest（对端只认发起这次请求的那台，peer.go sameCaller）。
+func (s *ipcServer) Cancel(ctx context.Context, r *ipcpb.RequestRef) (*ipcpb.Result, error) {
+	return s.n.forward(r.RequestId, func(c peerpb.PeerClient) (*peerpb.Ack, error) {
+		return c.CancelRequest(ctx, &peerpb.CancelRequestMessage{RequestId: r.RequestId})
+	})
+}
+
+// Disconnect 控制端主动结束会话（关串流窗口、握手失败）：转给对端的 EndSession。
+// 不这样做的话对端按掉线处理，留 60 秒重连宽限，提示条一直挂着。
+func (s *ipcServer) Disconnect(ctx context.Context, r *ipcpb.RequestRef) (*ipcpb.Result, error) {
+	return s.n.forward(r.RequestId, func(c peerpb.PeerClient) (*peerpb.Ack, error) {
+		return c.EndSession(ctx, &peerpb.EndSessionRequest{RequestId: r.RequestId})
+	})
+}
+
+// forward 把对一次请求的操作转给发起时连的那台电脑；请求的 Connect 流已经结束时回 NOT_IN_SESSION。
+func (n *Node) forward(rid string, call func(peerpb.PeerClient) (*peerpb.Ack, error)) (*ipcpb.Result, error) {
+	n.mu.Lock()
+	addr, ok := n.outgoing[rid]
+	n.mu.Unlock()
+	if !ok {
+		return &ipcpb.Result{Code: "NOT_IN_SESSION"}, nil
+	}
+	conn, err := n.dialPeer(addr)
+	if err != nil {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	defer conn.Close()
+	ack, err := call(peerpb.NewPeerClient(conn))
+	if err != nil {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	return &ipcpb.Result{Code: ack.Code}, nil
 }
 
 // WatchHost 给后台模式推提示条和允许弹窗。订阅时先补发当前的，后台模式重启后不会漏掉。

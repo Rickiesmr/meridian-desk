@@ -31,6 +31,7 @@ STEPS = [
     ("检查脚本违规演示", [sys.executable, "tools/check/test_checks.py"], ROOT),
     ("全部检查", [sys.executable, "tools/check/all.py"], ROOT),
     ("协议契约", [sys.executable, "tools/proto.py"], ROOT),
+    ("界面令牌已生成", [sys.executable, "tools/gen_theme.py", "--check"], ROOT),
     ("Go 格式", None, ROOT / "src/svc"),  # gofmt -l 有输出就算失败，单独处理
     ("Go vet", [go(), "vet", "./..."], ROOT / "src/svc"),
     ("Go vet（验收测试构建）", [go(), "vet", "-tags", "fakenet", "./..."], ROOT / "src/svc"),

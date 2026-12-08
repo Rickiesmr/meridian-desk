@@ -60,6 +60,7 @@ type Node struct {
 	adm      *admission.Machine
 	settings config.Settings
 	controls map[admission.RequestID]*control // 被控端：还开着的 RequestControl 流
+	outgoing map[string]string                // 控制端：还开着的 Connect，请求编号 → 对端组网地址（Cancel、Disconnect 转发用）
 	hostSubs subs[*ipcpb.HostEvent]           // 后台模式（WatchHost）
 	cmdSubs  subs[*hostctlpb.HostCommand]     // 推流进程（Commands）
 	statSubs subs[*peerpb.Status]             // 别的电脑（WatchStatus）
@@ -78,7 +79,7 @@ type control struct {
 
 // New 返回一台还没开始服务的 Node。
 func New(o Options) *Node {
-	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, peers: map[string]*peerInfo{}}
+	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]string{}, peers: map[string]*peerInfo{}}
 	n.adm = admission.New(admission.Options{AllowControl: o.Settings.AllowControl, NewToken: newToken})
 	return n
 }
