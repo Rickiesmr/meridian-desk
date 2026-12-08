@@ -1,5 +1,6 @@
 // onedesk-svc 是一体远控的系统服务入口：组网 + 守护 + 设备间协议（ADR 0001 D-S2-3）。
-// 骨架阶段只做：打开日志、读配置、等退出信号；注册 Windows 服务 / LaunchDaemon、启动内嵌 tailscaled、拉起推流进程在后续切片里接上。
+// 开机自启（R-011）：Win 是自动启动的系统服务（由服务控制管理器拉起时走 runAsService），Mac 是 LaunchDaemon；
+// `onedesk-svc install` 注册它们（安装包在 K-12 调同一个命令），`uninstall` 撤掉。拉起推流进程在 K-07 接上。
 package main
 
 import (
@@ -41,13 +42,30 @@ func main() {
 		fmt.Printf("onedesk-svc %s (%s)\n", version, commit)
 		return
 	}
-	if err := run(); err != nil {
+	var err error
+	switch flag.Arg(0) {
+	case "install":
+		err = install(flag.Args()[1:])
+	case "uninstall":
+		err = uninstall()
+	case "":
+		var handled bool
+		if handled, err = runAsService(run); !handled {
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			err = run(ctx)
+			stop()
+		}
+	default:
+		err = fmt.Errorf("不认识的子命令 %q（可用：install、uninstall）", flag.Arg(0))
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+// run 跑组网服务直到 ctx 结束（收到退出信号，或服务控制管理器要求停止）。
+func run(ctx context.Context) error {
 	dir := dataDir()
 	w, err := logx.OpenRotating(filepath.Join(dir, "logs", "svc.log"), logx.MaxSize)
 	if err != nil {
@@ -63,8 +81,6 @@ func run() error {
 	log.Info("服务启动", "version", version, "commit", commit,
 		"allow_control", settings.AllowControl, "settings_read_only", err != nil)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	// 验收测试构建（build tag fakenet）在这里接上假组网跑完整的组网服务；发布构建里 runTestNet 什么都不做
 	if handled, err := runTestNet(ctx, dir, settings, log); handled {
 		return err
