@@ -7,7 +7,8 @@
 // 消息里故意没有身份字段——自报的身份一概不信（安全设计：设备间协议的冒充威胁）。
 //
 // 版本：PROTOCOL_MAJOR.PROTOCOL_MINOR，握手 Hello 交换。只加字段不删字段；删字段、改含义要升大版本并写 ADR。
-// 大版本 → 第一个支持它的一体远控版本（列表里“需升级到 ≥ x.y”显示这个，D-14）。两端大版本不同时，取较新一方的大版本查表。
+// 大版本 → 第一个支持它的一体远控版本（列表里“需升级到 ≥ x.y”显示这个，D-14）。两端大版本不同时，由较新的一方查自己的表：
+// 较新的是发起方时它自己就知道；较新的是应答方时填进 HelloReply.min_app_version 告诉较旧的发起方。较旧的一方不查表。
 // 验收测试的假组网注入自己的表。
 //   1 → 0.1
 //
@@ -299,7 +300,7 @@ type HelloReply struct {
 	Os string `protobuf:"bytes,5,opt,name=os,proto3" json:"os,omitempty"`
 	// 应答方的系统版本文字，如 “Windows 11 专业版”、“macOS 15.4”，用于列表第二行。
 	OsDisplay string `protobuf:"bytes,6,opt,name=os_display,json=osDisplay,proto3" json:"os_display,omitempty"`
-	// 两边大版本不同时，应答方要求的最低一体远控版本（D-14），否则为空。
+	// 两边大版本不同、且应答方较新时：应答方查自己的表得到的最低一体远控版本（D-14），否则为空。
 	MinAppVersion string `protobuf:"bytes,7,opt,name=min_app_version,json=minAppVersion,proto3" json:"min_app_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -430,7 +431,9 @@ type Status struct {
 	// 兜底远程桌面是否开启。
 	FallbackEnabled bool `protobuf:"varint,6,opt,name=fallback_enabled,json=fallbackEnabled,proto3" json:"fallback_enabled,omitempty"`
 	// 系统版本类别，兜底矩阵要用：mac / win_pro / win_home。
-	OsEdition     string `protobuf:"bytes,7,opt,name=os_edition,json=osEdition,proto3" json:"os_edition,omitempty"`
+	OsEdition string `protobuf:"bytes,7,opt,name=os_edition,json=osEdition,proto3" json:"os_edition,omitempty"`
+	// 是否开了 FileVault（只 Mac）。控制端列表据此提示“重启后需要本机解锁”（R-011，T-R011-3）。
+	Filevault     bool `protobuf:"varint,8,opt,name=filevault,proto3" json:"filevault,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -512,6 +515,13 @@ func (x *Status) GetOsEdition() string {
 		return x.OsEdition
 	}
 	return ""
+}
+
+func (x *Status) GetFilevault() bool {
+	if x != nil {
+		return x.Filevault
+	}
+	return false
 }
 
 // 被控端的一个显示器。
@@ -954,7 +964,7 @@ type Refused struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 错误码，取值见 src/protocol/errors.md（BUSY、DENIED、NO_ANSWER、NOT_OPEN……）。
 	Code string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
-	// BUSY 时是控制者显示名；VERSION_TOO_OLD 时是最低版本；其余为空。
+	// BUSY 时是控制者显示名；其余为空。版本过旧不走这里，见文件开头的版本规则。
 	Detail        string `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1255,12 +1265,14 @@ func (x *FallbackPlanReply) GetInstallUrl() string {
 // SwitchDisplay 的请求：会话中切换被控端的显示器（D-13）。
 type SwitchDisplayRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 请求编号。
+	// 这次切换自己的编号（控制端组网服务生成），重复送达只切一次。不是会话的请求编号。
 	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// 要切到的显示器编号。
-	DisplayIndex  uint32 `protobuf:"varint,2,opt,name=display_index,json=displayIndex,proto3" json:"display_index,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DisplayIndex uint32 `protobuf:"varint,2,opt,name=display_index,json=displayIndex,proto3" json:"display_index,omitempty"`
+	// 属于哪次会话（RequestControl 的 request_id），不是当前会话的回 NOT_IN_SESSION。
+	SessionRequestId string `protobuf:"bytes,3,opt,name=session_request_id,json=sessionRequestId,proto3" json:"session_request_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SwitchDisplayRequest) Reset() {
@@ -1307,13 +1319,22 @@ func (x *SwitchDisplayRequest) GetDisplayIndex() uint32 {
 	return 0
 }
 
+func (x *SwitchDisplayRequest) GetSessionRequestId() string {
+	if x != nil {
+		return x.SessionRequestId
+	}
+	return ""
+}
+
 // 会话中同步的一段剪贴板文本（单向门 U-9）。
 type ClipboardText struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 剪贴板文本，UTF-8，不超过 1 MB；超过时发送方截断并提示。
+	// 剪贴板文本，UTF-8，不超过 1 MB；超过时发送方在字符边界上截断。
 	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	// 发送方的单调递增序号，用来丢弃乱序到达的旧内容、防止两端来回回声。
-	Seq           uint64 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
+	Seq uint64 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
+	// 发送方截断过。接收方照常写入、回成功；发送方自己的界面提示“只同步了前 1 MB”（errors.md TOO_LARGE 的文字）。
+	Truncated     bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1360,6 +1381,13 @@ func (x *ClipboardText) GetSeq() uint64 {
 		return x.Seq
 	}
 	return 0
+}
+
+func (x *ClipboardText) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
 }
 
 // 通用确认。
@@ -1434,7 +1462,7 @@ const file_peer_proto_rawDesc = "" +
 	"\n" +
 	"os_display\x18\x06 \x01(\tR\tosDisplay\x12&\n" +
 	"\x0fmin_app_version\x18\a \x01(\tR\rminAppVersionJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\x12\n" +
-	"\x10GetStatusRequest\"\xb4\x02\n" +
+	"\x10GetStatusRequest\"\xd2\x02\n" +
 	"\x06Status\x12#\n" +
 	"\rallow_control\x18\x01 \x01(\bR\fallowControl\x12%\n" +
 	"\x0epermissions_ok\x18\x02 \x01(\bR\rpermissionsOk\x129\n" +
@@ -1444,7 +1472,8 @@ const file_peer_proto_rawDesc = "" +
 	"\bdisplays\x18\x05 \x03(\v2\x18.onedesk.peer.v1.DisplayR\bdisplays\x12)\n" +
 	"\x10fallback_enabled\x18\x06 \x01(\bR\x0ffallbackEnabled\x12\x1d\n" +
 	"\n" +
-	"os_edition\x18\a \x01(\tR\tosEdition\"{\n" +
+	"os_edition\x18\a \x01(\tR\tosEdition\x12\x1c\n" +
+	"\tfilevault\x18\b \x01(\bR\tfilevault\"{\n" +
 	"\aDisplay\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x14\n" +
@@ -1490,14 +1519,16 @@ const file_peer_proto_rawDesc = "" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1d.onedesk.peer.v1.FallbackKindR\x04kind\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x1f\n" +
 	"\vinstall_url\x18\x03 \x01(\tR\n" +
-	"installUrl\"Z\n" +
+	"installUrl\"\x88\x01\n" +
 	"\x14SwitchDisplayRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
-	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\"5\n" +
+	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\x12,\n" +
+	"\x12session_request_id\x18\x03 \x01(\tR\x10sessionRequestId\"S\n" +
 	"\rClipboardText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x10\n" +
-	"\x03seq\x18\x02 \x01(\x04R\x03seq\"\x19\n" +
+	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1c\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\x19\n" +
 	"\x03Ack\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code*\x8f\x01\n" +
 	"\tHostState\x12\x1a\n" +
@@ -1513,10 +1544,11 @@ const file_peer_proto_rawDesc = "" +
 	"\x13FALLBACK_KIND_MSTSC\x10\x03\x12\"\n" +
 	"\x1eFALLBACK_KIND_NEED_WINDOWS_APP\x10\x04\x12\x1d\n" +
 	"\x19FALLBACK_KIND_UNSUPPORTED\x10\x05\x12\x15\n" +
-	"\x11FALLBACK_KIND_OFF\x10\x062\xbc\x05\n" +
+	"\x11FALLBACK_KIND_OFF\x10\x062\x89\x06\n" +
 	"\x04Peer\x12C\n" +
 	"\x05Hello\x12\x1d.onedesk.peer.v1.HelloRequest\x1a\x1b.onedesk.peer.v1.HelloReply\x12G\n" +
-	"\tGetStatus\x12!.onedesk.peer.v1.GetStatusRequest\x1a\x17.onedesk.peer.v1.Status\x12S\n" +
+	"\tGetStatus\x12!.onedesk.peer.v1.GetStatusRequest\x1a\x17.onedesk.peer.v1.Status\x12K\n" +
+	"\vWatchStatus\x12!.onedesk.peer.v1.GetStatusRequest\x1a\x17.onedesk.peer.v1.Status0\x01\x12S\n" +
 	"\x0eRequestControl\x12\x1f.onedesk.peer.v1.ControlRequest\x1a\x1e.onedesk.peer.v1.ControlUpdate0\x01\x12L\n" +
 	"\rCancelRequest\x12%.onedesk.peer.v1.CancelRequestMessage\x1a\x14.onedesk.peer.v1.Ack\x12F\n" +
 	"\n" +
@@ -1576,24 +1608,26 @@ var file_peer_proto_depIdxs = []int32{
 	1,  // 8: onedesk.peer.v1.FallbackPlanReply.kind:type_name -> onedesk.peer.v1.FallbackKind
 	3,  // 9: onedesk.peer.v1.Peer.Hello:input_type -> onedesk.peer.v1.HelloRequest
 	5,  // 10: onedesk.peer.v1.Peer.GetStatus:input_type -> onedesk.peer.v1.GetStatusRequest
-	8,  // 11: onedesk.peer.v1.Peer.RequestControl:input_type -> onedesk.peer.v1.ControlRequest
-	14, // 12: onedesk.peer.v1.Peer.CancelRequest:input_type -> onedesk.peer.v1.CancelRequestMessage
-	15, // 13: onedesk.peer.v1.Peer.EndSession:input_type -> onedesk.peer.v1.EndSessionRequest
-	16, // 14: onedesk.peer.v1.Peer.RemoteRestart:input_type -> onedesk.peer.v1.RemoteRestartRequest
-	17, // 15: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
-	19, // 16: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
-	20, // 17: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
-	4,  // 18: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
-	6,  // 19: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
-	9,  // 20: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
-	21, // 21: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
-	21, // 22: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
-	21, // 23: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
-	18, // 24: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
-	21, // 25: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
-	21, // 26: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
+	5,  // 11: onedesk.peer.v1.Peer.WatchStatus:input_type -> onedesk.peer.v1.GetStatusRequest
+	8,  // 12: onedesk.peer.v1.Peer.RequestControl:input_type -> onedesk.peer.v1.ControlRequest
+	14, // 13: onedesk.peer.v1.Peer.CancelRequest:input_type -> onedesk.peer.v1.CancelRequestMessage
+	15, // 14: onedesk.peer.v1.Peer.EndSession:input_type -> onedesk.peer.v1.EndSessionRequest
+	16, // 15: onedesk.peer.v1.Peer.RemoteRestart:input_type -> onedesk.peer.v1.RemoteRestartRequest
+	17, // 16: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
+	19, // 17: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
+	20, // 18: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
+	4,  // 19: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
+	6,  // 20: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
+	6,  // 21: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
+	9,  // 22: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
+	21, // 23: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
+	21, // 24: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
+	21, // 25: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
+	18, // 26: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
+	21, // 27: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
+	21, // 28: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
+	19, // [19:29] is the sub-list for method output_type
+	9,  // [9:19] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name

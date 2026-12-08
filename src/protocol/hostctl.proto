@@ -12,9 +12,10 @@ option go_package = "onedesk/svc/protocol/hostctlpb";
 // HostCtl 由组网服务提供，推流进程调用。
 service HostCtl {
   // AuthorizeStream 推流进程处理客户端请求前调用，问能不能放行（替代 Sunshine 的已配对客户端名单，单向门 U-2）。
-  // 开流请求（/launch、/resume）带放行码；TLS 校验时放行码为空，组网服务核对（指纹，地址）有没有进行中的会话或未用的放行码。
-  // RTSP 和音视频流用开流时下发的密钥，不再走这里（实验 E5 已验证）。
-  // 已配对 iPhone 开流没有放行码：组网服务核对指纹和 WhoIs 用户编号、走“等提示条”，最长 2 秒才返回。
+  // TLS 校验时（is_launch=false，放行码为空）放行：（指纹，地址）有进行中的会话或未用的放行码；或者是已配对的 iPhone
+  // （指纹在 trust.json 的已配对 iPhone 里、地址 WhoIs 出来是本机主人）。TLS 校验从不弹提示条——Moonlight 会定时拉 serverinfo。
+  // 开流请求（/launch、/resume，is_launch=true）带放行码；已配对 iPhone 开流没有放行码，组网服务再核对一次指纹和 WhoIs、
+  // 走“等提示条”，最长 2 秒才返回。RTSP 和音视频流用开流时下发的密钥，不再走这里（实验 E5 已验证）。
   rpc AuthorizeStream(AuthorizeStreamRequest) returns (AuthorizeStreamReply);
 
   // StreamEnded 推流进程发现客户端断开时调用；不论是否主动断开，组网服务都只开始 60 秒重连宽限（R-018）——
@@ -39,6 +40,10 @@ service HostCtl {
   // 组网服务收到它才收起提示条、放下一个请求；5 秒没收到就重启推流进程（第 4 步模型检查 F1：
   // 否则会出现“画面还在推，提示条已收”，以及上一路没断、下一路已经开始的两路画面）。
   rpc Kicked(KickedRequest) returns (Empty);
+
+  // PairingFinished 推流进程完成（或放弃）一次 PIN 配对后调用：成功时带上 iPhone 的客户端证书指纹，
+  // 组网服务据此写 trust.json 的已配对 iPhone，并回复等着的 ipc.SubmitPairingPin（R-019，T-R019-1/2）。
+  rpc PairingFinished(PairingResult) returns (Empty);
 }
 
 // AuthorizeStream 的请求：推流进程在 TLS 校验时（不带放行码）和开流时（带放行码）各问一次。
@@ -122,6 +127,18 @@ message SubmitPin {
   string pairing_id = 1;
   // 4 位数字。
   string pin = 2;
+}
+
+// PairingFinished 的请求：一次 PIN 配对的结果。
+message PairingResult {
+  // PinRequest.pairing_id。
+  string pairing_id = 1;
+  // 是否配对成功；PIN 错、客户端放弃、超时为 false。
+  bool ok = 2;
+  // 成功时：iPhone 客户端证书的 SHA-256 指纹（小写十六进制）。
+  string client_cert_sha256 = 3;
+  // 失败时的错误码：PIN_WRONG / CANCELED 等。
+  string code = 4;
 }
 
 // 无参数、无返回内容。

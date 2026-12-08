@@ -7,7 +7,8 @@
 // 消息里故意没有身份字段——自报的身份一概不信（安全设计：设备间协议的冒充威胁）。
 //
 // 版本：PROTOCOL_MAJOR.PROTOCOL_MINOR，握手 Hello 交换。只加字段不删字段；删字段、改含义要升大版本并写 ADR。
-// 大版本 → 第一个支持它的一体远控版本（列表里“需升级到 ≥ x.y”显示这个，D-14）。两端大版本不同时，取较新一方的大版本查表。
+// 大版本 → 第一个支持它的一体远控版本（列表里“需升级到 ≥ x.y”显示这个，D-14）。两端大版本不同时，由较新的一方查自己的表：
+// 较新的是发起方时它自己就知道；较新的是应答方时填进 HelloReply.min_app_version 告诉较旧的发起方。较旧的一方不查表。
 // 验收测试的假组网注入自己的表。
 //   1 → 0.1
 //
@@ -24,8 +25,13 @@ service Peer {
   // Hello 握手：交换版本、安装编号、推流客户端证书指纹。发现设备时对每个在线节点调用（3 秒超时）。
   rpc Hello(HelloRequest) returns (HelloReply);
 
-  // GetStatus 读对方的状态（是否开放控制、权限、推流是否正常、显示器），每 30 秒一次。
+  // GetStatus 读一次对方的状态（是否开放控制、权限、推流是否正常、显示器）。
   rpc GetStatus(GetStatusRequest) returns (Status);
+
+  // WatchStatus 订阅对方的状态：订阅时先推一条当前状态，之后状态一变就推一条（设备列表要马上反映
+  // 关允许被控、被占用、推流异常、等待登录，T-R004-2、T-R009-2/5/6、T-R011-2；2026-12-08 一致性检查 Q1）。
+  // 握手成功后订阅，流断了按组网状态里对方还在不在决定是否重订（间隔 5 秒起、最多 60 秒）。
+  rpc WatchStatus(GetStatusRequest) returns (stream Status);
 
   // RequestControl 请求控制对方（R-005、R-006）。返回一个流：先若干 Waiting，然后 Allowed 或 Refused；
   // 放行后流在整个会话期间保持打开，会话结束时被控端发最后一条 Ended 再关流（控制端据此直接显示“已断开”，不重连）。
@@ -89,7 +95,7 @@ message HelloReply {
   string os = 5;
   // 应答方的系统版本文字，如 “Windows 11 专业版”、“macOS 15.4”，用于列表第二行。
   string os_display = 6;
-  // 两边大版本不同时，应答方要求的最低一体远控版本（D-14），否则为空。
+  // 两边大版本不同、且应答方较新时：应答方查自己的表得到的最低一体远控版本（D-14），否则为空。
   string min_app_version = 7;
 }
 
@@ -112,6 +118,8 @@ message Status {
   bool fallback_enabled = 6;
   // 系统版本类别，兜底矩阵要用：mac / win_pro / win_home。
   string os_edition = 7;
+  // 是否开了 FileVault（只 Mac）。控制端列表据此提示“重启后需要本机解锁”（R-011，T-R011-3）。
+  bool filevault = 8;
 }
 
 // 推流进程状态（R-009、R-011）。
@@ -198,7 +206,7 @@ message Allowed {
 message Refused {
   // 错误码，取值见 src/protocol/errors.md（BUSY、DENIED、NO_ANSWER、NOT_OPEN……）。
   string code = 1;
-  // BUSY 时是控制者显示名；VERSION_TOO_OLD 时是最低版本；其余为空。
+  // BUSY 时是控制者显示名；其余为空。版本过旧不走这里，见文件开头的版本规则。
   string detail = 2;
 }
 
@@ -256,18 +264,22 @@ enum FallbackKind {
 
 // SwitchDisplay 的请求：会话中切换被控端的显示器（D-13）。
 message SwitchDisplayRequest {
-  // 请求编号。
+  // 这次切换自己的编号（控制端组网服务生成），重复送达只切一次。不是会话的请求编号。
   string request_id = 1;
   // 要切到的显示器编号。
   uint32 display_index = 2;
+  // 属于哪次会话（RequestControl 的 request_id），不是当前会话的回 NOT_IN_SESSION。
+  string session_request_id = 3;
 }
 
 // 会话中同步的一段剪贴板文本（单向门 U-9）。
 message ClipboardText {
-  // 剪贴板文本，UTF-8，不超过 1 MB；超过时发送方截断并提示。
+  // 剪贴板文本，UTF-8，不超过 1 MB；超过时发送方在字符边界上截断。
   string text = 1;
   // 发送方的单调递增序号，用来丢弃乱序到达的旧内容、防止两端来回回声。
   uint64 seq = 2;
+  // 发送方截断过。接收方照常写入、回成功；发送方自己的界面提示“只同步了前 1 MB”（errors.md TOO_LARGE 的文字）。
+  bool truncated = 3;
 }
 
 // 通用确认。

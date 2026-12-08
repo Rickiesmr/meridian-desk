@@ -77,6 +77,13 @@ type AllowControlChanged struct {
 // AgentLost：当前控制台会话里的后台模式断开了（提示条随之消失）。
 type AgentLost struct{ Now time.Time }
 
+// DisplaySwitched：当前会话的控制端要切换采集的显示器（peer.SwitchDisplay，已按切换编号去重）。
+type DisplaySwitched struct {
+	ID      RequestID // 会话的请求编号
+	Display uint32
+	Now     time.Time
+}
+
 // TimerFired：之前 Arm 的计时器到点。
 type TimerFired struct{ Timer Timer }
 
@@ -92,6 +99,7 @@ func (ControllerEnded) event()     {}
 func (ShareRevoked) event()        {}
 func (AllowControlChanged) event() {}
 func (AgentLost) event()           {}
+func (DisplaySwitched) event()     {}
 func (TimerFired) event()          {}
 
 // at 是事件发生的时间；计时器事件按它定的时刻算。
@@ -120,6 +128,8 @@ func at(ev Event) time.Time {
 	case AllowControlChanged:
 		return e.Now
 	case AgentLost:
+		return e.Now
+	case DisplaySwitched:
 		return e.Now
 	case TimerFired:
 		return e.Timer.At
@@ -177,10 +187,11 @@ type Ended struct {
 // AskQueue：允许弹窗的队列变了，推给后台模式（ipc.HostEvent.ask_queue）。
 type AskQueue struct{ Asks []Request }
 
-// ShowBanner：让后台模式显示提示条，显示后它回报 BannerShown。
+// ShowBanner：让后台模式显示提示条，显示后它回报 BannerShown。同一 ID 再来一次是更新内容（进出重连宽限），不用再回报。
 type ShowBanner struct {
-	ID   RequestID
-	From Requester
+	ID           RequestID
+	From         Requester
+	Reconnecting bool // 宽限中：提示条加“（正在重连）”
 }
 
 // HideBanner：收起这次请求的提示条。
@@ -188,6 +199,10 @@ type HideBanner struct{ ID RequestID }
 
 // Kick：让推流进程立刻断开这个客户端（hostctl.HostCommand.kick_client_cert_sha256），断开后它回报 Kicked。
 type Kick struct{ FP CertFP }
+
+// SwitchDisplay：让推流进程换采集的显示器（hostctl.HostCommand.switch_display_index）。没有这个动作时，
+// 调用方给 peer.SwitchDisplay 回 NOT_IN_SESSION。
+type SwitchDisplay struct{ Display uint32 }
 
 // RestartHost：推流进程没按时回报 Kicked，重启它（交给 daemon 包）。旧进程退出后再交下一个事件。
 type RestartHost struct{}
@@ -225,6 +240,7 @@ func (ShowBanner) effect()     {}
 func (HideBanner) effect()     {}
 func (Kick) effect()           {}
 func (RestartHost) effect()    {}
+func (SwitchDisplay) effect()  {}
 func (Arm) effect()            {}
 func (SetAlwaysAllow) effect() {}
 func (Record) effect()         {}

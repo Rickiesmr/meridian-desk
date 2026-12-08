@@ -598,6 +598,79 @@ func (x *SubmitPin) GetPin() string {
 	return ""
 }
 
+// PairingFinished 的请求：一次 PIN 配对的结果。
+type PairingResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// PinRequest.pairing_id。
+	PairingId string `protobuf:"bytes,1,opt,name=pairing_id,json=pairingId,proto3" json:"pairing_id,omitempty"`
+	// 是否配对成功；PIN 错、客户端放弃、超时为 false。
+	Ok bool `protobuf:"varint,2,opt,name=ok,proto3" json:"ok,omitempty"`
+	// 成功时：iPhone 客户端证书的 SHA-256 指纹（小写十六进制）。
+	ClientCertSha256 string `protobuf:"bytes,3,opt,name=client_cert_sha256,json=clientCertSha256,proto3" json:"client_cert_sha256,omitempty"`
+	// 失败时的错误码：PIN_WRONG / CANCELED 等。
+	Code          string `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PairingResult) Reset() {
+	*x = PairingResult{}
+	mi := &file_hostctl_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PairingResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PairingResult) ProtoMessage() {}
+
+func (x *PairingResult) ProtoReflect() protoreflect.Message {
+	mi := &file_hostctl_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PairingResult.ProtoReflect.Descriptor instead.
+func (*PairingResult) Descriptor() ([]byte, []int) {
+	return file_hostctl_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PairingResult) GetPairingId() string {
+	if x != nil {
+		return x.PairingId
+	}
+	return ""
+}
+
+func (x *PairingResult) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *PairingResult) GetClientCertSha256() string {
+	if x != nil {
+		return x.ClientCertSha256
+	}
+	return ""
+}
+
+func (x *PairingResult) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
 // 无参数、无返回内容。
 type Empty struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -607,7 +680,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_hostctl_proto_msgTypes[9]
+	mi := &file_hostctl_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -619,7 +692,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[9]
+	mi := &file_hostctl_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -632,7 +705,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{9}
+	return file_hostctl_proto_rawDescGZIP(), []int{10}
 }
 
 var File_hostctl_proto protoreflect.FileDescriptor
@@ -677,15 +750,22 @@ const file_hostctl_proto_rawDesc = "" +
 	"\tSubmitPin\x12\x1d\n" +
 	"\n" +
 	"pairing_id\x18\x01 \x01(\tR\tpairingId\x12\x10\n" +
-	"\x03pin\x18\x02 \x01(\tR\x03pin\"\a\n" +
-	"\x05Empty2\xf6\x03\n" +
+	"\x03pin\x18\x02 \x01(\tR\x03pin\"\x80\x01\n" +
+	"\rPairingResult\x12\x1d\n" +
+	"\n" +
+	"pairing_id\x18\x01 \x01(\tR\tpairingId\x12\x0e\n" +
+	"\x02ok\x18\x02 \x01(\bR\x02ok\x12,\n" +
+	"\x12client_cert_sha256\x18\x03 \x01(\tR\x10clientCertSha256\x12\x12\n" +
+	"\x04code\x18\x04 \x01(\tR\x04code\"\a\n" +
+	"\x05Empty2\xc7\x04\n" +
 	"\aHostCtl\x12g\n" +
 	"\x0fAuthorizeStream\x12*.onedesk.hostctl.v1.AuthorizeStreamRequest\x1a(.onedesk.hostctl.v1.AuthorizeStreamReply\x12P\n" +
 	"\vStreamEnded\x12&.onedesk.hostctl.v1.StreamEndedRequest\x1a\x19.onedesk.hostctl.v1.Empty\x12J\n" +
 	"\fPinRequested\x12\x1e.onedesk.hostctl.v1.PinRequest\x1a\x1a.onedesk.hostctl.v1.Result\x12R\n" +
 	"\x11GetServerIdentity\x12\x19.onedesk.hostctl.v1.Empty\x1a\".onedesk.hostctl.v1.ServerIdentity\x12H\n" +
 	"\bCommands\x12\x19.onedesk.hostctl.v1.Empty\x1a\x1f.onedesk.hostctl.v1.HostCommand0\x01\x12F\n" +
-	"\x06Kicked\x12!.onedesk.hostctl.v1.KickedRequest\x1a\x19.onedesk.hostctl.v1.EmptyB Z\x1eonedesk/svc/protocol/hostctlpbb\x06proto3"
+	"\x06Kicked\x12!.onedesk.hostctl.v1.KickedRequest\x1a\x19.onedesk.hostctl.v1.Empty\x12O\n" +
+	"\x0fPairingFinished\x12!.onedesk.hostctl.v1.PairingResult\x1a\x19.onedesk.hostctl.v1.EmptyB Z\x1eonedesk/svc/protocol/hostctlpbb\x06proto3"
 
 var (
 	file_hostctl_proto_rawDescOnce sync.Once
@@ -699,7 +779,7 @@ func file_hostctl_proto_rawDescGZIP() []byte {
 	return file_hostctl_proto_rawDescData
 }
 
-var file_hostctl_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_hostctl_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_hostctl_proto_goTypes = []any{
 	(*AuthorizeStreamRequest)(nil), // 0: onedesk.hostctl.v1.AuthorizeStreamRequest
 	(*AuthorizeStreamReply)(nil),   // 1: onedesk.hostctl.v1.AuthorizeStreamReply
@@ -710,27 +790,30 @@ var file_hostctl_proto_goTypes = []any{
 	(*KickedRequest)(nil),          // 6: onedesk.hostctl.v1.KickedRequest
 	(*HostCommand)(nil),            // 7: onedesk.hostctl.v1.HostCommand
 	(*SubmitPin)(nil),              // 8: onedesk.hostctl.v1.SubmitPin
-	(*Empty)(nil),                  // 9: onedesk.hostctl.v1.Empty
+	(*PairingResult)(nil),          // 9: onedesk.hostctl.v1.PairingResult
+	(*Empty)(nil),                  // 10: onedesk.hostctl.v1.Empty
 }
 var file_hostctl_proto_depIdxs = []int32{
-	8, // 0: onedesk.hostctl.v1.HostCommand.submit_pin:type_name -> onedesk.hostctl.v1.SubmitPin
-	0, // 1: onedesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> onedesk.hostctl.v1.AuthorizeStreamRequest
-	2, // 2: onedesk.hostctl.v1.HostCtl.StreamEnded:input_type -> onedesk.hostctl.v1.StreamEndedRequest
-	3, // 3: onedesk.hostctl.v1.HostCtl.PinRequested:input_type -> onedesk.hostctl.v1.PinRequest
-	9, // 4: onedesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> onedesk.hostctl.v1.Empty
-	9, // 5: onedesk.hostctl.v1.HostCtl.Commands:input_type -> onedesk.hostctl.v1.Empty
-	6, // 6: onedesk.hostctl.v1.HostCtl.Kicked:input_type -> onedesk.hostctl.v1.KickedRequest
-	1, // 7: onedesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> onedesk.hostctl.v1.AuthorizeStreamReply
-	9, // 8: onedesk.hostctl.v1.HostCtl.StreamEnded:output_type -> onedesk.hostctl.v1.Empty
-	4, // 9: onedesk.hostctl.v1.HostCtl.PinRequested:output_type -> onedesk.hostctl.v1.Result
-	5, // 10: onedesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> onedesk.hostctl.v1.ServerIdentity
-	7, // 11: onedesk.hostctl.v1.HostCtl.Commands:output_type -> onedesk.hostctl.v1.HostCommand
-	9, // 12: onedesk.hostctl.v1.HostCtl.Kicked:output_type -> onedesk.hostctl.v1.Empty
-	7, // [7:13] is the sub-list for method output_type
-	1, // [1:7] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	8,  // 0: onedesk.hostctl.v1.HostCommand.submit_pin:type_name -> onedesk.hostctl.v1.SubmitPin
+	0,  // 1: onedesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> onedesk.hostctl.v1.AuthorizeStreamRequest
+	2,  // 2: onedesk.hostctl.v1.HostCtl.StreamEnded:input_type -> onedesk.hostctl.v1.StreamEndedRequest
+	3,  // 3: onedesk.hostctl.v1.HostCtl.PinRequested:input_type -> onedesk.hostctl.v1.PinRequest
+	10, // 4: onedesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> onedesk.hostctl.v1.Empty
+	10, // 5: onedesk.hostctl.v1.HostCtl.Commands:input_type -> onedesk.hostctl.v1.Empty
+	6,  // 6: onedesk.hostctl.v1.HostCtl.Kicked:input_type -> onedesk.hostctl.v1.KickedRequest
+	9,  // 7: onedesk.hostctl.v1.HostCtl.PairingFinished:input_type -> onedesk.hostctl.v1.PairingResult
+	1,  // 8: onedesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> onedesk.hostctl.v1.AuthorizeStreamReply
+	10, // 9: onedesk.hostctl.v1.HostCtl.StreamEnded:output_type -> onedesk.hostctl.v1.Empty
+	4,  // 10: onedesk.hostctl.v1.HostCtl.PinRequested:output_type -> onedesk.hostctl.v1.Result
+	5,  // 11: onedesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> onedesk.hostctl.v1.ServerIdentity
+	7,  // 12: onedesk.hostctl.v1.HostCtl.Commands:output_type -> onedesk.hostctl.v1.HostCommand
+	10, // 13: onedesk.hostctl.v1.HostCtl.Kicked:output_type -> onedesk.hostctl.v1.Empty
+	10, // 14: onedesk.hostctl.v1.HostCtl.PairingFinished:output_type -> onedesk.hostctl.v1.Empty
+	8,  // [8:15] is the sub-list for method output_type
+	1,  // [1:8] is the sub-list for method input_type
+	1,  // [1:1] is the sub-list for extension type_name
+	1,  // [1:1] is the sub-list for extension extendee
+	0,  // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_hostctl_proto_init() }
@@ -749,7 +832,7 @@ func file_hostctl_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hostctl_proto_rawDesc), len(file_hostctl_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

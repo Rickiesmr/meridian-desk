@@ -59,7 +59,8 @@ service Onedesk {
   rpc GetSettings(Empty) returns (Settings);
   // UpdateSettings 改本机设置。打开「允许被控」「兜底远程桌面」是危险操作；关闭不是。
   rpc UpdateSettings(Settings) returns (Result);
-  // SubmitPairingPin 输入 iPhone 显示的 PIN（R-019）。危险操作。
+  // SubmitPairingPin 输入 iPhone 显示的 PIN（R-019）。危险操作。等推流进程回报 hostctl.PairingFinished 再回复
+  // （PIN 错回 PIN_WRONG，10 秒没回报回 UNAVAILABLE）。
   rpc SubmitPairingPin(PinMessage) returns (Result);
   // Unpair 取消一部 iPhone 的配对。
   rpc Unpair(PairedRef) returns (Result);
@@ -160,6 +161,8 @@ message Device {
   bool upgrade_self = 18;
   // 那台电脑的显示器（在线且握手过时才有）。
   repeated Display displays = 19;
+  // 「允许被控」是否打开（来自对方 Status.allow_control）。label 是 busy、host_abnormal 时也照实给，不从 label 推断。
+  bool open_for_control = 20;
 }
 
 // 被控端的一个显示器（同 peer.Display）。
@@ -184,6 +187,8 @@ message Link {
   string relay_name = 2;
   // 延迟毫秒。
   uint32 latency_ms = 3;
+  // 中继时的原因说明，如“对方网络不允许直连”，来自 tailscaled 的对端状态；说不清时为空（检查器不显示这一行）。
+  string reason = 4;
 }
 
 // 指向列表里的一台电脑。
@@ -215,7 +220,11 @@ message ConnectUpdate {
     Result refused = 3;
     // 会话已结束（被控端断开、分享收回、关了允许被控、重连超时），带错误码；串流窗口直接“已断开：原因”，不再重连。
     Result ended = 5;
+    // 会话中对方推来的剪贴板文本，发起这次会话的主界面写入本机剪贴板（D-13 反方向）。
+    ClipboardText clipboard = 6;
   }
+  // 带 waiting_seconds_left 时：前面还有几个请求在排队（来自 peer Waiting.queue_position）。
+  uint32 queue_position = 7;
   // 本次请求的编号（取消、断开时用）。
   string request_id = 4;
 }
@@ -252,6 +261,8 @@ message ClipboardText {
   uint64 seq = 2;
   // 属于哪次会话（一台电脑同时是控制端和被控端时，靠它分清推给谁）。
   string request_id = 3;
+  // 截断过（同 peer.ClipboardText.truncated），发送方界面据此提示。
+  bool truncated = 4;
 }
 
 // FallbackPlan 的回复：兜底远程桌面怎么连（R-010）。
@@ -273,7 +284,8 @@ message HostEvent {
   oneof event {
     // 允许请求队列有变化（队首是正在问的那个）。
     AskQueue ask_queue = 1;
-    // 要显示提示条（会话开始）；显示后调 ReportBannerShown。
+    // 要显示提示条（会话开始）；显示后调 ReportBannerShown。同一 request_id 再来一次是更新内容
+    // （进出重连宽限），不用再回报。
     Banner show_banner = 2;
     // 会话结束，收起提示条。
     string hide_banner_reason = 3;
@@ -316,6 +328,8 @@ message Banner {
   string from_device = 3;
   // 会话开始时间（UTC，RFC 3339）。
   string since = 4;
+  // 重连宽限中：提示条在控制者后面加“（正在重连）”（design.md「状态图」）。
+  bool reconnecting = 5;
 }
 
 // iPhone PIN 配对提示。

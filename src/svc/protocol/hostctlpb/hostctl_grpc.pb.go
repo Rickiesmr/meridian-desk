@@ -31,6 +31,7 @@ const (
 	HostCtl_GetServerIdentity_FullMethodName = "/onedesk.hostctl.v1.HostCtl/GetServerIdentity"
 	HostCtl_Commands_FullMethodName          = "/onedesk.hostctl.v1.HostCtl/Commands"
 	HostCtl_Kicked_FullMethodName            = "/onedesk.hostctl.v1.HostCtl/Kicked"
+	HostCtl_PairingFinished_FullMethodName   = "/onedesk.hostctl.v1.HostCtl/PairingFinished"
 )
 
 // HostCtlClient is the client API for HostCtl service.
@@ -40,9 +41,10 @@ const (
 // HostCtl 由组网服务提供，推流进程调用。
 type HostCtlClient interface {
 	// AuthorizeStream 推流进程处理客户端请求前调用，问能不能放行（替代 Sunshine 的已配对客户端名单，单向门 U-2）。
-	// 开流请求（/launch、/resume）带放行码；TLS 校验时放行码为空，组网服务核对（指纹，地址）有没有进行中的会话或未用的放行码。
-	// RTSP 和音视频流用开流时下发的密钥，不再走这里（实验 E5 已验证）。
-	// 已配对 iPhone 开流没有放行码：组网服务核对指纹和 WhoIs 用户编号、走“等提示条”，最长 2 秒才返回。
+	// TLS 校验时（is_launch=false，放行码为空）放行：（指纹，地址）有进行中的会话或未用的放行码；或者是已配对的 iPhone
+	// （指纹在 trust.json 的已配对 iPhone 里、地址 WhoIs 出来是本机主人）。TLS 校验从不弹提示条——Moonlight 会定时拉 serverinfo。
+	// 开流请求（/launch、/resume，is_launch=true）带放行码；已配对 iPhone 开流没有放行码，组网服务再核对一次指纹和 WhoIs、
+	// 走“等提示条”，最长 2 秒才返回。RTSP 和音视频流用开流时下发的密钥，不再走这里（实验 E5 已验证）。
 	AuthorizeStream(ctx context.Context, in *AuthorizeStreamRequest, opts ...grpc.CallOption) (*AuthorizeStreamReply, error)
 	// StreamEnded 推流进程发现客户端断开时调用；不论是否主动断开，组网服务都只开始 60 秒重连宽限（R-018）——
 	// 调画质、切显示器时 Moonlight 也会断开再开流。会话结束只由控制端 peer.EndSession、提示条断开等决定。
@@ -62,6 +64,9 @@ type HostCtlClient interface {
 	// 组网服务收到它才收起提示条、放下一个请求；5 秒没收到就重启推流进程（第 4 步模型检查 F1：
 	// 否则会出现“画面还在推，提示条已收”，以及上一路没断、下一路已经开始的两路画面）。
 	Kicked(ctx context.Context, in *KickedRequest, opts ...grpc.CallOption) (*Empty, error)
+	// PairingFinished 推流进程完成（或放弃）一次 PIN 配对后调用：成功时带上 iPhone 的客户端证书指纹，
+	// 组网服务据此写 trust.json 的已配对 iPhone，并回复等着的 ipc.SubmitPairingPin（R-019，T-R019-1/2）。
+	PairingFinished(ctx context.Context, in *PairingResult, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type hostCtlClient struct {
@@ -141,6 +146,16 @@ func (c *hostCtlClient) Kicked(ctx context.Context, in *KickedRequest, opts ...g
 	return out, nil
 }
 
+func (c *hostCtlClient) PairingFinished(ctx context.Context, in *PairingResult, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, HostCtl_PairingFinished_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // HostCtlServer is the server API for HostCtl service.
 // All implementations must embed UnimplementedHostCtlServer
 // for forward compatibility.
@@ -148,9 +163,10 @@ func (c *hostCtlClient) Kicked(ctx context.Context, in *KickedRequest, opts ...g
 // HostCtl 由组网服务提供，推流进程调用。
 type HostCtlServer interface {
 	// AuthorizeStream 推流进程处理客户端请求前调用，问能不能放行（替代 Sunshine 的已配对客户端名单，单向门 U-2）。
-	// 开流请求（/launch、/resume）带放行码；TLS 校验时放行码为空，组网服务核对（指纹，地址）有没有进行中的会话或未用的放行码。
-	// RTSP 和音视频流用开流时下发的密钥，不再走这里（实验 E5 已验证）。
-	// 已配对 iPhone 开流没有放行码：组网服务核对指纹和 WhoIs 用户编号、走“等提示条”，最长 2 秒才返回。
+	// TLS 校验时（is_launch=false，放行码为空）放行：（指纹，地址）有进行中的会话或未用的放行码；或者是已配对的 iPhone
+	// （指纹在 trust.json 的已配对 iPhone 里、地址 WhoIs 出来是本机主人）。TLS 校验从不弹提示条——Moonlight 会定时拉 serverinfo。
+	// 开流请求（/launch、/resume，is_launch=true）带放行码；已配对 iPhone 开流没有放行码，组网服务再核对一次指纹和 WhoIs、
+	// 走“等提示条”，最长 2 秒才返回。RTSP 和音视频流用开流时下发的密钥，不再走这里（实验 E5 已验证）。
 	AuthorizeStream(context.Context, *AuthorizeStreamRequest) (*AuthorizeStreamReply, error)
 	// StreamEnded 推流进程发现客户端断开时调用；不论是否主动断开，组网服务都只开始 60 秒重连宽限（R-018）——
 	// 调画质、切显示器时 Moonlight 也会断开再开流。会话结束只由控制端 peer.EndSession、提示条断开等决定。
@@ -170,6 +186,9 @@ type HostCtlServer interface {
 	// 组网服务收到它才收起提示条、放下一个请求；5 秒没收到就重启推流进程（第 4 步模型检查 F1：
 	// 否则会出现“画面还在推，提示条已收”，以及上一路没断、下一路已经开始的两路画面）。
 	Kicked(context.Context, *KickedRequest) (*Empty, error)
+	// PairingFinished 推流进程完成（或放弃）一次 PIN 配对后调用：成功时带上 iPhone 的客户端证书指纹，
+	// 组网服务据此写 trust.json 的已配对 iPhone，并回复等着的 ipc.SubmitPairingPin（R-019，T-R019-1/2）。
+	PairingFinished(context.Context, *PairingResult) (*Empty, error)
 	mustEmbedUnimplementedHostCtlServer()
 }
 
@@ -197,6 +216,9 @@ func (UnimplementedHostCtlServer) Commands(*Empty, grpc.ServerStreamingServer[Ho
 }
 func (UnimplementedHostCtlServer) Kicked(context.Context, *KickedRequest) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method Kicked not implemented")
+}
+func (UnimplementedHostCtlServer) PairingFinished(context.Context, *PairingResult) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method PairingFinished not implemented")
 }
 func (UnimplementedHostCtlServer) mustEmbedUnimplementedHostCtlServer() {}
 func (UnimplementedHostCtlServer) testEmbeddedByValue()                 {}
@@ -320,6 +342,24 @@ func _HostCtl_Kicked_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HostCtl_PairingFinished_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PairingResult)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostCtlServer).PairingFinished(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HostCtl_PairingFinished_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostCtlServer).PairingFinished(ctx, req.(*PairingResult))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // HostCtl_ServiceDesc is the grpc.ServiceDesc for HostCtl service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -346,6 +386,10 @@ var HostCtl_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Kicked",
 			Handler:    _HostCtl_Kicked_Handler,
+		},
+		{
+			MethodName: "PairingFinished",
+			Handler:    _HostCtl_PairingFinished_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

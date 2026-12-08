@@ -460,3 +460,26 @@ func TestOwnerNotInAskQueue(t *testing.T) {
 		t.Fatal("拒绝 bob 后轮到本人，直接等提示条")
 	}
 }
+
+// 切显示器后重连，回的是切过去的那块（一致性检查 Q6）。
+func TestDisplaySwitchSurvivesReconnect(t *testing.T) {
+	r := open(t)
+	r.session("a1", alice)
+	if find[SwitchDisplay](t, r.do(DisplaySwitched{ID: "a1", Display: 2, Now: r.now})).Display != 2 {
+		t.Fatal("要让推流进程切到显示器 2")
+	}
+	es := r.do(StreamEnded{FP: "fp-a1", Now: r.now})
+	if !find[ShowBanner](t, es).Reconnecting {
+		t.Fatal("宽限中提示条加“（正在重连）”")
+	}
+	rep := r.launch("a1", "")
+	if !rep.Allowed || rep.Display != 2 {
+		t.Fatalf("重连后还是显示器 2：%+v", rep)
+	}
+	if find[ShowBanner](t, r.last).Reconnecting {
+		t.Fatal("重连上后去掉“（正在重连）”")
+	}
+	if es := r.do(DisplaySwitched{ID: "other", Display: 1, Now: r.now}); len(es) != 0 {
+		t.Fatalf("不是当前会话的切换不理：%+v", es)
+	}
+}

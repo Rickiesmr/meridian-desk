@@ -36,14 +36,14 @@ flowchart LR
 | `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl、RequestControl 的 Ended | R-012、单向门 U-4 |
 | `HOST_ABNORMAL` | 推流服务异常 | 远程重启后 | RequestControl | R-009 |
 | `RECONNECT_TIMEOUT` | 60 秒内没能重新连上 | 是 | 串流窗口；RequestControl 的 Ended | R-018 |
-| `FALLBACK_OFF` | 那台电脑没开启兜底远程桌面 | 否 | FallbackPlan | R-010 |
-| `FALLBACK_UNSUPPORTED` | 不支持：系统没有远程桌面服务 | 否 | FallbackPlan | R-010 |
+| `FALLBACK_OFF` | 那台电脑没开启兜底远程桌面 | 否 | 不是错误码：FallbackPlanReply.kind = off 时界面显示这句 | R-010 |
+| `FALLBACK_UNSUPPORTED` | 不支持：系统没有远程桌面服务 | 否 | 不是错误码：FallbackPlanReply.kind = unsupported 时界面显示这句 | R-010 |
 | `PIN_WRONG` | PIN 不正确 | 是 | SubmitPairingPin | R-019 |
 | `ENDED_BY_HOST` | 对方断开了控制 | 是 | RequestControl 的 Ended | R-012 |
 | `SHARE_REVOKED` | 分享已收回 | 否 | RequestControl 的 Ended | R-006 第 5 条 |
 | `RATE_LIMITED` | 请求太频繁，稍后再试 | 稍后 | RequestControl | 安全设计 |
 | `GRANT_INVALID` | 放行已失效，请重新连接 | 是 | AuthorizeStream、RequestControl 的 Ended（放行码 60 秒没用） | 安全设计 |
-| `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | PushClipboard | 单向门 U-9 |
+| `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | 不是错误码：发送方截断时（ClipboardText.truncated）自己的界面显示这句 | 单向门 U-9 |
 | `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard（含不是会话另一端发来的）、SwitchDisplay | D-13 |
 | `UNAVAILABLE` | 连不上那台电脑的一体远控 | 是 | 所有设备间请求 | — |
 | `INTERNAL` | 出了点问题，日志已记下；重试或重启一体远控 | 是 | 所有 | — |

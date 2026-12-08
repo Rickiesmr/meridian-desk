@@ -7,7 +7,8 @@
 // 消息里故意没有身份字段——自报的身份一概不信（安全设计：设备间协议的冒充威胁）。
 //
 // 版本：PROTOCOL_MAJOR.PROTOCOL_MINOR，握手 Hello 交换。只加字段不删字段；删字段、改含义要升大版本并写 ADR。
-// 大版本 → 第一个支持它的一体远控版本（列表里“需升级到 ≥ x.y”显示这个，D-14）。两端大版本不同时，取较新一方的大版本查表。
+// 大版本 → 第一个支持它的一体远控版本（列表里“需升级到 ≥ x.y”显示这个，D-14）。两端大版本不同时，由较新的一方查自己的表：
+// 较新的是发起方时它自己就知道；较新的是应答方时填进 HelloReply.min_app_version 告诉较旧的发起方。较旧的一方不查表。
 // 验收测试的假组网注入自己的表。
 //   1 → 0.1
 //
@@ -37,6 +38,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	Peer_Hello_FullMethodName          = "/onedesk.peer.v1.Peer/Hello"
 	Peer_GetStatus_FullMethodName      = "/onedesk.peer.v1.Peer/GetStatus"
+	Peer_WatchStatus_FullMethodName    = "/onedesk.peer.v1.Peer/WatchStatus"
 	Peer_RequestControl_FullMethodName = "/onedesk.peer.v1.Peer/RequestControl"
 	Peer_CancelRequest_FullMethodName  = "/onedesk.peer.v1.Peer/CancelRequest"
 	Peer_EndSession_FullMethodName     = "/onedesk.peer.v1.Peer/EndSession"
@@ -54,8 +56,12 @@ const (
 type PeerClient interface {
 	// Hello 握手：交换版本、安装编号、推流客户端证书指纹。发现设备时对每个在线节点调用（3 秒超时）。
 	Hello(ctx context.Context, in *HelloRequest, opts ...grpc.CallOption) (*HelloReply, error)
-	// GetStatus 读对方的状态（是否开放控制、权限、推流是否正常、显示器），每 30 秒一次。
+	// GetStatus 读一次对方的状态（是否开放控制、权限、推流是否正常、显示器）。
 	GetStatus(ctx context.Context, in *GetStatusRequest, opts ...grpc.CallOption) (*Status, error)
+	// WatchStatus 订阅对方的状态：订阅时先推一条当前状态，之后状态一变就推一条（设备列表要马上反映
+	// 关允许被控、被占用、推流异常、等待登录，T-R004-2、T-R009-2/5/6、T-R011-2；2026-12-08 一致性检查 Q1）。
+	// 握手成功后订阅，流断了按组网状态里对方还在不在决定是否重订（间隔 5 秒起、最多 60 秒）。
+	WatchStatus(ctx context.Context, in *GetStatusRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Status], error)
 	// RequestControl 请求控制对方（R-005、R-006）。返回一个流：先若干 Waiting，然后 Allowed 或 Refused；
 	// 放行后流在整个会话期间保持打开，会话结束时被控端发最后一条 Ended 再关流（控制端据此直接显示“已断开”，不重连）。
 	// 同一个 request_id 重复送达只处理一次（docs/standards/api.md）。限流按人（WhoIs 用户编号）：同时 1 个待处理、每分钟 6 次。
@@ -104,9 +110,28 @@ func (c *peerClient) GetStatus(ctx context.Context, in *GetStatusRequest, opts .
 	return out, nil
 }
 
+func (c *peerClient) WatchStatus(ctx context.Context, in *GetStatusRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Status], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Peer_ServiceDesc.Streams[0], Peer_WatchStatus_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[GetStatusRequest, Status]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Peer_WatchStatusClient = grpc.ServerStreamingClient[Status]
+
 func (c *peerClient) RequestControl(ctx context.Context, in *ControlRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ControlUpdate], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Peer_ServiceDesc.Streams[0], Peer_RequestControl_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Peer_ServiceDesc.Streams[1], Peer_RequestControl_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -191,8 +216,12 @@ func (c *peerClient) PushClipboard(ctx context.Context, in *ClipboardText, opts 
 type PeerServer interface {
 	// Hello 握手：交换版本、安装编号、推流客户端证书指纹。发现设备时对每个在线节点调用（3 秒超时）。
 	Hello(context.Context, *HelloRequest) (*HelloReply, error)
-	// GetStatus 读对方的状态（是否开放控制、权限、推流是否正常、显示器），每 30 秒一次。
+	// GetStatus 读一次对方的状态（是否开放控制、权限、推流是否正常、显示器）。
 	GetStatus(context.Context, *GetStatusRequest) (*Status, error)
+	// WatchStatus 订阅对方的状态：订阅时先推一条当前状态，之后状态一变就推一条（设备列表要马上反映
+	// 关允许被控、被占用、推流异常、等待登录，T-R004-2、T-R009-2/5/6、T-R011-2；2026-12-08 一致性检查 Q1）。
+	// 握手成功后订阅，流断了按组网状态里对方还在不在决定是否重订（间隔 5 秒起、最多 60 秒）。
+	WatchStatus(*GetStatusRequest, grpc.ServerStreamingServer[Status]) error
 	// RequestControl 请求控制对方（R-005、R-006）。返回一个流：先若干 Waiting，然后 Allowed 或 Refused；
 	// 放行后流在整个会话期间保持打开，会话结束时被控端发最后一条 Ended 再关流（控制端据此直接显示“已断开”，不重连）。
 	// 同一个 request_id 重复送达只处理一次（docs/standards/api.md）。限流按人（WhoIs 用户编号）：同时 1 个待处理、每分钟 6 次。
@@ -226,6 +255,9 @@ func (UnimplementedPeerServer) Hello(context.Context, *HelloRequest) (*HelloRepl
 }
 func (UnimplementedPeerServer) GetStatus(context.Context, *GetStatusRequest) (*Status, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetStatus not implemented")
+}
+func (UnimplementedPeerServer) WatchStatus(*GetStatusRequest, grpc.ServerStreamingServer[Status]) error {
+	return status.Error(codes.Unimplemented, "method WatchStatus not implemented")
 }
 func (UnimplementedPeerServer) RequestControl(*ControlRequest, grpc.ServerStreamingServer[ControlUpdate]) error {
 	return status.Error(codes.Unimplemented, "method RequestControl not implemented")
@@ -304,6 +336,17 @@ func _Peer_GetStatus_Handler(srv interface{}, ctx context.Context, dec func(inte
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _Peer_WatchStatus_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(GetStatusRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(PeerServer).WatchStatus(m, &grpc.GenericServerStream[GetStatusRequest, Status]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Peer_WatchStatusServer = grpc.ServerStreamingServer[Status]
 
 func _Peer_RequestControl_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ControlRequest)
@@ -465,6 +508,11 @@ var Peer_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "WatchStatus",
+			Handler:       _Peer_WatchStatus_Handler,
+			ServerStreams: true,
+		},
 		{
 			StreamName:    "RequestControl",
 			Handler:       _Peer_RequestControl_Handler,

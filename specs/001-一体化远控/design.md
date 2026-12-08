@@ -61,7 +61,7 @@ flowchart LR
 | `history/` | 连接记录 | `history.jsonl` |
 | `update/` | 检查新版本、下载、校验签名、调用安装器 | 无 |
 
-主界面只拥有界面自己的偏好（`ui.json`：画质默认值、窗口位置）。推流进程不拥有任何授权数据：它的“已配对客户端”名单不再使用（证书挂钩见 3d）。
+主界面只拥有界面自己的偏好（`ui.json`：画质默认值、窗口位置）和推流客户端证书（每个系统用户一张，在用户目录里）。推流进程不拥有任何授权数据：它的“已配对客户端”名单不再使用（证书挂钩见 3d）。
 
 ### 进程之间怎么说话
 
@@ -107,7 +107,7 @@ flowchart TD
 | `DeviceInspector` | `devices/` | `device: DeviceItem`（必填） | 中继原因展开、更多菜单开关 | `DevicesModel.current` | `connectRequested()`、`requestControlRequested()`、`remoteRestartRequested()`、`fallbackRequested()`、`recheckRequested()` |
 | `ConnectionPath` | `devices/` | `kind: enum{direct, relay, none}`、`relayName: string`、`reason: string` | 无（动画） | `DeviceItem.link` | 无 |
 | `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: real`、`samples: list<int>` | 数字递增动画 | `DeviceItem.link` | 无 |
-| `RequestWaitCard` | `devices/` | `owner: string`、`secondsLeft: int`、`outcome: string`（`waiting` 或 `src/protocol/errors.md` 里 RequestControl 会返回的错误码） | 无 | `SessionModel.pending` | `cancelRequested()` |
+| `RequestWaitCard` | `devices/` | `owner: string`、`secondsLeft: int`、`queuePosition: int`、`outcome: string`（`waiting` 或 `src/protocol/errors.md` 里 RequestControl 会返回的错误码） | 无 | `SessionModel.pending` | `cancelRequested()` |
 | `FallbackDialog` | `devices/` | `result: FallbackResult`（矩阵结果：能连 / 要装 Windows App / 不支持 / 未开启 / 无权操作） | 无 | `ipc.FallbackPlan` 的返回 | `launchRequested()` |
 | `StreamToolbar` | `session/` | `deviceName`、`link`、`displays: list`、`currentDisplay: int`、`quality: Quality`、`reconnecting: bool`、`secondsDown: int` | 画质面板开关 | `SessionModel` | `qualityChanged(Quality)`、`displaySwitchRequested(int)`、`disconnectRequested()` |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
@@ -116,7 +116,7 @@ flowchart TD
 | `PermissionList` | `host/` | `items: list<Permission>`（名字、已授权、说明） | 无 | `HostModel.permissions` | `grantRequested(name)` |
 | `PairingPinBox` | `host/` | `paired: list<PairedPhone>` | 输入内容、出错提示 | `HostModel` | `pinSubmitted(string)`、`unpairRequested(id)` |
 | `ControlBanner` | `host/`（后台模式） | `controller: string`（控制者显示名）、`fromDevice: string`、`since: datetime` | 计时 | `AgentModel.session` | `disconnectRequested()` |
-| `AllowPrompt` | `host/`（后台模式） | `request: AdmissionRequest`、`queued: list<string>`、`secondsLeft: int` | “总是允许此人”勾选 | `AgentModel.asking` | `answered(requestId, allow: bool, always: bool)` |
+| `AllowPrompt` | `host/`（后台模式） | `request: Ask`（`ipc.proto`）、`queued: list<string>`、`secondsLeft: int` | “总是允许此人”勾选 | `AgentModel.asking` | `answered(requestId, allow: bool, always: bool)` |
 | `WizardSteps` | `wizard/` | `step: int`、`officialClientRunning: bool`、`loginState: enum{idle, waiting, failed, ok}` | 无 | `WizardModel` | `next()`、`back()`、`loginRequested()`、`skipAllowControl()` |
 
 ### 视图模型（`src/app/<模块>/`，C++，只经 `src/app/ipc/` 调组网服务）
@@ -201,7 +201,7 @@ stateDiagram-v2
 
 “收尾中”是第 4 步模型检查加的（F1）：会话结束时组网服务先发 `kick`，等推流进程回 `hostctl.Kicked`（画面真的停了）才收起提示条、处理下一个请求；5 秒没回就重启推流进程。组网服务进程崩溃或重启时，推流进程发现 `Commands` 流断了就立刻断开所有客户端（F2）。
 
-进入“会话中”之后队列里其余请求才全部结束、回“正在被 X 控制”（T-R006-7）；“等提示条”期间新来的请求排进队列（提示条失败时它们还有机会）。宽限期间提示条照常显示，后面加“（正在重连）”。“询问中”时本人也来请求：本人不用问，但当前有人在被问，按 R-006 第 4 条不抢占——本人的请求也排进队尾，轮到时直接放行（不弹窗）。第 4 步模型检查覆盖了这种情况，没有发现问题。
+进入“会话中”之后队列里其余请求才全部结束、回“正在被 X 控制”（T-R006-7）；“等提示条”期间新来的请求排进队列（提示条失败时它们还有机会）。宽限期间提示条照常显示，后面加“（正在重连）”：组网服务对同一 `request_id` 再发一次 `show_banner`，带 `reconnecting`。“询问中”时本人也来请求：本人不用问，但当前有人在被问，按 R-006 第 4 条不抢占——本人的请求也排进队尾，轮到时直接放行（不弹窗）。第 4 步模型检查覆盖了这种情况，没有发现问题。
 
 控制端一次会话的状态（`SessionModel` 展示，控制端组网服务拥有）：请求中 → 等对方允许 → 连接中 → 会话中 ⇄ 正在重连（≤ 60 秒）→ 已断开（带原因）。收到被控端的 `Ended`，或目标节点从本机组网状态里消失，立即“已断开：原因”，不进“正在重连”（T-R006-8、T-R012-2）。
 
@@ -277,23 +277,24 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 
 ### 关键流程
 
-**发现与设备列表（R-004、R-008、R-013、R-017）**：组网服务从 tailscaled 拿到节点列表，对每个在线节点的 47910 端口发 `Hello`（3 秒超时，成功后每 30 秒一次 `GetStatus`）。回应了的才算“装了一体远控”，iPhone、没装的设备、官方客户端的节点都不会回应，自然不显示；同一个 `install_id` 的多个节点合成一行。离线的节点用 `peers.json` 里上次握手的结果显示“离线”，第二行“N 天前在线”；缓存只补充组网状态里还在的节点。分组：节点的用户编号等于本机的为“我的电脑”（本机那行另标 `is_self`）；节点是别人分享进本组网的（tailcfg 节点的分享标记，实验 E8 确认字段）为“分享给我的”；其余（例如我分享出去后、对方能被我看到的节点）不显示。版本：`Hello` 交换 `protocol_version`，大版本不同时，那台电脑的行显示“版本过旧，需升级到 ≥ x.y”：x.y 是两端里较新一方的大版本查表得到的一体远控版本（D-14，表在 `peer.proto` 注释；验收测试的假组网注入自己的表）。如果需要升级的是本机，检查器里写“本机需要升级”，并提示检查更新。直连 / 中继读 tailscaled 的对端状态；“重新检测”触发一次组网 ping（10 秒超时）后重读。离线超过 10 分钟：每台电脑自己从组网状态判断“我的电脑”里谁离线了，只在本人的电脑上弹通知（被分享人看不到主人的其他电脑，自然不会收到）。过期：读 tailscaled 给出的本机节点密钥过期时间，剩 ≤ 14 天时提示。
+**发现与设备列表（R-004、R-008、R-013、R-017）**：组网服务从 tailscaled 拿到节点列表，对每个在线节点的 47910 端口发 `Hello`（3 秒超时），成功后订阅对方的 `WatchStatus`：订阅时先推一条，之后对方状态一变就推（关允许被控、被占用、推流异常、等待登录要马上反映到列表，T-R004-2、T-R009-2/5/6、T-R011-2）。回应了的才算“装了一体远控”，iPhone、没装的设备、官方客户端的节点都不会回应，自然不显示；同一个 `install_id` 的多个节点合成一行。离线的节点用 `peers.json` 里上次握手的结果显示“离线”，第二行“N 天前在线”；缓存只补充组网状态里还在的节点。分组：节点的用户编号等于本机的为“我的电脑”（本机那行另标 `is_self`）；节点是别人分享进本组网的（tailcfg 节点的分享标记，实验 E8 确认字段）为“分享给我的”；其余（例如我分享出去后、对方能被我看到的节点）不显示。版本：`Hello` 交换 `protocol_version`，大版本不同时，那台电脑的行显示“版本过旧，需升级到 ≥ x.y”：x.y 由较新的一方查自己的表得到（D-14，表在 `peer.proto` 注释；验收测试的假组网注入自己的表）：较新的是发起方时自己就知道，较新的是应答方时放在 `HelloReply.min_app_version` 里告诉较旧的一方；较旧的一方不查表。如果需要升级的是本机，检查器里写“本机需要升级”，并提示检查更新。直连 / 中继读 tailscaled 的对端状态；“重新检测”触发一次组网 ping（10 秒超时）后重读。离线超过 10 分钟：每台电脑自己从组网状态判断“我的电脑”里谁离线了，只在本人的电脑上弹通知（被分享人看不到主人的其他电脑，自然不会收到）。过期：读 tailscaled 给出的本机节点密钥过期时间，剩 ≤ 14 天时提示。
 
 **请求控制和放行（R-005、R-006、R-012）**：
 
+0. 控制端已经有一个本机发起、还没结束的到这台电脑的会话时，再点连接不发新请求：控制端组网服务在 `ipc.Connect` 流里直接回那次会话的 `grant`（同一 `request_id`），主界面把已有串流窗口提到前面（T-R014-1 连续两次连接同一台电脑）。被控端的规则不变：会话中别人的新请求仍回 BUSY。
 1. 控制端主界面调 `ipc.Connect`，带上**本次要用的推流客户端证书指纹**（证书在主界面所在用户的目录里，组网服务读不到，所以由主界面报；身份不靠它，靠 WhoIs）。控制端组网服务转成 `peer.RequestControl(请求编号, 证书指纹, 显示器)`。
 2. 被控端用 TCP 对端地址问 tailscaled `WhoIs` 得到人和设备，按准入状态机处理。流里先发若干 `Waiting`；放行前通过 `ipc.WatchHost` 让后台模式显示提示条，收到合格的 `ipc.ReportBannerShown`（见安全设计「提示条」）才发 `Allowed(放行码, 推流地址端口)`；否则 `Refused{code}`。
 3. **这条流在整个会话期间保持打开**，会话结束时被控端发最后一条 `Ended{code}`（`ENDED_BY_HOST` 提示条点断开、`SHARE_REVOKED`、`NOT_OPEN` 关了允许被控、`RECONNECT_TIMEOUT`、`GRANT_INVALID` 放行码 60 秒没用、`BANNER_FAILED` 后台模式退出或提示条没补出；控制端自己结束时为空）再关流。流断了（网络问题）不等于会话结束，控制端照常重连推流。
-4. 控制端串流窗口连推流进程。`Allowed` 里除了放行码，还带**被控端的推流服务端证书**：控制端没做过 PIN 配对，手里没有可钉的证书（实验 E5 发现）。补丁 `client-skip-pin` 钉住这张证书，把放行码放进 Moonlight 开流请求（`/launch`、`/resume`）的查询参数 `onedesk_grant`，主界面直接用组网服务给的地址和证书建会话，不走 moonlight 自己的 mDNS 发现和已存电脑列表。补丁 `host-authorize-hook` 在 TLS 校验时（不带放行码）和处理开流请求时（带放行码）各调一次 `hostctl.AuthorizeStream`。TLS 校验时的规则：有进行中的会话、或有发给这一对（指纹，地址）的未用放行码，就放行 serverinfo、applist 这类非开流请求；RTSP 和音视频流用开流时下发的密钥，不再单独校验证书。
+4. 控制端串流窗口连推流进程。`Allowed` 里除了放行码，还带**被控端的推流服务端证书**：控制端没做过 PIN 配对，手里没有可钉的证书（实验 E5 发现）。补丁 `client-skip-pin` 钉住这张证书，把放行码放进 Moonlight 开流请求（`/launch`、`/resume`）的查询参数 `onedesk_grant`，主界面直接用组网服务给的地址和证书建会话，不走 moonlight 自己的 mDNS 发现和已存电脑列表。补丁 `host-authorize-hook` 在 TLS 校验时（不带放行码）和处理开流请求时（带放行码）各调一次 `hostctl.AuthorizeStream`。TLS 校验时的规则：有进行中的会话、或有发给这一对（指纹，地址）的未用放行码、或是已配对的 iPhone（指纹在已配对 iPhone 里、WhoIs 是本机主人），就放行 serverinfo、applist 这类非开流请求；TLS 校验从不触发“等提示条”（Moonlight 会定时拉 serverinfo，否则每次都弹）；RTSP 和音视频流用开流时下发的密钥，不再单独校验证书。
 5. 组网服务的规则：放行码第一次用时把会话绑定到（证书指纹，组网地址），放行码作废；会话存在期间（含 60 秒宽限），同一（指纹，地址）再开流一律放行、不用放行码——调画质、切显示器、断网重连都是“再开流”。放行码 60 秒内没被用，会话结束。会话只在状态图里列出的情况下结束；推流断开（`StreamEnded`，不论是否主动）只开始宽限。控制端主动断开走 `peer.EndSession`。
 
 **同账号免 PIN（D-08，依赖实验 E5）**：Sunshine 原本要求客户端先用 PIN 配对。补丁 `host-authorize-hook` 把“这个证书配对过没有”的判断换成上面第 4、5 条；moonlight 侧补丁 `client-skip-pin` 让主界面跳过 PIN 流程，带放行码直接开流。E5 要证明这两处补丁能在不改推流加密的前提下生效；不行时的退路写在风险表。
 
-**iPhone（R-019）**：官方 Moonlight 走原生 PIN 配对。推流进程调 `hostctl.PinRequested(配对编号, 客户端名, 组网地址)`；组网服务先对这个地址做 WhoIs，用户编号不是本机主人就直接拒绝、不提示输 PIN（防被分享人骗到本人级信任）。是本人才让后台模式提示“在本机设置里输入 PIN”，本机主人输入后 `ipc.SubmitPairingPin` → `HostCommand.submit_pin(配对编号, PIN)`，成功后证书指纹和用户编号记进 `trust.json` 的已配对 iPhone。iPhone 不会调 `RequestControl`：它开流时 `AuthorizeStream` 没有放行码，组网服务核对指纹和 WhoIs 用户编号都对上、且准入空闲，就走“等提示条”，提示条回报后才返回允许（这条路径最长 2 秒）。
+**iPhone（R-019）**：官方 Moonlight 走原生 PIN 配对。推流进程调 `hostctl.PinRequested(配对编号, 客户端名, 组网地址)`；组网服务先对这个地址做 WhoIs，用户编号不是本机主人就直接拒绝、不提示输 PIN（防被分享人骗到本人级信任）。是本人才让后台模式提示“在本机设置里输入 PIN”，本机主人输入后 `ipc.SubmitPairingPin` → `HostCommand.submit_pin(配对编号, PIN)`；推流进程完成或放弃配对后调 `hostctl.PairingFinished(配对编号, 成功与否, 手机证书指纹)`，组网服务成功时把指纹和用户编号记进 `trust.json` 的已配对 iPhone，再回复等着的 `SubmitPairingPin`（PIN 错回 `PIN_WRONG`，10 秒没回报回 `UNAVAILABLE`）。iPhone 不会调 `RequestControl`：它开流（`is_launch`）时 `AuthorizeStream` 没有放行码，组网服务核对指纹和 WhoIs 用户编号都对上、且准入空闲，就走“等提示条”，提示条回报后才返回允许（这条路径最长 2 秒）。
 
 **远程重启和兜底（R-009、R-010）**：`peer.RemoteRestart` 和 `peer.FallbackPlan` 只接受和被控端同一用户编号的请求，否则回 `PERMISSION_DENIED`（界面显示“无权操作”）。`FallbackPlan` 返回矩阵结果（能连 + 组网地址 + 用哪个程序 / 要装 Windows App + 链接 / 不支持 / 未开启），控制端按结果调起系统程序或内置 VNC 查看器。
 
-**剪贴板和显示器（D-13）**：会话中两端主界面监听本机剪贴板的文本变化，经各自组网服务用 `peer.PushClipboard` 发给对端（只在会话中、只文本、≤ 1 MB，截断在 UTF-8 字符边界上）。接收方只认会话的另一端：被控端只收当前控制端（WhoIs 节点）的，控制端只收自己正在控制的那台的，其余回 `NOT_IN_SESSION`。被控端把内容只发给**当前控制台会话**里的后台模式写入剪贴板；控制端由发起这次会话的主界面写入。显示器：`peer.SwitchDisplay` → 被控端组网服务 → `hostctl` 让推流进程换采集的显示器（补丁 `host-switch-display`）。
+**剪贴板和显示器（D-13）**：会话中两端主界面监听本机剪贴板的文本变化，经各自组网服务用 `peer.PushClipboard` 发给对端（只在会话中、只文本、≤ 1 MB，截断在 UTF-8 字符边界上）。接收方只认会话的另一端：被控端只收当前控制端（WhoIs 节点）的，控制端只收自己正在控制的那台的，其余回 `NOT_IN_SESSION`。被控端把内容只发给**当前控制台会话**里的后台模式写入剪贴板；控制端经 `ipc.Connect` 流里的 `clipboard` 交给发起这次会话的主界面写入。超过 1 MB 时发送方截断、带 `truncated`，接收方照常写入，发送方界面提示“只同步了前 1 MB”。显示器：切换只有一种机制——控制端组网服务为每次切换生成自己的编号，调 `peer.SwitchDisplay(切换编号, 显示器, 会话编号)`；被控端准入状态机记下会话的“当前显示器”，再经 `hostctl` 的 `switch_display_index` 让推流进程换采集的显示器（补丁 `host-switch-display`），不重开流。之后因重连、调画质重开流时，`AuthorizeStream` 回的是记下的当前显示器，不会切回原来那块。
 
 **断网重连（R-018）**：串流窗口检测到画面中断就进入“正在重连”，最多 60 秒内反复重连推流。组网地址（100.x）不随 Wi-Fi、热点变化，所以（证书指纹，组网地址）不变，宽限期内或推流进程还没发现断线时重连都直接放行（第 5 条），不重新弹窗、不让别人插进来；超过 60 秒结束会话，控制端显示原因。
 
@@ -309,13 +310,13 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 | `NOT_OPEN` | 未开放控制 | 否（要到对方电脑上打开） |
 | `MISSING_PERMISSION` | 那台电脑缺少系统权限 | 否 |
 | `WAITING_LOGIN` | 等待本机登录 | 登录后可以 |
-| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {版本} | 否 |
+| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {版本}（状态标签，不是拒绝原因） | 否 |
 | `PERMISSION_DENIED` | 无权操作 | 否 |
 | `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 |
 | `HOST_ABNORMAL` | 推流服务异常 | 远程重启后可以 |
 | `RECONNECT_TIMEOUT` | 60 秒内没能重新连上 | 是 |
-| `FALLBACK_OFF` | 那台电脑没开启兜底远程桌面 | 否 |
-| `FALLBACK_UNSUPPORTED` | 不支持：系统没有远程桌面服务 | 否 |
+| `FALLBACK_OFF` | 那台电脑没开启兜底远程桌面（`FallbackPlanReply.kind = off` 的界面文字，不是错误码） | 否 |
+| `FALLBACK_UNSUPPORTED` | 不支持：系统没有远程桌面服务（`kind = unsupported` 的界面文字，不是错误码） | 否 |
 | `PIN_WRONG` | PIN 不正确 | 是 |
 | `ENDED_BY_HOST` | 对方断开了控制 | 是 |
 | `SHARE_REVOKED` | 分享已收回 | 否 |
@@ -494,6 +495,19 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 | 建议 1～9 | 建议 | 已改：`Device.group` 只留 mine / shared 另加 `is_self`；`KickClient` 改成实际字段；手机指纹只留 `paired_phones`；总是允许来源改 R-006 第 3 条；trust.json 写权限统一；`RequestWaitCard.outcome` 对齐错误码；Mac 用 audit token；`Display` 加 `name`；限流按人 |
 | 未证实 3 条 | — | 列为实验 E8（分享后节点可见性和分组字段）、E9（Mac 授权后要不要重启推流）；多个 PIN 并发由配对编号解决，E5 时顺带确认 |
 
+### 第 5 步开工前一致性检查（2026-12-08）
+
+无上下文子代理对照 spec、design、三个 proto、errors.md、数据字典、术语表、验收测试和刚写的 `src/svc/admission/` 查一致性：严重 7、一般 15、建议 9。
+
+- 不用拍板的直接改了：状态机 3 处漏洞（回报前点断开、已结束请求重复送达、弹窗队列混进本人，模型同步改过并重跑通过）；状态图补转换；Ended 错误码统一；任务依赖补 E8、E9、T-C4；默认画质；术语别名；hostctl 注释。
+- 要拍板的 6 项（用户 2026-12-08 在飞书回复“按推荐做”）：
+  - Q1：设备列表改为订阅 `peer.WatchStatus`，不再 30 秒轮询；
+  - Q2：契约补字段——`Status.filevault`、`ConnectUpdate.clipboard` 和 `queue_position`、`hostctl.PairingFinished`、`Banner.reconnecting`、`Device.open_for_control`、`Link.reason`；
+  - Q3：TLS 校验对已配对 iPhone 只核对指纹和 WhoIs，“等提示条”只在开流时；
+  - Q4：控制端对同一台电脑已有会话时再点连接，复用那次会话（T-R014-1 不改）；
+  - Q5：K-01 改为 Win 控制 Mac，加「验收驱动层架构」；
+  - Q6：版本过旧由较新一方查表、不作拒绝原因；切显示器只走 hostctl 指令并记当前显示器；兜底未开启 / 不支持只用 `FallbackKind`；剪贴板截断加 `truncated`。
+
 ## 单向门清单（请你一次看完，逐条批注“同意 / 改成…”）
 
 | 编号 | 决定 | 选了什么 | 放弃了什么 | 代价 | 到 2→3 还成立吗 |
@@ -509,6 +523,18 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 | U-9 | 剪贴板 | 只在会话中、只文本、≤ 1 MB、不落盘不进日志，两个方向都同步，只收会话另一端的 | 只单向；带图片 | 复制大段文字会被截断（提示） | 成立 |
 | U-10 | 被控电脑 = 主人的组网身份 | 沿用 D-05：一台电脑登录的是主人的组网账号，谁能操作这台电脑，谁就在组网上“是”主人；我们只在一体远控自己的界面里挡（被非本人控制时不能连其他电脑、远程重启、兜底） | 每台电脑单独的设备身份 + 自建授权（要服务器） | 残余：被分享人或共用电脑的成员可以在本机运行别的程序连主人其他电脑的组网地址（兜底端口还要系统密码）；分享电脑前要知道这一点 | 2→3 有自建控制服务器后可以改成设备级身份 |
 | U-11 | 进程的权限划分 | 组网服务 SYSTEM / root；Win 推流进程以 SYSTEM 跑在用户会话，Mac 推流进程是用户 LaunchAgent；推流服务端私钥只在组网服务手里 | 全部跑在用户身份；推流进程自己存私钥 | 安装器布局、升级路径都按这个定，改了要动已装用户 | 成立 |
+
+### 验收驱动层架构（K-01 起，2026-12-08 一致性检查 Q5）
+
+`tests/acceptance/driver.py` 的动作要接到真实组件上，但验收用例需要“一台机器上好几台电脑、一个可控的组网、可推进的时钟”。做法：
+
+- **一台机器跑多台电脑**：每台“电脑”是一组独立进程——组网服务（独立数据目录 `--data-dir`、独立本机通道名 `--ipc-name`、独立回环监听地址）加一个推流进程。驱动层直接扮演主界面和后台模式，走同一套 `ipc` 接口（`tests/acceptance/onedesk_ui.py`），所以用例验的是组网服务和协议的真实行为。
+- **假组网**：组网服务的 `net/` 对外是一个接口（节点列表、WhoIs、状态订阅、ping、监听组网地址）。发布构建只编进内嵌 tailscaled 的实现；测试构建（Go build tag `fakenet`）另编一个实现，连驱动层起的假组网服务器（Python，HTTP + JSON），由它模拟账号、设备（含 `os`：用例里的 `"mac"` 就是假组网里一台 os=mac 的设备）、分享、WhoIs、直连 / 中继、上下线。发布检查脚本确认发布包里没有 `fakenet` 代码，防止测试后门进产品。
+- **假时钟**：组网服务里的计时都走一个时钟接口（准入状态机本来就由事件带时间）；`fakenet` 构建的时钟由假组网服务器给，驱动 `Fleet.advance` 推进它。推流进程不引入假时钟：会话、宽限、踢人确认这些计时都在组网服务里。
+- **推流进程**：多台电脑同时跑时用 `fakehost`（Go，按 `hostctl` 契约实现推流进程那一端：授权、断开回报、踢人、切显示器、PIN 配对，画面只报分辨率、帧率、显示器这些元数据），这样准入、提示条、踢人、F1/F2 的时序都能在单机上自动验。真推流补丁（`host-authorize-hook`、`client-skip-pin`）的出画面由实验 E5 脚本和 K-01 的真机实测（Win 控制用户的 Mac，记进 `evidence.md`）覆盖。
+- **首次向导和界面**：驱动走向导背后的同一组 `ipc` 调用；QML 界面本身由组件测试和真机截图覆盖。
+
+这些支架列进 K-01，第一片就要有。
 
 ## 任务清单
 
@@ -533,7 +559,7 @@ flowchart LR
 
 | 编号 | 切片（用户能做成什么） | 涉及的层 | 对应需求 | 要变绿的测试 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
-| K-01 | 曳光弹：两台同账号的 Win 电脑，一台在列表里看到另一台并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式 | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中（准入状态机 `src/svc/admission/` 已写、单元测试绿） |
+| K-01 | 曳光弹：同账号的 Win 电脑在列表里看到 Mac 并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式；验收驱动层支架（假组网 `fakenet`、假时钟、`fakehost`、驱动扮演主界面，见「验收驱动层架构」） | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中（准入状态机 `src/svc/admission/` 已写、单元测试绿） |
 | K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017 | T-R004-1～3、T-R008-1～2、T-R017-1～2 | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 未开始 |
 | K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2～3、T-R016-1 | K-01、E9（T-R003-2“授权后不用手动重启”） | 未开始 |
 | K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 未开始 |

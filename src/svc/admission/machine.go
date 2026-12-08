@@ -136,6 +136,13 @@ func (m *Machine) Handle(ev Event) []Effect {
 		// 推流断开只开始宽限，不结束会话：调画质、切显示器时 Moonlight 也会断开再开流（R-018）
 		if m.mode == InSession && m.used && m.cur.FP == e.FP {
 			m.enter(o, Grace, TimerGrace, e.Now.Add(timing.ReconnectGrace))
+			o.add(ShowBanner{ID: m.cur.ID, From: m.cur.From, Reconnecting: true})
+		}
+	case DisplaySwitched:
+		// 记下当前显示器：之后重连、调画质重开流时 AuthorizeStream 回它，不会切回原来那块（一致性检查 Q6）
+		if (m.mode == InSession || m.mode == Grace) && m.cur.ID == e.ID {
+			m.cur.Display = e.Display
+			o.add(SwitchDisplay{Display: e.Display})
 		}
 	case Kicked:
 		if m.mode == Closing && m.cur.FP == e.FP {
@@ -303,7 +310,8 @@ func (m *Machine) authorize(o *out, e Authorize) {
 		return
 	}
 	if e.Launch && m.mode == Grace {
-		m.enter(o, InSession, timerNone, time.Time{}) // 宽限内重新开流，回到会话；宽限计时器随之作废
+		m.enter(o, InSession, timerNone, time.Time{})     // 宽限内重新开流，回到会话；宽限计时器随之作废
+		o.add(ShowBanner{ID: m.cur.ID, From: m.cur.From}) // 去掉“（正在重连）”
 	}
 	o.add(AuthorizeReply{Allowed: true, Display: m.cur.Display})
 }
