@@ -384,6 +384,10 @@ body.single .main{display:block;padding:0}
 .rv-now-items li.doing{color:var(--head);font-weight:600}
 .rv-now-items li em{font-style:normal;font-weight:400;color:#c0392b;font-size:12.5px}
 .rv-now-review{margin-top:10px;font-size:13px;color:var(--amber)}
+.rv-now-skills{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#e4e3ea)}
+.rv-now-skills .rv-now-title span{color:var(--text-3);font-size:12.5px}
+.rv-now-items li.miss{color:#c0392b}
+.rv-now-items li small{display:block;color:var(--text-3);font-size:12.5px}
 .rv-now-block{margin-top:12px;border-radius:10px;background:#fdecec;color:#7a1f17;padding:10px 14px;font-size:13.5px}
 .rv-now-block b{color:#7a1f17}
 .rv-now-block ol{margin:4px 0 6px;padding-left:20px}
@@ -1075,8 +1079,25 @@ function rvClock(t) {
   const diff = Math.round((day(d) - day(today)) / 86400000);
   return diff === 0 ? hm : diff === 1 ? '明天 ' + hm : (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日 ' + hm;
 }
+/* 这一步规定要用的 skill（决策 D46）：必读的有没有读、记的“怎么用上的”、视情况的、没装的；
+   往后换了步骤、离开的那一步还没记的单独标红。Claude 没读完时 hook 会拦它改文件、拦它结束 */
+function rvSkillsHtml(s) {
+  if (!s || !s.items || !s.items.length) return '';
+  const row = it => {
+    const cls = !it.installed ? 'todo' : it.read ? 'done' : it.must ? 'miss' : 'todo';
+    const mark = !it.installed ? '–' : it.read ? '✓' : it.must ? '○' : '·';
+    const tail = !it.installed ? ' <em>这台电脑没装</em>' : !it.must ? '（视情况：' + esc(it.when) + '）' : it.read ? '' : ' <em>还没读</em>';
+    return '<li class="' + cls + '"><span>' + mark + '</span><span>' + esc(it.name) + tail
+      + (it.used ? '<small>怎么用上的：' + esc(it.used) + '</small>' : '') + '</span></li>';
+  };
+  let h = '<div class="rv-now-skills"><div class="rv-now-title"><b>这一步规定要用的 skill</b><span>必读 ' + s.read + ' / ' + s.must + ' 已读</span></div>';
+  if (s.leaving) h += '<div class="rv-now-review">离开的第 ' + esc(s.leaving.step) + ' 步还没记怎么用上的：' + s.leaving.missing.map(esc).join('、') + '</div>';
+  return h + '<ol class="rv-now-items">' + s.items.map(row).join('') + '</ol></div>';
+}
 function rvNowHtml() {
-  const p = rvProg; if (!p || (!p.task && !p.activity)) return '';
+  const p = rvProg; if (!p) return '';
+  const sk = rvSkillsHtml(p.skills);
+  if (!p.task && !p.activity) return sk ? '<div class="rv-now is-idle">' + sk + '</div>' : '';
   const t = p.task, a = p.activity, now = Date.now() / 1000;
   // 卡住压过一切；在等核验时 Claude 其实没停（在后台等结果），所以排在“停下了”前面
   const kind = t && t.state === 'blocked' ? 'blocked' : p.waiting ? 'waiting' : a && a.stopped_at ? 'stopped'
@@ -1100,7 +1121,7 @@ function rvNowHtml() {
     if (why.length) h += '<div class="rv-now-basis">' + why.join('<br>') + '</div>';
   }
   if (!t) return '<div class="rv-now is-' + kind + '">' + h
-    + (kind === 'running' ? '<div class="rv-now-basis">这一段 Claude 还没记下要做的几项，所以估不出完成时间。</div>' : '') + '</div>';
+    + (kind === 'running' ? '<div class="rv-now-basis">这一段 Claude 还没记下要做的几项，所以估不出完成时间。</div>' : '') + sk + '</div>';
 
   h += '<div class="rv-now-task"><div class="rv-now-title"><b>' + esc(t.title) + '</b><span>'
     + (t.total ? t.done + ' / ' + t.total + ' 项 · ' : '') + '已用 ' + rvSpan(t.active_s)
@@ -1129,7 +1150,7 @@ function rvNowHtml() {
       + '<div>需要你：' + (b.need ? esc(b.need) : '看 Claude 在对话里的说明') + '</div>'
       + '<small>回到对话回复 Claude：给个办法、补上缺的东西，或者让它换个方向。它解除“卡住”后接着做，这一项重新有 ' + t.fail_limit + ' 次机会。</small></div>';
   }
-  return '<div class="rv-now is-' + kind + '">' + h + '</div>';
+  return '<div class="rv-now is-' + kind + '">' + h + sk + '</div>';
 }
 function rvNowPaint() { const box = document.getElementById('rv-now'); if (box) box.innerHTML = rvNowHtml(); }
 
