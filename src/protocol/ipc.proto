@@ -79,6 +79,7 @@ service Onedesk {
   rpc ApplyUpdate(Empty) returns (Result);
 }
 
+// 无参数、无返回内容。
 message Empty {}
 
 // 通用结果。
@@ -89,6 +90,7 @@ message Result {
   string detail = 2;
 }
 
+// 本机组网账号的状态（R-002、R-013）。
 message Account {
   // 是否已登录组网。
   bool logged_in = 1;
@@ -106,12 +108,15 @@ message Account {
   string login_error = 7;
 }
 
+// Login 的回复。
 message LoginReply {
   // 要在浏览器打开的 Tailscale 登录地址。
   string auth_url = 1;
 }
 
+// 设备列表的一次完整快照（WatchDevices 每次推整张表）。
 message DeviceList {
+  // 列表里的电脑，按分组、名字排好序。
   repeated Device devices = 1;
 }
 
@@ -165,7 +170,9 @@ message Display {
   bool primary = 2;
   // 显示名，如“显示器 1（主）”，界面和验收测试按它切换。
   string name = 3;
+  // 像素宽。
   uint32 width = 4;
+  // 像素高。
   uint32 height = 5;
 }
 
@@ -179,11 +186,13 @@ message Link {
   uint32 latency_ms = 3;
 }
 
+// 指向列表里的一台电脑。
 message DeviceRef {
   // Device.id。
   string id = 1;
 }
 
+// Connect 的请求：控制一台电脑。
 message ConnectRequest {
   // 要控制的设备。
   string device_id = 1;
@@ -196,6 +205,7 @@ message ConnectRequest {
 
 // Connect 流里的一条更新。流在整个会话期间保持打开，会话结束时最后一条是 ended。
 message ConnectUpdate {
+  // 一条更新只带一种内容。
   oneof update {
     // 等对方允许，剩余秒数。
     uint32 waiting_seconds_left = 1;
@@ -210,6 +220,7 @@ message ConnectUpdate {
   string request_id = 4;
 }
 
+// 放行：开串流窗口需要的一切。
 message Grant {
   // 一次性放行码。
   string grant_token = 1;
@@ -219,15 +230,21 @@ message Grant {
   string stream_server_cert_pem = 3;
 }
 
+// 指向一次请求（取消、断开、提示条回报时用）。
 message RequestRef {
+  // ConnectUpdate.request_id 或 Banner.request_id。
   string request_id = 1;
 }
 
+// SwitchDisplay 的请求：会话中切换对方的显示器（D-13）。
 message SwitchDisplayRequest {
+  // 会话对应的请求编号。
   string request_id = 1;
+  // 要切到的显示器编号（Display.index）。
   uint32 display_index = 2;
 }
 
+// 会话中同步的一段剪贴板文本（单向门 U-9）。
 message ClipboardText {
   // 文本，≤ 1 MB，超出时在 UTF-8 字符边界上截断。
   string text = 1;
@@ -237,11 +254,14 @@ message ClipboardText {
   string request_id = 3;
 }
 
+// FallbackPlan 的回复：兜底远程桌面怎么连（R-010）。
 message FallbackPlanReply {
   // 取值同 peer.proto 的 FallbackKind 名字（去掉前缀，小写）：mac_screen_sharing / builtin_vnc / mstsc / need_windows_app / unsupported / off；
   // 出错时为空，看 code。
   string kind = 1;
+  // 能连时：被控端组网地址。
   string address = 2;
+  // 要另装程序时：下载链接。
   string install_url = 3;
   // 出错时的错误码：PERMISSION_DENIED（不是本人）、IN_SESSION（本机正被非本人控制）、UNAVAILABLE 等。
   string code = 4;
@@ -249,6 +269,7 @@ message FallbackPlanReply {
 
 // 后台模式收到的事件。
 message HostEvent {
+  // 一个事件只带一种内容。
   oneof event {
     // 允许请求队列有变化（队首是正在问的那个）。
     AskQueue ask_queue = 1;
@@ -265,12 +286,15 @@ message HostEvent {
   }
 }
 
+// 等待电脑前的人回答的允许请求，按先后排队。
 message AskQueue {
+  // 队首是当前弹窗里的那个。
   repeated Ask asks = 1;
 }
 
 // 一个允许请求。
 message Ask {
+  // 请求编号，AnswerRequest 时带回。
   string request_id = 1;
   // 请求者显示名（来自 WhoIs）。
   string who = 2;
@@ -282,7 +306,9 @@ message Ask {
   uint32 seconds_left = 5;
 }
 
+// 被控提示条的内容（R-012、单向门 U-4）。
 message Banner {
+  // 这次会话的请求编号；ReportBannerShown 带回它，组网服务只认当前这次的回报（第 4 步 F4）。
   string request_id = 1;
   // 控制者显示名。
   string who = 2;
@@ -292,6 +318,7 @@ message Banner {
   string since = 4;
 }
 
+// iPhone PIN 配对提示。
 message PinAsk {
   // 配对编号，输入 PIN 时带回（避免两个配对同时进行时串用）。
   string pairing_id = 1;
@@ -299,6 +326,7 @@ message PinAsk {
   string client_name = 2;
 }
 
+// 一条系统通知。
 message Notice {
   // offline / key_expiry / update。
   string kind = 1;
@@ -310,7 +338,9 @@ message Notice {
   string target = 4;
 }
 
+// AnswerRequest 的请求：电脑前的人对允许弹窗的回答。
 message AnswerRequestMessage {
+  // Ask.request_id。
   string request_id = 1;
   // 允许或拒绝。
   bool allow = 2;
@@ -334,23 +364,31 @@ message Settings {
   repeated PairedPhone paired = 6;
 }
 
+// 一项系统权限的检查结果。
 message Permission {
   // 屏幕录制 / 辅助功能 / 防火墙放行。
   string name = 1;
+  // 是否已授权。
   bool granted = 2;
 }
 
+// 一台已配对的 iPhone（trust.json 的 paired_phones）。
 message PairedPhone {
+  // 配对编号。
   string id = 1;
+  // Moonlight 上报的设备名。
   string name = 2;
   // 配对时间（UTC，RFC 3339）。
   string paired_at = 3;
 }
 
+// 指向一台已配对的 iPhone。
 message PairedRef {
+  // PairedPhone.id。
   string id = 1;
 }
 
+// SubmitPairingPin 的请求：本机主人输入的 PIN。
 message PinMessage {
   // 4 位数字。
   string pin = 1;
@@ -358,8 +396,11 @@ message PinMessage {
   string pairing_id = 2;
 }
 
+// 分享管理页的数据（R-006）。
 message Shares {
+  // 这台电脑分享给的人。
   repeated Share shares = 1;
+  // 最近的连接记录，新的在前。
   repeated HistoryEntry history = 2;
 }
 
@@ -367,9 +408,11 @@ message Shares {
 message Share {
   // Tailscale 用户编号（单向门 U-3）。
   string person_id = 1;
+  // 对方显示名（来自组网）。
   string display_name = 2;
   // accepted（已接受）/ invited（等对方接受，只有从后台读得到时才有）。
   string state = 3;
+  // 是否勾了“总是允许此人”。
   bool always_allow = 4;
 }
 
@@ -377,7 +420,9 @@ message Share {
 message HistoryEntry {
   // 开始时间（UTC，RFC 3339）。
   string at = 1;
+  // 控制者显示名。
   string who = 2;
+  // 控制端电脑名。
   string from_device = 3;
   // 时长秒数。
   uint32 seconds = 4;
@@ -385,18 +430,25 @@ message HistoryEntry {
   string how = 5;
 }
 
+// SetAlwaysAllow 的请求：打开或关闭对某个人的“总是允许”。
 message AlwaysAllowMessage {
+  // Share.person_id。
   string person_id = 1;
+  // true 打开，false 关闭。
   bool on = 2;
 }
 
+// 一个要在浏览器打开的地址。
 message UrlReply {
+  // 地址（https）。
   string url = 1;
 }
 
+// 检查更新的结果（R-014）。
 message UpdateInfo {
   // 有没有新版本。
   bool available = 1;
+  // 新版本号；没有新版本时为空。
   string version = 2;
   // 更新说明。
   string notes = 3;

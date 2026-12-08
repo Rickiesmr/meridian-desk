@@ -1,0 +1,12 @@
+# 从契约生成组网服务（Go）的调用代码（docs/standards/api.md：两端代码由 buf generate 生成，不手写序列化）。
+# 用法：在 src/protocol/ 下运行 buf generate；tools/proto.py（tools/test.py 和 CI 都会跑）检查生成的代码是不是最新。
+# 插件版本固定（PROJECT_SNAPSHOT.md 第 2 节）：protoc-gen-go v1.36.12、protoc-gen-go-grpc v1.6.2，用 go install 装。
+# C++ 两端（推流进程、主界面）的生成第 5 步写 src/host、src/app 的 IPC 客户端时再加，要先装 gRPC C++ 插件。
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: ../svc
+    opt: module=onedesk/svc
+  - local: protoc-gen-go-grpc
+    out: ../svc
+    opt: module=onedesk/svc

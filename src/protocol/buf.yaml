@@ -1,0 +1,21 @@
+# 协议契约的 lint 和兼容检查配置（docs/standards/api.md：buf lint 含注释要求、buf breaking 对比上一个发布标签）。
+version: v2
+lint:
+  use:
+    - STANDARD
+    - COMMENTS
+  except:
+    # 三个契约平铺在 src/protocol/ 下（设计文档、规范、检查脚本都按这个路径引用），
+    # 不按包名建 onedesk/peer/v1/ 这样的目录，三个包也就在同一个目录里；包名里的版本号照样保留。
+    - PACKAGE_DIRECTORY_MATCH
+    - DIRECTORY_SAME_PACKAGE
+    # 设计里有意共用 Result、Empty、DeviceRef、RequestRef 这类请求 / 回复消息，服务名沿用 HostCtl、Onedesk、Peer（design.md「接口」，
+    # 单向门卡口已确认）。不要求每个调用有专用的 XxxRequest / XxxResponse。代价：以后给某个调用的回复加字段时，
+    # 要先把它换成专用消息（发布前做不改线上格式；发布后要升协议小版本）。
+    - RPC_REQUEST_RESPONSE_UNIQUE
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+    - SERVICE_SUFFIX
+breaking:
+  use:
+    - FILE

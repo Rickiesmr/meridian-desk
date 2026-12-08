@@ -1,6 +1,6 @@
 """一条命令跑全部测试和检查（docs/standards/testing.md 03）：python tools/test.py
 
-依次：检查脚本的违规演示 → 全部检查 → Go 格式、vet、单元测试（src/svc）→ 验收测试（tests/acceptance）。
+依次：检查脚本的违规演示 → 全部检查 → 协议契约（buf lint、格式、生成代码是否最新、兼容）→ Go 格式、vet、单元测试（src/svc）→ 验收测试（tests/acceptance）。
 验收测试默认允许“待实现”；加 --strict 时待实现也算失败。
 C++（src/host）和 QML（src/ui）的测试在对应组件有代码后加进 STEPS。
 任何一步失败就以非零退出，devflow 的 test_cmd 和 CI 都用它。
@@ -30,6 +30,7 @@ def go() -> str:
 STEPS = [
     ("检查脚本违规演示", [sys.executable, "tools/check/test_checks.py"], ROOT),
     ("全部检查", [sys.executable, "tools/check/all.py"], ROOT),
+    ("协议契约", [sys.executable, "tools/proto.py"], ROOT),
     ("Go 格式", None, ROOT / "src/svc"),  # gofmt -l 有输出就算失败，单独处理
     ("Go vet", [go(), "vet", "./..."], ROOT / "src/svc"),
     ("Go 单元测试", [go(), "test", "./..."], ROOT / "src/svc"),

@@ -61,6 +61,7 @@ message ProtocolVersion {
   uint32 minor = 2;
 }
 
+// Hello 的请求：握手，交换版本和安装编号。
 message HelloRequest {
   // 发起方的协议版本。
   ProtocolVersion protocol_version = 1;
@@ -73,6 +74,7 @@ message HelloRequest {
   reserved "stream_client_cert_sha256";
 }
 
+// Hello 的回复。
 message HelloReply {
   // 应答方的协议版本。
   ProtocolVersion protocol_version = 1;
@@ -91,6 +93,7 @@ message HelloReply {
   string min_app_version = 7;
 }
 
+// GetStatus 的请求，没有参数。
 message GetStatusRequest {}
 
 // 对方此刻的状态，用于设备列表和检查器（R-003、R-004、R-009、R-011）。
@@ -113,6 +116,7 @@ message Status {
 
 // 推流进程状态（R-009、R-011）。
 enum HostState {
+  // 未设置（旧版本或出错）。
   HOST_STATE_UNSPECIFIED = 0;
   // 正常运行。
   HOST_STATE_RUNNING = 1;
@@ -138,6 +142,7 @@ message Display {
   string name = 5;
 }
 
+// RequestControl 的请求：想控制对方这台电脑。
 message ControlRequest {
   // 控制端生成的请求编号（UUID），重复送达只处理一次。
   string request_id = 1;
@@ -150,6 +155,7 @@ message ControlRequest {
 
 // RequestControl 流里的一条更新。
 message ControlUpdate {
+  // 一条更新只带一种内容。
   oneof update {
     // 在等被控端电脑前的人点允许；60 秒内会周期发送。
     Waiting waiting = 1;
@@ -162,11 +168,13 @@ message ControlUpdate {
   }
 }
 
+// 会话结束。
 message Ended {
   // ENDED_BY_HOST（提示条点断开）/ SHARE_REVOKED / NOT_OPEN（关了允许被控）/ RECONNECT_TIMEOUT / BANNER_FAILED（例外结束后提示条没补出）。
   string code = 1;
 }
 
+// 还在等对方允许。
 message Waiting {
   // 还剩几秒自动结束（从 60 往下数，R-006 第 2 条）。
   uint32 seconds_left = 1;
@@ -174,6 +182,7 @@ message Waiting {
   uint32 queue_position = 2;
 }
 
+// 放行。
 message Allowed {
   // 一次性放行码，60 秒内有效，只能用一次，绑定控制端证书指纹和组网地址（安全设计：重放）。
   // 控制端放进 Moonlight 开流请求的查询参数 onedesk_grant；第一次用掉后，会话期间同一（指纹，地址）再开流不再要放行码。
@@ -184,6 +193,7 @@ message Allowed {
   string stream_server_cert_pem = 3;
 }
 
+// 没放行。
 message Refused {
   // 错误码，取值见 src/protocol/errors.md（BUSY、DENIED、NO_ANSWER、NOT_OPEN……）。
   string code = 1;
@@ -191,21 +201,25 @@ message Refused {
   string detail = 2;
 }
 
+// CancelRequest 的请求：放弃一次还在等待的请求。
 message CancelRequestMessage {
   // 要取消的请求编号。
   string request_id = 1;
 }
 
+// EndSession 的请求：控制端主动结束会话。
 message EndSessionRequest {
   // 会话对应的请求编号。
   string request_id = 1;
 }
 
+// RemoteRestart 的请求：远程重启对方的推流服务（R-009，只有本人能用）。
 message RemoteRestartRequest {
   // 请求编号，重复送达只重启一次。
   string request_id = 1;
 }
 
+// FallbackPlan 的请求：问兜底远程桌面怎么连（R-010，只有本人能用）。
 message FallbackPlanRequest {
   // 控制端的系统：win / mac（矩阵按控制端和被控端组合给结果）。
   string controller_os = 1;
@@ -221,7 +235,9 @@ message FallbackPlanReply {
   string install_url = 3;
 }
 
+// 兜底远程桌面的连法（R-010 矩阵的结果）。
 enum FallbackKind {
+  // 未设置。
   FALLBACK_KIND_UNSPECIFIED = 0;
   // 用系统自带的屏幕共享（Mac 控制 Mac）。
   FALLBACK_KIND_MAC_SCREEN_SHARING = 1;
@@ -237,6 +253,7 @@ enum FallbackKind {
   FALLBACK_KIND_OFF = 6;
 }
 
+// SwitchDisplay 的请求：会话中切换被控端的显示器（D-13）。
 message SwitchDisplayRequest {
   // 请求编号。
   string request_id = 1;
@@ -244,6 +261,7 @@ message SwitchDisplayRequest {
   uint32 display_index = 2;
 }
 
+// 会话中同步的一段剪贴板文本（单向门 U-9）。
 message ClipboardText {
   // 剪贴板文本，UTF-8，不超过 1 MB；超过时发送方截断并提示。
   string text = 1;

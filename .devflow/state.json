@@ -15,7 +15,6 @@
   "test_cmd": "python tools/test.py",
   "deferred": [
     "实验 E3（Mac 屏幕录制周期弹窗，需用户的 Mac）、E7（wintun 许可，发布前复核）、E8（分享后被控端能否看到被分享人节点及 WhoIs、“分享给我的”判断字段）、E9（Mac 授权屏幕录制后推流进程是否要重启）",
-    "3d 协议工具：buf lint / breaking 检查和生成调用代码（还没装 buf、protoc）",
     "验收测试驱动层接真实组件（tests/acceptance/driver.py 现在全是 pending，等第 5 步实现）",
     "设计系统样张补 OdTable（连接记录表），第 5 步写组件时补"
   ]

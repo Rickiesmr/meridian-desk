@@ -4,6 +4,7 @@
 .devflow/review-writeback.json
 .devflow/progress.json
 .devflow/activity.json
+.devflow/skills.json
 
 # 构建产物
 /build/

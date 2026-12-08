@@ -12,11 +12,11 @@
   - 组网服务 onedesk-svc：Go，tailscaled v1.106.4 源码 + 守护 + 设备间协议；Win 系统服务（wintun.dll），Mac LaunchDaemon（utun）。
   - 推流进程 onedesk-host：Sunshine 分叉 v2026.914.233613，C++23，CMake；Windows 只能用 MSYS2 MinGW。
   - 主界面 onedesk：moonlight-qt 分叉 v6.2.0，Qt 6.11 QML，qmake；Windows 只能用 MSVC。
-- 测试命令：`python tools/test.py`（检查脚本违规演示 → 全部检查 → gofmt/vet/go test → 验收测试）；需 `PYTHONIOENCODING=utf-8`。`--strict` 时验收“待实现”也算失败（第 5 步完成标准）。
+- 测试命令：`python tools/test.py`（检查脚本违规演示 → 全部检查 → 协议契约 `tools/proto.py` → gofmt/vet/go test → 验收测试）；需 `PYTHONIOENCODING=utf-8`。`--strict` 时验收“待实现”也算失败（第 5 步完成标准）。
 - 验收测试：`python tests/acceptance/run.py`（默认“待实现”不算失败）；`--expect-red` 是第 2 步卡口：每条红在“还没实现”+ 干跑（动作返回占位值、断言不中断）查测试代码自己的错。
 - 组网服务：`cd src/svc && go build -o ../../build/ ./cmd/onedesk-svc`；tailscaled：`cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled`。
 - 环境变量：`ONEDESK_DATA_DIR`（开发和测试时把服务数据目录改到别处）。
-- 本机工具链（2026-12-08 代装，用户已逐个确认）：Go 1.27.4（`C:\Program Files\Go`）；Qt 6.11.3 msvc2022_64（`C:\Qt\6.11.3\msvc2022_64`，含 qtshadertools，用 scratchpad 的 qt_fetch.py 从官方仓库按 sha1 校验下载，因为 aqtinstall 不认 6.11 布局）；MSYS2（`C:\msys64`，UCRT64：gcc 16.2、cmake 4.5.1、ninja、boost、qt6-static 等 Sunshine 依赖，已装好）；.NET SDK 9.0.321（Sunshine 配置要用）；VS 2026 Community C++ 桌面工作负载（MSVC 14.50 + Windows SDK 10.0.26100，已装好；命令行编译前先跑 `VC\Auxiliary\Build\vcvars64.bat`）。另有 Python 3.12、git 2.52、Node v26、Docker 29、RTX 5080。Mac 版用 GitHub 私有仓库 + Actions 构建（D-S2-7）。
+- 本机工具链（2026-12-08 代装，用户已逐个确认）：Go 1.27.4（`C:\Program Files\Go`）；Qt 6.11.3 msvc2022_64（`C:\Qt\6.11.3\msvc2022_64`，含 qtshadertools，用 scratchpad 的 qt_fetch.py 从官方仓库按 sha1 校验下载，因为 aqtinstall 不认 6.11 布局）；MSYS2（`C:\msys64`，UCRT64：gcc 16.2、cmake 4.5.1、ninja、boost、qt6-static 等 Sunshine 依赖，已装好）；.NET SDK 9.0.321（Sunshine 配置要用）；VS 2026 Community C++ 桌面工作负载（MSVC 14.50 + Windows SDK 10.0.26100，已装好；命令行编译前先跑 `VC\Auxiliary\Build\vcvars64.bat`）。协议工具（2026-12-08 装）：buf 1.76.0、protoc 36.2（winget，装在 `%LOCALAPPDATA%\Microsoft\WinGet\Packages` 下，新终端才进 PATH，`tools/proto.py` 会自己找）；protoc-gen-go v1.36.12、protoc-gen-go-grpc v1.6.2（`go install`，在 `~/go/bin`）。另有 Python 3.12、git 2.52、Node v26、Docker 29、RTX 5080、Java 25。Mac 版用 GitHub 私有仓库 + Actions 构建（D-S2-7）。
 
 ## 3. 目录结构与关键文件
 - `AGENTS.md`：给没装 devflow 插件的 AI 看的流程精简版。
@@ -31,7 +31,7 @@
 - `experiments/E5/`：实验 E5（免 PIN 推流授权）的补丁（`patches/`，已从子模块撤下）、假授权桩 `onedesk_e5.h`、脚本 `run_e5.py`（起实验版 Sunshine 端口 49989，Moonlight 用便携目录）、结果 `result.md`。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
 - `specs/001-一体化远控/design.md`：第 3 步设计（进程分工、组件、本机数据、接口、安全、提示条判定规则、备选方案、风险、评审记录、单向门 U-1～U-11、任务 K-01～K-12）。
-- `src/protocol/`：契约——`peer.proto`（设备间协议，组网 TCP 47910）、`ipc.proto`（主界面 ↔ 组网服务）、`hostctl.proto`（推流进程 ↔ 组网服务）、`errors.md`（错误码和状态标签文字）。还没生成代码（没装 buf / protoc）。
+- `src/protocol/`：契约——`peer.proto`（设备间协议，组网 TCP 47910）、`ipc.proto`（主界面 ↔ 组网服务）、`hostctl.proto`（推流进程 ↔ 组网服务）、`errors.md`（错误码和状态标签文字）。`buf.yaml`（lint 规则：标准规则 + 注释必填，豁免了共用请求 / 回复消息那几条，理由写在文件里）、`buf.gen.yaml`（生成 Go 代码到 `src/svc/protocol/{peerpb,ipcpb,hostctlpb}`，改了契约要在 `src/protocol` 下跑 `buf generate` 并提交生成文件）。C++ 两端的生成第 5 步再加。
 - `docs/system/data-dictionary.md`：本机数据文件字段登记（settings / trust / history / peers / ui）；`docs/system/risk-register.md`：风险登记 RK-01～RK-11。`.github/workflows/ci.yml`：Win + Mac 跑测试、编组网服务和 tailscaled（已全绿）。
 - `docs/system/design-system.md` + `docs/system/design-system/`（samples.html 三个苹果系风格样张、styleguide.html 样式页、tokens.json 深浅令牌和动效）。
 - `.devflow/review.json`：核验台阶段计划；`docs/site/index.html`：生成的集合页面（核验台）。
@@ -54,9 +54,10 @@
 - 卡口「原型」2026-12-08 已通过（Q17→D-14 版本号写应用版本，Q18→D-15 提示条顶部居中胶囊）。
 - 第 3 步设计写完（2026-12-08）：design.md、三个 proto、errors.md、数据字典、术语表代码命名、风险登记；无上下文设计评审严重 6 / 一般 13 / 建议 9 全部改进文档。卡口「单向门」2026-12-08 14:11 通过（数据、单向门两阶段；Q19→D-16 刚登录 3 秒补出提示条，Q20→D-17 被非本人控制时禁用跳板）。state.step=4。
 - 实验 E5 本机通过（2026-12-08）：7 条用例全符合设计；设计和 proto 已补：`Allowed` 带被控端推流证书、`ServerIdentity` 带 uniqueid、TLS 校验时未用放行码也放行非开流请求。
+- 协议工具补齐（2026-12-08）：装 buf、protoc 和 Go 生成插件；契约补齐注释，lint、格式、生成代码是否最新接进 `tools/test.py` 和 CI；deferred 里的这一项清掉（C++ 生成留到第 5 步）。
 - 第 4 步状态机验证完成（2026-12-08）：没装 TLA+，用 Python 显式状态穷举 `specs/001-一体化远控/verification/admission_model.py`（一条命令 `python specs/001-一体化远控/verification/run_all.py`，约 5 分钟、十几 GB 内存；项目 skill `.claude/skills/admission-model-check/`）。查出 3 个问题已改设计：F1 加“收尾中”状态 + `hostctl.Kicked`；F2 推流进程发现 `Commands` 流断开就断开全部客户端；F4 只认当前 request_id 的提示条回报。并发测试 T-C4-1～4 写进 spec.md。核验台「接口、安全与单向门」阶段因设计改动需重新核验。
 - 接下来：用户重新核验设计阶段 → 补 deferred 里的实验 E3、E8、E9（E7 发布前）→ 第 5 步按 K-01 起实现。
-- deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；buf/protoc 检查和代码生成；验收驱动层接真实组件；样式页补 OdTable。
+- deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
 - 开发流程用 devflow，类型新系统、规模大；profile 记为 `web`，但实际是桌面客户端：“数据库”换成本机配置文件，“接口”换成模块接口和设备间控制协议。
@@ -86,6 +87,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：装 buf 1.76.0、protoc 36.2、Go 生成插件；契约补 80 处注释，buf lint 通过；生成 Go 代码；`tools/proto.py` 接进 test.py 和 CI。
 - 2026-12-08：第 4 步状态机验证：Python 穷举准入状态机（六种故障、约 1240 万状态），改设计 F1 收尾中 + Kicked、F2 指令流断开踢光、F4 只认当前回报；故意改坏能被抓到；补 T-C4-1～4。
 - 2026-12-08：实验 E5 本机通过（免 PIN 推流授权，7 条用例）；补 Allowed 推流证书、ServerIdentity uniqueid；moonlight 构建脚本自动复制 AntiHooking.dll。
 - 2026-12-08：卡口「单向门」通过；Q19、Q20 写回为 D-16、D-17，R-012 补充说明改为刚登录 3 秒内补出提示条。
@@ -95,4 +97,3 @@
 - 2026-12-08：S5 完成：首次提交并推送到 GitHub 私有仓库，CI 两平台全绿；修上游补丁检查的真 bug（CI 首跑查出）。
 - 2026-12-08：实验 E6 通过：Sunshine（MSYS2）和 moonlight-qt（MSVC + Qt 6.11.3）在本机编通；装 .NET SDK 9。
 - 2026-12-08：S5 骨架大半：git init、子模块、组网服务骨架、检查脚本 + 违规演示、test_cmd、CI；对比度检查查出浅色 text3 只有 4.49，调到 0.72（4.74）。
-- 2026-12-08：S4 写完 12 份工程规范；代装 Go、Qt 6.11.3，MSYS2 和 VS C++ 安装中；暂做不了的检查记入 deferred。

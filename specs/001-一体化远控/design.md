@@ -267,7 +267,7 @@ stateDiagram-v2
 | `src/protocol/hostctl.proto` | 推流进程 ↔ 组网服务 | Win 命名管道 `\\.\pipe\onedesk-host`，Mac `/var/run/onedesk-host.sock`；只接受推流进程本身（Win 校验对端进程映像路径和签名，Mac 用对端 audit token 校验代码签名，不用 pid，防 pid 复用） |
 | `src/protocol/errors.md` | 错误码表 | 每个错误码的中文提示、可否重试。一元调用失败时错误码放在 gRPC status 的 `ErrorInfo.reason`，流式调用放在消息里 |
 
-`buf` 和 `protoc` 本机还没装：契约先手写，lint、breaking 检查和代码生成记入 `deferred`，第 5 步装好工具链时补。
+lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里共用 `Result`、`Empty` 这类请求 / 回复消息，相关几条命名规则豁免，理由写在文件里）。组网服务的 Go 代码由 `buf generate` 生成到 `src/svc/protocol/`；`tools/proto.py` 检查 lint、格式、生成代码是否最新，有发布标签后再做 `buf breaking`（接进 `tools/test.py` 和 CI）。C++ 两端（推流进程、主界面）的生成第 5 步写它们的 IPC 客户端时加。
 
 ### 关键流程
 

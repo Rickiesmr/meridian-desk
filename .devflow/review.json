@@ -80,8 +80,8 @@
         }
       ],
       "available": true,
-      "passed_at": "2026-12-08 11:01",
-      "fingerprint": "7b496daa91b558c95d4544b5d47de68ad5b86471",
+      "passed_at": "2026-12-08 23:11",
+      "fingerprint": "25125d1ab3bca57d7f55fced58f13b78f3f634d3",
       "gate_before": {
         "需求": null
       },
@@ -262,8 +262,8 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": "2026-12-08 11:09",
-      "fingerprint": "9164921c1ae3bf174f8ff5acc36dcc93f0dfc595",
+      "passed_at": "2026-12-08 23:11",
+      "fingerprint": "e18060c0d0050535f7ac1fde05f2e219f967663d",
       "gate_before": {
         "原型": null
       }
@@ -293,8 +293,8 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": "2026-12-08 17:17",
-      "fingerprint": "11e6b536064cc599a4a34fb7e3999b1d9b66f512",
+      "passed_at": "2026-12-08 23:12",
+      "fingerprint": "d0fa2de7d7395c1a8158dfc6ba55ce45e45dd8df",
       "gate_before": {}
     },
     {
@@ -319,8 +319,8 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": "2026-12-08 17:17",
-      "fingerprint": "5079116b1f42fa613021dd9f580b55cb416c52a2",
+      "passed_at": "2026-12-08 23:12",
+      "fingerprint": "0ebcbf526f548f199cd814fd6e99873dbcf36ca3",
       "questions": [
         {
           "id": "Q19",
