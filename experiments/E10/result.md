@@ -15,7 +15,7 @@
 - `cppclient/`：gRPC C++ 1.85（MSYS2 `mingw-w64-ucrt-x86_64-grpc`），`build.sh`。
 - `qtclient/`：Qt 自带的 QtGrpc，地址 `unix://onedesk-e10`（底层是 QLocalSocket：Win 上即命名管道，Mac 上即 Unix 套接字）。
   - `build.cmd`：主界面那套，VS 2026 MSVC + Qt 6.11.3 的 qtgrpc 模块；
-  - `build-msys2.sh`：推流进程那套，MSYS2 UCRT64 + 静态 Qt 6.12.1（`qt6-static`，Sunshine 托盘本来就链它）；代码生成器用同版本 `qt6-grpc` 包里的（`QT_HOST_PATH`）。
+  - `build-msys2.sh`：推流进程那套，MSYS2 UCRT64 + 静态 Qt 6.12.1（`qt6-static`；上游托盘链它，我们的构建关了托盘）；代码生成器用同版本 `qt6-grpc` 包里的（`QT_HOST_PATH`）。
 
 ## 结果
 
@@ -31,5 +31,5 @@
 
 - 主界面和推流进程都用 **QtGrpc** 连本机通道；设计不用改（Win 命名管道 + 安全描述符、Mac Unix 套接字照旧）。
 - 不用 gRPC C++：它在 Windows 上连不了命名管道，也连不了 AF_UNIX。
-- 推流进程不增加新的运行时依赖：Sunshine 在 Win 上本来就静态链 Qt（托盘），QtGrpc 也是静态进去的。
+- 推流进程静态链 Qt（MSYS2 `qt6-static` 6.12.1 的 Core、Network、Grpc、Protobuf）：上游托盘本来链它，我们按 ADR 0001 D-S2-4 关了托盘，所以这是新增的静态库——不加运行时 DLL，exe 变大；Mac 上用 Homebrew 的 Qt，和主界面共用打进安装包的 Qt 框架（打包时 K-12 定）。
 - 还没验：Mac 上 QtGrpc 连 `/var/run/onedesk-host.sock`（Qt 文档写明 `unix://` 在 Mac 上是 Unix 套接字），随 CI 的 Mac 构建和 K-01 真机实测一起验。

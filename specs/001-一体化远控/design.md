@@ -464,7 +464,7 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
   7. 新放行码：出画面。
 
   实验带出来的设计改动（已改进本文和 proto）：`Allowed` 加被控端推流服务端证书；`hostctl.ServerIdentity` 加推流服务的 uniqueid（实验版 Sunshine 不配对就不保存它，每次重启都变，控制端会把它当成另一台电脑），由组网服务生成并保存；TLS 校验时“有未用放行码”也放行非开流请求。另外看到客户端被强行结束后，Sunshine 的旧会话要等它自己超时才清掉（日志里 active sessions 变成 2），单会话要靠组网服务在会话结束时发 `kick` 收尾，第 5 步写组件测试。真机跨两台电脑和跨组网账号的验证，在 K-01 曳光弹里做。
-- **E10 已通过（2026-12-09）**：`experiments/E10/`（`result.md`）。C++ 两端用 Qt 自带的 QtGrpc 连本机通道（`unix://名字`，底层 QLocalSocket：Win 命名管道、Mac Unix 套接字），一元调用和服务端流都通；gRPC C++ 1.85 在 Windows 上连不了命名管道也连不了 AF_UNIX，不用它。推流进程用 Sunshine 本来就静态链的 Qt（MSYS2 `qt6-static` 6.12.1，含 QtGrpc），不加运行时依赖；主界面用 Qt 6.11.3 的 qtgrpc 模块。Mac 一侧随 CI 和真机实测验。
+- **E10 已通过（2026-12-09）**：`experiments/E10/`（`result.md`）。C++ 两端用 Qt 自带的 QtGrpc 连本机通道（`unix://名字`，底层 QLocalSocket：Win 命名管道、Mac Unix 套接字），一元调用和服务端流都通；gRPC C++ 1.85 在 Windows 上连不了命名管道也连不了 AF_UNIX，不用它。推流进程静态链 Qt（MSYS2 `qt6-static` 6.12.1 的 Core、Network、Grpc、Protobuf）：上游托盘本来链它，我们按 ADR 0001 D-S2-4 关了托盘，所以这是新增的静态库——不加运行时 DLL，exe 变大；Mac 上用 Homebrew 的 Qt，和主界面共用打进安装包的 Qt 框架（打包时 K-12 定）；主界面用 Qt 6.11.3 的 qtgrpc 模块。Mac 一侧随 CI 和真机实测验。
 - E3、E7、E8、E9 未做，进第 4、5 步前做（`.devflow/state.json` 的 `deferred`），结论回写本文件和 ADR。
 
 ## 评审记录
@@ -561,7 +561,7 @@ flowchart LR
 
 | 编号 | 切片（用户能做成什么） | 涉及的层 | 对应需求 | 要变绿的测试 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
-| K-01 | 曳光弹：同账号的 Win 电脑在列表里看到 Mac 并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式；验收驱动层支架（假组网 `fakenet`、假时钟、`fakehost`、驱动扮演主界面，见「验收驱动层架构」） | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中：组网服务测试构建 + 假组网 + 驱动层已打通，T-R002-1、T-R005-1 自动验收绿；还差真机部分（内嵌 tailscaled、推流补丁、主界面设备页和串流窗口、后台模式提示条） |
+| K-01 | 曳光弹：同账号的 Win 电脑在列表里看到 Mac 并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式；验收驱动层支架（假组网 `fakenet`、假时钟、`fakehost`、驱动扮演主界面，见「验收驱动层架构」） | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中：组网服务测试构建 + 假组网 + 驱动层已打通，T-R002-1、T-R005-1 自动验收绿；发布构建已接内嵌 tailscaled 和本机通道，推流服务端身份和 Sunshine 补丁 host-authorize-hook 已做（单机冒烟通过）；还差 moonlight 补丁 client-skip-pin、主界面设备页和串流窗口、后台模式提示条、真机实测 |
 | K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017 | T-R004-1～3、T-R008-1～2、T-R017-1～2 | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 未开始 |
 | K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2～3、T-R016-1 | K-01、E9（T-R003-2“授权后不用手动重启”） | 未开始 |
 | K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 未开始 |

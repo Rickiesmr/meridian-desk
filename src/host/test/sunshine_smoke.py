@@ -1,0 +1,143 @@
+"""打了 onedesk 挂钩的 Sunshine 冒烟测试（K-01 推流授权挂钩，单机能验的部分）。
+
+起一个真实组网服务（测试构建、假组网）和打了补丁的 Sunshine（端口 49989，和本机已装的 Sunshine 分开），验：
+1. Sunshine 订阅上 hostctl 指令流；
+2. HTTPS 出示的服务端证书就是组网服务下发的那张，HTTP serverinfo 的 uniqueid 是组网服务保存的那个；
+3. 证书、私钥没有落盘（配置里的 cert / pkey 路径下没有文件）；
+4. 没有放行码的客户端在 TLS 校验处被拒（401），日志里有 onedesk 的拒绝记录；
+5. 组网服务退出后 Sunshine 记下指令流断开。
+带放行码出画面要 moonlight 一侧的 client-skip-pin 补丁，在 K-01 真机实测里验。
+
+用法（仓库根目录，先 bash tools/build/sunshine.sh）：python -X utf8 src/host/test/sunshine_smoke.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
+from fakenet import FakeNet  # noqa: E402
+import live  # noqa: E402
+
+MSYS = Path(r"C:\msys64")
+SUN = ROOT / "build" / "sunshine" / "sunshine.exe"
+PORT = 49989            # Sunshine 的 HTTP 端口；HTTPS 是它减 5（Sunshine 的端口偏移）
+HTTPS_PORT = PORT - 5
+
+
+def wait(cond, timeout: float, what: str):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return
+        time.sleep(0.2)
+    raise AssertionError("超时：" + what)
+
+
+def client_cert(d: Path) -> tuple[Path, Path]:
+    """生成一张没人认识的客户端证书（模拟没拿到放行码的 moonlight）。"""
+    key, crt = d / "client.key", d / "client.crt"
+    subprocess.run([str(MSYS / "ucrt64" / "bin" / "openssl.exe"), "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-keyout", str(key), "-out", str(crt), "-days", "1", "-subj", "/CN=NVIDIA GameStream Client"],
+                   check=True, capture_output=True)
+    return crt, key
+
+
+def main() -> int:
+    live.build()
+    work = Path(tempfile.mkdtemp(prefix="onedesk-sun-smoke-"))
+    net = FakeNet()
+    node = net.add("测试电脑", "我", "win", logged_in=True)
+    svc_dir = work / "svc"
+    svc_dir.mkdir()
+    (svc_dir / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": True}))
+    env = dict(os.environ, ONEDESK_DATA_DIR=str(svc_dir), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
+               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS="win")
+    svc = subprocess.Popen([str(live.BIN / ("onedesk-svc" + live.EXE))], env=env,
+                           stdout=open(work / "svc.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
+    sun = None
+    ok = False
+    try:
+        wait(lambda: (svc_dir / "hostctl.addr").exists(), 15, "组网服务起来")
+        hostctl = (svc_dir / "hostctl.addr").read_text().strip()
+        ident = json.loads((svc_dir / "stream-identity.json").read_text())
+
+        run = work / "sun"
+        run.mkdir()
+        log = run / "sunshine.log"
+        conf = run / "sunshine.conf"
+        conf.write_text("\n".join([
+            f"port = {PORT}", "sunshine_name = onedesk-smoke",
+            f"file_state = {(run / 'state.json').as_posix()}",
+            f"credentials_file = {(run / 'credentials.json').as_posix()}",
+            f"pkey = {(run / 'key.pem').as_posix()}", f"cert = {(run / 'cert.pem').as_posix()}",
+            f"file_apps = {(run / 'apps.json').as_posix()}", f"log_path = {log.as_posix()}",
+            "min_log_level = info", "origin_web_ui_allowed = pc", ""]), encoding="utf-8")
+        (run / "apps.json").write_text(json.dumps({"env": {}, "apps": [{"name": "Desktop", "image-path": "desktop.png"}]}))
+        senv = dict(os.environ, ONEDESK_HOSTCTL="http://" + hostctl,
+                    PATH=str(MSYS / "ucrt64" / "bin") + os.pathsep + os.environ["PATH"])
+        sun = subprocess.Popen([str(SUN), str(conf)], env=senv, cwd=str(SUN.parent),  # 着色器等资源按工作目录找
+                               stdout=open(work / "sun-stdout.txt", "w", encoding="utf-8", errors="replace"),
+                               stderr=subprocess.STDOUT)
+        text = lambda: log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""  # noqa: E731
+
+        wait(lambda: "指令流已订阅" in text(), 120, "Sunshine 订阅上 hostctl 指令流")
+        print("1 订阅上指令流：通过")
+
+        def https_up():
+            try:
+                socket.create_connection(("127.0.0.1", HTTPS_PORT), 1).close()
+                return True
+            except OSError:
+                return False
+        wait(https_up, 60, "Sunshine HTTPS 端口打开")
+        pem = ssl.get_server_certificate(("127.0.0.1", HTTPS_PORT))
+        der = lambda p: ssl.PEM_cert_to_DER_cert(p)  # noqa: E731
+        assert der(pem) == der(ident["cert_pem"]), "HTTPS 出示的证书不是组网服务下发的那张"
+        info = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/serverinfo", timeout=5).read().decode()
+        uid = re.search(r"<uniqueid>([^<]+)</uniqueid>", info).group(1)
+        assert uid == ident["unique_id"], f"uniqueid 不对：{uid}"
+        print("2 证书和 uniqueid 来自组网服务：通过")
+
+        assert not (run / "key.pem").exists() and not (run / "cert.pem").exists(), "证书或私钥落盘了"
+        print("3 证书和私钥没有落盘：通过")
+
+        crt, key = client_cert(work)
+        ctx = ssl.create_default_context()
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        ctx.load_cert_chain(str(crt), str(key))
+        body = urllib.request.urlopen(f"https://127.0.0.1:{HTTPS_PORT}/serverinfo", context=ctx, timeout=5).read().decode()
+        assert 'status_code="401"' in body, "没有放行码却没被拒：" + body[:200]
+        wait(lambda: "onedesk: TLS 被拒" in text(), 5, "日志里的拒绝记录")
+        print("4 没有放行码在 TLS 校验处被拒：通过")
+
+        svc.kill()
+        wait(lambda: "指令流断开" in text(), 15, "Sunshine 记下指令流断开")
+        print("5 组网服务退出后指令流断开：通过")
+        ok = True
+    except AssertionError as e:
+        print("失败：", e)
+        if (work / "sun" / "sunshine.log").exists():
+            print((work / "sun" / "sunshine.log").read_text(encoding="utf-8", errors="replace")[-3000:])
+    finally:
+        for p in (sun, svc):
+            if p and p.poll() is None:
+                p.kill()
+        net.close()
+    print("Sunshine 冒烟测试：" + ("通过" if ok else "失败"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

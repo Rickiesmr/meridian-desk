@@ -1,0 +1,323 @@
+From 70da08e254c8f70e69b0dabb814a0674d3ab2835 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 00:54:10 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20host-authorize-hook=20=E6=8E=A8?=
+ =?UTF-8?q?=E6=B5=81=E6=8E=88=E6=9D=83=E6=8C=82=E9=92=A9=E6=8E=A5=E7=BB=84?=
+ =?UTF-8?q?=E7=BD=91=E6=9C=8D=E5=8A=A1=EF=BC=88hostctl=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- TLS 校验和开流（/launch、/resume）不看 Sunshine 的已配对名单，改问组网服务 hostctl.AuthorizeStream（单向门 U-2）
+- 推流服务端证书、私钥、uniqueid 向组网服务要，只在内存里用，不生成也不读证书文件（单向门 U-11）
+- kick 指令和指令流断开都断开全部会话，会话结束回报 StreamEnded（第 4 步模型检查 F1、F2）
+- 不开 Sunshine 自己的网页管理界面
+规则和通信在主仓库 src/host/，这里只留挂钩；不设 ONEDESK_HOST_CMAKE 就是原版。
+---
+ cmake/targets/common.cmake |  6 +++
+ src/httpcommon.cpp         |  2 +
+ src/main.cpp               | 27 ++++++++++-
+ src/nvhttp.cpp             | 94 ++++++++++++++++++++++++++++++++++++++
+ src/stream.cpp             |  8 ++++
+ 5 files changed, 136 insertions(+), 1 deletion(-)
+
+diff --git a/cmake/targets/common.cmake b/cmake/targets/common.cmake
+index 19e1a9a..04530b6 100644
+--- a/cmake/targets/common.cmake
++++ b/cmake/targets/common.cmake
+@@ -10,6 +10,12 @@ foreach(dep ${SUNSHINE_TARGET_DEPENDENCIES})
+     add_dependencies(sunshine ${dep})  # compile these before sunshine
+ endforeach()
+ 
++# onedesk: 推流授权挂钩。代码在主仓库 src/host/（onedesk_host.cmake），这里只接进来；不设这个变量就是原版 Sunshine。
++if(ONEDESK_HOST_CMAKE)
++    include("${ONEDESK_HOST_CMAKE}")
++    onedesk_host_add(sunshine)
++endif()
++
+ # platform specific target definitions
+ if(WIN32)
+     include(${CMAKE_MODULE_PATH}/targets/windows.cmake)
+diff --git a/src/httpcommon.cpp b/src/httpcommon.cpp
+index d12d010..86594ac 100644
+--- a/src/httpcommon.cpp
++++ b/src/httpcommon.cpp
+@@ -63,9 +63,11 @@ namespace http {
+       config::nvhttp.pkey = (dir / ("pkey-"s + unique_id)).string();
+     }
+ 
++#ifndef ONEDESK_HOST  // onedesk: 推流服务端证书由组网服务下发、不落盘（nvhttp::start），这里不生成
+     if ((!fs::exists(config::nvhttp.pkey) || !fs::exists(config::nvhttp.cert)) && create_creds(config::nvhttp.pkey, config::nvhttp.cert)) {
+       return -1;
+     }
++#endif
+     if (!user_creds_exist(config::sunshine.credentials_file)) {
+       BOOST_LOG(info) << "Open the Web UI to set your new username and password and getting started";
+     } else if (reload_user_creds(config::sunshine.credentials_file)) {
+diff --git a/src/main.cpp b/src/main.cpp
+index f349a23..fd960f2 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -16,7 +16,7 @@
+   #include <mach-o/dyld.h>
+ #endif
+ #ifdef __linux__
+-  #include "platform/linux/graphics.h"
++#include "platform/linux/graphics.h"
+ 
+   #include <sys/auxv.h>
+   #if defined(SUNSHINE_BUILD_DRM)
+@@ -31,6 +31,9 @@
+ #endif
+ 
+ // local includes
++#ifdef ONEDESK_HOST
++  #include "onedesk_host.h"  // onedesk: hostctl 客户端（主仓库 src/host/）
++#endif
+ #include "confighttp.h"
+ #include "display_device.h"
+ #include "entry_handler.h"
+@@ -462,6 +465,24 @@ int main(int argc, char *argv[]) {
+     BOOST_LOG(error) << "Video failed to find working encoder"sv;
+   }
+ 
++#ifdef ONEDESK_HOST
++  // onedesk: 先连组网服务（hostctl）。kick 和指令流断开都立即断开全部客户端——同一时间只有一路会话，
++  // 不会误伤（第 4 步模型检查 F1、F2；单向门 U-4：不能有没有提示条的画面）。
++  onedesk::host::start({
++    .kick = [](const std::string &fp) {
++      rtsp_stream::terminate_sessions();
++      onedesk::host::kicked(fp);
++    },
++    .switch_display = {},
++    .lost = [] {
++      rtsp_stream::terminate_sessions();
++    },
++    .log = [](const std::string &line) {
++      BOOST_LOG(info) << "onedesk: "sv << line;
++    },
++  });
++#endif
++
+   if (http::init()) {
+     BOOST_LOG(fatal) << "HTTP interface failed to initialize"sv;
+ 
+@@ -489,7 +510,9 @@ int main(int argc, char *argv[]) {
+   }
+ 
+   std::jthread httpThread {nvhttp::start};
++#ifndef ONEDESK_HOST  // onedesk: 不开 Sunshine 的网页管理界面，设置全在主界面里（design.md「进程分工」）
+   std::jthread configThread {confighttp::start};
++#endif
+   std::jthread rtspThread {rtsp_stream::start};
+ 
+ #ifdef _WIN32
+@@ -519,7 +542,9 @@ int main(int argc, char *argv[]) {
+   mainThreadLoop(shutdown_event);
+ 
+   httpThread.join();
++#ifndef ONEDESK_HOST
+   configThread.join();
++#endif
+   rtspThread.join();
+ 
+   task_pool.stop();
+diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
+index 8e33cad..caaec90 100644
+--- a/src/nvhttp.cpp
++++ b/src/nvhttp.cpp
+@@ -38,6 +38,11 @@
+ #include "utility.h"
+ #include "uuid.h"
+ #include "video.h"
++#ifdef ONEDESK_HOST
++  // onedesk: 推流授权挂钩，规则和通信在主仓库 src/host/（design.md「推流授权」）
++  #include "onedesk_host.h"
++  #include "onedesk_host_x509.h"
++#endif
+ 
+ using namespace std::literals;
+ 
+@@ -63,6 +68,10 @@ namespace nvhttp {
+   /**
+    * @brief HTTPS server backend that adds Sunshine's client-certificate verification.
+    */
++#ifdef ONEDESK_HOST
++  thread_local std::string onedesk_peer_addr;  ///< onedesk: 当前 TLS 握手的对端地址，给 verify 回调用
++#endif
++
+   class SunshineHTTPSServer: public SimpleWeb::ServerBase<SunshineHTTPS> {
+   public:
+     /**
+@@ -81,6 +90,22 @@ namespace nvhttp {
+       context.use_private_key_file(private_key_file, boost::asio::ssl::context::pem);
+     }
+ 
++#ifdef ONEDESK_HOST
++    struct pem_t {};  ///< onedesk: 选用下面这个构造函数的标记
++
++    /**
++     * @brief onedesk: 证书和私钥直接给 PEM 文本，不落盘（单向门 U-11：私钥由组网服务持有，只在内存里用）。
++     */
++    SunshineHTTPSServer(pem_t, const std::string &cert_pem, const std::string &key_pem):
++        ServerBase<SunshineHTTPS>::ServerBase(443),
++        context(boost::asio::ssl::context::tls_server) {
++      context.set_options(boost::asio::ssl::context::no_tlsv1);
++      context.set_options(boost::asio::ssl::context::no_tlsv1_1);
++      context.use_certificate_chain(boost::asio::buffer(cert_pem));
++      context.use_private_key(boost::asio::buffer(key_pem), boost::asio::ssl::context::pem);
++    }
++#endif
++
+     std::function<int(SSL *)> verify;  ///< Callback that validates a client's TLS certificate after handshake.
+     std::function<void(std::shared_ptr<Response>, std::shared_ptr<Request>)> on_verify_failed;  ///< Handler used to return the pairing challenge when client verification fails.
+ 
+@@ -132,6 +157,14 @@ namespace nvhttp {
+               return;
+             }
+             if (!ec) {
++#ifdef ONEDESK_HOST
++              // onedesk: asio 的 TLS 走内存 BIO，verify 回调里拿不到套接字，先把对端地址记在本线程（verify 紧接着在同一线程同步调用）
++              {
++                SimpleWeb::error_code addr_ec;
++                auto ep = session->connection->socket->lowest_layer().remote_endpoint(addr_ec);
++                onedesk_peer_addr = addr_ec ? std::string {} : net::addr_to_normalized_string(ep.address());
++              }
++#endif
+               if (verify && !verify(session->connection->socket->native_handle())) {
+                 this->write(session, on_verify_failed);
+               } else {
+@@ -1321,6 +1354,25 @@ namespace nvhttp {
+     }
+   }
+ 
++#ifdef ONEDESK_HOST
++  /**
++   * @brief onedesk: 开流（/launch、/resume）前问组网服务能不能放行（design.md「请求控制和放行」第 4、5 条）。
++   * @return true 表示被拒，tree 里已写好 401。
++   */
++  bool onedesk_launch_denied(pt::ptree &tree, req_https_t &request, const args_t &args) {
++    auto fp = onedesk::host::fingerprint_pem(last_verified_client_cert);
++    auto addr = net::addr_to_normalized_string(request->remote_endpoint().address());
++    auto v = onedesk::host::authorize(fp, addr, get_arg(args, "onedesk_grant", ""), true);
++    if (v.allowed) {
++      return false;  // v.display_index 在 K-04 接（切显示器补丁）
++    }
++    BOOST_LOG(info) << "onedesk: 开流被拒 "sv << addr << " ("sv << v.code << ')';
++    tree.put("root.<xmlattr>.status_code", 401);
++    tree.put("root.<xmlattr>.status_message", "onedesk: " + v.code);
++    return true;
++  }
++#endif
++
+   /**
+    * @brief Launch the requested application for a GameStream session.
+    *
+@@ -1350,6 +1402,11 @@ namespace nvhttp {
+     });
+ 
+     auto args = request->parse_query_string();
++#ifdef ONEDESK_HOST
++    if (onedesk_launch_denied(tree, request, args)) {
++      return;
++    }
++#endif
+     if (
+       args.find("rikey"s) == std::end(args) ||
+       args.find("rikeyid"s) == std::end(args) ||
+@@ -1472,6 +1529,11 @@ namespace nvhttp {
+     }
+ 
+     auto args = request->parse_query_string();
++#ifdef ONEDESK_HOST
++    if (onedesk_launch_denied(tree, request, args)) {
++      return;
++    }
++#endif
+     if (
+       args.find("rikey"s) == std::end(args) ||
+       args.find("rikeyid"s) == std::end(args)
+@@ -1615,15 +1677,32 @@ namespace nvhttp {
+       load_state();
+     }
+ 
++#ifdef ONEDESK_HOST
++    // onedesk: 推流服务端身份向组网服务要（单向门 U-11）；uniqueid 也用它保存的，重启不变（实验 E5）
++    auto onedesk_id = onedesk::host::server_identity(30s);
++    if (!onedesk_id) {
++      BOOST_LOG(fatal) << "onedesk: 拿不到推流服务端身份，推流进程退出等组网服务重启它"sv;
++      shutdown_event->raise(true);
++      return;
++    }
++    auto pkey = onedesk_id->key_pem;
++    auto cert = onedesk_id->cert_pem;
++    http::unique_id = onedesk_id->unique_id;
++#else
+     auto pkey = file_handler::read_file(config::nvhttp.pkey.c_str());
+     auto cert = file_handler::read_file(config::nvhttp.cert.c_str());
++#endif
+     setup(pkey, cert);
+ 
+     // resume doesn't always get the parameter "localAudioPlayMode"
+     // launch will store it in host_audio
+     bool host_audio {};
+ 
++#ifdef ONEDESK_HOST
++    https_server_t https_server {https_server_t::pem_t {}, cert, pkey};
++#else
+     https_server_t https_server {config::nvhttp.cert, config::nvhttp.pkey};
++#endif
+     http_server_t http_server;
+ 
+     // Verify certificates after establishing connection
+@@ -1650,6 +1729,21 @@ namespace nvhttp {
+         BOOST_LOG(debug) << subject_name << " -- "sv << (verified ? "verified"sv : "denied"sv);
+       });
+ 
++#ifdef ONEDESK_HOST
++      {
++        // onedesk: 不看 Sunshine 的已配对名单，改问组网服务（单向门 U-2）。TLS 校验时不带放行码，从不触发“等提示条”。
++        auto v = onedesk::host::authorize(onedesk::host::fingerprint(x509.get()), onedesk_peer_addr, "", false);
++        if (!v.allowed) {
++          BOOST_LOG(info) << "onedesk: TLS 被拒 "sv << onedesk_peer_addr << " ("sv << v.code << ')';
++          return verified;
++        }
++        std::lock_guard lock {client_auth_mutex()};
++        last_verified_client_cert = crypto::pem(x509);
++        last_verified_client_name = "onedesk";
++        verified = 1;
++        return verified;
++      }
++#endif
+       std::lock_guard lock {client_auth_mutex()};
+       auto err_str = verify_client_certificate(x509.get());
+       if (err_str) {
+diff --git a/src/stream.cpp b/src/stream.cpp
+index 1291c9c..e24ac98 100644
+--- a/src/stream.cpp
++++ b/src/stream.cpp
+@@ -23,6 +23,10 @@ extern "C" {
+ }
+ 
+ // local includes
++#ifdef ONEDESK_HOST
++  #include "onedesk_host.h"  // onedesk: 断开回报（主仓库 src/host/）
++  #include "onedesk_host_x509.h"
++#endif
+ #include "config.h"
+ #include "display_device.h"
+ #include "globals.h"
+@@ -2256,6 +2260,10 @@ namespace stream {
+         platf::streaming_will_stop();
+       }
+ 
++#ifdef ONEDESK_HOST
++      // onedesk: 客户端断开，组网服务开始 60 秒重连宽限（R-018）；被 kick 时也会走到这里，组网服务按状态忽略
++      onedesk::host::stream_ended(onedesk::host::fingerprint_pem(session.client_cert), false);
++#endif
+       BOOST_LOG(debug) << "Session ended"sv;
+     }
+ 
+-- 
+2.52.0.windows.1
+
