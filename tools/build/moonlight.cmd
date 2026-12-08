@@ -7,4 +7,6 @@ if not exist "%~dp0..\..\build\mlq" mkdir "%~dp0..\..\build\mlq"
 cd /d "%~dp0..\..\build\mlq"
 qmake.exe "%~dp0..\..\upstream\moonlight-qt\moonlight-qt.pro" CONFIG+=release || exit /b 2
 nmake /nologo release || exit /b 3
+rem Moonlight.exe 依赖 AntiHooking.dll，nmake 不会把它放到 exe 旁边；少了它启动时报 0xC0000135（实验 E5 踩过）
+copy /y AntiHooking\release\AntiHooking.dll app\release\ >nul || exit /b 4
 echo BUILD_OK

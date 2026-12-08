@@ -180,6 +180,8 @@ message Allowed {
   string grant_token = 1;
   // 推流进程监听的组网地址和端口，如 "100.101.7.22:47989"。
   string stream_endpoint = 2;
+  // 被控端推流服务端证书（PEM）。控制端没做过 PIN 配对，靠它钉住被控端（实验 E5）。
+  string stream_server_cert_pem = 3;
 }
 
 message Refused {

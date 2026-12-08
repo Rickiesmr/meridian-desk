@@ -1,0 +1,101 @@
+diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
+index 8e33cad..5baa0a1 100644
+--- a/src/nvhttp.cpp
++++ b/src/nvhttp.cpp
+@@ -38,6 +38,11 @@
+ #include "utility.h"
+ #include "uuid.h"
+ #include "video.h"
++// 实验 E5（specs/001-一体化远控/design.md）：推流授权挂钩的验证用桩
++#include "../../../experiments/E5/onedesk_e5.h"
++namespace nvhttp {
++  std::string e5_peer_addr;  ///< 实验 E5：当前 TLS 握手的对端地址
++}
+ 
+ using namespace std::literals;
+ 
+@@ -132,6 +137,12 @@ namespace nvhttp {
+               return;
+             }
+             if (!ec) {
++              // 实验 E5：asio 的 TLS 走内存 BIO，verify 里拿不到 socket，先把对端地址记下来（单线程服务器）
++              {
++                SimpleWeb::error_code addr_ec;
++                auto ep = session->connection->socket->lowest_layer().remote_endpoint(addr_ec);
++                e5_peer_addr = addr_ec ? std::string {} : net::addr_to_normalized_string(ep.address());
++              }
+               if (verify && !verify(session->connection->socket->native_handle())) {
+                 this->write(session, on_verify_failed);
+               } else {
+@@ -1328,6 +1339,28 @@ namespace nvhttp {
+    * @param response HTTP response object to populate.
+    * @param request HTTP request data from the client.
+    */
++  /**
++   * @brief 实验 E5：开流前问授权（design.md「请求控制和放行」第 4、5 条）。
++   * @return true 表示被拒，tree 里已写好 401。
++   */
++  bool e5_launch_denied(pt::ptree &tree, req_https_t &request, const args_t &args, const char *verb) {
++    if (!onedesk_e5::enabled()) {
++      return false;
++    }
++    auto fp = onedesk_e5::fingerprint_pem(last_verified_client_cert);
++    auto addr = net::addr_to_normalized_string(request->remote_endpoint().address());
++    auto token = get_arg(args, "onedesk_grant", "");
++    std::string reason;
++    bool ok = onedesk_e5::authorize(fp, addr, token, true, reason);
++    BOOST_LOG(info) << "ONEDESK_E5 "sv << verb << " fp="sv << fp.substr(0, 12) << " addr="sv << addr << " grant="sv << (token.empty() ? "-"s : token) << " -> "sv << (ok ? "allow"sv : "deny"sv) << " ("sv << reason << ')';
++    if (ok) {
++      return false;
++    }
++    tree.put("root.<xmlattr>.status_code", 401);
++    tree.put("root.<xmlattr>.status_message", "onedesk: " + reason);
++    return true;
++  }
++
+   void launch(bool &host_audio, resp_https_t response, req_https_t request) {
+     print_req<SunshineHTTPS>(request);
+ 
+@@ -1350,6 +1383,9 @@ namespace nvhttp {
+     });
+ 
+     auto args = request->parse_query_string();
++    if (e5_launch_denied(tree, request, args, "launch")) {
++      return;
++    }
+     if (
+       args.find("rikey"s) == std::end(args) ||
+       args.find("rikeyid"s) == std::end(args) ||
+@@ -1472,6 +1508,9 @@ namespace nvhttp {
+     }
+ 
+     auto args = request->parse_query_string();
++    if (e5_launch_denied(tree, request, args, "resume")) {
++      return;
++    }
+     if (
+       args.find("rikey"s) == std::end(args) ||
+       args.find("rikeyid"s) == std::end(args)
+@@ -1650,6 +1689,22 @@ namespace nvhttp {
+         BOOST_LOG(debug) << subject_name << " -- "sv << (verified ? "verified"sv : "denied"sv);
+       });
+ 
++      if (onedesk_e5::enabled()) {
++        // 实验 E5：不看 Sunshine 的已配对名单，改问授权（单向门 U-2）。
++        auto fp = onedesk_e5::fingerprint(x509.get());
++        std::string addr = e5_peer_addr;
++        std::string reason;
++        bool ok = onedesk_e5::authorize(fp, addr, "", false, reason);
++        BOOST_LOG(info) << "ONEDESK_E5 tls fp="sv << fp << " addr="sv << addr << " -> "sv << (ok ? "allow"sv : "deny"sv) << " ("sv << reason << ')';
++        if (!ok) {
++          return verified;
++        }
++        last_verified_client_cert = crypto::pem(x509);
++        last_verified_client_name = "onedesk-e5";
++        verified = 1;
++        return verified;
++      }
++
+       std::lock_guard lock {client_auth_mutex()};
+       auto err_str = verify_client_certificate(x509.get());
+       if (err_str) {

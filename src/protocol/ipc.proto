@@ -214,6 +214,8 @@ message Grant {
   string grant_token = 1;
   // 推流地址端口。
   string stream_endpoint = 2;
+  // 被控端推流服务端证书（PEM），串流窗口钉住它（实验 E5）。
+  string stream_server_cert_pem = 3;
 }
 
 message RequestRef {

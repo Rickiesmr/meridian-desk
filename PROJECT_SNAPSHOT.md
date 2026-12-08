@@ -28,6 +28,7 @@
 - `docs/standards/`：12 份工程规范（注释、上游分叉、测试、UI、前端、后端、接口与协议、本机数据与配置、组件、功能设计、提交与发布、打包安装更新），各规范里的检查脚本在 `tools/check/`（`all.py` 跑全部，`test_checks.py` 是违规演示，`commit_msg.py` 作 commit-msg 钩子）。
 - `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数。
 - `tests/acceptance/`：验收测试 54 条（unittest，已锁定）。`driver.py` 是业务动作层，目前每个动作 `return pending(...)`，第 3 步定接口后接真实组件；文件头写了给驱动层的约定（新电脑默认状态、假时钟测时长、Attempt 是活的、用例不许 try/except）。`run.py` 是运行器。
+- `experiments/E5/`：实验 E5（免 PIN 推流授权）的补丁（`patches/`，已从子模块撤下）、假授权桩 `onedesk_e5.h`、脚本 `run_e5.py`（起实验版 Sunshine 端口 49989，Moonlight 用便携目录）、结果 `result.md`。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
 - `specs/001-一体化远控/design.md`：第 3 步设计（进程分工、组件、本机数据、接口、安全、提示条判定规则、备选方案、风险、评审记录、单向门 U-1～U-11、任务 K-01～K-12）。
 - `src/protocol/`：契约——`peer.proto`（设备间协议，组网 TCP 47910）、`ipc.proto`（主界面 ↔ 组网服务）、`hostctl.proto`（推流进程 ↔ 组网服务）、`errors.md`（错误码和状态标签文字）。还没生成代码（没装 buf / protoc）。
@@ -52,8 +53,9 @@
 - 第 2 步完成（2026-12-08）：验收测试 54 条（自动）+ 17 条实测用例写进 spec.md 测试计划；无上下文评审 32 条全部采纳；`run.py --expect-red` 全红且干跑无错；`tests_locked=true`。
 - 卡口「原型」2026-12-08 已通过（Q17→D-14 版本号写应用版本，Q18→D-15 提示条顶部居中胶囊）。
 - 第 3 步设计写完（2026-12-08）：design.md、三个 proto、errors.md、数据字典、术语表代码命名、风险登记；无上下文设计评审严重 6 / 一般 13 / 建议 9 全部改进文档。卡口「单向门」2026-12-08 14:11 通过（数据、单向门两阶段；Q19→D-16 刚登录 3 秒补出提示条，Q20→D-17 被非本人控制时禁用跳板）。state.step=4。
-- 接下来：先补 deferred 里的实验 E3、E5、E7、E8、E9 → 第 4 步状态机验证（准入状态图；没装 TLA+ 时手工推演）→ 第 5 步按 K-01 起实现。
-- deferred（见 `.devflow/state.json`）：实验 E3、E5、E7、E8、E9；buf/protoc 检查和代码生成；验收驱动层接真实组件；样式页补 OdTable。
+- 实验 E5 本机通过（2026-12-08）：7 条用例全符合设计；设计和 proto 已补：`Allowed` 带被控端推流证书、`ServerIdentity` 带 uniqueid、TLS 校验时未用放行码也放行非开流请求。
+- 接下来：先补 deferred 里的实验 E3、E7、E8、E9 → 第 4 步状态机验证（准入状态图；没装 TLA+ 时手工推演）→ 第 5 步按 K-01 起实现。
+- deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；buf/protoc 检查和代码生成；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
 - 开发流程用 devflow，类型新系统、规模大；profile 记为 `web`，但实际是桌面客户端：“数据库”换成本机配置文件，“接口”换成模块接口和设备间控制协议。
@@ -73,6 +75,8 @@
 - 新装的 Go 不在已打开终端的 PATH 里，`tools/test.py` 会退回 `C:\Program Files\Go\bin\go.exe`。
 - 运行 devflow 的 Python 脚本时加环境变量 `PYTHONIOENCODING=utf-8`，否则 Windows 控制台中文乱码。
 - 验收驱动层每个动作必须写 `return pending(...)`（少了 return 干跑时会返回 None）；干跑靠给所有 `assertXxx` 包一层吞掉断言失败，只 patch `fail()` 不够（assertTrue 直接 raise）。
+- Moonlight.exe 要 AntiHooking.dll 放在旁边，否则启动报 0xC0000135（缺 DLL，系统弹框挂住进程）；`tools/build/moonlight.cmd` 已自动复制。Moonlight 是 GUI 程序，`--version` 也会弹框挂住。日志：标准错误被重定向时写到重定向文件，否则写临时目录 `Moonlight-*.log`；便携模式看当前目录有没有 `portable.dat`。
+- 同一台电脑连自己的地址时源地址由系统挑（可能是别的网卡），实验里按推流进程实际看到的地址发放行码；Sunshine 不配对就不保存 uniqueid，每次重启都变。
 - 核验台服务：`python <devflow插件>/tools/docs-build/serve.py --project .`，打开 http://127.0.0.1:8765/ 。
 `/devflow:doctor` 自检（2026-12-07）：必须项全部就绪。缺项与退路：
 - [建议] Trail of Bits 缺 `fp-check`：安装 `/plugin marketplace add trailofbits/skills` 后在 `/plugin` 里装 fp-check。退路：第 7 步安全发现的误报筛查改为人工逐条复核。
@@ -80,6 +84,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：实验 E5 本机通过（免 PIN 推流授权，7 条用例）；补 Allowed 推流证书、ServerIdentity uniqueid；moonlight 构建脚本自动复制 AntiHooking.dll。
 - 2026-12-08：卡口「单向门」通过；Q19、Q20 写回为 D-16、D-17，R-012 补充说明改为刚登录 3 秒内补出提示条。
 - 2026-12-08：第 3 步 3b～3e 设计：design.md、src/protocol 契约、数据字典 5 个文件、术语表代码命名、风险登记；无上下文评审 28 条全部改进；核验台开放数据和单向门两阶段。
 - 2026-12-08：3a 可点击原型（风格 A）：设备列表 + 检查器、远程控制窗口、本机设置、分享管理、首次向导、被控提示条、允许弹窗、通知；浏览器脚本逐条点过；核验台开放 UI、功能两阶段。
@@ -89,4 +94,3 @@
 - 2026-12-08：S5 骨架大半：git init、子模块、组网服务骨架、检查脚本 + 违规演示、test_cmd、CI；对比度检查查出浅色 text3 只有 4.49，调到 0.72（4.74）。
 - 2026-12-08：S4 写完 12 份工程规范；代装 Go、Qt 6.11.3，MSYS2 和 VS C++ 安装中；暂做不了的检查记入 deferred。
 - 2026-12-08：卡口「系统层」通过。
-- 2026-12-08：按用户反馈重做风格样张为苹果系三款（A Sequoia 原生推荐）、令牌、样式页、动效清单。

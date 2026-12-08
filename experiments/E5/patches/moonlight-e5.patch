@@ -1,0 +1,112 @@
+diff --git a/app/backend/computermanager.cpp b/app/backend/computermanager.cpp
+index 96177da..26e1c25 100644
+--- a/app/backend/computermanager.cpp
++++ b/app/backend/computermanager.cpp
+@@ -10,6 +10,8 @@
+ #include <QThreadPool>
+ #include <QCoreApplication>
+ #include <QRandomGenerator>
++#include <QFile>
++#include <QSslCertificate>
+ 
+ #define SER_HOSTS "hosts"
+ #define SER_HOSTS_BACKUP "hostsbackup"
+@@ -366,7 +368,8 @@ void ComputerManager::startPolling()
+         return;
+     }
+ 
+-    if (m_Prefs->enableMdns) {
++    // 实验 E5：一体远控直接给地址和证书，不靠 mDNS 发现
++    if (m_Prefs->enableMdns && !qEnvironmentVariableIsSet("ONEDESK_SERVER_CERT")) {
+         // Start an MDNS query for GameStream hosts
+         m_MdnsServer.reset(new QMdnsEngine::Server());
+         m_MdnsBrowser = new QMdnsEngine::Browser(m_MdnsServer.data(), "_nvstream._tcp.local.");
+@@ -866,8 +869,17 @@ private:
+             }
+         }
+ 
++        // 实验 E5：不走 PIN 配对，被控端推流证书由一体远控给出
++        if (qEnvironmentVariableIsSet("ONEDESK_SERVER_CERT")) {
++            QFile f(qEnvironmentVariable("ONEDESK_SERVER_CERT"));
++            if (f.open(QIODevice::ReadOnly)) {
++                http.setServerCert(QSslCertificate(f.readAll()));
++                qInfo() << "ONEDESK_E5 pinned server cert from" << f.fileName();
++            }
++        }
++
+         // Fetch serverinfo again over HTTPS with the pinned cert
+-        if (existingComputer != nullptr) {
++        if (!http.serverCert().isNull()) {
+             Q_ASSERT(http.httpsPort() != 0);
+             serverInfo = fetchServerInfo(http);
+             if (serverInfo.isEmpty()) {
+diff --git a/app/backend/identitymanager.cpp b/app/backend/identitymanager.cpp
+index 943a88e..8c083d3 100644
+--- a/app/backend/identitymanager.cpp
++++ b/app/backend/identitymanager.cpp
+@@ -2,6 +2,8 @@
+ #include "utils.h"
+ 
+ #include <QDebug>
++#include <QSslCertificate>
++#include <QCryptographicHash>
+ 
+ #include <openssl/pem.h>
+ #include <openssl/rsa.h>
+@@ -212,6 +214,13 @@ IdentityManager::getUniqueId()
+ QByteArray
+ IdentityManager::getCertificate()
+ {
++    // 实验 E5：一体远控要把本机推流客户端证书指纹报给组网服务（ipc.ConnectRequest）
++    static bool logged = false;
++    if (!logged) {
++        logged = true;
++        qInfo() << "ONEDESK_E5 client cert sha256"
++                << QSslCertificate(m_CachedPemCert).digest(QCryptographicHash::Sha256).toHex();
++    }
+     return m_CachedPemCert;
+ }
+ 
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+index f447b4f..33ee624 100644
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -234,6 +234,9 @@ NvHTTP::startApp(QString verb,
+                                    "&remoteControllersBitmap="+QString::number(gamepadMask)+
+                                    "&gcmap="+QString::number(gamepadMask)+
+                                    "&gcpersist="+QString::number(persistGameControllersOnDisconnect ? 1 : 0)+
++                                   // 实验 E5：一体远控的一次性放行码
++                                   (qEnvironmentVariableIsSet("ONEDESK_GRANT") ?
++                                       "&onedesk_grant="+qEnvironmentVariable("ONEDESK_GRANT") : QString())+
+                                    LiGetLaunchUrlQueryParameters(),
+                                    LAUNCH_TIMEOUT_MS);
+ 
+diff --git a/app/cli/startstream.cpp b/app/cli/startstream.cpp
+index 5f79b55..c0c98d2 100644
+--- a/app/cli/startstream.cpp
++++ b/app/cli/startstream.cpp
+@@ -5,6 +5,8 @@
+ 
+ #include <QCoreApplication>
+ #include <QTimer>
++#include <QFile>
++#include <QSslCertificate>
+ 
+ #define COMPUTER_SEEK_TIMEOUT 30000
+ #define APP_SEEK_TIMEOUT 10000
+@@ -79,6 +81,15 @@ public:
+         // Occurs when searched computer is found
+         case Event::ComputerFound:
+             if (m_State == StateSeekComputer) {
++                // 实验 E5：没有 PIN 配对，被控端证书由一体远控给出，视为已配对
++                if (qEnvironmentVariableIsSet("ONEDESK_SERVER_CERT")) {
++                    QFile f(qEnvironmentVariable("ONEDESK_SERVER_CERT"));
++                    if (f.open(QIODevice::ReadOnly)) {
++                        QWriteLocker lock(&event.computer->lock);
++                        event.computer->serverCert = QSslCertificate(f.readAll());
++                        event.computer->pairState = NvComputer::PS_PAIRED;
++                    }
++                }
+                 if (event.computer->pairState == NvComputer::PS_PAIRED) {
+                     m_State = StateSeekApp;
+                     m_Computer = event.computer;

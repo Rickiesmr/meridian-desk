@@ -12,7 +12,8 @@ option go_package = "onedesk/svc/protocol/hostctlpb";
 // HostCtl 由组网服务提供，推流进程调用。
 service HostCtl {
   // AuthorizeStream 推流进程处理客户端请求前调用，问能不能放行（替代 Sunshine 的已配对客户端名单，单向门 U-2）。
-  // 开流请求（/launch、/resume）带放行码；serverinfo、RTSP 等其余请求放行码为空，组网服务只核对（指纹，地址）有没有进行中的会话。
+  // 开流请求（/launch、/resume）带放行码；TLS 校验时放行码为空，组网服务核对（指纹，地址）有没有进行中的会话或未用的放行码。
+  // RTSP 和音视频流用开流时下发的密钥，不再走这里（实验 E5 已验证）。
   // 已配对 iPhone 开流没有放行码：组网服务核对指纹和 WhoIs 用户编号、走“等提示条”，最长 2 秒才返回。
   rpc AuthorizeStream(AuthorizeStreamRequest) returns (AuthorizeStreamReply);
 
@@ -78,6 +79,8 @@ message ServerIdentity {
   string cert_pem = 1;
   // 私钥（PEM）。只在推流进程内存里用，不写盘、不进日志。
   string key_pem = 2;
+  // 推流服务的 uniqueid（serverinfo 里报给客户端）。由组网服务生成并保存，重启不变（实验 E5：Sunshine 不配对就不保存它）。
+  string unique_id = 3;
 }
 
 // 组网服务发给推流进程的指令。
