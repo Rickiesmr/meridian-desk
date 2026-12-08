@@ -17,3 +17,6 @@
 *.local.json
 .vscode/
 .idea/
+
+# 实验 E8 的原始输出里有设备名和打码后的账号，只留在本机，结论写回 design.md
+experiments/E8/result-*.md
