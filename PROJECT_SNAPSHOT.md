@@ -26,8 +26,8 @@
 - `docs/system/roadmap.md`：演进路线和单向门；`docs/system/glossary.md`：术语表。
 - `docs/adr/0001-技术栈.md`：技术栈、上游合并方式、实验 E1～E7。
 - `docs/standards/`：12 份工程规范（注释、上游分叉、测试、UI、前端、后端、接口与协议、本机数据与配置、组件、功能设计、提交与发布、打包安装更新），各规范里的检查脚本在 `tools/check/`（`all.py` 跑全部，`test_checks.py` 是违规演示，`commit_msg.py` 作 commit-msg 钩子）。
-- `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数，`admission/` 准入状态机（纯函数式 `Machine.Handle(事件) []动作`，不碰网络和时钟；`events.go` 事件和动作，`machine_test.go` 单元测试）。`clock/` 时钟（真 / 假），`net/` 组网接口（`net/fakenet` 只在 build tag fakenet 的测试构建里），`node/` 把各模块接成一台电脑上的组网服务（peer、ipc、hostctl 服务端，发现设备，执行准入动作），`guard/` 防睡眠、防火墙、Mac 等待登录和权限清单（规则是纯函数，系统相关的藏在 `guard.System` 接口后，`system_windows.go` / `system_darwin.go` 各一份），`cmd/onedesk-svc/service_*.go` 系统服务注册（`onedesk-svc install / uninstall`），`cmd/testproxy` 测试用 JSON↔gRPC 转发。
-- `tests/acceptance/`：验收测试 54 条（unittest，已锁定）。`driver.py` 是业务动作层，目前每个动作 `return pending(...)`，第 3 步定接口后接真实组件；文件头写了给驱动层的约定（新电脑默认状态、假时钟测时长、Attempt 是活的、用例不许 try/except）。`run.py` 是运行器。
+- `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数，`admission/` 准入状态机（纯函数式 `Machine.Handle(事件) []动作`，不碰网络和时钟；`events.go` 事件和动作，`machine_test.go` 单元测试）。`clock/` 时钟（真 / 假），`net/` 组网接口（`net/fakenet` 只在 build tag fakenet 的测试构建里），`node/` 把各模块接成一台电脑上的组网服务（peer、ipc、hostctl 服务端，发现设备，执行准入动作），`guard/` 防睡眠、防火墙、Mac 等待登录、权限清单和控制台状态（普通桌面 / 锁屏 / 登录界面；规则是纯函数，系统相关的藏在 `guard.System` 接口后，`system_windows.go` / `system_darwin.go` 各一份），`plistx/` 读 XML plist，`node/local.go` 本机调用方校验（只认控制台会话里登记的主界面程序；对端身份由 `cmd/onedesk-svc/localcreds_*.go` 从命名管道 / Unix 套接字取），`cmd/onedesk-svc/service_*.go` 系统服务注册（`onedesk-svc install / uninstall`），`cmd/testproxy` 测试用 JSON↔gRPC 转发。
+- `tests/acceptance/`：验收测试 54 条（unittest，已锁定）+ 第 5 步补的并发测试 `test_concurrency.py`（T-C4-1～3）。`driver.py` 是业务动作层，已接的动作走 `live.py`（真组网服务 + 假组网 `fakenet.py`），没接的 `return pending(...)`；文件头写了给驱动层的约定（新电脑默认状态、假时钟测时长、Attempt 是活的、用例不许 try/except）。`run.py` 是运行器。
 - `experiments/E5/`：实验 E5（免 PIN 推流授权）的补丁（`patches/`，已从子模块撤下）、假授权桩 `onedesk_e5.h`、脚本 `run_e5.py`（起实验版 Sunshine 端口 49989，Moonlight 用便携目录）、结果 `result.md`。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
 - `specs/001-一体化远控/design.md`：第 3 步设计（进程分工、组件、本机数据、接口、安全、提示条判定规则、备选方案、风险、评审记录、单向门 U-1～U-11、任务 K-01～K-12）。
@@ -64,7 +64,8 @@
 - 上游私有仓库（2026-12-09 用户确认建）：`Rickiesmr/onedesk-sunshine`、`onedesk-moonlight-qt`、`onedesk-tailscale`（私有，不用派生——公开仓库的派生只能公开），各存基线标签 + `onedesk` 分支。Sunshine、moonlight-qt 子模块已指向它们的 `onedesk` 分支（本机已拉完整历史）；tailscale 子模块还指官方（没补丁，CI 要拉它，换前得给 CI 配读私有仓库的令牌）。补丁另导出在 `upstream/patches/`。moonlight 补丁 `client-skip-pin`（51d32456）：开流带 `onedesk_grant`，编译通过。
 - 主界面（K-01 最薄版本，2026-12-09）：`src/app/`（C++ 视图模型：`ipc/ipcclient` 本机接口客户端、`DevicesModel`、`SessionModel` 放行后建 moonlight 的 NvComputer 带放行码开流、`AgentModel`）+ `src/ui/`（QML：`Theme.qml` 由 `tools/gen_theme.py` 从 tokens.json 生成，`base/OdButton`、`OdStatus`，`devices/`，`pages/DevicesPage`，`host/ControlBanner`、`AgentRoot`）。经 moonlight 补丁 `ui-home` 挂进：`app.pro` 在 `ONEDESK_UI_PRI` 有值时 include `src/ui/onedesk.pri`（qmake 时用 protoc + qtprotobufgen/qtgrpcgen 生成本机接口代码）；`Moonlight.exe --agent` 是后台模式。本机试界面：`python tools/dev/fake_pair.py` 起假组网两台电脑，按它打印的地址设 `ONEDESK_IPC` 再启动（evidence.md）。
 - K-03 允许被控与权限（2026-12-09，单机完成）：组网服务 `guard/` + `hostctl.ReportPermissions`（Mac 的屏幕录制、辅助功能按进程授权，由推流进程回报）；请求控制先查本机就绪（`WAITING_LOGIN` / `MISSING_PERMISSION`，在准入状态机之外）；`ipc.GetSettings / UpdateSettings`；系统服务注册（Win 服务 + HKLM Run，Mac LaunchDaemon + LaunchAgent）。主界面 `src/app/host/HostModel`、`wizard/WizardModel`，QML `pages/WizardPage`（首次向导，没登录时设备页自动推出）、`pages/HostSettingsPage`（本机设置）、`host/PermissionList`、`base/OdSwitch`。自动验收 8 条绿（T-R002-1、T-R003-1～3、T-R004-2、T-R005-1、T-R011-2、T-R016-1），46 待做、0 失败；单机实测截图在 evidence.md。`fake_pair.py --fresh --mac-perms none` 走首次向导和缺权限，运行中输入 `grant 屏幕录制` 模拟授权。T-R011-1 移到 K-05、T-R011-3 移到 K-02。还差：推流进程（Mac）调 `ReportPermissions`、真机验 E9 和开机自启。
-- 接下来：K-01 剩 Win 控制 Mac 真机出画面（evidence.md「R-005」一节的步骤），K-03 的真机项（evidence.md「K-03 还要真机验的」）一起做，用户在电脑前时做；不在时按任务清单接着做 K-05（依赖 K-03）或 K-02。E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
+- K-05 提示条细则（2026-12-09，单机完成）：准入状态机加控制台例外（`ConsoleChanged`：锁屏 / 登录界面不等提示条放行；回到普通桌面重发提示条，`Banner.show_seq` 加一，解锁限 1 秒、刚登录限 3 秒等 `BannerShownReport{request_id, show_seq}`，没等到 `BANNER_FAILED`；补出计时 `TimerRestore` 和宽限计时分开）。`guard` 判控制台（Win WTS 每 250 毫秒；Mac `/dev/console` + `ioreg`）；Win 刚登录时组网服务用会话令牌把后台模式拉起来。本机调用方校验：`WatchHost`、`ReportBannerShown`、`AnswerRequest` 只认控制台会话里登记路径的主界面（签名校验留 K-12）。后台模式：每次 `show_banner` 画好后回报、单实例、提示条拒绝关窗、排除出屏幕采集（`src/app/host/captureguard*`）。模型加锁屏 / 注销两种故障和修复 F5，`run_all.py` 13 项全部符合预期（约 10 分钟、二十几 GB 内存）。自动验收 13 条绿（新增 T-R011-1、T-R012-2、T-C4-1～3），44 待做、0 失败；`machine.go` 故意改坏 T-C4 会变红。冒烟：`python -X utf8 tools/dev/banner_restore_smoke.py`（真后台模式补出 / 没补出）。还差真机：T-R012-1、T-R012-3（Mac 关不掉、不进画面）、T-R012-4（Win 锁屏 / UAC / 刚登录 3 秒，要装成系统服务）。
+- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 还要真机验的」、「K-05 还要真机验的」。不在时按任务清单接着做 K-02（FileVault、版本、掉线提醒）或 K-04。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -86,13 +87,15 @@
 - 运行 devflow 的 Python 脚本时加环境变量 `PYTHONIOENCODING=utf-8`，否则 Windows 控制台中文乱码。
 - 验收驱动层每个动作必须写 `return pending(...)`（少了 return 干跑时会返回 None）；干跑靠给所有 `assertXxx` 包一层吞掉断言失败，只 patch `fail()` 不够（assertTrue 直接 raise）。
 - Moonlight.exe 要 AntiHooking.dll 放在旁边，否则启动报 0xC0000135（缺 DLL，系统弹框挂住进程）；`tools/build/moonlight.cmd` 已自动复制。Moonlight 是 GUI 程序，`--version` 也会弹框挂住。日志：标准错误被重定向时写到重定向文件，否则写临时目录 `Moonlight-*.log`；便携模式看当前目录有没有 `portable.dat`。
-- 模型检查不要一次跑太大：每人请求 2 次、故障 1 次、消息通道积 2 条时最大一项（重复送达）约 410 万状态；放宽任何一项都可能撑爆内存（试过一次每进程 7 GB）。检查器只存状态的 64 位哈希。
+- 模型检查不要一次跑太大：每人请求 2 次、故障 1 次、消息通道积 2 条时最大一项（注销）约 1350 万状态，13 项同时跑要二十几 GB 内存；放宽任何一项都可能撑爆内存（试过一次每进程 7 GB）。检查器只存状态的 64 位哈希。
 - 同一台电脑连自己的地址时源地址由系统挑（可能是别的网卡），实验里按推流进程实际看到的地址发放行码；Sunshine 不配对就不保存 uniqueid，每次重启都变。
 - 主界面（qmake）的坑：改了 qmake 参数或宏要 `qmake -r`（`moonlight.cmd` 已加），而且 nmake 不会因宏变了重编旧 .obj，要碰一下源文件；QML 令牌名不能是 on+大写（会当成信号处理器，读出来为空，`gen_theme.py` 已自动改名）；顶层 `Window` 不能嵌在没有窗口的 Item 里（会一直等父窗口，永远不显示）；ListView 委托里别在组件上重复声明同名 required 属性（会遮住组件自己的属性）。
 - 不要在开发机上跑 `onedesk-svc install / uninstall`：会注册真的系统服务（权限分类器也会拦），开机自启留到真机和安装包验。
 - 跑主界面要把 `C:\Qt\6.11.3\msvc2022_64\bin` 放进 PATH（缺 Qt6Protobuf.dll 时 Moonlight 不报错直接退出）；编主界面要 protoc 在 PATH 里。
 - Python 的 `write_text` 在 Windows 上写出 CRLF，改仓库文件用 `write_bytes` 或 `newline="\n"`；改含 Windows 路径的文件也别用 heredoc 里的 Python（反斜杠会被吃掉）。
 - 屏幕锁着时截不到屏：用 PrintWindow 抓窗口、UI Automation 按按钮（OdButton 已接 `Accessible.onPressAction`）。
+- Win 上组网服务在会话 0，看不到控制台会话的 UAC 安全桌面（输入桌面按会话分开）；判控制台只能分“没用户 / 锁屏 / 普通桌面”，UAC 时提示条被盖住但窗口还在，T-R012-4 真机验。读不出控制台状态一律按普通桌面（要等提示条）。
+- 测试版组网服务（假组网）设 `InsecureLocal`，不校验本机调用方；发布版取不到对端身份一律拒绝，所以开发时用发布版组网服务连主界面要主界面装在登记路径。
 - 核验台服务：`python <devflow插件>/tools/docs-build/serve.py --project .`，打开 http://127.0.0.1:8765/ 。
 `/devflow:doctor` 自检（2026-12-07）：必须项全部就绪。缺项与退路：
 - [建议] Trail of Bits 缺 `fp-check`：安装 `/plugin marketplace add trailofbits/skills` 后在 `/plugin` 里装 fp-check。退路：第 7 步安全发现的误报筛查改为人工逐条复核。
@@ -100,6 +103,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：K-05 提示条细则：控制台例外和补出（show_seq）、本机调用方校验、后台模式拒绝关窗和排除采集；模型加锁屏 / 注销和 F5；T-C4-1～3 并发测试。
 - 2026-12-09：K-03 允许被控与权限：guard、ReportPermissions、本机设置和首次向导、系统服务注册；单机实测；T-R011-1 移 K-05、T-R011-3 移 K-02。
 - 2026-12-09：K-01 主界面设备页、连接流程、后台模式提示条（moonlight 补丁 ui-home）；组网服务补上 ipc Cancel、Disconnect；单机假组网实测到放行。
 - 2026-12-09：建三个上游私有仓库，子模块改指；moonlight 补丁 client-skip-pin。
@@ -109,4 +113,3 @@
 - 2026-12-09：K-01 验收驱动层：假组网服务器、组网服务测试构建（net/fakenet、clock、node）、testproxy；T-R002-1、T-R005-1 自动验收绿；加“发布构建不含假组网”检查。
 - 2026-12-08：一致性检查 6 项设计决定落进 design 和三个 proto（WatchStatus、PairingFinished、Status.filevault 等），状态机加切显示器和重连提示条。
 - 2026-12-08：第 5 步开工：准入状态机 Go 实现和单元测试；一致性检查后补状态图、Ended 错误码、任务依赖（E8、E9、T-C4）、默认画质、术语别名；状态机补 3 处漏洞并同步模型。
-- 2026-12-08：装 buf 1.76.0、protoc 36.2、Go 生成插件；契约补 80 处注释，buf lint 通过；生成 Go 代码；`tools/proto.py` 接进 test.py 和 CI。

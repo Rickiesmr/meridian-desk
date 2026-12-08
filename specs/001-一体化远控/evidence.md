@@ -114,3 +114,42 @@ flowchart TD
 1. Mac 推流进程启动时检查屏幕录制、辅助功能并调 `ReportPermissions`（推流进程这边还没写）；授权后推流进程要不要重启（实验 E9）。
 2. 安装后重启电脑：Win 系统服务和后台模式自动起来；Mac 停在登录窗口时对方显示“等待本机登录”，登录后可连。
 3. Win 防火墙三条规则只放行组网地址；接着电源空闲超过系统睡眠时间仍能连上。
+
+## K-05 逐条验收
+
+自动验收（`python tools/test.py`，内含 `tests/acceptance/run.py`）：全部检查通过，验收 57 条里 13 条通过、44 条待做、0 条失败。这一片新变绿的是 T-R011-1、T-R012-2、T-C4-1、T-C4-2、T-C4-3；K-01、K-03 的 8 条仍绿。T-R012-1、T-R012-3 的被控端是 Mac，留在待做，真机验（见最后一节）。
+
+### R-012 点断开 1 秒内结束
+
+通过（自动验收 T-R012-2）｜被控端提示条上点“断开”：组网服务给控制端发 `Ended{ENDED_BY_HOST}`，再让推流进程踢掉那一路，收到“已踢掉”后提示条消失；驱动量从点击到画面停的时间，在 1 秒内。
+
+### R-011 Win 停在登录界面仍能连
+
+通过（自动验收 T-R011-1）｜假组网里 Win 重启后停在登录界面（没有用户，后台模式没在跑）：组网服务判定为例外，不等提示条直接放行，控制端拿到放行码。把这个例外删掉（`showBanner` 里不看控制台状态），T-R011-1 变红，已恢复。
+
+### 例外结束后补出提示条（D-16 的 1 秒 / 3 秒）
+
+通过（单元测试 + 真后台模式冒烟）｜
+
+- `src/svc/admission/exception_test.go` 10 条：解锁 1 秒内补出则会话继续、没补出则结束（`BANNER_FAILED`）；刚登录放宽到 3 秒；锁屏前那次显示的迟到回报不算补出；补出计时和 60 秒宽限各走各的。`admission` 覆盖率 94.7%。
+- `tools/dev/banner_restore_smoke.py`：真的 `Moonlight.exe --agent` 接假组网。放行用 0.20 秒；锁屏再解锁，后台模式回报第 2 次显示（`show_seq` 2），会话继续；锁屏后杀掉后台模式再解锁，时钟推进 1 秒，会话以 `BANNER_FAILED` 结束并踢人。日志 [evidence/k05-banner-restore-smoke.txt](evidence/k05-banner-restore-smoke.txt)。
+
+### 并发测试 T-C4（第 4 步反例在真代码上重放）
+
+通过（自动验收 `tests/acceptance/test_concurrency.py`）｜
+
+- T-C4-1（F1）：推流进程的“已踢掉”故意压住，这期间本人来请求，回“正在被控制”，提示条不收；放出“已踢掉”后才放本人，任何时刻最多一路画面。
+- T-C4-2（F2）：会话中杀掉组网服务，推流进程那边的规则由 `src/host/test/smoke.py` 在真的推流进程代码上量：指令流断开后 0.000 秒断开全部客户端（要求 1 秒内），之后开流回 `UNAVAILABLE`。日志 [evidence/k05-host-smoke.txt](evidence/k05-host-smoke.txt)。组网服务重启后控制端重连被拒，由验收测试验。
+- T-C4-3（F4）：后台模式的回报压住，先送上一次请求的迟到回报，不放行；再送这一次的才放行。
+- 在 `machine.go` 上故意改坏（不等“已踢掉”、不核对回报是哪一次请求的），T-C4-1、T-C4-3 分别变红，跑完恢复。日志 [evidence/k05-mutation.txt](evidence/k05-mutation.txt)。
+- 模型检查（T-C4-4）：加锁屏、注销两种故障和修复 F5 后 13 项全部符合预期，输出在 `verification/last-run.md`。
+
+### 回报来源校验
+
+通过（单元测试）｜`node/local_test.go`：不是控制台会话里登记的主界面程序（取不到身份、别的会话、别的程序路径）调 `WatchHost` 被拒、调 `ReportBannerShown` / `AnswerRequest` 回 `PERMISSION_DENIED`。`localcreds_windows_test.go` 开一条真的命名管道，取到的对端进程号、会话号、程序路径都对。测试版组网服务（假组网）不校验，生产版取不到身份一律不认。
+
+### K-05 还要真机验的
+
+1. T-R012-1、T-R012-3：被控端提示条 10 分钟后仍在、控制方按 Alt+F4 / ⌘W 关不掉；推给控制方的画面里没有提示条（Win `WDA_EXCLUDEFROMCAPTURE` 对推流采集是否生效；Mac `NSWindowSharingNone` 在 macOS 15 上是否被 ScreenCaptureKit 认）。
+2. T-R012-4：Win 锁屏、UAC 安全桌面时没有提示条，回到普通桌面 1 秒内补出；Win 刚登录时组网服务把后台模式拉进新会话、3 秒内补出（要先 `onedesk-svc install` 装成系统服务，这台电脑没装）。
+3. Mac：`ioreg` 判锁屏是否准、`LOCAL_PEERCRED` 取对端身份是否对。

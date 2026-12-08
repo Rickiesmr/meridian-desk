@@ -1,0 +1,29 @@
+-- Using system ZLIB.
+-- Using system PCRE2.
+-- Configuring done (0.6s)
+-- Generating done (0.1s)
+-- Build files have been written to: F:/01_Project/Pr_RemoteControl/build/host-smoke
+[1/11] Generating QtProtobuf onedesk_host sources for qtgrpcgen...
+[2/11] Generating QtProtobuf onedesk_host sources for qtprotobufgen...
+[3/11] Building CXX object CMakeFiles/onedesk_host_qtprotoreg.dir/hostctl_qtprotoreg.cpp.obj
+[4/11] Automatic MOC for target onedesk_host
+[5/11] Building CXX object CMakeFiles/hostctl_smoke.dir/hostctl_smoke.cpp.obj
+[6/11] Building CXX object CMakeFiles/onedesk_host.dir/onedesk_host_autogen/mocs_compilation.cpp.obj
+[7/11] Building CXX object CMakeFiles/onedesk_host.dir/hostctl_client.grpc.qpb.cpp.obj
+[8/11] Building CXX object CMakeFiles/onedesk_host.dir/F_/01_Project/Pr_RemoteControl/src/host/onedesk_host.cpp.obj
+[9/11] Building CXX object CMakeFiles/onedesk_host.dir/hostctl.qpb.cpp.obj
+[10/11] Linking CXX static library libonedesk_host.a
+[11/11] Linking CXX executable hostctl_smoke.exe
+  URL http://127.0.0.1:11415
+  LOG hostctl 指令流已订阅
+  SUBSCRIBED
+  IDENTITY ok
+  TLS allowed=0 code=GRANT_INVALID
+  LAUNCH allowed=0 code=GRANT_INVALID
+  WAIT_LOST
+  LOG hostctl 指令流断开：Network error occurred: QAbstractSocket::RemoteHostClosedError
+  LOST
+  组网服务退出后 0.000 秒推流进程断开全部客户端（T-C4-2 要求 1 秒内）
+  AFTER_LOST allowed=0 code=UNAVAILABLE
+  DONE
+冒烟测试：通过

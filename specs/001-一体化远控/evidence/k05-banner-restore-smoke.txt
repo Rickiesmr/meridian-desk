@@ -1,0 +1,12 @@
+控制端收到： {"grant": {"grant_token": "f401a9ec20af6b7a5249475b45b8de64", "stream_endpoint": "100.64.0.2:47989", "stream_server_cert_pem": "-----BEGIN C
+1. 放行用了 0.20 秒
+2. 解锁后会话 继续（后台模式补出了）
+   解锁后 0.3 秒（假时钟未推进）会话结束了吗： False
+推流进程：收到踢人 abababab
+控制端收到： {"ended": {"code": "BANNER_FAILED", "detail": ""}, "queue_position": 0, "request_id": "74c4c194e38264e7f16c1fbdd11e491f"}
+3. 后台模式没了再解锁、假时钟推进 1 秒：0.06 秒内 [{"ended": {"code": "BANNER_FAILED", "detail": ""}, "queue_position": 0, "request_id": "74c4c194e38264e7f16c1fbdd11e491f"}]
+后台模式日志：
+00:00:04 - Qt Info: onedesk: 后台模式收到提示条 "74c4c194e38264e7f16c1fbdd11e491f"
+00:00:04 - Qt Info: onedesk: 提示条已显示，回报组网服务 "74c4c194e38264e7f16c1fbdd11e491f/1"
+00:00:05 - Qt Info: onedesk: 后台模式收到提示条 "74c4c194e38264e7f16c1fbdd11e491f"
+00:00:05 - Qt Info: onedesk: 提示条已显示，回报组网服务 "74c4c194e38264e7f16c1fbdd11e491f/2"
