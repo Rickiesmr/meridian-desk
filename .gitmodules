@@ -3,7 +3,9 @@
 	url = https://github.com/tailscale/tailscale.git
 [submodule "upstream/sunshine"]
 	path = upstream/sunshine
-	url = https://github.com/SunshineStream/Sunshine.git
+	url = https://github.com/Rickiesmr/onedesk-sunshine.git
+	branch = onedesk
 [submodule "upstream/moonlight-qt"]
 	path = upstream/moonlight-qt
-	url = https://github.com/moonlight-stream/moonlight-qt.git
+	url = https://github.com/Rickiesmr/onedesk-moonlight-qt.git
+	branch = onedesk

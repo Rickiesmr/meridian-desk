@@ -60,8 +60,9 @@
 - K-01 自动验收打通（2026-12-09）：核验台 1～6 阶段已重新通过；验收驱动层接上真实组网服务（`tests/acceptance/live.py`、`fakenet.py`），T-R002-1、T-R005-1 变绿（其余 52 条仍待实现、0 失败）；把提示条回报去掉 T-R005-1 会变红，说明提示条闸门真起作用。
 - K-01 发布构建接线（2026-12-09）：`src/svc/net/tsnode/` 内嵌 tailscaled（系统网卡，Win 网卡名 onedesk、Mac utun，UDP 41641）实现 `net.Tailnet`；本机通道 Win 命名管道 `\\.\pipe\onedesk`、`onedesk-host`（SDDL 限权），Mac `/var/run/onedesk.sock`、`onedesk-host.sock`（`cmd/onedesk-svc/local_*.go`）；`real.go` 首次启动生成 `install_id`，登录后在组网地址开 47910。Win、Mac 都能编过，还没在真机上跑（要管理员，且会和已装的官方 Tailscale 抢 41641）。
 - 实验 E10 已通过（2026-12-09，`experiments/E10/result.md`）：主界面和推流进程都用 Qt 自带的 QtGrpc 连本机通道（`unix://onedesk`、`unix://onedesk-host`，Win 上即命名管道），设计不变；gRPC C++ 在 Win 上连不了命名管道和 AF_UNIX，不用。推流进程新增静态链 MSYS2 `qt6-static` 6.12.1（我们关了托盘，原本不链 Qt；不加 DLL，exe 变大），代码生成器取同版本 `qt6-grpc` 包（`QT_HOST_PATH=/ucrt64`）。
-- K-01 推流授权挂钩（2026-12-09）：组网服务 `src/svc/pairing/` 生成推流服务端身份（RSA 2048 + uniqueid；Win DPAPI 机器范围 `stream-identity.bin`，Mac System 钥匙串），经 `hostctl.GetServerIdentity` 下发，`Allowed` 带证书。推流进程一侧 `src/host/`（QtGrpc hostctl 客户端，自建 QCoreApplication 线程；`onedesk_host.cmake` 编成静态库，Qt 私有链接免得 UNICODE 定义漏进 Sunshine）。Sunshine 补丁 `host-authorize-hook` 在子模块本机 `onedesk` 分支（提交 70da08e），导出在 `upstream/patches/sunshine/`；子模块指针仍指基线（GitHub 分叉未建）。`tools/build/sunshine.sh` 已带上挂钩。冒烟：`python -X utf8 src/host/test/smoke.py`（hostctl 客户端）、`src/host/test/sunshine_smoke.py`（打补丁的 Sunshine，5 项全过）。
-- 接下来：K-01 剩 moonlight 补丁 client-skip-pin（钉 Allowed 里的证书、带放行码开流）、主界面设备页和串流窗口、后台模式提示条，最后 Win 控制 Mac 真机实测写 evidence.md；建 GitHub 分叉（等用户定）；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
+- K-01 推流授权挂钩（2026-12-09）：组网服务 `src/svc/pairing/` 生成推流服务端身份（RSA 2048 + uniqueid；Win DPAPI 机器范围 `stream-identity.bin`，Mac System 钥匙串），经 `hostctl.GetServerIdentity` 下发，`Allowed` 带证书。推流进程一侧 `src/host/`（QtGrpc hostctl 客户端，自建 QCoreApplication 线程；`onedesk_host.cmake` 编成静态库，Qt 私有链接免得 UNICODE 定义漏进 Sunshine）。Sunshine 补丁 `host-authorize-hook`（70da08e）。`tools/build/sunshine.sh` 已带上挂钩。冒烟：`python -X utf8 src/host/test/smoke.py`（hostctl 客户端）、`src/host/test/sunshine_smoke.py`（打补丁的 Sunshine，5 项全过）。
+- 上游私有仓库（2026-12-09 用户确认建）：`Rickiesmr/onedesk-sunshine`、`onedesk-moonlight-qt`、`onedesk-tailscale`（私有，不用派生——公开仓库的派生只能公开），各存基线标签 + `onedesk` 分支。Sunshine、moonlight-qt 子模块已指向它们的 `onedesk` 分支（本机已拉完整历史）；tailscale 子模块还指官方（没补丁，CI 要拉它，换前得给 CI 配读私有仓库的令牌）。补丁另导出在 `upstream/patches/`。moonlight 补丁 `client-skip-pin`（51d32456）：开流带 `onedesk_grant`，编译通过。
+- 接下来：K-01 剩主界面（`src/ui/`：用组网服务给的地址和证书建 NvComputer、带放行码开流；设备页、串流窗口、后台模式提示条），最后 Win 控制 Mac 真机实测写 evidence.md；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -92,6 +93,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：建三个上游私有仓库，子模块改指；moonlight 补丁 client-skip-pin。
 - 2026-12-09：K-01 推流服务端身份（pairing）、推流进程 hostctl 客户端（src/host）、Sunshine 补丁 host-authorize-hook，冒烟通过。
 - 2026-12-09：实验 E10：C++ 两端用 QtGrpc 连本机通道（命名管道 / Unix 套接字），设计不变。
 - 2026-12-09：K-01 发布构建接线：内嵌 tailscaled、命名管道 / Unix 套接字本机通道、安装编号。

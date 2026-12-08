@@ -12,11 +12,20 @@
 
 骨架阶段子模块直接指向官方仓库的基线标签。第一次需要改上游时，再在 GitHub 上建分叉（`onedesk` 分支），把子模块地址换成分叉，并在这里登记。
 
-**现状（2026-12-09）**：GitHub 分叉还没建（等用户定）。补丁提交在本机子模块的 `onedesk` 分支上，同时用 `git format-patch` 导出到 `upstream/patches/<名字>/`，随主仓库推送；主仓库的子模块指针仍指基线标签（指向没推送的提交会让 CI 和别人克隆失败）。
-在别的电脑上恢复：进子模块 `git checkout -b onedesk <基线标签> && git am ../patches/<名字>/*.patch`。
+**分叉放在哪（2026-12-09 用户定）**：GitHub 对公开仓库的“派生”只能是公开的，而主仓库是私有的，所以不用派生，在用户账号下建了三个私有仓库，存“上游基线标签 + `onedesk` 分支”：
+
+| 名字 | 我们的仓库 | 子模块现在指向 |
+|---|---|---|
+| sunshine | https://github.com/Rickiesmr/onedesk-sunshine | 我们的仓库，`onedesk` 分支 |
+| moonlight-qt | https://github.com/Rickiesmr/onedesk-moonlight-qt | 我们的仓库，`onedesk` 分支 |
+| tailscale | https://github.com/Rickiesmr/onedesk-tailscale | 还指官方仓库：没有补丁；CI 要拉它，换成私有仓库前得先给 CI 配一个能读私有仓库的令牌（用户来建） |
+
+子模块指针已指向我们仓库里打了补丁的提交。补丁同时用 `git format-patch` 导出到 `upstream/patches/<名字>/`，主仓库里留一份可读的副本。
+换电脑：`git submodule update --init upstream/<名字>`（要有私有仓库的读权限）。
 
 ## 补丁
 
 | 组件 | 提交 | 标题 | 为什么（需求 / ADR） | 能否随上游丢弃 |
 |---|---|---|---|---|
 | sunshine | `onedesk: host-authorize-hook 推流授权挂钩接组网服务（hostctl）`（`upstream/patches/sunshine/0001-host-authorize-hook.patch`） | TLS 校验和开流改问组网服务；推流服务端身份由组网服务下发、不落盘；kick / 指令流断开断开会话；会话结束回报；不开网页管理界面。逻辑在 `src/host/` | 单向门 U-2、U-4、U-11；第 4 步 F1、F2；实验 E5、E10 | 否（依赖我们的组网服务） |
+| moonlight-qt | `onedesk: client-skip-pin 开流请求带上一次性放行码`（`upstream/patches/moonlight-qt/0001-client-skip-pin.patch`） | 开流请求带 `onedesk_grant`；地址和服务端证书由主界面用组网服务给的，不做 PIN 配对（那部分在 `src/ui/`） | R-005、D-08；实验 E5 | 否（依赖我们的组网服务） |
