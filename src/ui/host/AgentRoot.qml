@@ -5,7 +5,12 @@ import QtQuick
 import onedesk.app
 
 ControlBanner {
-    AgentModel { id: agent }
+    id: root
+
+    AgentModel {
+        id: agent
+        onDrawRequested: root.redrawAndReport()
+    }
 
     visible: agent.bannerVisible
     who: agent.who

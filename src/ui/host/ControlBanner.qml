@@ -1,5 +1,6 @@
 // 被控提示条（design.md 3b ControlBanner；R-012、单向门 U-4 先显示再推流；术语表「被控提示条」）：
-// 屏幕顶部居中的胶囊条，写谁在控制，带“断开”。控制方关不掉：无边框、总在最前、不进任务栏，也没有关闭按钮。
+// 屏幕顶部居中的胶囊条，写谁在控制，带“断开”。控制方关不掉：无边框、总在最前、不进任务栏、不接焦点，没有关闭按钮，
+// 关窗请求（Alt+F4、⌘W、系统发来的关闭）一律拒绝（T-R012-1）。
 // 真正画到屏幕上（第一帧交换完）才发 shown，后台模式据此回报组网服务，组网服务这时才放行推流。
 import QtQuick
 import QtQuick.Window
@@ -30,7 +31,14 @@ Window {
     x: Screen.virtualX + (Screen.width - width) / 2
     y: Screen.virtualY + Theme.space2
 
+    /// 再画一帧、画好后发 shown（组网服务重发提示条、要这一次的回报时；提示条可能一直显示着）
+    function redrawAndReport() {
+        pendingShown = true
+        root.update()
+    }
+
     onVisibleChanged: if (visible) pendingShown = true
+    onClosing: close => close.accepted = false
     onFrameSwapped: {
         if (pendingShown) {
             pendingShown = false

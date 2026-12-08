@@ -38,6 +38,7 @@ HEADERS += \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.h \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.h \
     $$ONEDESK_ROOT/src/app/host/hostmodel.h \
+    $$ONEDESK_ROOT/src/app/host/captureguard.h \
     $$ONEDESK_ROOT/src/app/wizard/wizardmodel.h \
     $$ONEDESK_ROOT/src/app/onedeskui.h
 
@@ -50,7 +51,13 @@ SOURCES += \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.cpp \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/hostmodel.cpp \
+    $$ONEDESK_ROOT/src/app/host/captureguard.cpp \
     $$ONEDESK_ROOT/src/app/wizard/wizardmodel.cpp \
     $$ONEDESK_ROOT/src/app/onedeskui.cpp
+
+# 提示条不进推流画面（src/app/host/captureguard.h）
+macx: OBJECTIVE_SOURCES += $$ONEDESK_ROOT/src/app/host/captureguard_mac.mm
+macx: LIBS += -framework AppKit
+win32: LIBS += -luser32
 
 RESOURCES += $$PWD/onedesk.qrc

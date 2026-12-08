@@ -40,7 +40,9 @@ namespace onedesk::app {
       m_fromDevice = b.fromDevice();
       m_since = b.since();
       m_reconnecting = b.reconnecting();
+      m_showSeq = b.showSeq();
       emit changed();
+      emit drawRequested();
     } else if (e.hasHideBannerReason()) {
       hide();
     }
@@ -55,14 +57,16 @@ namespace onedesk::app {
   }
 
   void AgentModel::bannerShown() {
-    if (m_requestId.isEmpty() || m_reported.contains(m_requestId)) {
+    const QString key = m_requestId + QLatin1Char('/') + QString::number(m_showSeq);
+    if (m_requestId.isEmpty() || m_reported.contains(key)) {
       return;
     }
-    m_reported.insert(m_requestId);
-    qInfo() << "onedesk: 提示条已显示，回报组网服务" << m_requestId;
-    pb::RequestRef ref;
-    ref.setRequestId(m_requestId);
-    whenDone(ipc().ReportBannerShown(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
+    m_reported.insert(key);
+    qInfo() << "onedesk: 提示条已显示，回报组网服务" << key;
+    pb::BannerShownReport report;
+    report.setRequestId(m_requestId);
+    report.setShowSeq(m_showSeq);
+    whenDone(ipc().ReportBannerShown(report), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
   }
 
   void AgentModel::endSession() {
