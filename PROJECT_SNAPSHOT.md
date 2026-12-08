@@ -29,14 +29,16 @@
 - `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数。
 - `tests/acceptance/`：验收测试 54 条（unittest，已锁定）。`driver.py` 是业务动作层，目前每个动作 `return pending(...)`，第 3 步定接口后接真实组件；文件头写了给驱动层的约定（新电脑默认状态、假时钟测时长、Attempt 是活的、用例不许 try/except）。`run.py` 是运行器。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
-- `docs/system/data-dictionary.md`：本机数据文件字段登记。`.github/workflows/ci.yml`：Win + Mac 跑测试、编组网服务和 tailscaled（已全绿）。
+- `specs/001-一体化远控/design.md`：第 3 步设计（进程分工、组件、本机数据、接口、安全、提示条判定规则、备选方案、风险、评审记录、单向门 U-1～U-11、任务 K-01～K-12）。
+- `src/protocol/`：契约——`peer.proto`（设备间协议，组网 TCP 47910）、`ipc.proto`（主界面 ↔ 组网服务）、`hostctl.proto`（推流进程 ↔ 组网服务）、`errors.md`（错误码和状态标签文字）。还没生成代码（没装 buf / protoc）。
+- `docs/system/data-dictionary.md`：本机数据文件字段登记（settings / trust / history / peers / ui）；`docs/system/risk-register.md`：风险登记 RK-01～RK-11。`.github/workflows/ci.yml`：Win + Mac 跑测试、编组网服务和 tailscaled（已全绿）。
 - `docs/system/design-system.md` + `docs/system/design-system/`（samples.html 三个苹果系风格样张、styleguide.html 样式页、tokens.json 深浅令牌和动效）。
 - `.devflow/review.json`：核验台阶段计划；`docs/site/index.html`：生成的集合页面（核验台）。
 - `.gitignore`：已忽略 devflow 本机临时文件和 `**/site/vendor/`。
 - git 仓库：main 分支，远程 origin = GitHub 私有仓库 Rickiesmr/onedesk；提交作者用 GitHub noreply 邮箱（只在本仓库配置）。`.gitattributes` 统一 LF。
 
 ## 4. 架构与数据流
-未设计。
+详见 `specs/001-一体化远控/design.md`。三个进程：组网服务 `onedesk-svc`（Go，SYSTEM / root，内嵌 tailscaled，授权、会话、本机数据的唯一主人）；推流进程 `onedesk-host`（Sunshine 分叉，每次开流调 `hostctl.AuthorizeStream`）；主界面 `onedesk`（moonlight-qt 分叉，关窗后以“后台模式”常驻画提示条、允许弹窗）。控制流程：主界面 `ipc.Connect`（报推流证书指纹）→ 本机组网服务 `peer.RequestControl` → 对方按 WhoIs 认人、走准入状态机 → 先让后台模式显示提示条 → 发一次性放行码 → 串流窗口带放行码开流，会话期间认（证书指纹，组网地址）；`RequestControl` 流贯穿会话，结束时发 `Ended`。
 
 ## 5. 当前进度
 - 已完成：devflow 初始化（2026-12-07）。
@@ -48,9 +50,10 @@
 - 实验 E6 已验证（2026-12-08）：三个组件都能在本机从源码编通——主界面 `build/mlq/app/release/Moonlight.exe`（`tools/build/moonlight.cmd`），推流进程 `build/sunshine/sunshine.exe`（`tools/build/sunshine.sh`，从 PowerShell 启动 MSYS2），组网服务和 tailscaled 在 `build/`。
 - S5 骨架完成（2026-12-08）：代码在 GitHub 私有仓库 Rickiesmr/onedesk（main 分支），CI 在 Windows 和 macOS 上全绿，Mac 版组网服务和 tailscaled 已能在 CI 编出。
 - 第 2 步完成（2026-12-08）：验收测试 54 条（自动）+ 17 条实测用例写进 spec.md 测试计划；无上下文评审 32 条全部采纳；`run.py --expect-red` 全红且干跑无错；`tests_locked=true`。
-- 第 3 步进行中（2026-12-08）：3a 可点击原型已做完（`specs/001-一体化远控/prototype/index.html`，单文件，7 个页面 + 系统通知 + 左下角“演示开关”），核验台「UI 核验」「功能核验」已开放，等用户确认（Q17 版本号写法、Q18 提示条位置）。
-- 接下来：原型确认后——3a 原型【卡口】→ 3b 组件 → 3c 本机数据 → 3d 设备间协议和本机 IPC（定了之后接验收驱动层）→ 3e 安全 → 无上下文设计评审 → 单向门清单【卡口】。
-- deferred（见 `.devflow/state.json`）：实验 E3、E5、E7。
+- 卡口「原型」2026-12-08 已通过（Q17→D-14 版本号写应用版本，Q18→D-15 提示条顶部居中胶囊）。
+- 第 3 步设计写完（2026-12-08）：design.md、三个 proto、errors.md、数据字典、术语表代码命名、风险登记；无上下文设计评审严重 6 / 一般 13 / 建议 9 全部改进文档。核验台「本机数据与配置」「接口、安全与单向门」已开放，等用户核验（Q19 刚登录时提示条补出时限、Q20 被非本人控制时禁用跳板）。
+- 接下来：单向门卡口通过 → 补 deferred 里的实验 → 第 4 步状态机验证（准入状态图）→ 第 5 步按 K-01 起实现。
+- deferred（见 `.devflow/state.json`）：实验 E3、E5、E7、E8、E9；buf/protoc 检查和代码生成；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
 - 开发流程用 devflow，类型新系统、规模大；profile 记为 `web`，但实际是桌面客户端：“数据库”换成本机配置文件，“接口”换成模块接口和设备间控制协议。
@@ -77,6 +80,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：第 3 步 3b～3e 设计：design.md、src/protocol 契约、数据字典 5 个文件、术语表代码命名、风险登记；无上下文评审 28 条全部改进；核验台开放数据和单向门两阶段。
 - 2026-12-08：3a 可点击原型（风格 A）：设备列表 + 检查器、远程控制窗口、本机设置、分享管理、首次向导、被控提示条、允许弹窗、通知；浏览器脚本逐条点过；核验台开放 UI、功能两阶段。
 - 2026-12-08：第 2 步完成：验收测试 54 条 + 运行器（全红、干跑、禁 try）、守护策略单测改字面边界（变异验证会红）、测试计划和追溯表更新；测试锁定。
 - 2026-12-08：S5 完成：首次提交并推送到 GitHub 私有仓库，CI 两平台全绿；修上游补丁检查的真 bug（CI 首跑查出）。
@@ -86,4 +90,3 @@
 - 2026-12-08：卡口「系统层」通过。
 - 2026-12-08：按用户反馈重做风格样张为苹果系三款（A Sequoia 原生推荐）、令牌、样式页、动效清单。
 - 2026-12-08：S2 技术栈 ADR 0001（调研 Sunshine、moonlight-qt、Tailscale 嵌入方式）；S3 三个风格样张、令牌、样式页；核验台开放「技术栈与设计系统」。
-- 2026-12-07：第 1 步需求说明、演进路线、术语表初稿；无上下文评审 15 条全部采纳；建核验台。

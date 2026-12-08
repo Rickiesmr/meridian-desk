@@ -1,0 +1,400 @@
+// 本机 IPC：主界面（窗口和后台模式）↔ 组网服务（specs/001-一体化远控/design.md「接口」，docs/standards/api.md）。
+//
+// 传输：Win 命名管道 \\.\pipe\onedesk，Mac Unix 套接字 /var/run/onedesk.sock，gRPC。
+// 权限（单向门 U-7）：本机任何交互式登录用户能连；标了“危险操作”的接口只接受当前控制台会话的用户，
+// 并且本机被控期间一律回 IN_SESSION（防止远程控制者经被控电脑的界面改设置）。
+// 跳板限制（单向门 U-10）：本机正被非本人控制时（含 60 秒重连宽限），Connect、RemoteRestart、FallbackPlan 回 IN_SESSION，
+// WatchDevices 只推本机一行——防止被分享人借这台电脑（主人的组网身份）控制主人的其他电脑。
+// 版本规则同设备间协议：只加字段不删字段；主界面和服务一般同版本，升级中途可能不同。
+syntax = "proto3";
+
+package onedesk.ipc.v1;
+
+option go_package = "onedesk/svc/protocol/ipcpb";
+
+// Onedesk 由组网服务提供。
+service Onedesk {
+  // ---- 组网（R-002、R-013） ----
+  // WatchAccount 订阅登录状态、本机组网地址、过期时间、官方客户端是否在运行（D-11）。
+  rpc WatchAccount(Empty) returns (stream Account);
+  // Login 开始登录，返回要在浏览器打开的地址；结果从 WatchAccount 推送。
+  rpc Login(Empty) returns (LoginReply);
+  // Logout 退出组网登录。危险操作。
+  rpc Logout(Empty) returns (Result);
+
+  // ---- 设备列表（R-004、R-008、R-013、R-017） ----
+  // WatchDevices 订阅设备列表；任何一台变化都推送完整列表（规模 ≤ 几十台）。
+  rpc WatchDevices(Empty) returns (stream DeviceList);
+  // Recheck 重新检测一台电脑的直连 / 中继，10 秒内从 WatchDevices 推送新结果。
+  rpc Recheck(DeviceRef) returns (Result);
+
+  // ---- 控制别人（R-005、R-006、R-007、R-018） ----
+  // Connect 请求控制一台电脑；流里推送等待、放行、拒绝；放行后主界面用放行码打开串流窗口。
+  rpc Connect(ConnectRequest) returns (stream ConnectUpdate);
+  // Cancel 取消等待中的请求。
+  rpc Cancel(RequestRef) returns (Result);
+  // Disconnect 结束会话。
+  rpc Disconnect(RequestRef) returns (Result);
+  // SwitchDisplay 会话中切换对方显示器。
+  rpc SwitchDisplay(SwitchDisplayRequest) returns (Result);
+  // PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
+  rpc PushClipboard(ClipboardText) returns (Result);
+  // RemoteRestart 远程重启对方推流服务（R-009）。
+  rpc RemoteRestart(DeviceRef) returns (Result);
+  // FallbackPlan 问兜底远程桌面怎么连（R-010）。
+  rpc FallbackPlan(DeviceRef) returns (FallbackPlanReply);
+
+  // ---- 本机被控（R-003、R-006、R-010、R-011、R-012、R-016、R-019） ----
+  // WatchHost 后台模式订阅：允许请求队列、当前会话、要显示的提示条、要写入的剪贴板、要输入 PIN 的提示。
+  // 只有当前控制台会话里、映像路径和签名校验通过的 onedesk 进程收得到事件（design.md「提示条判定规则」）。
+  rpc WatchHost(Empty) returns (stream HostEvent);
+  // ReportBannerShown 后台模式回报提示条已经显示（单向门 U-4：没回报就不推流）。来源校验同 WatchHost，不合格的回报忽略。
+  rpc ReportBannerShown(RequestRef) returns (Result);
+  // AnswerRequest 电脑前的人点允许 / 拒绝。危险操作（只接受控制台用户）。
+  rpc AnswerRequest(AnswerRequestMessage) returns (Result);
+  // EndHostedSession 提示条上点“断开”。任何本机用户都能做（只会缩小权限）。
+  rpc EndHostedSession(Empty) returns (Result);
+  // GetSettings 读本机设置和权限检查结果。
+  rpc GetSettings(Empty) returns (Settings);
+  // UpdateSettings 改本机设置。打开「允许被控」「兜底远程桌面」是危险操作；关闭不是。
+  rpc UpdateSettings(Settings) returns (Result);
+  // SubmitPairingPin 输入 iPhone 显示的 PIN（R-019）。危险操作。
+  rpc SubmitPairingPin(PinMessage) returns (Result);
+  // Unpair 取消一部 iPhone 的配对。
+  rpc Unpair(PairedRef) returns (Result);
+
+  // ---- 分享（R-006） ----
+  // GetShares 读分享名单（来自组网状态）、总是允许名单和连接记录。
+  rpc GetShares(Empty) returns (Shares);
+  // SetAlwaysAllow 打开 / 关闭某人的“总是允许”。打开是危险操作，关闭不是。
+  rpc SetAlwaysAllow(AlwaysAllowMessage) returns (Result);
+  // SharePageUrl 返回 Tailscale 后台本机分享页的地址（D-S2-6，软件不存 API 密钥）。
+  rpc SharePageUrl(Empty) returns (UrlReply);
+
+  // ---- 更新（R-014） ----
+  // CheckUpdate 检查新版本。
+  rpc CheckUpdate(Empty) returns (UpdateInfo);
+  // ApplyUpdate 下载到只有 SYSTEM / root 能写的目录，用同一个文件句柄校验签名、哈希和版本号（必须高于当前版本）后安装。危险操作。
+  rpc ApplyUpdate(Empty) returns (Result);
+}
+
+message Empty {}
+
+// 通用结果。
+message Result {
+  // 空表示成功；否则是错误码（src/protocol/errors.md），界面按错误码显示中文。
+  string code = 1;
+  // 错误码需要的参数（如 BUSY 的控制者显示名）。
+  string detail = 2;
+}
+
+message Account {
+  // 是否已登录组网。
+  bool logged_in = 1;
+  // 组网账号显示名。
+  string display_name = 2;
+  // 组网账号登录名（邮箱），只在本机设置页显示，不进日志。
+  string login_name = 3;
+  // 本机组网地址（100.x）。
+  string address = 4;
+  // 本机节点密钥过期时间（UTC，RFC 3339）；关闭了过期时为空。
+  string key_expiry = 5;
+  // 检测到 Tailscale 官方客户端在运行（D-11）。
+  bool official_client_running = 6;
+  // 登录出错时的错误码。
+  string login_error = 7;
+}
+
+message LoginReply {
+  // 要在浏览器打开的 Tailscale 登录地址。
+  string auth_url = 1;
+}
+
+message DeviceList {
+  repeated Device devices = 1;
+}
+
+// 列表里的一台电脑（R-004）。
+message Device {
+  // 设备编号：安装编号（install_id）；同一台电脑的多个节点合成一行。
+  string id = 1;
+  // 电脑名。
+  string name = 2;
+  // 分组：mine（我的电脑，含本机）/ shared（分享给我的）。本机那行另用 is_self 标出。
+  string group = 3;
+  // 分享给我的：主人的显示名。
+  string owner_name = 4;
+  // 系统版本文字。
+  string os_display = 5;
+  // 系统：win / mac。
+  string os = 6;
+  // 一体远控版本号。
+  string app_version = 7;
+  // 是否在线。
+  bool online = 8;
+  // 离线时：最后在线时间（UTC，RFC 3339）。
+  string last_seen = 9;
+  // 状态标签，正常时为空；取值和界面文字的对应见 src/protocol/errors.md「状态标签」。连接方式不在这里，在 link。
+  string label = 10;
+  // 能不能点连接。
+  bool can_connect = 11;
+  // 连接方式和链路数据。
+  Link link = 12;
+  // 显示器数量。
+  uint32 display_count = 13;
+  // 是否开了 FileVault（离线时检查器显示需要本机解锁，R-011）。
+  bool filevault = 14;
+  // 能不能远程重启、用兜底（只有本人的电脑能）。
+  bool owner_actions = 15;
+  // 是不是本机（列表里标“本机”）。
+  bool is_self = 16;
+  // 正在控制那台电脑的人的显示名（label 为 busy 时用来拼“正在被 X 控制”），否则为空。
+  string controlled_by = 17;
+  // label 为 version_too_old 时：true 表示要升级的是本机，false 表示是那台电脑（D-14）。
+  bool upgrade_self = 18;
+  // 那台电脑的显示器（在线且握手过时才有）。
+  repeated Display displays = 19;
+}
+
+// 被控端的一个显示器（同 peer.Display）。
+message Display {
+  // 编号，从 1 开始。
+  uint32 index = 1;
+  // 是否主显示器。
+  bool primary = 2;
+  // 显示名，如“显示器 1（主）”，界面和验收测试按它切换。
+  string name = 3;
+  uint32 width = 4;
+  uint32 height = 5;
+}
+
+// 连接方式（R-008）。
+message Link {
+  // direct（直连）/ relay（中继）/ none。
+  string kind = 1;
+  // 中继时：中继节点名，如“东京”。
+  string relay_name = 2;
+  // 延迟毫秒。
+  uint32 latency_ms = 3;
+}
+
+message DeviceRef {
+  // Device.id。
+  string id = 1;
+}
+
+message ConnectRequest {
+  // 要控制的设备。
+  string device_id = 1;
+  // 显示器编号，0 表示主显示器。
+  uint32 display_index = 2;
+  // 本次要用的推流客户端证书的 SHA-256 指纹（小写十六进制）。证书在主界面所在用户的目录里，组网服务读不到，所以由主界面报。
+  // 只用来绑定放行码；身份仍由被控端按 WhoIs 认定。
+  string stream_client_cert_sha256 = 3;
+}
+
+// Connect 流里的一条更新。流在整个会话期间保持打开，会话结束时最后一条是 ended。
+message ConnectUpdate {
+  oneof update {
+    // 等对方允许，剩余秒数。
+    uint32 waiting_seconds_left = 1;
+    // 放行：主界面用它打开串流窗口。
+    Grant grant = 2;
+    // 被拒，带错误码。
+    Result refused = 3;
+    // 会话已结束（被控端断开、分享收回、关了允许被控、重连超时），带错误码；串流窗口直接“已断开：原因”，不再重连。
+    Result ended = 5;
+  }
+  // 本次请求的编号（取消、断开时用）。
+  string request_id = 4;
+}
+
+message Grant {
+  // 一次性放行码。
+  string grant_token = 1;
+  // 推流地址端口。
+  string stream_endpoint = 2;
+}
+
+message RequestRef {
+  string request_id = 1;
+}
+
+message SwitchDisplayRequest {
+  string request_id = 1;
+  uint32 display_index = 2;
+}
+
+message ClipboardText {
+  // 文本，≤ 1 MB，超出时在 UTF-8 字符边界上截断。
+  string text = 1;
+  // 单调递增序号。
+  uint64 seq = 2;
+  // 属于哪次会话（一台电脑同时是控制端和被控端时，靠它分清推给谁）。
+  string request_id = 3;
+}
+
+message FallbackPlanReply {
+  // 取值同 peer.proto 的 FallbackKind 名字（去掉前缀，小写）：mac_screen_sharing / builtin_vnc / mstsc / need_windows_app / unsupported / off；
+  // 出错时为空，看 code。
+  string kind = 1;
+  string address = 2;
+  string install_url = 3;
+  // 出错时的错误码：PERMISSION_DENIED（不是本人）、IN_SESSION（本机正被非本人控制）、UNAVAILABLE 等。
+  string code = 4;
+}
+
+// 后台模式收到的事件。
+message HostEvent {
+  oneof event {
+    // 允许请求队列有变化（队首是正在问的那个）。
+    AskQueue ask_queue = 1;
+    // 要显示提示条（会话开始）；显示后调 ReportBannerShown。
+    Banner show_banner = 2;
+    // 会话结束，收起提示条。
+    string hide_banner_reason = 3;
+    // 对方推来的剪贴板文本，写入本机剪贴板。只发给当前控制台会话的后台模式。
+    ClipboardText clipboard = 4;
+    // 本机主人的 iPhone 在请求 PIN 配对，提示主人去设置里输入（不是本人的请求组网服务直接拒绝，不会推到这里）。
+    PinAsk pin_requested = 5;
+    // 通知：掉线、快过期、新版本（R-013、R-014）。
+    Notice notice = 6;
+  }
+}
+
+message AskQueue {
+  repeated Ask asks = 1;
+}
+
+// 一个允许请求。
+message Ask {
+  string request_id = 1;
+  // 请求者显示名（来自 WhoIs）。
+  string who = 2;
+  // 请求者登录名（邮箱），弹窗里一起显示，防止改显示名冒充别人。
+  string who_login = 3;
+  // 请求者用的电脑名。
+  string from_device = 4;
+  // 还剩几秒自动拒绝。
+  uint32 seconds_left = 5;
+}
+
+message Banner {
+  string request_id = 1;
+  // 控制者显示名。
+  string who = 2;
+  // 控制端电脑名。
+  string from_device = 3;
+  // 会话开始时间（UTC，RFC 3339）。
+  string since = 4;
+}
+
+message PinAsk {
+  // 配对编号，输入 PIN 时带回（避免两个配对同时进行时串用）。
+  string pairing_id = 1;
+  // Moonlight 上报的设备名，只用于显示。
+  string client_name = 2;
+}
+
+message Notice {
+  // offline / key_expiry / update。
+  string kind = 1;
+  // 通知标题。
+  string title = 2;
+  // 正文。
+  string text = 3;
+  // 可选的跳转地址或设备编号。
+  string target = 4;
+}
+
+message AnswerRequestMessage {
+  string request_id = 1;
+  // 允许或拒绝。
+  bool allow = 2;
+  // 勾了“总是允许此人”。
+  bool always = 3;
+}
+
+// 本机设置和检查结果（R-003、R-010、R-016）。
+message Settings {
+  // 「允许被控」。
+  bool allow_control = 1;
+  // 「兜底远程桌面」。
+  bool fallback_desktop = 2;
+  // 「接着电源时不睡眠」。
+  bool no_sleep_on_power = 3;
+  // 只读：权限检查结果。
+  repeated Permission permissions = 4;
+  // 只读：本机能不能开兜底（Win 家庭版不能）。
+  bool fallback_supported = 5;
+  // 只读：已配对的 iPhone。
+  repeated PairedPhone paired = 6;
+}
+
+message Permission {
+  // 屏幕录制 / 辅助功能 / 防火墙放行。
+  string name = 1;
+  bool granted = 2;
+}
+
+message PairedPhone {
+  string id = 1;
+  string name = 2;
+  // 配对时间（UTC，RFC 3339）。
+  string paired_at = 3;
+}
+
+message PairedRef {
+  string id = 1;
+}
+
+message PinMessage {
+  // 4 位数字。
+  string pin = 1;
+  // PinAsk.pairing_id。
+  string pairing_id = 2;
+}
+
+message Shares {
+  repeated Share shares = 1;
+  repeated HistoryEntry history = 2;
+}
+
+// 这台电脑分享给的一个人。
+message Share {
+  // Tailscale 用户编号（单向门 U-3）。
+  string person_id = 1;
+  string display_name = 2;
+  // accepted（已接受）/ invited（等对方接受，只有从后台读得到时才有）。
+  string state = 3;
+  bool always_allow = 4;
+}
+
+// 一条连接记录（history.jsonl 的一行）。只记建立了的会话，被拒、无人响应不记。
+message HistoryEntry {
+  // 开始时间（UTC，RFC 3339）。
+  string at = 1;
+  string who = 2;
+  string from_device = 3;
+  // 时长秒数。
+  uint32 seconds = 4;
+  // own（本人账号）/ always（总是允许）/ asked（电脑前的人点了允许）/ phone（已配对 iPhone）。
+  string how = 5;
+}
+
+message AlwaysAllowMessage {
+  string person_id = 1;
+  bool on = 2;
+}
+
+message UrlReply {
+  string url = 1;
+}
+
+message UpdateInfo {
+  // 有没有新版本。
+  bool available = 1;
+  string version = 2;
+  // 更新说明。
+  string notes = 3;
+}

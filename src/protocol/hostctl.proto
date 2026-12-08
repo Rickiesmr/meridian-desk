@@ -1,0 +1,102 @@
+// 推流进程 ↔ 组网服务的本机控制通道（specs/001-一体化远控/design.md「推流授权」）。
+//
+// 传输：Win 命名管道 \\.\pipe\onedesk-host，Mac Unix 套接字 /var/run/onedesk-host.sock，gRPC。
+// 服务端（组网服务）只接受推流进程本身：Win 校验对端进程映像路径和签名，Mac 校验对端 uid 和代码签名。
+// 推流进程（Sunshine 分叉）里的调用方集中在 src/host/，上游文件只留挂钩（docs/standards/upstream.md）。
+syntax = "proto3";
+
+package onedesk.hostctl.v1;
+
+option go_package = "onedesk/svc/protocol/hostctlpb";
+
+// HostCtl 由组网服务提供，推流进程调用。
+service HostCtl {
+  // AuthorizeStream 推流进程处理客户端请求前调用，问能不能放行（替代 Sunshine 的已配对客户端名单，单向门 U-2）。
+  // 开流请求（/launch、/resume）带放行码；serverinfo、RTSP 等其余请求放行码为空，组网服务只核对（指纹，地址）有没有进行中的会话。
+  // 已配对 iPhone 开流没有放行码：组网服务核对指纹和 WhoIs 用户编号、走“等提示条”，最长 2 秒才返回。
+  rpc AuthorizeStream(AuthorizeStreamRequest) returns (AuthorizeStreamReply);
+
+  // StreamEnded 推流进程发现客户端断开时调用；不论是否主动断开，组网服务都只开始 60 秒重连宽限（R-018）——
+  // 调画质、切显示器时 Moonlight 也会断开再开流。会话结束只由控制端 peer.EndSession、提示条断开等决定。
+  rpc StreamEnded(StreamEndedRequest) returns (Empty);
+
+  // PinRequested 官方 Moonlight（iPhone）发起 PIN 配对时调用。组网服务先对 client_address 做 WhoIs，
+  // 不是本机主人就直接拒绝（回 PERMISSION_DENIED，不提示输 PIN）；是本人才让后台模式提示主人去设置里输入（R-019）。
+  rpc PinRequested(PinRequest) returns (Result);
+
+  // GetServerIdentity 推流进程启动时取推流服务端证书和私钥（只在内存里用）。私钥由组网服务持有：
+  // Mac 推流进程是用户身份，读不了 System 钥匙串（单向门 U-11）。
+  rpc GetServerIdentity(Empty) returns (ServerIdentity);
+
+  // Commands 推流进程启动后订阅组网服务的指令：踢掉客户端、切换显示器、提交 PIN。
+  rpc Commands(Empty) returns (stream HostCommand);
+}
+
+message AuthorizeStreamRequest {
+  // 客户端证书的 SHA-256 指纹（小写十六进制）。
+  string client_cert_sha256 = 1;
+  // 客户端的组网地址（不含端口）。
+  string client_address = 2;
+  // 客户端带来的一次性放行码（开流请求的查询参数 onedesk_grant）；非开流请求和官方 Moonlight（iPhone）为空。
+  string grant_token = 3;
+  // 是不是开流请求（/launch、/resume）。
+  bool is_launch = 4;
+}
+
+message AuthorizeStreamReply {
+  // 是否放行。
+  bool allowed = 1;
+  // 不放行时的错误码（src/protocol/errors.md），写进推流进程日志。
+  string code = 2;
+  // 放行时：要采集的显示器编号。
+  uint32 display_index = 3;
+}
+
+message StreamEndedRequest {
+  // 断开的客户端证书指纹。
+  string client_cert_sha256 = 1;
+  // 是客户端主动断开（true）还是网络中断（false），只写日志，不影响宽限。
+  bool graceful = 2;
+}
+
+message PinRequest {
+  // 发起配对的客户端名字（Moonlight 上报的设备名，只用于显示）。
+  string client_name = 1;
+  // 推流进程给这次配对起的编号，提交 PIN 时带回。
+  string pairing_id = 2;
+  // 客户端的组网地址，组网服务据此 WhoIs。
+  string client_address = 3;
+}
+
+message Result {
+  // 空表示成功；否则是错误码。
+  string code = 1;
+}
+
+message ServerIdentity {
+  // 推流服务端证书（PEM）。
+  string cert_pem = 1;
+  // 私钥（PEM）。只在推流进程内存里用，不写盘、不进日志。
+  string key_pem = 2;
+}
+
+// 组网服务发给推流进程的指令。
+message HostCommand {
+  oneof command {
+    // 立即断开这个证书的客户端（会话结束、收回分享、提示条断开）。
+    string kick_client_cert_sha256 = 1;
+    // 切换采集的显示器编号（D-13）。
+    uint32 switch_display_index = 2;
+    // 本机主人在设置里输入的 PIN，推流进程拿去完成对应那次 Moonlight PIN 配对。
+    SubmitPin submit_pin = 3;
+  }
+}
+
+message SubmitPin {
+  // PinRequest.pairing_id。
+  string pairing_id = 1;
+  // 4 位数字。
+  string pin = 2;
+}
+
+message Empty {}

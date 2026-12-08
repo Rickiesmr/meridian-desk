@@ -1,0 +1,256 @@
+// 设备间协议：一台电脑的组网服务 ↔ 另一台电脑的组网服务（specs/001-一体化远控/design.md「接口」，docs/standards/api.md）。
+//
+// 传输：组网地址上的 TCP 47910，HTTP/2 明文 + gRPC 帧；加密由组网（WireGuard）提供，不另加 TLS。
+// 只绑定本机组网地址，不监听 0.0.0.0（tools/check/listen_addr.py）。
+//
+// 身份：服务端按 TCP 对端地址向 tailscaled 做 WhoIs，得到“人”（Tailscale 用户编号）和“设备”。
+// 消息里故意没有身份字段——自报的身份一概不信（安全设计：设备间协议的冒充威胁）。
+//
+// 版本：PROTOCOL_MAJOR.PROTOCOL_MINOR，握手 Hello 交换。只加字段不删字段；删字段、改含义要升大版本并写 ADR。
+// 大版本 → 第一个支持它的一体远控版本（列表里“需升级到 ≥ x.y”显示这个，D-14）。两端大版本不同时，取较新一方的大版本查表。
+// 验收测试的假组网注入自己的表。
+//   1 → 0.1
+//
+// 错误：一元调用失败时，错误码（src/protocol/errors.md）放在 gRPC status 的 google.rpc.ErrorInfo.reason；
+// 流式调用（RequestControl）的错误放在消息里。消息大小上限 2 MB。
+syntax = "proto3";
+
+package onedesk.peer.v1;
+
+option go_package = "onedesk/svc/protocol/peerpb";
+
+// Peer 是每台装了一体远控的电脑对外提供的服务。
+service Peer {
+  // Hello 握手：交换版本、安装编号、推流客户端证书指纹。发现设备时对每个在线节点调用（3 秒超时）。
+  rpc Hello(HelloRequest) returns (HelloReply);
+
+  // GetStatus 读对方的状态（是否开放控制、权限、推流是否正常、显示器），每 30 秒一次。
+  rpc GetStatus(GetStatusRequest) returns (Status);
+
+  // RequestControl 请求控制对方（R-005、R-006）。返回一个流：先若干 Waiting，然后 Allowed 或 Refused；
+  // 放行后流在整个会话期间保持打开，会话结束时被控端发最后一条 Ended 再关流（控制端据此直接显示“已断开”，不重连）。
+  // 同一个 request_id 重复送达只处理一次（docs/standards/api.md）。限流按人（WhoIs 用户编号）：同时 1 个待处理、每分钟 6 次。
+  rpc RequestControl(ControlRequest) returns (stream ControlUpdate);
+
+  // CancelRequest 控制端在等待中取消。
+  rpc CancelRequest(CancelRequestMessage) returns (Ack);
+
+  // EndSession 控制端主动断开（被控端据此结束会话、记记录）。
+  rpc EndSession(EndSessionRequest) returns (Ack);
+
+  // RemoteRestart 重启对方的推流进程（R-009）。只接受与对方同一用户编号的请求，否则 PERMISSION_DENIED。
+  rpc RemoteRestart(RemoteRestartRequest) returns (Ack);
+
+  // FallbackPlan 问对方兜底远程桌面怎么连（R-010 矩阵）。只接受本人，否则 PERMISSION_DENIED。
+  rpc FallbackPlan(FallbackPlanRequest) returns (FallbackPlanReply);
+
+  // SwitchDisplay 会话中切换被控端采集的显示器（D-13）。只接受当前会话的控制端。
+  rpc SwitchDisplay(SwitchDisplayRequest) returns (Ack);
+
+  // PushClipboard 会话中把控制端剪贴板的文本推给被控端，反方向由被控端调控制端的同一接口（D-13）。
+  // 只在会话中、只文本、不超过 1 MB；内容不落盘、不进日志。
+  // 接收方只认会话的另一端（按 WhoIs 节点）：被控端只收当前控制端的，控制端只收自己正在控制的那台的，否则 NOT_IN_SESSION。
+  rpc PushClipboard(ClipboardText) returns (Ack);
+}
+
+// 协议版本。
+message ProtocolVersion {
+  // 大版本：不同则不兼容（R-017）。
+  uint32 major = 1;
+  // 小版本：只差小版本时兼容。
+  uint32 minor = 2;
+}
+
+message HelloRequest {
+  // 发起方的协议版本。
+  ProtocolVersion protocol_version = 1;
+  // 发起方的一体远控版本号，如 "0.1.0"，只用于显示和排查。
+  string app_version = 2;
+  // 发起方的安装编号（settings.json 的 install_id），用来把同一台电脑的多个节点合成一行（R-004）。
+  string install_id = 3;
+  // 4 曾是推流客户端证书指纹；改为每次 RequestControl 带（一台电脑每个系统用户一张证书，组网服务读不到）。
+  reserved 4;
+  reserved "stream_client_cert_sha256";
+}
+
+message HelloReply {
+  // 应答方的协议版本。
+  ProtocolVersion protocol_version = 1;
+  // 应答方的一体远控版本号。
+  string app_version = 2;
+  // 应答方的安装编号。
+  string install_id = 3;
+  // 同 HelloRequest。
+  reserved 4;
+  reserved "stream_client_cert_sha256";
+  // 应答方的系统：win / mac。
+  string os = 5;
+  // 应答方的系统版本文字，如 “Windows 11 专业版”、“macOS 15.4”，用于列表第二行。
+  string os_display = 6;
+  // 两边大版本不同时，应答方要求的最低一体远控版本（D-14），否则为空。
+  string min_app_version = 7;
+}
+
+message GetStatusRequest {}
+
+// 对方此刻的状态，用于设备列表和检查器（R-003、R-004、R-009、R-011）。
+message Status {
+  // 「允许被控」是否打开。
+  bool allow_control = 1;
+  // 系统权限是否齐全（Mac 屏幕录制、辅助功能；Win 防火墙）。
+  bool permissions_ok = 2;
+  // 推流进程状态。
+  HostState host_state = 3;
+  // 当前会话的控制者显示名（没有会话时为空）。显示名来自 WhoIs，不来自请求内容。
+  string controlled_by = 4;
+  // 被控端的显示器列表。
+  repeated Display displays = 5;
+  // 兜底远程桌面是否开启。
+  bool fallback_enabled = 6;
+  // 系统版本类别，兜底矩阵要用：mac / win_pro / win_home。
+  string os_edition = 7;
+}
+
+// 推流进程状态（R-009、R-011）。
+enum HostState {
+  HOST_STATE_UNSPECIFIED = 0;
+  // 正常运行。
+  HOST_STATE_RUNNING = 1;
+  // 5 分钟内 3 次启动后 30 秒内退出，已停止自动重启（“推流服务异常”）。
+  HOST_STATE_ABNORMAL = 2;
+  // Mac 重启后还没人登录，推流要等登录（“等待本机登录”）。
+  HOST_STATE_WAITING_LOGIN = 3;
+  // 正在拉起（10 秒内）。
+  HOST_STATE_STARTING = 4;
+}
+
+// 被控端的一个显示器。
+message Display {
+  // 显示器编号，从 1 开始。
+  uint32 index = 1;
+  // 是否主显示器（默认推它，R-007）。
+  bool primary = 2;
+  // 像素宽。
+  uint32 width = 3;
+  // 像素高。
+  uint32 height = 4;
+  // 显示名，如“显示器 1（主）”。
+  string name = 5;
+}
+
+message ControlRequest {
+  // 控制端生成的请求编号（UUID），重复送达只处理一次。
+  string request_id = 1;
+  // 想要的显示器编号；0 表示主显示器。
+  uint32 display_index = 2;
+  // 控制端这次要用的推流客户端证书的 SHA-256 指纹（小写十六进制），由控制端主界面经 ipc.Connect 报来。
+  // 放行码和会话绑定（这个指纹，WhoIs 得到的组网地址）；身份不靠它。
+  string stream_client_cert_sha256 = 3;
+}
+
+// RequestControl 流里的一条更新。
+message ControlUpdate {
+  oneof update {
+    // 在等被控端电脑前的人点允许；60 秒内会周期发送。
+    Waiting waiting = 1;
+    // 放行：控制端拿放行码去连推流进程。
+    Allowed allowed = 2;
+    // 没放行，带错误码（src/protocol/errors.md）。
+    Refused refused = 3;
+    // 会话结束（放行之后才会出现），是流里的最后一条。
+    Ended ended = 4;
+  }
+}
+
+message Ended {
+  // ENDED_BY_HOST（提示条点断开）/ SHARE_REVOKED / NOT_OPEN（关了允许被控）/ RECONNECT_TIMEOUT / BANNER_FAILED（例外结束后提示条没补出）。
+  string code = 1;
+}
+
+message Waiting {
+  // 还剩几秒自动结束（从 60 往下数，R-006 第 2 条）。
+  uint32 seconds_left = 1;
+  // 前面还有几个请求在排队。
+  uint32 queue_position = 2;
+}
+
+message Allowed {
+  // 一次性放行码，60 秒内有效，只能用一次，绑定控制端证书指纹和组网地址（安全设计：重放）。
+  // 控制端放进 Moonlight 开流请求的查询参数 onedesk_grant；第一次用掉后，会话期间同一（指纹，地址）再开流不再要放行码。
+  string grant_token = 1;
+  // 推流进程监听的组网地址和端口，如 "100.101.7.22:47989"。
+  string stream_endpoint = 2;
+}
+
+message Refused {
+  // 错误码，取值见 src/protocol/errors.md（BUSY、DENIED、NO_ANSWER、NOT_OPEN……）。
+  string code = 1;
+  // BUSY 时是控制者显示名；VERSION_TOO_OLD 时是最低版本；其余为空。
+  string detail = 2;
+}
+
+message CancelRequestMessage {
+  // 要取消的请求编号。
+  string request_id = 1;
+}
+
+message EndSessionRequest {
+  // 会话对应的请求编号。
+  string request_id = 1;
+}
+
+message RemoteRestartRequest {
+  // 请求编号，重复送达只重启一次。
+  string request_id = 1;
+}
+
+message FallbackPlanRequest {
+  // 控制端的系统：win / mac（矩阵按控制端和被控端组合给结果）。
+  string controller_os = 1;
+}
+
+// 兜底远程桌面的连法（R-010 矩阵）。
+message FallbackPlanReply {
+  // 结果。
+  FallbackKind kind = 1;
+  // 能连时：被控端组网地址。
+  string address = 2;
+  // 要另装程序时：下载链接（Mac 控制 Win 专业版时是微软 Windows App）。
+  string install_url = 3;
+}
+
+enum FallbackKind {
+  FALLBACK_KIND_UNSPECIFIED = 0;
+  // 用系统自带的屏幕共享（Mac 控制 Mac）。
+  FALLBACK_KIND_MAC_SCREEN_SHARING = 1;
+  // 用一体远控内置的 VNC 查看器（Win 控制 Mac，D-12）。
+  FALLBACK_KIND_BUILTIN_VNC = 2;
+  // 用系统自带的远程桌面连接 mstsc（Win 控制 Win 专业版）。
+  FALLBACK_KIND_MSTSC = 3;
+  // 要另装微软 Windows App（Mac 控制 Win 专业版）。
+  FALLBACK_KIND_NEED_WINDOWS_APP = 4;
+  // 不支持：被控端是 Win 家庭版。
+  FALLBACK_KIND_UNSUPPORTED = 5;
+  // 被控端没开启兜底远程桌面。
+  FALLBACK_KIND_OFF = 6;
+}
+
+message SwitchDisplayRequest {
+  // 请求编号。
+  string request_id = 1;
+  // 要切到的显示器编号。
+  uint32 display_index = 2;
+}
+
+message ClipboardText {
+  // 剪贴板文本，UTF-8，不超过 1 MB；超过时发送方截断并提示。
+  string text = 1;
+  // 发送方的单调递增序号，用来丢弃乱序到达的旧内容、防止两端来回回声。
+  uint64 seq = 2;
+}
+
+// 通用确认。
+message Ack {
+  // 空表示成功；否则是错误码。
+  string code = 1;
+}
