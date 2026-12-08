@@ -49,6 +49,7 @@ service Onedesk {
   // 只有当前控制台会话里、映像路径和签名校验通过的 onedesk 进程收得到事件（design.md「提示条判定规则」）。
   rpc WatchHost(Empty) returns (stream HostEvent);
   // ReportBannerShown 后台模式回报提示条已经显示（单向门 U-4：没回报就不推流）。来源校验同 WatchHost，不合格的回报忽略。
+  // 只认 request_id 等于当前“等提示条”那次请求的回报：同一个人前一次请求的迟到回报不算（第 4 步模型检查 F4）。
   rpc ReportBannerShown(RequestRef) returns (Result);
   // AnswerRequest 电脑前的人点允许 / 拒绝。危险操作（只接受控制台用户）。
   rpc AnswerRequest(AnswerRequestMessage) returns (Result);

@@ -30,7 +30,14 @@ service HostCtl {
   rpc GetServerIdentity(Empty) returns (ServerIdentity);
 
   // Commands 推流进程启动后订阅组网服务的指令：踢掉客户端、切换显示器、提交 PIN。
+  // 这条流断开（组网服务崩溃、重启、被杀）时，推流进程立刻断开所有客户端，并拒绝新开流直到重新订阅上
+  // （第 4 步模型检查 F2：否则组网服务重启后会留下一路没人管、没有提示条的画面）。
   rpc Commands(Empty) returns (stream HostCommand);
+
+  // Kicked 推流进程把 kick 指令里的客户端真正断开（会话、音视频流都停了）之后调用。
+  // 组网服务收到它才收起提示条、放下一个请求；5 秒没收到就重启推流进程（第 4 步模型检查 F1：
+  // 否则会出现“画面还在推，提示条已收”，以及上一路没断、下一路已经开始的两路画面）。
+  rpc Kicked(KickedRequest) returns (Empty);
 }
 
 message AuthorizeStreamRequest {
@@ -81,6 +88,11 @@ message ServerIdentity {
   string key_pem = 2;
   // 推流服务的 uniqueid（serverinfo 里报给客户端）。由组网服务生成并保存，重启不变（实验 E5：Sunshine 不配对就不保存它）。
   string unique_id = 3;
+}
+
+message KickedRequest {
+  // 被断开的客户端证书指纹，和 HostCommand.kick_client_cert_sha256 相同。
+  string client_cert_sha256 = 1;
 }
 
 // 组网服务发给推流进程的指令。

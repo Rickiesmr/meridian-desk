@@ -54,7 +54,8 @@
 - 卡口「原型」2026-12-08 已通过（Q17→D-14 版本号写应用版本，Q18→D-15 提示条顶部居中胶囊）。
 - 第 3 步设计写完（2026-12-08）：design.md、三个 proto、errors.md、数据字典、术语表代码命名、风险登记；无上下文设计评审严重 6 / 一般 13 / 建议 9 全部改进文档。卡口「单向门」2026-12-08 14:11 通过（数据、单向门两阶段；Q19→D-16 刚登录 3 秒补出提示条，Q20→D-17 被非本人控制时禁用跳板）。state.step=4。
 - 实验 E5 本机通过（2026-12-08）：7 条用例全符合设计；设计和 proto 已补：`Allowed` 带被控端推流证书、`ServerIdentity` 带 uniqueid、TLS 校验时未用放行码也放行非开流请求。
-- 接下来：先补 deferred 里的实验 E3、E7、E8、E9 → 第 4 步状态机验证（准入状态图；没装 TLA+ 时手工推演）→ 第 5 步按 K-01 起实现。
+- 第 4 步状态机验证完成（2026-12-08）：没装 TLA+，用 Python 显式状态穷举 `specs/001-一体化远控/verification/admission_model.py`（一条命令 `python specs/001-一体化远控/verification/run_all.py`，约 5 分钟、十几 GB 内存；项目 skill `.claude/skills/admission-model-check/`）。查出 3 个问题已改设计：F1 加“收尾中”状态 + `hostctl.Kicked`；F2 推流进程发现 `Commands` 流断开就断开全部客户端；F4 只认当前 request_id 的提示条回报。并发测试 T-C4-1～4 写进 spec.md。核验台「接口、安全与单向门」阶段因设计改动需重新核验。
+- 接下来：用户重新核验设计阶段 → 补 deferred 里的实验 E3、E8、E9（E7 发布前）→ 第 5 步按 K-01 起实现。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；buf/protoc 检查和代码生成；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -76,14 +77,16 @@
 - 运行 devflow 的 Python 脚本时加环境变量 `PYTHONIOENCODING=utf-8`，否则 Windows 控制台中文乱码。
 - 验收驱动层每个动作必须写 `return pending(...)`（少了 return 干跑时会返回 None）；干跑靠给所有 `assertXxx` 包一层吞掉断言失败，只 patch `fail()` 不够（assertTrue 直接 raise）。
 - Moonlight.exe 要 AntiHooking.dll 放在旁边，否则启动报 0xC0000135（缺 DLL，系统弹框挂住进程）；`tools/build/moonlight.cmd` 已自动复制。Moonlight 是 GUI 程序，`--version` 也会弹框挂住。日志：标准错误被重定向时写到重定向文件，否则写临时目录 `Moonlight-*.log`；便携模式看当前目录有没有 `portable.dat`。
+- 模型检查不要一次跑太大：每人请求 2 次、故障 1 次、消息通道积 2 条时最大一项（重复送达）约 410 万状态；放宽任何一项都可能撑爆内存（试过一次每进程 7 GB）。检查器只存状态的 64 位哈希。
 - 同一台电脑连自己的地址时源地址由系统挑（可能是别的网卡），实验里按推流进程实际看到的地址发放行码；Sunshine 不配对就不保存 uniqueid，每次重启都变。
 - 核验台服务：`python <devflow插件>/tools/docs-build/serve.py --project .`，打开 http://127.0.0.1:8765/ 。
 `/devflow:doctor` 自检（2026-12-07）：必须项全部就绪。缺项与退路：
 - [建议] Trail of Bits 缺 `fp-check`：安装 `/plugin marketplace add trailofbits/skills` 后在 `/plugin` 里装 fp-check。退路：第 7 步安全发现的误报筛查改为人工逐条复核。
-- [可选] 缺 Java + TLA+ 工具：第 4 步状态机验证改用手工推演，并在设计文档写明“未做模型检查”。需要时装 Java 并下载 tla2tools.jar，设置环境变量 `TLA2TOOLS`、`JAVA`。
+- [可选] 没装 TLA+（Java 25 已有）：第 4 步改用 Python 穷举检查器（见第 5 节），效果等同 TLC 的显式状态检查。
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：第 4 步状态机验证：Python 穷举准入状态机（六种故障、约 1240 万状态），改设计 F1 收尾中 + Kicked、F2 指令流断开踢光、F4 只认当前回报；故意改坏能被抓到；补 T-C4-1～4。
 - 2026-12-08：实验 E5 本机通过（免 PIN 推流授权，7 条用例）；补 Allowed 推流证书、ServerIdentity uniqueid；moonlight 构建脚本自动复制 AntiHooking.dll。
 - 2026-12-08：卡口「单向门」通过；Q19、Q20 写回为 D-16、D-17，R-012 补充说明改为刚登录 3 秒内补出提示条。
 - 2026-12-08：第 3 步 3b～3e 设计：design.md、src/protocol 契约、数据字典 5 个文件、术语表代码命名、风险登记；无上下文评审 28 条全部改进；核验台开放数据和单向门两阶段。
@@ -93,4 +96,3 @@
 - 2026-12-08：实验 E6 通过：Sunshine（MSYS2）和 moonlight-qt（MSVC + Qt 6.11.3）在本机编通；装 .NET SDK 9。
 - 2026-12-08：S5 骨架大半：git init、子模块、组网服务骨架、检查脚本 + 违规演示、test_cmd、CI；对比度检查查出浅色 text3 只有 4.49，调到 0.72（4.74）。
 - 2026-12-08：S4 写完 12 份工程规范；代装 Go、Qt 6.11.3，MSYS2 和 VS C++ 安装中；暂做不了的检查记入 deferred。
-- 2026-12-08：卡口「系统层」通过。
