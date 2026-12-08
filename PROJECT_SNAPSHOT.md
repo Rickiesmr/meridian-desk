@@ -62,7 +62,8 @@
 - 实验 E10 已通过（2026-12-09，`experiments/E10/result.md`）：主界面和推流进程都用 Qt 自带的 QtGrpc 连本机通道（`unix://onedesk`、`unix://onedesk-host`，Win 上即命名管道），设计不变；gRPC C++ 在 Win 上连不了命名管道和 AF_UNIX，不用。推流进程新增静态链 MSYS2 `qt6-static` 6.12.1（我们关了托盘，原本不链 Qt；不加 DLL，exe 变大），代码生成器取同版本 `qt6-grpc` 包（`QT_HOST_PATH=/ucrt64`）。
 - K-01 推流授权挂钩（2026-12-09）：组网服务 `src/svc/pairing/` 生成推流服务端身份（RSA 2048 + uniqueid；Win DPAPI 机器范围 `stream-identity.bin`，Mac System 钥匙串），经 `hostctl.GetServerIdentity` 下发，`Allowed` 带证书。推流进程一侧 `src/host/`（QtGrpc hostctl 客户端，自建 QCoreApplication 线程；`onedesk_host.cmake` 编成静态库，Qt 私有链接免得 UNICODE 定义漏进 Sunshine）。Sunshine 补丁 `host-authorize-hook`（70da08e）。`tools/build/sunshine.sh` 已带上挂钩。冒烟：`python -X utf8 src/host/test/smoke.py`（hostctl 客户端）、`src/host/test/sunshine_smoke.py`（打补丁的 Sunshine，5 项全过）。
 - 上游私有仓库（2026-12-09 用户确认建）：`Rickiesmr/onedesk-sunshine`、`onedesk-moonlight-qt`、`onedesk-tailscale`（私有，不用派生——公开仓库的派生只能公开），各存基线标签 + `onedesk` 分支。Sunshine、moonlight-qt 子模块已指向它们的 `onedesk` 分支（本机已拉完整历史）；tailscale 子模块还指官方（没补丁，CI 要拉它，换前得给 CI 配读私有仓库的令牌）。补丁另导出在 `upstream/patches/`。moonlight 补丁 `client-skip-pin`（51d32456）：开流带 `onedesk_grant`，编译通过。
-- 接下来：K-01 剩主界面（`src/ui/`：用组网服务给的地址和证书建 NvComputer、带放行码开流；设备页、串流窗口、后台模式提示条），最后 Win 控制 Mac 真机实测写 evidence.md；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
+- 主界面（K-01 最薄版本，2026-12-09）：`src/app/`（C++ 视图模型：`ipc/ipcclient` 本机接口客户端、`DevicesModel`、`SessionModel` 放行后建 moonlight 的 NvComputer 带放行码开流、`AgentModel`）+ `src/ui/`（QML：`Theme.qml` 由 `tools/gen_theme.py` 从 tokens.json 生成，`base/OdButton`、`OdStatus`，`devices/`，`pages/DevicesPage`，`host/ControlBanner`、`AgentRoot`）。经 moonlight 补丁 `ui-home` 挂进：`app.pro` 在 `ONEDESK_UI_PRI` 有值时 include `src/ui/onedesk.pri`（qmake 时用 protoc + qtprotobufgen/qtgrpcgen 生成本机接口代码）；`Moonlight.exe --agent` 是后台模式。本机试界面：`python tools/dev/fake_pair.py` 起假组网两台电脑，按它打印的地址设 `ONEDESK_IPC` 再启动（evidence.md）。
+- 接下来：K-01 剩 Win 控制 Mac 真机出画面（evidence.md 最后一节的步骤），用户在电脑前时做；之后 K-02 起按任务清单。E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -86,6 +87,8 @@
 - Moonlight.exe 要 AntiHooking.dll 放在旁边，否则启动报 0xC0000135（缺 DLL，系统弹框挂住进程）；`tools/build/moonlight.cmd` 已自动复制。Moonlight 是 GUI 程序，`--version` 也会弹框挂住。日志：标准错误被重定向时写到重定向文件，否则写临时目录 `Moonlight-*.log`；便携模式看当前目录有没有 `portable.dat`。
 - 模型检查不要一次跑太大：每人请求 2 次、故障 1 次、消息通道积 2 条时最大一项（重复送达）约 410 万状态；放宽任何一项都可能撑爆内存（试过一次每进程 7 GB）。检查器只存状态的 64 位哈希。
 - 同一台电脑连自己的地址时源地址由系统挑（可能是别的网卡），实验里按推流进程实际看到的地址发放行码；Sunshine 不配对就不保存 uniqueid，每次重启都变。
+- 主界面（qmake）的坑：改了 qmake 参数或宏要 `qmake -r`（`moonlight.cmd` 已加），而且 nmake 不会因宏变了重编旧 .obj，要碰一下源文件；QML 令牌名不能是 on+大写（会当成信号处理器，读出来为空，`gen_theme.py` 已自动改名）；顶层 `Window` 不能嵌在没有窗口的 Item 里（会一直等父窗口，永远不显示）；ListView 委托里别在组件上重复声明同名 required 属性（会遮住组件自己的属性）。
+- 屏幕锁着时截不到屏：用 PrintWindow 抓窗口、UI Automation 按按钮（OdButton 已接 `Accessible.onPressAction`）。
 - 核验台服务：`python <devflow插件>/tools/docs-build/serve.py --project .`，打开 http://127.0.0.1:8765/ 。
 `/devflow:doctor` 自检（2026-12-07）：必须项全部就绪。缺项与退路：
 - [建议] Trail of Bits 缺 `fp-check`：安装 `/plugin marketplace add trailofbits/skills` 后在 `/plugin` 里装 fp-check。退路：第 7 步安全发现的误报筛查改为人工逐条复核。
@@ -93,6 +96,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：K-01 主界面设备页、连接流程、后台模式提示条（moonlight 补丁 ui-home）；组网服务补上 ipc Cancel、Disconnect；单机假组网实测到放行。
 - 2026-12-09：建三个上游私有仓库，子模块改指；moonlight 补丁 client-skip-pin。
 - 2026-12-09：K-01 推流服务端身份（pairing）、推流进程 hostctl 客户端（src/host）、Sunshine 补丁 host-authorize-hook，冒烟通过。
 - 2026-12-09：实验 E10：C++ 两端用 QtGrpc 连本机通道（命名管道 / Unix 套接字），设计不变。
@@ -102,8 +106,3 @@
 - 2026-12-08：第 5 步开工：准入状态机 Go 实现和单元测试；一致性检查后补状态图、Ended 错误码、任务依赖（E8、E9、T-C4）、默认画质、术语别名；状态机补 3 处漏洞并同步模型。
 - 2026-12-08：装 buf 1.76.0、protoc 36.2、Go 生成插件；契约补 80 处注释，buf lint 通过；生成 Go 代码；`tools/proto.py` 接进 test.py 和 CI。
 - 2026-12-08：第 4 步状态机验证：Python 穷举准入状态机（六种故障、约 1240 万状态），改设计 F1 收尾中 + Kicked、F2 指令流断开踢光、F4 只认当前回报；故意改坏能被抓到；补 T-C4-1～4。
-- 2026-12-08：实验 E5 本机通过（免 PIN 推流授权，7 条用例）；补 Allowed 推流证书、ServerIdentity uniqueid；moonlight 构建脚本自动复制 AntiHooking.dll。
-- 2026-12-08：卡口「单向门」通过；Q19、Q20 写回为 D-16、D-17，R-012 补充说明改为刚登录 3 秒内补出提示条。
-- 2026-12-08：第 3 步 3b～3e 设计：design.md、src/protocol 契约、数据字典 5 个文件、术语表代码命名、风险登记；无上下文评审 28 条全部改进；核验台开放数据和单向门两阶段。
-- 2026-12-08：3a 可点击原型（风格 A）：设备列表 + 检查器、远程控制窗口、本机设置、分享管理、首次向导、被控提示条、允许弹窗、通知；浏览器脚本逐条点过；核验台开放 UI、功能两阶段。
-- 2026-12-08：第 2 步完成：验收测试 54 条 + 运行器（全红、干跑、禁 try）、守护策略单测改字面边界（变异验证会红）、测试计划和追溯表更新；测试锁定。
