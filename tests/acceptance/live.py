@@ -178,6 +178,12 @@ class Live:
         self.banner: dict | None = None
         self.asks: list = []
         self.kicked: list[str] = []
+        self.attempts: list = []  # 连到这台电脑的控制端连接尝试（driver.Attempt），断开时核对控制端看到的结果
+        self.streaming: dict[str, str] = {}  # 推流进程正在推的画面：证书指纹 → 控制端电脑名
+        self.held_kicks: list[str] | None = None  # 不为 None 时踢人指令攒着不执行（T-C4-1）
+        self.held_reports: list[dict] | None = None  # 不为 None 时提示条回报攒着不发（T-C4-3）
+        self.host_rid = None  # 推流进程订阅 Commands 的那条流
+        self.agent_rid = None  # 后台模式订阅 WatchHost 的那条流
         self._boot()
         if os_name == "win":
             self.start_host()
@@ -198,14 +204,14 @@ class Live:
 
     def start_host(self):
         """推流进程起来：订阅指令，Mac 上回报权限。Win 推流进程开机就在（登录界面也在），Mac 的是用户 LaunchAgent，登录后才起。"""
-        self.proxy.watch(self.hostctl, HOST + "Commands", {}, self._on_command)
+        self.host_rid = self.proxy.watch(self.hostctl, HOST + "Commands", {}, self._on_command, self._on_commands_end)
         self.report_permissions()
 
     def start_session(self):
         """有人登录到屏幕前：后台模式起来（开机登录后常驻）；Mac 推流进程也随登录起来。"""
         if self.os == "mac":
             self.start_host()
-        self.proxy.watch(self.ipc, IPC + "WatchHost", {}, self._on_host)
+        self.agent_rid = self.proxy.watch(self.ipc, IPC + "WatchHost", {}, self._on_host)
 
     def report_permissions(self):
         if self.os == "mac":
@@ -251,14 +257,20 @@ class Live:
             self.devices_at = time.monotonic()
             self.lock.notify_all()
 
-    # 后台模式：显示提示条后立刻回报（最薄的提示条，K-01）；记下允许弹窗队列
+    # 后台模式：每次收到 show_banner 都在“画好”后带着 request_id、show_seq 回报（ipc.proto），要不要这次回报由组网服务定；
+    # 记下允许弹窗队列
     def _on_host(self, m):
         if m.get("show_banner"):
             b = m["show_banner"]
             with self.lock:
                 self.banner = b
                 self.lock.notify_all()
-            self.proxy.watch(self.ipc, IPC + "ReportBannerShown", {"request_id": b["request_id"]}, lambda _: None)
+            report = {"request_id": b["request_id"], "show_seq": b.get("show_seq", 0)}
+            with self.lock:
+                if self.held_reports is not None:
+                    self.held_reports.append(report)
+                    return
+            self.proxy.watch(self.ipc, IPC + "ReportBannerShown", report, lambda _: None)
         elif "hide_banner_reason" in m:  # 未设置的 oneof 成员 protojson 不输出
             with self.lock:
                 if self.banner and self.banner["request_id"] == m["hide_banner_reason"]:
@@ -269,13 +281,108 @@ class Live:
                 self.asks = (m["ask_queue"] or {}).get("asks") or []
                 self.lock.notify_all()
 
-    # 推流进程：踢人指令照做并回报 Kicked
+    # 推流进程：踢人指令照做（画面停）并回报 Kicked；指令流断了就断开全部客户端（F2，真代码在 src/host，冒烟 src/host/test/smoke.py）
     def _on_command(self, m):
         fp = m.get("kick_client_cert_sha256")
         if fp:
             with self.lock:
                 self.kicked.append(fp)
+                if self.held_kicks is not None:
+                    self.held_kicks.append(fp)
+                    self.lock.notify_all()
+                    return
+                self.streaming.pop(fp, None)
+                self.lock.notify_all()
             self.proxy.watch(self.hostctl, HOST + "Kicked", {"client_cert_sha256": fp}, lambda _: None)
+
+    def _on_commands_end(self, _err):
+        with self.lock:
+            self.streaming.clear()
+            self.lock.notify_all()
+
+    def stream_started(self, fp: str, who: str):
+        with self.lock:
+            self.streaming[fp] = who
+
+    def streams(self) -> list[str]:
+        with self.lock:
+            return sorted(self.streaming.values())
+
+    def press_disconnect(self):
+        r = self.proxy.call(self.ipc, IPC + "EndHostedSession")
+        assert not r.get("code"), f"EndHostedSession 回了 {r}"
+
+    def hold_kicked(self, on: bool):
+        with self.lock:
+            if on:
+                self.held_kicks = []
+                return
+            held, self.held_kicks = self.held_kicks or [], None
+            for fp in held:
+                self.streaming.pop(fp, None)
+        for fp in held:
+            self.proxy.call(self.hostctl, HOST + "Kicked", {"client_cert_sha256": fp})
+        if held:
+            self.wait(lambda: self.banner is None, 5)  # 组网服务收到“已踢掉”才收提示条
+
+    def hold_reports(self, on: bool, deliver: int | None = None):
+        with self.lock:
+            if on:
+                self.held_reports = []
+                return
+            queued = self.held_reports or []
+            if deliver is None:
+                held, self.held_reports = queued, None
+            else:
+                held, self.held_reports = queued[:deliver], queued[deliver:]
+        for r in held:
+            self.proxy.call(self.ipc, IPC + "ReportBannerShown", r)
+        if self.held_reports is not None:
+            time.sleep(0.3)  # 还有攒着的：不会都有结果，给组网服务处理完发出的这几条留点时间
+            return
+        # 等连到这台电脑、还没结果的连接尝试都有了结果（放行后开流在另一个线程里）
+        deadline = time.monotonic() + 10
+        while any(a._decided is not None and not a._decided.is_set() for a in self.attempts):
+            if time.monotonic() > deadline:
+                break
+            time.sleep(0.02)
+
+    def restart_agent(self):
+        """后台模式退出：WatchHost 流断开（组网服务据此判定提示条没了），提示条随进程消失；随即再订阅。"""
+        self.proxy.cancel(self.agent_rid)
+        with self.lock:
+            self.banner = None
+        time.sleep(0.3)  # 让组网服务先处理完断开，再看到新订阅
+        self.agent_rid = self.proxy.watch(self.ipc, IPC + "WatchHost", {}, self._on_host)
+
+    def crash_service(self):
+        """组网服务崩溃后被系统拉起：屏幕前的人、后台模式、推流进程都还在，重新连上来。"""
+        self.net.update(lambda: (setattr(self.node, "online", False), self.node.listen.clear()))
+        self.svc.kill()
+        self.svc.wait(10)
+        self.net.wait_acked([n.token for n in self.net.nodes.values() if n.listen])
+        self.wait(lambda: not self.streaming, 5)  # 推流进程发现指令流断了，断开全部客户端（F2）
+        self._boot()
+        if self.os == "win":
+            self.start_host()
+        self.start_session()
+
+    def banner_disconnect(self, timeout: float = 10) -> float:
+        """后台模式：电脑前的人点提示条上的“断开”（ipc.EndHostedSession）。返回推流进程收到踢人指令（画面停止）用了几秒；
+        再等提示条收起、控制端的连接尝试都看到“已断开”，用例接着读这些时不会读到半截。"""
+        with self.lock:
+            before = len(self.kicked)
+        t0 = time.monotonic()
+        self.press_disconnect()
+        assert self.wait(lambda: len(self.kicked) > before, timeout), "点断开后推流进程没收到踢人指令"
+        stopped = time.monotonic() - t0
+        # 控制端的“已断开”由另一条流送达，不经这台电脑的锁通知，所以轮询
+        deadline = time.monotonic() + timeout
+        while not (self.banner is None and all(not a.connected and a._state.startswith("已断开")
+                                               for a in self.attempts if a.session)):
+            assert time.monotonic() < deadline, "点断开后提示条没收起，或控制端没看到会话结束"
+            time.sleep(0.02)
+        return stopped
 
     def wait(self, cond, timeout: float = 10) -> bool:
         with self.lock:

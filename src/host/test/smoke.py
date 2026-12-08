@@ -58,14 +58,18 @@ def main() -> int:
     env = dict(os.environ, ONEDESK_HOSTCTL="http://" + addr, PATH=str(MSYS / "ucrt64" / "bin") + os.pathsep + os.environ["PATH"])
     smoke = subprocess.Popen([str(OUT / "hostctl_smoke.exe")], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-    ok = False
+    ok, killed_at, lost_in = False, None, None
     try:
         for line in smoke.stdout:
             print("  " + line.rstrip())
             if line.startswith("WAIT_LOST"):
                 svc.kill()  # 模拟组网服务崩溃
+                killed_at = time.monotonic()
+            if line.startswith("LOST") and killed_at is not None:
+                lost_in = time.monotonic() - killed_at
+                print(f"  组网服务退出后 {lost_in:.3f} 秒推流进程断开全部客户端（T-C4-2 要求 1 秒内）")
             if line.startswith("DONE"):
-                ok = True
+                ok = lost_in is not None and lost_in <= 1.0
         smoke.wait(30)
     finally:
         if svc.poll() is None:

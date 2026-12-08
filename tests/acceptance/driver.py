@@ -97,6 +97,12 @@ class Session:
     def disconnect(self):
         return pending("控制端断开会话")
 
+    def reconnect(self) -> bool:
+        """串流窗口断线后不带放行码重新开流（同一证书、同一组网地址），返回被控端推流进程放没放行。"""
+        if self._attempt is None or self._attempt._relaunch is None:
+            return pending("重新开流")
+        return self._attempt._relaunch()
+
 
 @dataclass
 class Attempt:
@@ -107,6 +113,8 @@ class Attempt:
     session: Session | None = None
     asked_for: list[str] = field(default_factory=list)  # 控制端被要求做的事：“输入 PIN”“打开浏览器”；同账号应为空
     _state: str = ""
+    _relaunch: object = None   # 驱动用：不带放行码再开一次流
+    _decided: object = None    # 驱动用：threading.Event，有了结果（放行并开流、被拒、结束）时置位
 
 
 @dataclass
@@ -179,9 +187,9 @@ class Computer:
 
     def reboot(self):
         """重启，停在登录界面（Mac 开了 FileVault 时停在解锁界面）。"""
-        # Win 停在登录界面要组网服务判定“登录界面例外”（K-05，design.md「提示条判定规则」），假系统还表达不了“在登录界面”；
-        # FileVault 的 Mac 重启后整机离线，要列表的离线行（K-02）。这两种到对应切片再接。
-        if self.live is None or self.os == "win" or self.traits.get("filevault"):
+        # Win 停在登录界面：组网服务按系统状态判定“登录界面例外”，不等提示条（K-05，design.md「提示条判定规则」）。
+        # FileVault 的 Mac 重启后整机离线，要列表的离线行（K-02），到那个切片再接。
+        if self.live is None or self.traits.get("filevault"):
             return pending("重启电脑")
         self.live.reboot()
 
@@ -256,7 +264,47 @@ class Computer:
 
     def banner_disconnect(self) -> float:
         """在提示条上点“断开”，返回控制端画面停止更新用了几秒。"""
-        return pending("从提示条断开")
+        if self.live is None:
+            return pending("从提示条断开")
+        return self.live.banner_disconnect()  # 断开时不推进假时钟，实际耗时就是全部
+
+    # 并发测试用（spec.md「第 5 步补的测试」T-C4-*；被控端的推流进程、后台模式由驱动扮演，这几个动作改变它们的时序）
+    def press_banner_disconnect(self):
+        """在提示条上点“断开”，不等结果（并发测试要在收尾途中插别的事）。"""
+        if self.live is None:
+            return pending("点提示条上的断开")
+        self.live.press_disconnect()
+
+    def hold_kicked(self, on: bool = True):
+        """推流进程收到踢人指令后先不断开、不回报“已踢掉”，直到 hold_kicked(False)（模拟回报迟到，T-C4-1）。"""
+        if self.live is None:
+            return pending("让推流进程的回报迟到")
+        self.live.hold_kicked(on)
+
+    def streams(self) -> list[str]:
+        """推流进程此刻在给哪些控制端推画面（控制端电脑名）。"""
+        if self.live is None:
+            return pending("读推流进程里的画面")
+        return self.live.streams()
+
+    def crash_service(self):
+        """组网服务进程崩溃，系统随即把它重新拉起（T-C4-2）。"""
+        if self.live is None:
+            return pending("让组网服务崩溃")
+        self.live.crash_service()
+
+    def hold_banner_reports(self, on: bool = True, deliver: int | None = None):
+        """后台模式画好提示条后先不回报（模拟回报迟到，T-C4-3）。hold_banner_reports(False) 按先后发出攒着的回报：
+        deliver 为 None 时全部发出、不再攒；是数字时只发最早的这么多条，其余接着攒。"""
+        if self.live is None:
+            return pending("让提示条回报迟到")
+        self.live.hold_reports(on, deliver)
+
+    def restart_agent(self):
+        """后台模式退出（提示条随之消失）后马上重新起来。"""
+        if self.live is None:
+            return pending("后台模式退出再起来")
+        self.live.restart_agent()
 
     def clipboard(self) -> str:
         return pending("读本机剪贴板")
@@ -441,11 +489,14 @@ def _connect(me: Computer, target: Computer) -> Attempt:
     """控制端主界面点连接：ipc.Connect；拿到放行码后由“串流窗口”带放行码向被控端推流进程开流
     （被控端推流进程由驱动扮演，调被控端的 hostctl.AuthorizeStream，和推流补丁 host-authorize-hook 走同一个接口）。"""
     a, mine, lv = Attempt(connected=False), me.live, target.live
+    with lv.lock:
+        lv.attempts.append(a)  # 被控端点“断开”时，驱动要等到控制端这边也看到会话结束
     device = next((d["id"] for d in mine.settled_devices() if d["name"] == target.name and not d.get("is_self")), None)
     if device is None:
         a.message = "列表里没有这台电脑"
         return a
     t0, decided = time.monotonic(), threading.Event()
+    a._decided = decided
 
     def on_msg(m):
         if "waiting_seconds_left" in m:
@@ -469,10 +520,24 @@ def _connect(me: Computer, target: Computer) -> Attempt:
             a.connected, a.message, a._state = True, "", "已连接"
             a.seconds_to_first_frame = time.monotonic() - t0 + me.fleet._elapsed(t0)
             a.session = Session(a)
+            lv.stream_started(mine.cert_fp, me.name)
         else:
             a.message = live.code_text(r.get("code", ""))
         decided.set()
 
+    def relaunch() -> bool:
+        r = lv.proxy.call(lv.hostctl, live.HOST + "AuthorizeStream", {
+            "client_cert_sha256": mine.cert_fp, "client_address": mine.node.addr, "is_launch": True})
+        if r.get("allowed"):
+            lv.stream_started(mine.cert_fp, me.name)
+        return bool(r.get("allowed"))
+
+    a._relaunch = relaunch
     mine.proxy.watch(mine.ipc, live.IPC + "Connect", {"device_id": device, "stream_client_cert_sha256": mine.cert_fp}, on_msg)
-    decided.wait(15)
+    # 被控端的提示条回报被攒着（并发测试）时不会马上有结果：提示条一显示就把活的 Attempt 交给用例
+    deadline = time.monotonic() + 15
+    while not decided.wait(0.05) and time.monotonic() < deadline:
+        with lv.lock:
+            if lv.held_reports and lv.banner and lv.banner.get("from_device") == me.name:
+                break
     return a

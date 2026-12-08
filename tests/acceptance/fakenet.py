@@ -40,6 +40,7 @@ class Node:
     listen: dict[int, int] = field(default_factory=dict)  # 组网端口 → 本机回环端口
     shared_to: set[str] = field(default_factory=set)       # 分享给了谁且对方已接受
     console_user: bool = True   # 屏幕前有人登录（重启后为假，直到 log_in）
+    locked: bool = False        # 锁屏（R-012 例外）
     filevault: bool = False
     on_power: bool = True
     awake: bool = False         # 组网服务有没有声明防睡眠（它自己回报，驱动不设）
@@ -131,7 +132,7 @@ class FakeNet:
             return {"id": o.id, "name": o.name, "user_id": o.user_id(), "user_name": o.owner, "addr": o.addr,
                     "os": o.os, "online": o.online, "shared": o.owner != n.owner}
         return {"version": self.version, "now": self.now, "logged_in": n.logged_in,
-                "system": {"console_user": n.console_user, "filevault": n.filevault, "on_power": n.on_power},
+                "system": {"console_user": n.console_user, "locked": n.locked, "filevault": n.filevault, "on_power": n.on_power},
                 "login_name": f"{n.owner}@example.com" if n.logged_in else "",
                 "self": node(n) if n.logged_in else {},
                 "peers": [node(o) for o in self.nodes.values() if self.visible(n, o)]}
@@ -233,9 +234,14 @@ class _RouterHandler(socketserver.StreamRequestHandler):
             self.wfile.write(b"ERR refused\n")
             return
         out.settimeout(None)
-        out.sendall(f"FROM {src.addr}\n".encode())
-        self.wfile.write(b"OK\n")
-        self.wfile.flush()
+        try:
+            out.sendall(f"FROM {src.addr}\n".encode())
+            self.wfile.write(b"OK\n")
+            self.wfile.flush()
+        except OSError:
+            # 两头有一头刚被测试杀掉（T-C4-2 杀组网服务）：这条转发没用了，安静收掉，不往测试输出里打堆栈
+            out.close()
+            return
         _splice(self.connection, out, self.rfile)
 
 
