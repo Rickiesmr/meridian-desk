@@ -1,5 +1,6 @@
 // 设备页（design.md 3b DevicesPage；R-002、R-004、R-005）：同账号和分享给我的设备列表，点连接直接出画面（不输 PIN）。
 // 放在 moonlight 主窗口的 StackView 里当首页；拿到放行后把 moonlight 的 StreamSegue 推上去出画面，关窗后回到这里。
+// 还没登录组网时自动推出首次向导（R-002）；右上角“本机设置”进设置页（R-003、R-016）。
 import QtQuick
 import QtQuick.Controls
 import onedesk.theme
@@ -17,6 +18,18 @@ Item {
     property string connectingDevice
 
     DevicesModel { id: devices }
+
+    WizardModel {
+        id: account
+        // 读到“没登录”就走向导；只推一次，向导里点“打开设备列表”回来后不再推
+        property bool shown: false
+        onChanged: {
+            if (known && !loggedIn && !shown && page.StackView.status === StackView.Active) {
+                shown = true
+                page.StackView.view.push("qrc:/onedesk/pages/WizardPage.qml")
+            }
+        }
+    }
 
     Connections {
         target: SessionModel
@@ -42,6 +55,14 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.margins: Theme.space6
+    }
+
+    OdButton {
+        text: qsTr("本机设置")
+        anchors.right: parent.right
+        anchors.verticalCenter: title.verticalCenter
+        anchors.rightMargin: Theme.space6
+        onClicked: page.StackView.view.push("qrc:/onedesk/pages/HostSettingsPage.qml")
     }
 
     ListView {

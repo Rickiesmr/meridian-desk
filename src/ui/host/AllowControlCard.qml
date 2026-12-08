@@ -1,0 +1,70 @@
+// 首次向导“允许被控”一步的卡片（design.md 3b PermissionList、WizardSteps；R-003）：开关 + 状态一句话 + 权限清单。
+// 和本机设置页同一个 HostModel、同一个 PermissionList，状态文案照原型「首次向导」第 3 步。
+import QtQuick
+import onedesk.theme
+import onedesk.app
+import "../base"
+
+Rectangle {
+    id: card
+
+    /// 允许被控和权限
+    required property HostModel host
+
+    height: allowCol.implicitHeight + Theme.space4 * 2
+    radius: Theme.radiusGroup
+    color: Theme.card
+    border.width: 1
+    border.color: Theme.hairline
+
+    Column {
+        id: allowCol
+        anchors.fill: parent
+        anchors.margins: Theme.space4
+        spacing: Theme.space3
+
+        Item {
+            width: parent.width
+            implicitHeight: Math.max(allowTexts.implicitHeight, allowSw.implicitHeight)
+            Column {
+                id: allowTexts
+                anchors.left: parent.left
+                anchors.right: allowSw.left
+                anchors.rightMargin: Theme.space4
+                spacing: Theme.space1 / 2
+                Text {
+                    text: qsTr("允许被控")
+                    color: Theme.text1
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Theme.weightMedium
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontFootnote
+                    color: !card.host.allowControl ? Theme.text2 : card.host.permissionsOk ? Theme.green : Theme.orange
+                    text: !card.host.allowControl ? qsTr("关着：这台电脑只用来控制别人")
+                        : card.host.permissionsOk ? qsTr("状态：可被控") : qsTr("状态：缺少权限，把下面的都授权")
+                }
+            }
+            OdSwitch {
+                id: allowSw
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                checked: card.host.allowControl
+                enabled: card.host.loaded
+                accessibleName: qsTr("允许被控")
+                onToggled: (on) => card.host.setAllowControl(on)
+            }
+        }
+
+        PermissionList {
+            width: parent.width
+            visible: card.host.allowControl
+            items: card.host.permissions
+            onGrantRequested: (name) => card.host.grant(name)
+        }
+    }
+}

@@ -4,10 +4,17 @@
         <file>Theme.qml</file>
         <file>base/OdButton.qml</file>
         <file>base/OdStatus.qml</file>
+        <file>base/OdSwitch.qml</file>
+        <file>base/OdCallout.qml</file>
         <file>devices/DeviceRow.qml</file>
         <file>devices/RequestWaitCard.qml</file>
         <file>pages/DevicesPage.qml</file>
+        <file>pages/HostSettingsPage.qml</file>
+        <file>pages/WizardPage.qml</file>
         <file>host/ControlBanner.qml</file>
         <file>host/AgentRoot.qml</file>
+        <file>host/PermissionList.qml</file>
+        <file>wizard/WizardSteps.qml</file>
+        <file>host/AllowControlCard.qml</file>
     </qresource>
 </RCC>

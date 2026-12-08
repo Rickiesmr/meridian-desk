@@ -7,7 +7,9 @@
 
 #include "agent/agentmodel.h"
 #include "devices/devicesmodel.h"
+#include "host/hostmodel.h"
 #include "session/sessionmodel.h"
+#include "wizard/wizardmodel.h"
 
 namespace onedesk::ui {
 
@@ -15,6 +17,8 @@ namespace onedesk::ui {
     qmlRegisterSingletonType(QUrl("qrc:/onedesk/Theme.qml"), "onedesk.theme", 1, 0, "Theme");
     qmlRegisterType<app::DevicesModel>("onedesk.app", 1, 0, "DevicesModel");
     qmlRegisterType<app::AgentModel>("onedesk.app", 1, 0, "AgentModel");
+    qmlRegisterType<app::HostModel>("onedesk.app", 1, 0, "HostModel");
+    qmlRegisterType<app::WizardModel>("onedesk.app", 1, 0, "WizardModel");
     // 一个进程只有一次连接、一个串流窗口，所以连接状态是单例
     qmlRegisterSingletonInstance("onedesk.app", 1, 0, "SessionModel", new app::SessionModel(QCoreApplication::instance()));
   }

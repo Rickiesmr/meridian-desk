@@ -37,6 +37,8 @@ HEADERS += \
     $$ONEDESK_ROOT/src/app/devices/devicesmodel.h \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.h \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.h \
+    $$ONEDESK_ROOT/src/app/host/hostmodel.h \
+    $$ONEDESK_ROOT/src/app/wizard/wizardmodel.h \
     $$ONEDESK_ROOT/src/app/onedeskui.h
 
 SOURCES += \
@@ -47,6 +49,8 @@ SOURCES += \
     $$ONEDESK_ROOT/src/app/devices/devicesmodel.cpp \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.cpp \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.cpp \
+    $$ONEDESK_ROOT/src/app/host/hostmodel.cpp \
+    $$ONEDESK_ROOT/src/app/wizard/wizardmodel.cpp \
     $$ONEDESK_ROOT/src/app/onedeskui.cpp
 
 RESOURCES += $$PWD/onedesk.qrc

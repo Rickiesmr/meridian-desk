@@ -115,10 +115,11 @@ flowchart TD
 | `ShareList` | `share/` | `shares: list<ShareItem>` | 无 | `ShareModel` | `alwaysAllowToggled(id, bool)`、`revokeRequested(id)` |
 | `HistoryTable` | `share/` | `rows: list<HistoryItem>` | 无 | `ShareModel.history` | 无 |
 | `PermissionList` | `host/` | `items: list<Permission>`（名字、已授权、说明） | 无 | `HostModel.permissions` | `grantRequested(name)` |
+| `AllowControlCard` | `host/` | `host: HostModel` | 无 | `HostModel` | 无（直接调 `setAllowControl`、`grant`）；首次向导第 2 步用，K-03 实现时加 |
 | `PairingPinBox` | `host/` | `paired: list<PairedPhone>` | 输入内容、出错提示 | `HostModel` | `pinSubmitted(string)`、`unpairRequested(id)` |
 | `ControlBanner` | `host/`（后台模式） | `controller: string`（控制者显示名）、`fromDevice: string`、`since: datetime` | 计时 | `AgentModel.session` | `disconnectRequested()` |
 | `AllowPrompt` | `host/`（后台模式） | `request: Ask`（`ipc.proto`）、`queued: list<string>`、`secondsLeft: int` | “总是允许此人”勾选 | `AgentModel.asking` | `answered(requestId, allow: bool, always: bool)` |
-| `WizardSteps` | `wizard/` | `step: int`、`officialClientRunning: bool`、`loginState: enum{idle, waiting, failed, ok}` | 无 | `WizardModel` | `next()`、`back()`、`loginRequested()`、`skipAllowControl()` |
+| `WizardSteps` | `wizard/` | `step: int`、`account: WizardModel`、`host: HostModel`；第 2 步的允许被控卡片由页面放进默认属性（业务组件不跨模块引用，K-03 实现时定） | 无 | `WizardModel`、`HostModel` | `next()`、`back()`、`skipAllowControl()`（登录、再打开浏览器直接调 `WizardModel`） |
 
 ### 视图模型（`src/app/<模块>/`，C++，只经 `src/app/ipc/` 调组网服务）
 
@@ -296,6 +297,8 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 **远程重启和兜底（R-009、R-010）**：`peer.RemoteRestart` 和 `peer.FallbackPlan` 只接受和被控端同一用户编号的请求，否则回 `PERMISSION_DENIED`（界面显示“无权操作”）。`FallbackPlan` 返回矩阵结果（能连 + 组网地址 + 用哪个程序 / 要装 Windows App + 链接 / 不支持 / 未开启），控制端按结果调起系统程序或内置 VNC 查看器。
 
 **剪贴板和显示器（D-13）**：会话中两端主界面监听本机剪贴板的文本变化，经各自组网服务用 `peer.PushClipboard` 发给对端（只在会话中、只文本、≤ 1 MB，截断在 UTF-8 字符边界上）。接收方只认会话的另一端：被控端只收当前控制端（WhoIs 节点）的，控制端只收自己正在控制的那台的，其余回 `NOT_IN_SESSION`。被控端把内容只发给**当前控制台会话**里的后台模式写入剪贴板；控制端经 `ipc.Connect` 流里的 `clipboard` 交给发起这次会话的主界面写入。超过 1 MB 时发送方截断、带 `truncated`，接收方照常写入，发送方界面提示“只同步了前 1 MB”。显示器：切换只有一种机制——控制端组网服务为每次切换生成自己的编号，调 `peer.SwitchDisplay(切换编号, 显示器, 会话编号)`；被控端准入状态机记下会话的“当前显示器”，再经 `hostctl` 的 `switch_display_index` 让推流进程换采集的显示器（补丁 `host-switch-display`），不重开流。之后因重连、调画质重开流时，`AuthorizeStream` 回的是记下的当前显示器，不会切回原来那块。
+
+**允许被控、权限和等待登录（R-003、R-011、R-016；K-03 实现时补）**：`guard/` 把系统相关的部分藏在 `guard.System` 接口后面（控制台用户、FileVault、是否接着电源、防睡眠、防火墙规则、系统变化通知），规则是纯函数：要防睡眠 = 允许被控 且 「接着电源时不睡眠」开着 且 接着电源；权限清单 Mac 是屏幕录制、辅助功能，Win 是防火墙；Mac 没有控制台用户时状态是“等待本机登录”。Mac 的屏幕录制、辅助功能是按进程授权的（TCC），组网服务以 root 运行查不到推流进程的授权，所以由推流进程用新增的 `hostctl.ReportPermissions` 回报，组网服务记下后推给主界面和其他电脑；Win 的防火墙由组网服务自己加三条只放行 `100.64.0.0/10` 的规则（设备间协议 TCP 47910、推流 TCP 47984/47989/48010、推流 UDP 47998/47999/48000/48002），每 60 秒复查，失败时显示“去授权”，点了就重新提交设置再加一次。系统变化（登录、拔电源、授权）到了就重算一遍并推送状态和设备列表，所以授权后不用重启软件（T-R003-2；真机上推流进程授权后要不要重启看实验 E9）。请求控制时先看本机是否就绪：等待登录回 `WAITING_LOGIN`、缺权限回 `MISSING_PERMISSION`，这一步在准入状态机之外，不改第 4 步的模型。设备列表的状态标签优先级：等待本机登录 > 未开放控制 > 缺少权限 > 被控中；本机一行：未开放控制 > 缺少权限 > 可被控。开机自启：Win 注册成系统服务（失败后 5 秒重启，最多 3 次），后台模式写进 HKLM Run；Mac 是 LaunchDaemon `com.onedesk.svc` 加 Aqua LaunchAgent `com.onedesk.agent`；由 `onedesk-svc install / uninstall` 做，安装包（K-12）调用。
 
 **断网重连（R-018）**：串流窗口检测到画面中断就进入“正在重连”，最多 60 秒内反复重连推流。组网地址（100.x）不随 Wi-Fi、热点变化，所以（证书指纹，组网地址）不变，宽限期内或推流进程还没发现断线时重连都直接放行（第 5 条），不重新弹窗、不让别人插进来；超过 60 秒结束会话，控制端显示原因。
 
@@ -562,8 +565,8 @@ flowchart LR
 | 编号 | 切片（用户能做成什么） | 涉及的层 | 对应需求 | 要变绿的测试 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
 | K-01 | 曳光弹：同账号的 Win 电脑在列表里看到 Mac 并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式；验收驱动层支架（假组网 `fakenet`、假时钟、`fakehost`、驱动扮演主界面，见「验收驱动层架构」） | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中：组网服务测试构建 + 假组网 + 驱动层已打通，T-R002-1、T-R005-1 自动验收绿；发布构建已接内嵌 tailscaled 和本机通道，推流服务端身份和 Sunshine 补丁 host-authorize-hook 已做（单机冒烟通过）；moonlight 补丁 client-skip-pin、ui-home 和主界面设备页、连接流程、后台模式提示条已做，单机假组网走通到放行（evidence.md）；还差 Win 控制 Mac 真机出画面 |
-| K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017 | T-R004-1～3、T-R008-1～2、T-R017-1～2 | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 未开始 |
-| K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2～3、T-R016-1 | K-01、E9（T-R003-2“授权后不用手动重启”） | 未开始 |
+| K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017、R-011 | T-R004-1～3、T-R008-1～2、T-R017-1～2、T-R011-3（FileVault 重启后显示离线，从 K-03 移来） | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 未开始 |
+| K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、hostctl、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2、T-R016-1（T-R011-1 随 K-05、T-R011-3 随 K-02） | K-01、E9（T-R003-2“授权后不用手动重启”的真机部分） | 单机完成：自动验收 T-R003-1～3、T-R011-2、T-R016-1 绿；Win、Mac 系统实现和系统服务注册已写（Win 已编译，Mac 交叉编译通过）；首次向导、本机设置、权限清单单机实测（evidence.md）。还差：推流进程（Mac）调用 `ReportPermissions`、真机验 E9 和开机自启 |
 | K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 未开始 |
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 未开始 |
 | K-06 | 分享与允许：分享页、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |

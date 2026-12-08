@@ -1,0 +1,116 @@
+// 本机设置视图模型的实现（hostmodel.h）。
+#include "hostmodel.h"
+
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QUrl>
+
+namespace onedesk::app {
+
+  namespace {
+    constexpr int pollMs = 2000;  // 授权后多快看到“已授权”：推流进程也是 2 秒自查一次（hostctl.ReportPermissions）
+
+    QString tr(const char *s) {
+      return QCoreApplication::translate("host", s);
+    }
+
+    /// Mac 系统设置里对应的隐私页。授权对象是推流进程（onedesk-host），用户在列表里打开它的开关。
+    QUrl macPrivacyPane(const QString &name) {
+      if (name == QStringLiteral("屏幕录制")) {
+        return QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
+      }
+      if (name == QStringLiteral("辅助功能")) {
+        return QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+      }
+      return {};
+    }
+  }  // namespace
+
+  HostModel::HostModel(QObject *parent):
+      QObject(parent) {
+    m_poll.setInterval(pollMs);
+    connect(&m_poll, &QTimer::timeout, this, &HostModel::refresh);
+    refresh();
+  }
+
+  QVariantList HostModel::permissions() const {
+    QVariantList out;
+    for (const pb::Permission &p : m_settings.permissions()) {
+      out.append(QVariantMap {{"name", p.name()}, {"granted", p.granted()}});
+    }
+    return out;
+  }
+
+  bool HostModel::permissionsOk() const {
+    for (const pb::Permission &p : m_settings.permissions()) {
+      if (!p.granted()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void HostModel::setActive(bool on) {
+    if (on == m_poll.isActive()) {
+      return;
+    }
+    if (on) {
+      refresh();
+      m_poll.start();
+    } else {
+      m_poll.stop();
+    }
+    emit activeChanged();
+  }
+
+  void HostModel::refresh() {
+    whenDone(ipc().GetSettings(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      if (!status.isOk()) {
+        m_error = tr("连不上本机的一体远控服务，正在重试");
+        emit changed();
+        return;
+      }
+      if (auto s = reply->read<pb::Settings>()) {
+        m_error.clear();
+        m_loaded = true;
+        m_settings = *s;
+        emit changed();
+      }
+    });
+  }
+
+  void HostModel::update(const pb::Settings &next) {
+    m_settings = next;  // 先按用户点的显示，开关不回弹；组网服务回了再以它为准
+    emit changed();
+    whenDone(ipc().UpdateSettings(next), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
+      if (!r || !r->code().isEmpty()) {
+        m_error = r ? codeText(r->code(), r->detail()) : tr("连不上本机的一体远控服务，设置没改成");
+      }
+      refresh();
+    });
+  }
+
+  void HostModel::setAllowControl(bool on) {
+    pb::Settings next = m_settings;
+    next.setAllowControl(on);
+    update(next);
+  }
+
+  void HostModel::setNoSleepOnPower(bool on) {
+    pb::Settings next = m_settings;
+    next.setNoSleepOnPower(on);
+    update(next);
+  }
+
+  void HostModel::grant(const QString &name) {
+    QUrl pane = macPrivacyPane(name);
+    if (!pane.isEmpty()) {
+      QDesktopServices::openUrl(pane);
+      return;
+    }
+    // Win 的防火墙规则由组网服务建（SYSTEM 身份），用户没有可点的地方；重新提交一次设置让它重建，建不成就仍显示“去授权”
+    update(m_settings);
+  }
+
+}  // namespace onedesk::app

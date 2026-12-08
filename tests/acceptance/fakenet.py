@@ -56,6 +56,7 @@ class FakeNet:
         self.now = 0.0               # 从 2026-12-08 00:00 UTC 起的秒数（src/svc/net/net.go Epoch）
         self.nodes: dict[str, Node] = {}
         self.acks: dict[str, int] = {}
+        self.auto_login: float | None = None  # 有值时调 /login 后这么多秒自动完成登录（验收测试不用，由驱动完成）
         self._http = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         self._router = _Router(("127.0.0.1", 0), _RouterHandler)
         self._router.net = self
@@ -198,6 +199,8 @@ def _handler(net: FakeNet):
                         net._bump()
                 return self._reply(200)
             if self.path == "/login":
+                if net.auto_login is not None:  # 只给 tools/dev/fake_pair.py 试界面用：假浏览器过几秒自己完成授权
+                    threading.Timer(net.auto_login, lambda: net.update(lambda: setattr(me, "logged_in", True))).start()
                 return self._reply(200, {"url": f"https://login.fakenet.test/a/{me.token}"})
             self._reply(404)
 

@@ -1,0 +1,88 @@
+// 「允许被控」要的系统权限清单（design.md 3b PermissionList；R-003）：每项显示“已授权”或“去授权”按钮。
+// 本机设置和首次向导共用。授权后不用重启软件：HostModel 每 2 秒重读，这里跟着变。
+import QtQuick
+import onedesk.theme
+import "../base"
+
+Column {
+    id: root
+
+    /// HostModel.permissions：[{name, granted}]
+    property var items: []
+    /// 点了某项的“去授权”
+    signal grantRequested(string name)
+
+    /// 每项权限是干什么用的（原型「本机设置」的说明文字）
+    readonly property var why: ({
+        "屏幕录制": qsTr("让别人看到这台 Mac 的画面"),
+        "辅助功能": qsTr("让别人用键盘鼠标操作这台 Mac"),
+        "防火墙": qsTr("让组网里的电脑连得进来（只放行组网地址）")
+    })
+
+    spacing: Theme.space1
+
+    Repeater {
+        model: root.items
+
+        delegate: Item {
+            id: row
+            /// 这一项权限：{name, granted}
+            required property var modelData
+            width: root.width
+            height: Theme.sizeRowHeight
+
+            Column {
+                anchors.left: parent.left
+                anchors.right: action.left
+                anchors.rightMargin: Theme.space3
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.space1 / 2
+
+                Text {
+                    text: row.modelData.name
+                    color: Theme.text1
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Theme.weightMedium
+                }
+                Text {
+                    width: parent.width
+                    text: root.why[row.modelData.name] || ""
+                    color: Theme.text2
+                    wrapMode: Text.Wrap
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontFootnote
+                }
+            }
+
+            Item {
+                id: action
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(done.implicitWidth, button.implicitWidth)
+                height: button.implicitHeight
+
+                Text {
+                    id: done
+                    visible: row.modelData.granted
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("✓ 已授权")
+                    color: Theme.green
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Theme.weightMedium
+                }
+                OdButton {
+                    id: button
+                    visible: !row.modelData.granted
+                    anchors.right: parent.right
+                    kind: "primary"
+                    text: qsTr("去授权")
+                    Accessible.name: qsTr("去授权：") + row.modelData.name
+                    onClicked: root.grantRequested(row.modelData.name)
+                }
+            }
+        }
+    }
+}
