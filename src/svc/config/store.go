@@ -20,6 +20,8 @@ type Settings struct {
 	AllowControl bool `json:"allow_control"`
 	// FallbackDesktop 对应「兜底远程桌面」开关（R-010）。
 	FallbackDesktop bool `json:"fallback_desktop"`
+	// InstallID 是安装编号（UUID v4），首次启动生成；同一台电脑的多个组网节点据此合成一行（R-004）。
+	InstallID string `json:"install_id"`
 }
 
 // Defaults 是首次安装时的设置：默认不允许被控，由首次向导打开，避免装上就被人连。

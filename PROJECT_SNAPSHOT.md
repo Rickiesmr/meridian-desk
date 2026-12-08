@@ -58,7 +58,8 @@
 - 第 4 步状态机验证完成（2026-12-08）：没装 TLA+，用 Python 显式状态穷举 `specs/001-一体化远控/verification/admission_model.py`（一条命令 `python specs/001-一体化远控/verification/run_all.py`，约 5 分钟、十几 GB 内存；项目 skill `.claude/skills/admission-model-check/`）。查出 3 个问题已改设计：F1 加“收尾中”状态 + `hostctl.Kicked`；F2 推流进程发现 `Commands` 流断开就断开全部客户端；F4 只认当前 request_id 的提示条回报。并发测试 T-C4-1～4 写进 spec.md。核验台「接口、安全与单向门」阶段因设计改动需重新核验。
 - 第 5 步进行中（2026-12-08）：K-01 先写了准入状态机 `src/svc/admission/`，单元测试 21 条、覆盖率 93.8%。开工前一致性检查（严重 7 / 一般 15 / 建议 9）全部处理：状态机 3 处漏洞已改并同步模型（重跑通过）；用户在飞书确认 6 项设计改动（`peer.WatchStatus` 推送状态、契约补 FileVault / 控制端剪贴板 / 配对结果 / 重连提示条等字段、iPhone TLS 规则、已有会话再连接复用、K-01 改为 Win 控制 Mac 并加「验收驱动层架构」、切显示器只走 hostctl）。核验台第 1、4、5、6 阶段因改动退回待重新核验。
 - K-01 自动验收打通（2026-12-09）：核验台 1～6 阶段已重新通过；验收驱动层接上真实组网服务（`tests/acceptance/live.py`、`fakenet.py`），T-R002-1、T-R005-1 变绿（其余 52 条仍待实现、0 失败）；把提示条回报去掉 T-R005-1 会变红，说明提示条闸门真起作用。
-- 接下来：K-01 真机部分——内嵌 tailscaled 实现 `net.Tailnet`、发布构建的本机通道（命名管道 / Unix 套接字）、推流补丁 host-authorize-hook 和 client-skip-pin 接 hostctl、主界面设备页和串流窗口、后台模式提示条，最后 Win 控制 Mac 真机实测写 evidence.md；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
+- K-01 发布构建接线（2026-12-09）：`src/svc/net/tsnode/` 内嵌 tailscaled（系统网卡，Win 网卡名 onedesk、Mac utun，UDP 41641）实现 `net.Tailnet`；本机通道 Win 命名管道 `\.\pipe\onedesk`、`onedesk-host`（SDDL 限权），Mac `/var/run/onedesk.sock`、`onedesk-host.sock`（`cmd/onedesk-svc/local_*.go`）；`real.go` 首次启动生成 `install_id`，登录后在组网地址开 47910。Win、Mac 都能编过，还没在真机上跑（要管理员，且会和已装的官方 Tailscale 抢 41641）。
+- 接下来：K-01 真机部分剩推流补丁 host-authorize-hook 和 client-skip-pin 接 hostctl、主界面设备页和串流窗口、后台模式提示条，最后 Win 控制 Mac 真机实测写 evidence.md；E8 等第二个账号（K-02、K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -89,6 +90,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：K-01 发布构建接线：内嵌 tailscaled、命名管道 / Unix 套接字本机通道、安装编号。
 - 2026-12-09：K-01 验收驱动层：假组网服务器、组网服务测试构建（net/fakenet、clock、node）、testproxy；T-R002-1、T-R005-1 自动验收绿；加“发布构建不含假组网”检查。
 - 2026-12-08：一致性检查 6 项设计决定落进 design 和三个 proto（WatchStatus、PairingFinished、Status.filevault 等），状态机加切显示器和重连提示条。
 - 2026-12-08：第 5 步开工：准入状态机 Go 实现和单元测试；一致性检查后补状态图、Ended 错误码、任务依赖（E8、E9、T-C4）、默认画质、术语别名；状态机补 3 处漏洞并同步模型。

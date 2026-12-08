@@ -69,7 +69,7 @@ func run() error {
 	if handled, err := runTestNet(ctx, dir, settings, log); handled {
 		return err
 	}
-	<-ctx.Done()
-	log.Info("服务退出")
-	return nil
+	err = runReal(ctx, dir, settings, log)
+	log.Info("服务退出", "err", err)
+	return err
 }

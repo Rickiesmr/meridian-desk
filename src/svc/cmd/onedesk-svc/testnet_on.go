@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	stdnet "net"
 	"os"
@@ -72,4 +73,9 @@ func localListen(file string) (stdnet.Listener, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// runReal 在测试构建里不存在：测试构建只跑假组网，没设 ONEDESK_FAKENET 就直接报错，免得误当成正式服务用。
+func runReal(context.Context, string, config.Settings, *slog.Logger) error {
+	return errors.New("这是验收测试构建，只能在 ONEDESK_FAKENET 下运行")
 }

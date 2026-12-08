@@ -84,23 +84,41 @@ func New(o Options) *Node {
 // Serve 在三个监听上提供服务，直到 ctx 结束：peer 在组网地址上，ipc、hostctl 在本机通道上。
 // 本机通道的来源校验（Win 命名管道对端进程、Mac audit token）由发布构建的监听做，这里不管。
 func (n *Node) Serve(ctx context.Context, peerLn, ipcLn, hostLn stdnet.Listener) error {
-	peerSrv, ipcSrv, hostSrv := grpc.NewServer(), grpc.NewServer(), grpc.NewServer()
-	peerpb.RegisterPeerServer(peerSrv, &peerServer{n: n})
+	errc := make(chan error, 2)
+	go func() { errc <- n.ServeLocal(ctx, ipcLn, hostLn) }()
+	go func() { errc <- n.ServePeer(ctx, peerLn) }()
+	return <-errc
+}
+
+// ServeLocal 提供本机的 ipc、hostctl，并开始发现其他电脑，直到 ctx 结束。没登录组网时也要能用（首次向导登录）。
+func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) error {
+	ipcSrv, hostSrv := grpc.NewServer(), grpc.NewServer()
 	ipcpb.RegisterOnedeskServer(ipcSrv, &ipcServer{n: n})
 	hostctlpb.RegisterHostCtlServer(hostSrv, &hostServer{n: n})
-	errc := make(chan error, 3)
-	go func() { errc <- peerSrv.Serve(peerLn) }()
-	go func() { errc <- ipcSrv.Serve(ipcLn) }()
-	go func() { errc <- hostSrv.Serve(hostLn) }()
 	go n.discover(ctx)
+	return serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})
+}
+
+// ServePeer 在组网地址上提供设备间协议，直到 ctx 结束或监听出错（组网地址变了时调用方关掉旧的、换新的）。
+func (n *Node) ServePeer(ctx context.Context, ln stdnet.Listener) error {
+	srv := grpc.NewServer()
+	peerpb.RegisterPeerServer(srv, &peerServer{n: n})
+	return serve(ctx, map[*grpc.Server]stdnet.Listener{srv: ln})
+}
+
+func serve(ctx context.Context, m map[*grpc.Server]stdnet.Listener) error {
+	errc := make(chan error, len(m))
+	for srv, ln := range m {
+		go func() { errc <- srv.Serve(ln) }()
+	}
 	var err error
 	select {
 	case <-ctx.Done():
 	case err = <-errc:
 	}
-	peerSrv.Stop()
-	ipcSrv.Stop()
-	hostSrv.Stop()
+	for srv := range m {
+		srv.Stop()
+	}
 	if errors.Is(err, grpc.ErrServerStopped) {
 		err = nil
 	}

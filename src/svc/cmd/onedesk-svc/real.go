@@ -1,0 +1,94 @@
+//go:build !fakenet
+
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"log/slog"
+	stdnet "net"
+	"path/filepath"
+	"runtime"
+
+	"onedesk/svc/clock"
+	"onedesk/svc/config"
+	onet "onedesk/svc/net"
+	"onedesk/svc/net/tsnode"
+	"onedesk/svc/node"
+)
+
+// runReal 是发布构建的组网服务：内嵌 tailscaled、本机通道、登录后在组网地址上开设备间协议（K-01）。
+// 注册成 Windows 服务 / LaunchDaemon 在安装包里做（K-12）；现在要以管理员 / root 身份手动启动。
+func runReal(ctx context.Context, dir string, settings config.Settings, log *slog.Logger) error {
+	settingsPath := filepath.Join(dir, "settings.json")
+	if settings.InstallID == "" {
+		settings.InstallID = uuid4()
+		if err := config.Save(settingsPath, settings); err != nil {
+			return err
+		}
+	}
+	ts, err := tsnode.Start(ctx, tsnode.Options{StateDir: filepath.Join(dir, "tailscale"),
+		Logf: func(f string, a ...any) { log.Debug(fmt.Sprintf(f, a...), "from", "tailscaled") }})
+	if err != nil {
+		return err
+	}
+	ipcLn, hostLn, err := listenLocal()
+	if err != nil {
+		return err
+	}
+	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings,
+		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
+		AppVersion:   version, InstallID: settings.InstallID, OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS]})
+	go servePeerWhenOnline(ctx, ts, n, log)
+	return n.ServeLocal(ctx, ipcLn, hostLn)
+}
+
+// servePeerWhenOnline 等登录组网、有了组网地址再开设备间协议的端口；地址变了（换账号重新登录）就关掉旧监听
+// （ServePeer 随之返回）、在新地址上再开一个。
+func servePeerWhenOnline(ctx context.Context, net onet.Tailnet, n *node.Node, log *slog.Logger) {
+	var addr string
+	var ln stdnet.Listener
+	defer func() {
+		if ln != nil {
+			ln.Close()
+		}
+	}()
+	for {
+		ch := net.Changed()
+		if a := net.State().Self.Addr; a != addr {
+			if ln != nil {
+				ln.Close()
+				ln = nil
+			}
+			addr = a
+			if a != "" {
+				l, err := net.Listen(onet.PeerPort)
+				if err != nil {
+					log.Error("设备间协议监听失败", "err", err)
+					addr = "" // 下次变化时再试
+				} else {
+					ln = l
+					go func() { _ = n.ServePeer(ctx, l) }()
+					log.Info("设备间协议已开", "addr", a)
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ch:
+		}
+	}
+}
+
+// uuid4 生成安装编号。
+func uuid4() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}

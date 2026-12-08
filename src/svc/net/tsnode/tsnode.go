@@ -1,0 +1,256 @@
+// Package tsnode 在组网服务进程里跑 tailscaled 的引擎（系统网卡模式），并实现 net.Tailnet（ADR 0001 D-S2-3，
+// design.md「组网服务的模块」net/）。
+//
+// 为什么内嵌而不是起一个 tailscaled 子进程：组网服务要在进程内直接读组网状态、做 WhoIs（设备间协议认人），
+// 少一个要守护、要校验身份的本机通道。为什么用系统网卡而不是 tsnet：系统自带远程桌面（R-010）要能连到 100.x（ADR E1）。
+//
+// 启动步骤照抄 upstream/tailscale/cmd/tailscaled/tailscaled.go 的 run → getLocalBackend → tryEngine（v1.106.4，BSD-3），
+// 去掉了我们用不到的：日志上传、调试服务、配置文件、出站代理、用户态网络、Synology、TPM。
+// 不开 tailscaled 自己的 LocalAPI 套接字：主界面只经 ipc.proto 和组网服务说话。
+package tsnode
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	stdnet "net"
+	"net/netip"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"sync"
+
+	"tailscale.com/ipn"
+	"tailscale.com/ipn/ipnlocal"
+	"tailscale.com/ipn/store"
+	"tailscale.com/net/dns"
+	"tailscale.com/net/netmon"
+	"tailscale.com/net/tsdial"
+	"tailscale.com/net/tstun"
+	"tailscale.com/tsd"
+	"tailscale.com/types/logger"
+	"tailscale.com/types/logid"
+	"tailscale.com/wgengine"
+	"tailscale.com/wgengine/router"
+
+	onet "onedesk/svc/net"
+)
+
+// Options 是启动内嵌 tailscaled 的参数。
+type Options struct {
+	StateDir string      // 组网状态目录（design.md「文件」：…/onedesk/tailscale/，节点密钥在这里，不进日志）
+	Logf     logger.Logf // tailscaled 的日志
+}
+
+// TunName 是我们的系统网卡名。Win 不用官方客户端的 “Tailscale”，两者同时装着时网卡不会撞名（D-11）；Mac 由系统分配 utunN。
+func TunName() string {
+	if runtime.GOOS == "windows" {
+		return "onedesk"
+	}
+	return "utun"
+}
+
+// ListenPort 是 WireGuard 的 UDP 端口，和官方客户端一样用 41641（直连靠它，R-008）。
+const ListenPort = 41641
+
+// Node 是跑起来的内嵌 tailscaled。
+type Node struct {
+	lb     *ipnlocal.LocalBackend
+	notify onet.Notifier
+
+	mu       sync.Mutex
+	loginURL chan string
+}
+
+// Start 建网卡、路由、DNS 和 WireGuard 引擎，起 LocalBackend。需要管理员 / root（建系统网卡）。
+func Start(ctx context.Context, o Options) (*Node, error) {
+	logf := o.Logf
+	sys := tsd.NewSystem()
+	netMon, err := netmon.New(sys.Bus.Get(), logf)
+	if err != nil {
+		return nil, fmt.Errorf("netmon.New: %w", err)
+	}
+	sys.Set(netMon)
+	// 上次异常退出时留下的 DNS、路由设置先清掉（照 tailscaled.go run）
+	dns.CleanUp(logf, netMon, sys.Bus.Get(), sys.HealthTracker.Get(), TunName())
+	router.CleanUp(logf, netMon, TunName())
+
+	dialer := &tsdial.Dialer{Logf: logf}
+	dialer.SetBus(sys.Bus.Get())
+	sys.Set(dialer)
+	if err := createEngine(logf, sys); err != nil {
+		return nil, err
+	}
+
+	st, err := store.New(logf, filepath.Join(o.StateDir, "tailscaled.state"))
+	if err != nil {
+		return nil, fmt.Errorf("store.New: %w", err)
+	}
+	sys.Set(st)
+	if w, ok := sys.Tun.GetOK(); ok {
+		w.Start()
+	}
+	lb, err := ipnlocal.NewLocalBackend(logf, logid.PublicID{}, sys, 0)
+	if err != nil {
+		return nil, fmt.Errorf("ipnlocal.NewLocalBackend: %w", err)
+	}
+	lb.SetVarRoot(o.StateDir)
+	if err := lb.Start(ipn.Options{}); err != nil {
+		lb.Shutdown()
+		return nil, fmt.Errorf("LocalBackend.Start: %w", err)
+	}
+	n := &Node{lb: lb}
+	go lb.WatchNotifications(ctx, ipn.NotifyInitialState, nil, func(r *ipn.Notify) bool {
+		if r.BrowseToURL != nil {
+			n.mu.Lock()
+			if n.loginURL != nil {
+				select {
+				case n.loginURL <- *r.BrowseToURL:
+				default:
+				}
+			}
+			n.mu.Unlock()
+		}
+		n.notify.Notify() // 状态、网络图、对端变化都可能改设备列表，统一当作“变了”
+		return true
+	})
+	go func() {
+		<-ctx.Done()
+		lb.Shutdown()
+	}()
+	return n, nil
+}
+
+// createEngine 照 tailscaled.go tryEngine 的系统网卡分支。
+func createEngine(logf logger.Logf, sys *tsd.System) error {
+	conf := wgengine.Config{
+		ListenPort:    ListenPort,
+		NetMon:        sys.NetMon.Get(),
+		HealthTracker: sys.HealthTracker.Get(),
+		Metrics:       sys.UserMetricsRegistry(),
+		Dialer:        sys.Dialer.Get(),
+		SetSubsystem:  sys.Set,
+		ControlKnobs:  sys.ControlKnobs(),
+		EventBus:      sys.Bus.Get(),
+	}
+	sys.HealthTracker.Get().SetMetricsRegistry(sys.UserMetricsRegistry())
+	dev, devName, err := tstun.New(logf, TunName())
+	if err != nil {
+		tstun.Diagnose(logf, TunName(), err)
+		return fmt.Errorf("建组网网卡 %q：%w", TunName(), err)
+	}
+	conf.Tun = dev
+	r, err := router.New(logf, dev, sys.NetMon.Get(), sys.HealthTracker.Get(), sys.Bus.Get())
+	if err != nil {
+		dev.Close()
+		return fmt.Errorf("router.New: %w", err)
+	}
+	d, err := dns.NewOSConfigurator(logf, sys.HealthTracker.Get(), sys.Bus.Get(), sys.PolicyClientOrDefault(), sys.ControlKnobs(), devName)
+	if err != nil {
+		dev.Close()
+		r.Close()
+		return fmt.Errorf("dns.NewOSConfigurator: %w", err)
+	}
+	conf.DNS, conf.Router = d, r
+	sys.Set(conf.Router)
+	e, err := wgengine.NewUserspaceEngine(logf, conf)
+	if err != nil {
+		return err
+	}
+	sys.Set(e)
+	sys.NetstackRouter.Set(true) // Win、Mac 上子网路由交给 netstack（照 handleSubnetsInNetstack）；我们不用子网路由
+	return nil
+}
+
+// State 见 net.Tailnet。
+func (n *Node) State() onet.State {
+	s := n.lb.Status()
+	st := onet.State{LoggedIn: s.BackendState == ipn.Running.String()}
+	if s.Self == nil || !st.LoggedIn {
+		return st
+	}
+	user := func(id int64) (string, string) {
+		for uid, u := range s.User {
+			if int64(uid) == id {
+				return u.DisplayName, u.LoginName
+			}
+		}
+		return "", ""
+	}
+	selfID := int64(s.Self.UserID)
+	name, login := user(selfID)
+	st.LoginName = login
+	st.Self = onet.Node{ID: string(s.Self.ID), Name: s.Self.HostName, UserID: strconv.FormatInt(selfID, 10), UserName: name,
+		Addr: v4(s.Self.TailscaleIPs), OS: s.Self.OS, Online: true}
+	for _, p := range s.Peer {
+		uid := int64(p.UserID)
+		pn, _ := user(uid)
+		st.Peers = append(st.Peers, onet.Node{ID: string(p.ID), Name: p.HostName, UserID: strconv.FormatInt(uid, 10), UserName: pn,
+			Addr: v4(p.TailscaleIPs), OS: p.OS, Online: p.Online,
+			// “分享给我的”：别人账号的节点出现在我的组网里。到底用 UserID 还是 AltSharerUserID 判断等实验 E8
+			Shared: uid != selfID})
+	}
+	return st
+}
+
+func v4(ips []netip.Addr) string {
+	for _, ip := range ips {
+		if ip.Is4() {
+			return ip.String()
+		}
+	}
+	return ""
+}
+
+// Changed 见 net.Tailnet。
+func (n *Node) Changed() <-chan struct{} { return n.notify.Wait() }
+
+// WhoIs 见 net.Tailnet。设备间协议靠它认人（单向门 U-3），只信 tailscaled 的网络图。
+func (n *Node) WhoIs(addr string) (onet.Who, error) {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return onet.Who{}, err
+	}
+	node, u, ok := n.lb.WhoIs("tcp", netip.AddrPortFrom(ip, 0))
+	if !ok {
+		return onet.Who{}, errors.New("组网里没有这个地址")
+	}
+	return onet.Who{UserID: strconv.FormatInt(int64(u.ID), 10), UserName: u.DisplayName,
+		NodeID: string(node.StableID()), NodeName: node.Hostinfo().Hostname()}, nil
+}
+
+// Listen 在本机组网地址上监听（系统网卡模式，普通 TCP 即可）。只绑组网地址，不监听 0.0.0.0（tools/check/listen_addr.py）。
+func (n *Node) Listen(port int) (stdnet.Listener, error) {
+	addr := n.State().Self.Addr
+	if addr == "" {
+		return nil, errors.New("还没有组网地址")
+	}
+	return stdnet.Listen("tcp", stdnet.JoinHostPort(addr, strconv.Itoa(port)))
+}
+
+// Dial 连另一个节点的组网地址（走系统网卡）。
+func (n *Node) Dial(ctx context.Context, addr string, port int) (stdnet.Conn, error) {
+	var d stdnet.Dialer
+	return d.DialContext(ctx, "tcp", stdnet.JoinHostPort(addr, strconv.Itoa(port)))
+}
+
+// Login 打开组网并开始交互式登录，等 tailscaled 给出登录地址。
+func (n *Node) Login(ctx context.Context) (string, error) {
+	ch := make(chan string, 1)
+	n.mu.Lock()
+	n.loginURL = ch
+	n.mu.Unlock()
+	defer func() { n.mu.Lock(); n.loginURL = nil; n.mu.Unlock() }()
+	if _, err := n.lb.EditPrefs(&ipn.MaskedPrefs{Prefs: ipn.Prefs{WantRunning: true}, WantRunningSet: true}); err != nil {
+		return "", err
+	}
+	if err := n.lb.StartLoginInteractive(ctx); err != nil {
+		return "", err
+	}
+	select {
+	case u := <-ch:
+		return u, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
