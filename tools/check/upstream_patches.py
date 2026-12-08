@@ -43,7 +43,10 @@ def check(root: Path) -> list[str]:
                 out.append(f"upstream/{name} {sha} 提交标题要以 onedesk: 开头：{subject}")
             if sha not in text and subject not in text:
                 out.append(f"upstream/{name} {sha} 没登记在 upstream/PATCHES.md")
-            if "onedesk:" not in git(mod, "show", "--format=", "-U0", sha).replace(subject, ""):
+            # --format= 已去掉提交信息，这里只看新增的代码行（不含 +++ 文件头）
+            diff = git(mod, "show", "--format=", "-U0", sha)
+            added = [l for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")]
+            if not any("onedesk:" in l for l in added):
                 out.append(f"upstream/{name} {sha} 改动处缺少 onedesk: 注释")
     return out
 
