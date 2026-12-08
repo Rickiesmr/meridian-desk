@@ -26,11 +26,11 @@
 - `docs/standards/`：12 份工程规范（注释、上游分叉、测试、UI、前端、后端、接口与协议、本机数据与配置、组件、功能设计、提交与发布、打包安装更新），各规范里的检查脚本在 `tools/check/`（`all.py` 跑全部，`test_checks.py` 是违规演示，`commit_msg.py` 作 commit-msg 钩子）。
 - `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/policy.go` R-009 重启策略，`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
-- `docs/system/data-dictionary.md`：本机数据文件字段登记。`.github/workflows/ci.yml`：Win + Mac 跑测试、编组网服务和 tailscaled（未推送）。
+- `docs/system/data-dictionary.md`：本机数据文件字段登记。`.github/workflows/ci.yml`：Win + Mac 跑测试、编组网服务和 tailscaled（已全绿）。
 - `docs/system/design-system.md` + `docs/system/design-system/`（samples.html 三个苹果系风格样张、styleguide.html 样式页、tokens.json 深浅令牌和动效）。
 - `.devflow/review.json`：核验台阶段计划；`docs/site/index.html`：生成的集合页面（核验台）。
 - `.gitignore`：已忽略 devflow 本机临时文件和 `**/site/vendor/`。
-- 已 `git init`（分支 main），还没有提交，还没有远程仓库。
+- git 仓库：main 分支，远程 origin = GitHub 私有仓库 Rickiesmr/onedesk；提交作者用 GitHub noreply 邮箱（只在本仓库配置）。`.gitattributes` 统一 LF。
 
 ## 4. 架构与数据流
 未设计。
@@ -43,8 +43,9 @@
 - Windows 工具链已全部装好（2026-12-08）。
 - S5 进行中（2026-12-08）：仓库结构、组网服务骨架（11 个单测全绿）、tailscaled v1.106.4 本机编通、检查脚本和违规演示、test_cmd、CI 文件已完成。
 - 实验 E6 已验证（2026-12-08）：三个组件都能在本机从源码编通——主界面 `build/mlq/app/release/Moonlight.exe`（`tools/build/moonlight.cmd`），推流进程 `build/sunshine/sunshine.exe`（`tools/build/sunshine.sh`，从 PowerShell 启动 MSYS2），组网服务和 tailscaled 在 `build/`。
-- S5 还剩：建 GitHub 私有仓库并推送（gh 已登录，外发前要用户在对话里确认），看 Mac 构建。
-- deferred（见 `.devflow/state.json`）：S5 剩余项、实验 E3/E5/E7、第 2 步测试代码。
+- S5 骨架完成（2026-12-08）：代码在 GitHub 私有仓库 Rickiesmr/onedesk（main 分支），CI 在 Windows 和 macOS 上全绿，Mac 版组网服务和 tailscaled 已能在 CI 编出。
+- 下一步：第 2 步写验收测试（按 spec.md 的测试计划），然后第 3 步设计（原型、组件、本机数据、协议、安全）。
+- deferred（见 `.devflow/state.json`）：实验 E3、E5、E7。
 
 ## 6. 关键决策与约定
 - 开发流程用 devflow，类型新系统、规模大；profile 记为 `web`，但实际是桌面客户端：“数据库”换成本机配置文件，“接口”换成模块接口和设备间控制协议。
@@ -56,6 +57,8 @@
 - 文档、交流用中文。
 
 ## 7. 已知问题与坑
+- 推送 `.github/workflows/` 要 gh 授权带 workflow 权限（`gh auth refresh -h github.com -s workflow`，浏览器授权后还要回终端按回车）。
+- 测试和检查脚本里读写文件一律写 `encoding="utf-8"`：中文 Windows 默认 GBK、GitHub 的 Windows 机器默认 cp1252。
 - 编 Sunshine 要从 PowerShell / cmd 启动 MSYS2（`MSYSTEM=UCRT64`、`MSYS2_PATH_TYPE=inherit`，跑 `tools/build/sunshine.sh`），不要从 Git Bash 里启动：那样 USERPROFILE、APPDATA、PROCESSOR_ARCHITECTURE 传不进去，FFmpeg 下载名缺架构、npm 找不到、dotnet 装 WiX 报 path1 为空。Sunshine 配置要 .NET SDK（已装 9.0.321）和原生 Node。
 - Sunshine 完整历史极大（克隆 500 MB 还没完），子模块一律用 `--depth 1 --shallow-submodules` 浅克隆固定标签。
 - Git Bash 的 heredoc 里写 Windows 路径会把 `\6` 之类转成控制字符，改文件里的路径用编辑工具，别用 sed/heredoc。
@@ -68,6 +71,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-08：S5 完成：首次提交并推送到 GitHub 私有仓库，CI 两平台全绿；修上游补丁检查的真 bug（CI 首跑查出）。
 - 2026-12-08：实验 E6 通过：Sunshine（MSYS2）和 moonlight-qt（MSVC + Qt 6.11.3）在本机编通；装 .NET SDK 9。
 - 2026-12-08：S5 骨架大半：git init、子模块、组网服务骨架、检查脚本 + 违规演示、test_cmd、CI；对比度检查查出浅色 text3 只有 4.49，调到 0.72（4.74）。
 - 2026-12-08：S4 写完 12 份工程规范；代装 Go、Qt 6.11.3，MSYS2 和 VS C++ 安装中；暂做不了的检查记入 deferred。
