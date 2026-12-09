@@ -28,11 +28,12 @@ func (f *fakeSys) KeepAwake(on bool) error {
 	f.awakeCalls++
 	return nil
 }
-func (f *fakeSys) Firewall(stream bool) (bool, error) {
+func (f *fakeSys) Edition() string { return EditionWinPro }
+func (f *fakeSys) Firewall(want Firewall) (bool, error) {
 	if f.fwErr != nil {
 		return false, f.fwErr
 	}
-	f.stream = stream
+	_, f.stream = want.Rule(RuleStreamTCP)
 	return true, nil
 }
 func (f *fakeSys) Changed() <-chan struct{} { return nil }
@@ -78,19 +79,19 @@ func TestApplyFollowsSettingsAndSystem(t *testing.T) {
 	sys := &fakeSys{console: true, power: true}
 	g := New(sys)
 	s := config.Settings{AllowControl: true, NoSleepOnPower: true}
-	if err := g.Apply(s); err != nil {
+	if err := g.Apply(s, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !sys.awake || !sys.stream || !g.Snapshot().Awake || !g.Snapshot().FirewallOK {
 		t.Fatalf("开着允许被控应防睡眠、开推流端口：%+v", sys)
 	}
 	sys.power = false // 拔电源
-	g.Apply(s)
+	g.Apply(s, nil)
 	if sys.awake || g.Snapshot().Awake {
 		t.Fatal("拔了电源应放下防睡眠")
 	}
 	s.AllowControl = false
-	g.Apply(s)
+	g.Apply(s, nil)
 	if sys.stream {
 		t.Fatal("关了允许被控应撤掉推流端口规则")
 	}
@@ -99,7 +100,7 @@ func TestApplyFollowsSettingsAndSystem(t *testing.T) {
 func TestFirewallErrorShowsAsNotGranted(t *testing.T) {
 	sys := &fakeSys{power: true, fwErr: errors.New("第三方防火墙拦了")}
 	g := New(sys)
-	if err := g.Apply(config.Settings{AllowControl: true, NoSleepOnPower: true}); err == nil {
+	if err := g.Apply(config.Settings{AllowControl: true, NoSleepOnPower: true}, nil); err == nil {
 		t.Fatal("防火墙出错应报出来记日志")
 	}
 	snap := g.Snapshot()

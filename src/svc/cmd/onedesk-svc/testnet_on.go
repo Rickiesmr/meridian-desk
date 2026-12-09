@@ -18,6 +18,7 @@ import (
 
 	"onedesk/svc/config"
 	"onedesk/svc/daemon"
+	"onedesk/svc/guard"
 	onet "onedesk/svc/net"
 	"onedesk/svc/net/fakenet"
 	"onedesk/svc/node"
@@ -55,6 +56,9 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	}
 	osName := os.Getenv("ONEDESK_FAKE_OS")
 	osDisplay := map[string]string{"win": "Windows 11 专业版", "mac": "macOS 15.4"}[osName]
+	if fn.System().Edition() == guard.EditionWinHome { // 驱动加电脑时定的版本（R-010 家庭版），第一份状态里已有
+		osDisplay = "Windows 11 家庭版"
+	}
 	// 测试构建用普通文件存推流服务端身份（发布构建用 DPAPI / 钥匙串，identity_*.go）
 	id, err := pairing.LoadIdentity(pairing.FileStore(filepath.Join(dir, "stream-identity.json")))
 	if err != nil {

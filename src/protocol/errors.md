@@ -36,7 +36,7 @@ flowchart LR
 | `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl、RequestControl 的 Ended | R-012、单向门 U-4 |
 | `HOST_ABNORMAL` | 推流服务异常 | 远程重启后 | RequestControl | R-009 |
 | `RECONNECT_TIMEOUT` | 60 秒内没能重新连上 | 是 | 串流窗口；RequestControl 的 Ended | R-018 |
-| `FALLBACK_OFF` | 那台电脑没开启兜底远程桌面 | 否 | 不是错误码：FallbackPlanReply.kind = off 时界面显示这句 | R-010 |
+| `FALLBACK_OFF` | 那台电脑未开启兜底远程桌面：要先在那台电脑的「本机设置」里开启 | 否 | 不是错误码：FallbackPlanReply.kind = off 时界面显示这句 | R-010 |
 | `FALLBACK_UNSUPPORTED` | 不支持：系统没有远程桌面服务 | 否 | 不是错误码：FallbackPlanReply.kind = unsupported 时界面显示这句 | R-010 |
 | `PIN_WRONG` | PIN 不正确 | 是 | SubmitPairingPin | R-019 |
 | `ENDED_BY_HOST` | 对方断开了控制 | 是 | RequestControl 的 Ended | R-012 |
@@ -76,6 +76,11 @@ flowchart LR
 | `upgrade_peer` | 那台电脑上的一体远控需要升级：在那台电脑的设置里检查更新 | 版本过旧且要升级的是对方（D-14） |
 | `host_abnormal_help` | 那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看 | 推流服务异常（R-009） |
 | `remote_restarted` | 已重启 | 点“远程重启服务”成功（R-009） |
+| `fallback_opened` | 已打开远程桌面：登录时输入那台电脑的系统账号密码 | 点“用兜底远程桌面连接”，调起了系统远程桌面或屏幕共享（R-010） |
+| `fallback_need_windows_app` | 要先在这台 Mac 上装微软 Windows App，装好后再点一次：{} | 兜底：Mac 控制 Win 专业版，{} 是下载链接（R-010） |
+| `fallback_vnc_pending` | 内置查看器还没做好：先用支持 Mac 登录的 VNC 客户端连 {}:5900，输入那台 Mac 的账号密码 | 兜底：Win 控制 Mac，内置查看器（D-12）做好之前；{} 是组网地址 |
+| `fallback_confirm_win` | 开启后，你自己的其他电脑能用系统远程桌面连到这台电脑，连的时候要输入这台电脑的系统账号密码，账号没设密码就连不上。分享给别人的不能用 | 设置页打开「兜底远程桌面」前的确认（Win，R-010 安全基线） |
+| `fallback_confirm_mac` | 开启后，你自己的其他电脑能用屏幕共享连到这台电脑，连的时候要输入这台电脑的系统账号密码。分享给别人的不能用。还要在“系统设置 → 通用 → 共享”里打开“屏幕共享” | 同上（Mac） |
 | `relay_step_firewall` | 两边的防火墙都要放行 UDP 41641：一体远控已在本机加了规则，路由器或公司防火墙可能还挡着 | 中继（R-008） |
 | `relay_step_nat` | 路由器打开 UPnP 或 NAT-PMP，或者让两边都用上 IPv6，直连更容易打通 | 中继 |
 | `relay_step_network` | 公司、学校、酒店的网络常常只能走中继：换个网络（比如手机热点）后点“重新检测” | 中继 |

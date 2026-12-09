@@ -145,7 +145,7 @@ func (n *Node) SystemChanged() {
 	n.mu.Lock()
 	s := n.settings
 	n.mu.Unlock()
-	if err := n.guard.Apply(s); err != nil {
+	if err := n.guard.Apply(s, n.ownPeerAddrs()); err != nil {
 		n.o.Log.Warn("调整防睡眠或防火墙出错", "err", err)
 	}
 	// 比较和交给状态机在同一把锁里：两处同时调 SystemChanged 时，状态机看到的顺序和实际变化一致

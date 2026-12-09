@@ -118,7 +118,7 @@ func (n *Node) statusLocked() *peerpb.Status {
 	sys := n.guard.Snapshot()
 	s := &peerpb.Status{AllowControl: n.settings.AllowControl, PermissionsOk: guard.AllGranted(sys.Permissions(n.o.OS)),
 		HostState: peerpb.HostState_HOST_STATE_RUNNING, Displays: localDisplays(), FallbackEnabled: n.settings.FallbackDesktop,
-		Filevault: sys.FileVault}
+		Filevault: sys.FileVault, OsEdition: sys.Edition}
 	if n.host != nil {
 		switch n.host.Phase() {
 		case daemon.Starting:

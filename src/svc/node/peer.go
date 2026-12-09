@@ -187,6 +187,7 @@ func (n *Node) discover(ctx context.Context) {
 	for {
 		ch := n.o.Net.Changed()
 		n.Discover(ctx)
+		n.applyFirewall()
 		select {
 		case <-ctx.Done():
 			n.forgetAll()

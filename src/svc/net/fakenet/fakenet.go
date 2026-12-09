@@ -264,6 +264,8 @@ type wireSystem struct {
 	Locked      bool `json:"locked"`
 	FileVault   bool `json:"filevault"`
 	OnPower     bool `json:"on_power"`
+	// Edition：mac / win_pro / win_home（驱动加电脑时定，R-010 矩阵）
+	Edition string `json:"edition"`
 }
 
 type wireState struct {
@@ -286,7 +288,8 @@ func (s wireState) toState() onet.State {
 
 // System 返回假组网模拟的操作系统（guard.System）：登录、锁屏、FileVault、电源由驱动经假组网服务器设，
 // 防睡眠声明回报给服务器，服务器据此决定 Fleet.idle 时这台“电脑”会不会睡着（R-016）。
-// 防火墙不模拟：规则总是“建成了”。
+// 防火墙规则回报给服务器（/firewall），驱动据此判断从局域网、公网或另一台电脑能不能连到某个端口（T-R005-2、T-R010-1）；
+// 规则总是“建成了”。
 func (n *Net) System() guard.System { return (*fakeSystem)(n) }
 
 type fakeSystem Net
@@ -306,10 +309,31 @@ func (s *fakeSystem) Console() guard.Console {
 	}
 	return guard.ConsoleDesktop
 }
-func (s *fakeSystem) FileVault() bool             { return s.now().FileVault }
-func (s *fakeSystem) OnPower() bool               { return s.now().OnPower }
-func (s *fakeSystem) Firewall(bool) (bool, error) { return true, nil }
-func (s *fakeSystem) Changed() <-chan struct{}    { return s.notify.Wait() }
+func (s *fakeSystem) FileVault() bool          { return s.now().FileVault }
+func (s *fakeSystem) OnPower() bool            { return s.now().OnPower }
+func (s *fakeSystem) Changed() <-chan struct{} { return s.notify.Wait() }
+func (s *fakeSystem) Edition() string          { return s.now().Edition }
+
+// wireRule 是回报给服务器的一条规则（guard.Rule 没有 JSON 标签）。
+type wireRule struct {
+	Name  string   `json:"name"`
+	Proto string   `json:"proto"`
+	Ports []int    `json:"ports"`
+	From  []string `json:"from"`
+}
+
+func (s *fakeSystem) Firewall(want guard.Firewall) (bool, error) {
+	rules := []wireRule{}
+	for _, r := range want.Rules {
+		rules = append(rules, wireRule{r.Name, r.Proto, r.Ports, r.From})
+	}
+	body := map[string]any{"rules": rules, "service": want.FallbackService}
+	if err := (*Net)(s).call(context.Background(), "POST", "/firewall", body, nil); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *fakeSystem) KeepAwake(on bool) error {
 	return (*Net)(s).call(context.Background(), "POST", "/awake", map[string]bool{"on": on}, nil)
 }

@@ -1,5 +1,5 @@
 // Windows 的 guard.System：电源请求防睡眠、GetSystemPowerStatus 读电源、netsh 建只放行组网地址的入站规则（R-003、R-016），
-// WTS 读控制台会话是登录界面、锁屏还是普通桌面（R-012 例外，K-05）。
+// WTS 读控制台会话是登录界面、锁屏还是普通桌面（R-012 例外，K-05），兜底远程桌面开系统远程桌面、只留自己的窄规则（R-010，K-08）。
 package guard
 
 import (
@@ -11,20 +11,9 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows/registry"
 )
-
-// 推流端口：Sunshine 以 47989 为基准的固定偏移（HTTPS -5、HTTP 0、RTSP +21；视频 +9、控制 +10、音频 +11、麦克风 +13）。
-// 网页管理端口（+1）不放行：我们不用 Sunshine 的网页配置。
-var (
-	streamTCP = []int{47984, 47989, 48010}
-	streamUDP = []int{47998, 47999, 48000, 48002}
-)
-
-// tailnetRange 是组网地址段：规则只放行它（design.md「安全」：推流、设备间协议只对组网开放）。
-const tailnetRange = "100.64.0.0/10"
-
-// firewallRecheck：规则在的话多久再核对一次（design.md「安全」每 60 秒校验；系统升级、别的软件可能删掉）。
-const firewallRecheck = 60 * time.Second
 
 // winState 是轮询的那几项系统状态。
 type winState struct {
@@ -39,7 +28,7 @@ type windowsSystem struct {
 	req       syscall.Handle // 防睡眠的电源请求，0 表示还没建
 	awake     bool
 	fwChecked time.Time
-	fwStream  bool
+	fw        Firewall // 上次落实的规则：内容变了的规则删掉重建（兜底规则的来源地址随组网变）
 	fwOK      bool
 }
 
@@ -155,26 +144,32 @@ func (s *windowsSystem) KeepAwake(on bool) error {
 	return nil
 }
 
+// ourRules 是本软件会建的全部规则名：want 里没有的就删掉（关了允许被控撤推流端口、关了兜底撤 3389）。
+var ourRules = []string{RulePeer, RuleStreamTCP, RuleStreamUDP, RuleFallbackTCP}
+
 // Firewall 用 netsh 建、删入站规则。规则名只用英文：netsh 的输出随系统语言变，这里只看退出码。
-func (s *windowsSystem) Firewall(stream bool) (bool, error) {
+// 组网服务启动后第一次调用时 s.fw 是空的，所有规则删掉重建：上次运行留下的兜底规则可能放行着已经不是本人的电脑。
+func (s *windowsSystem) Firewall(want Firewall) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if stream == s.fwStream && s.fwOK && time.Since(s.fwChecked) < firewallRecheck {
+	if want.Equal(s.fw) && s.fwOK && time.Since(s.fwChecked) < firewallRecheck {
 		return true, nil
 	}
-	s.fwStream, s.fwChecked, s.fwOK = stream, time.Now(), false
-	if err := ensureRule("onedesk-peer-tcp", "TCP", []int{47910}); err != nil {
-		return false, err
+	prev := s.fw
+	s.fw, s.fwChecked, s.fwOK = want, time.Now(), false
+	if want.FallbackService {
+		if err := enableRemoteDesktop(); err != nil {
+			return false, err
+		}
 	}
-	for _, r := range []struct {
-		name, proto string
-		ports       []int
-	}{{"onedesk-stream-tcp", "TCP", streamTCP}, {"onedesk-stream-udp", "UDP", streamUDP}} {
+	for _, name := range ourRules {
+		r, ok := want.Rule(name)
 		var err error
-		if stream {
-			err = ensureRule(r.name, r.proto, r.ports)
+		if ok {
+			old, had := prev.Rule(name)
+			err = ensureRule(r, !had || !old.Equal(r))
 		} else {
-			err = removeRule(r.name)
+			err = removeRule(name)
 		}
 		if err != nil {
 			return false, err
@@ -184,16 +179,60 @@ func (s *windowsSystem) Firewall(stream bool) (bool, error) {
 	return true, nil
 }
 
-func ensureRule(name, proto string, ports []int) error {
-	if netsh("show", "rule", "name="+name) == nil {
+// ensureRule 确保规则在；recreate 为真时（内容变了）先删再建。netsh 没有“改来源地址”的可靠办法，删了重建最简单。
+func ensureRule(r Rule, recreate bool) error {
+	if recreate {
+		if err := removeRule(r.Name); err != nil {
+			return err
+		}
+	} else if netsh("show", "rule", "name="+r.Name) == nil {
 		return nil
 	}
-	ps := make([]string, len(ports))
-	for i, p := range ports {
+	ps := make([]string, len(r.Ports))
+	for i, p := range r.Ports {
 		ps[i] = strconv.Itoa(p)
 	}
-	return netsh("add", "rule", "name="+name, "dir=in", "action=allow", "protocol="+proto,
-		"localport="+strings.Join(ps, ","), "remoteip="+tailnetRange, "profile=any", "enable=yes")
+	return netsh("add", "rule", "name="+r.Name, "dir=in", "action=allow", "protocol="+r.Proto,
+		"localport="+strings.Join(ps, ","), "remoteip="+strings.Join(r.From, ","), "profile=any", "enable=yes")
+}
+
+// remoteDesktopGroup 是系统自带“远程桌面”入站规则组的不随语言变的名字（显示名随系统语言变）。
+// 这组规则默认对任何地址开放 3389，开兜底时停用它，只留我们只放行本人其他电脑的那条（威胁表“兜底远程桌面端口”一行，评审 G11）。
+const remoteDesktopGroup = "@FirewallAPI.dll,-28752"
+
+// enableRemoteDesktop 打开系统远程桌面（等于“设置 → 系统 → 远程桌面”打开），并停用系统自带的规则组。
+// 关兜底时不把系统远程桌面关回去：用户可能本来就开着；我们的窄规则撤掉、系统规则组停着，3389 从外面就连不上了
+// （已知问题：用户原来自己用系统规则组连远程桌面的，开过一次兜底后要自己把规则组打开，PROJECT_SNAPSHOT 第 7 节）。
+func enableRemoteDesktop() error {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Terminal Server`, registry.SET_VALUE)
+	if err != nil {
+		return fmt.Errorf("打开远程桌面设置：%w", err)
+	}
+	defer k.Close()
+	if err := k.SetDWordValue("fDenyTSConnections", 0); err != nil {
+		return fmt.Errorf("打开远程桌面：%w", err)
+	}
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
+		"Disable-NetFirewallRule -Group '"+remoteDesktopGroup+"'")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("停用系统远程桌面规则组：%w（%s）", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// Edition 读注册表 EditionID：Core 开头的是家庭版（Core、CoreN、CoreSingleLanguage、CoreCountrySpecific），没有远程桌面服务；
+// 其余（专业版、企业版、教育版、专业工作站版）都有。读不出来按专业版：兜底开不起来时用户在设置页看得到，不会悄悄挡掉能用的。
+func (*windowsSystem) Edition() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE)
+	if err != nil {
+		return EditionWinPro
+	}
+	defer k.Close()
+	if id, _, err := k.GetStringValue("EditionID"); err == nil && strings.HasPrefix(id, "Core") {
+		return EditionWinHome
+	}
+	return EditionWinPro
 }
 
 func removeRule(name string) error {

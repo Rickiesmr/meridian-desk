@@ -1,8 +1,9 @@
 // Mac 的 guard.System：/dev/console 看有没有人登录、ioreg 看是否锁屏、fdesetup 读 FileVault、pmset 读电源、
-// caffeinate 防睡眠（R-011、R-012 例外、R-016）。
+// caffeinate 防睡眠（R-011、R-012 例外、R-016），pf 锚点只让本人其他电脑连屏幕共享（R-010，K-08）。
 package guard
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -26,6 +27,9 @@ type darwinSystem struct {
 	done      chan struct{} // caffeine 退出时关闭
 	fv        bool
 	fvChecked time.Time
+	fw        Firewall
+	fwOK      bool
+	fwChecked time.Time
 }
 
 // NewSystem 返回本平台的系统实现（组网服务是 root LaunchDaemon）。
@@ -40,8 +44,40 @@ func (s *darwinSystem) Console() Console         { return console() }
 func (s *darwinSystem) OnPower() bool            { return acPower() }
 func (s *darwinSystem) Changed() <-chan struct{} { return s.poll.wait() }
 
-// Firewall：Mac 自带的应用防火墙默认关着，开着时也按程序签名放行；推流和设备间协议只在 utun 上监听组网地址，不用建规则。
-func (*darwinSystem) Firewall(bool) (bool, error) { return true, nil }
+func (*darwinSystem) Edition() string { return EditionMac }
+
+// pfAnchor：系统自带的 /etc/pf.conf 里有 anchor "com.apple/*"，挂在它下面的子锚点会被求值，不用改 pf.conf
+// （改 pf.conf 系统升级会还原）。
+const pfAnchor = "com.apple/onedesk"
+
+// Firewall：推流和设备间协议只在 utun 上监听组网地址，不用建规则（Mac 自带的应用防火墙按程序签名放行，默认关着）。
+// 兜底远程桌面是系统的屏幕共享，它在所有网卡上听 5900：开兜底时用 pf 只放行本人其他电脑，其余一律挡掉（单向门 U-5）。
+// 屏幕共享本身要用户在系统设置里打开（root 守护进程开不了），开兜底的确认提示里写了。关兜底时清空锚点，不动屏幕共享。
+func (s *darwinSystem) Firewall(want Firewall) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if want.Equal(s.fw) && s.fwOK && time.Since(s.fwChecked) < firewallRecheck {
+		return true, nil
+	}
+	s.fw, s.fwChecked, s.fwOK = want, time.Now(), false
+	rules := PFRules(want)
+	load := exec.Command("pfctl", "-a", pfAnchor, "-f", "-")
+	load.Stdin = strings.NewReader(rules)
+	if out, err := load.CombinedOutput(); err != nil {
+		return false, fmt.Errorf("pfctl 装规则：%w（%s）", err, strings.TrimSpace(string(out)))
+	}
+	if rules != "" {
+		// pf 默认关着（重启后也会关）；已经开着时 pfctl -e 会报错，所以先看状态
+		info, _ := exec.Command("pfctl", "-s", "info").Output()
+		if !strings.Contains(string(info), "Status: Enabled") {
+			if out, err := exec.Command("pfctl", "-e").CombinedOutput(); err != nil {
+				return false, fmt.Errorf("pfctl 打开 pf：%w（%s）", err, strings.TrimSpace(string(out)))
+			}
+		}
+	}
+	s.fwOK = true
+	return true, nil
+}
 
 // console：/dev/console 的属主是当前登录到屏幕前的用户，登录窗口（含快速切换用户时）是 root（R-011“等待本机登录”）；
 // 有人登录时再看 IORegistry 根节点的 IOConsoleUsers：在控制台上的那个用户带 CGSSessionScreenIsLocked 就是锁屏。

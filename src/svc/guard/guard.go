@@ -25,9 +25,11 @@ type System interface {
 	OnPower() bool
 	// KeepAwake 持有（true）或放下（false）“系统不睡眠”声明。重复调用同一个值不应出错。
 	KeepAwake(on bool) error
-	// Firewall 确保设备间协议端口的入站规则在；stream 为真时还要推流端口的规则，为假时撤掉推流端口的规则。
-	// 规则只放行组网地址（design.md「安全」）。返回要的规则是否都在。Mac 不需要，恒返回 true。
-	Firewall(stream bool) (bool, error)
+	// Edition：系统版本类别（EditionMac / EditionWinPro / EditionWinHome），兜底矩阵要用（R-010）。读不出来时按专业版。
+	Edition() string
+	// Firewall 让系统防火墙和兜底远程桌面服务成为 want 的样子（FirewallFor 算出），want 里没有的本软件规则撤掉。
+	// 返回要的规则是否都在。Mac 推流和设备间协议只在组网网卡上监听，只落实兜底那条（pf）。
+	Firewall(want Firewall) (bool, error)
 	// Changed 返回一个通道，上面几项（登录、电源）下次可能变化时关闭。
 	Changed() <-chan struct{}
 }
@@ -92,6 +94,8 @@ type Snapshot struct {
 	FileVault   bool
 	OnPower     bool
 	FirewallOK  bool
+	Firewall    Firewall // 最近一次要求系统落实的规则
+	Edition     string
 	Awake       bool // 当前持有防睡眠声明
 	Host        *HostPermissions
 }
@@ -110,15 +114,17 @@ func New(sys System) *Guard { return &Guard{sys: sys} }
 // System 返回底下的操作系统接口（调用方订阅 Changed 用）。
 func (g *Guard) System() System { return g.sys }
 
-// Apply 重读系统状态，并按设置调整防睡眠和防火墙。设置变了、系统状态变了（Changed）都调一次。
+// Apply 重读系统状态，并按设置调整防睡眠和防火墙。设置变了、系统状态变了（Changed）、组网里本人的电脑变了都调一次。
+// ownPeers 是本人其他电脑的组网地址：兜底远程桌面端口只放行它们（单向门 U-5）。
 // 出错时其余项照样调整，返回合并的错误给调用方记日志；状态里如实反映（比如防火墙没建成，清单里就是没授权）。
-func (g *Guard) Apply(s config.Settings) error {
+func (g *Guard) Apply(s config.Settings, ownPeers []string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.snap.Console = g.sys.Console()
 	g.snap.ConsoleUser = g.snap.Console != ConsoleNoUser
 	g.snap.FileVault = g.sys.FileVault()
 	g.snap.OnPower = g.sys.OnPower()
+	g.snap.Edition = g.sys.Edition()
 	var errs []error
 	want := WantAwake(s, g.snap.OnPower)
 	if err := g.sys.KeepAwake(want); err != nil {
@@ -126,7 +132,8 @@ func (g *Guard) Apply(s config.Settings) error {
 	} else {
 		g.snap.Awake = want
 	}
-	ok, err := g.sys.Firewall(s.AllowControl)
+	g.snap.Firewall = FirewallFor(g.snap.Edition, s, ownPeers)
+	ok, err := g.sys.Firewall(g.snap.Firewall)
 	if err != nil {
 		errs = append(errs, err)
 	}

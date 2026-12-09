@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"onedesk/svc/admission"
+	"onedesk/svc/guard"
 	"onedesk/svc/protocol/ipcpb"
 	"onedesk/svc/protocol/peerpb"
 )
@@ -70,8 +71,10 @@ func (s *ipcServer) GetSettings(context.Context, *ipcpb.Empty) (*ipcpb.Settings,
 	n.mu.Lock()
 	cur := n.settings
 	n.mu.Unlock()
-	out := &ipcpb.Settings{AllowControl: cur.AllowControl, FallbackDesktop: cur.FallbackDesktop, NoSleepOnPower: cur.NoSleepOnPower}
-	for _, p := range n.guard.Snapshot().Permissions(n.o.OS) {
+	sys := n.guard.Snapshot()
+	out := &ipcpb.Settings{AllowControl: cur.AllowControl, FallbackDesktop: cur.FallbackDesktop, NoSleepOnPower: cur.NoSleepOnPower,
+		FallbackSupported: guard.FallbackSupported(sys.Edition)}
+	for _, p := range sys.Permissions(n.o.OS) {
 		out.Permissions = append(out.Permissions, &ipcpb.Permission{Name: p.Name, Granted: p.Granted})
 	}
 	return out, nil
