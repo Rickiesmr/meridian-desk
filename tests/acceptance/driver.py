@@ -332,14 +332,25 @@ class Computer:
 
     # 守护和兜底（R-009、R-010）
     def kill_streaming_process(self):
-        return pending("让推流进程异常退出")
+        if self.live is None:
+            return pending("让推流进程异常退出")
+        self.live.kill_host()
 
     def streaming_running(self) -> bool:
-        return pending("推流进程是否在运行")
+        if self.live is None:
+            return pending("推流进程是否在运行")
+        return self.live.host_pid() != 0
 
     def remote_restart(self, target: "Computer") -> str:
         """在控制端点“远程重启服务”，返回界面文字：“已重启”或“无权操作”。"""
-        return pending("远程重启服务")
+        if self.live is None or target.live is None:
+            return pending("远程重启服务")
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "RemoteRestart", {"id": target.live.install_id})
+        if r.get("code"):
+            return live.code_text(r["code"])
+        live.poll(lambda: target.live.host_pid() != 0, 5)
+        self.live.settled_devices()  # 对方推来的新状态（标记消失）到了列表再返回
+        return live.INSPECTOR_TEXT["remote_restarted"]
 
     def enable_fallback(self, on: bool = True) -> str:
         """切换兜底远程桌面，返回开启前弹出的确认提示文字（关闭时为空）。"""
@@ -535,6 +546,8 @@ def _detail_lines(d: dict, now: datetime) -> list[str]:
             lines.append(t["filevault_offline"])
     if label == "version_too_old":
         lines.append(t["upgrade_self"] if d.get("upgrade_self") else t["upgrade_peer"])
+    if label == "host_abnormal":
+        lines.append(t["host_abnormal_help"])
     lines += _relay_lines(d)
     return lines
 

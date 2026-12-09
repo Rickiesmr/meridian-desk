@@ -11,6 +11,8 @@
 --fleet：设备列表的全部样子（K-02）——再加客厅电脑（直连被挡，走中继）、旧电脑（版本过旧）、bob 分享来的爸爸的电脑、
   开了 FileVault 后离线的办公室 iMac，以及不该显示的 iPhone 和 NAS。运行中输入 `block 客厅电脑` / `unblock 客厅电脑`
   挡住或放开直连，再在检查器里点“重新检测”。
+运行中输入 `crash`：MacBook Pro 的推流进程连着 3 次拉起后马上退出，列表上它变成“推流服务异常”，
+  在检查器里点“远程重启服务”恢复（K-07，R-009）。组网服务守护的是测试构建的占位进程（fakehost），不是真推流。
 
 假组网里没有真的推流进程：放行之后的握手会失败（“连不上那台电脑的推流服务”），出画面要真机（K-01 evidence.md）；
 本脚本替推流进程订阅 hostctl 指令、收到踢人就回报 Kicked（同验收驱动），被控端的提示条才会按 F1 收起。
@@ -21,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -31,7 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
 from fakenet import FakeNet  # noqa: E402
-from live import BIN, EXE, HOST, Proxy, build, read_addr  # noqa: E402
+from live import BIN, EXE, HOST, Proxy, build, poll, read_addr  # noqa: E402
 
 PERMS = {"屏幕录制": "screen_recording", "辅助功能": "accessibility"}
 # --fleet 时大家说 2.0、旧电脑说 1.0：大版本 2 第一个支持它的一体远控版本假装是 0.2
@@ -90,6 +93,29 @@ def fleet(net: FakeNet) -> list[subprocess.Popen]:
     return procs
 
 
+def crash_host(net: FakeNet, d: Path):
+    """让这台电脑的推流进程连着 3 次拉起后 1 秒就退出：守护标“推流服务异常”、停止自动重启（R-009）。"""
+    pid_file = d / "host.pid"
+
+    def pid() -> int:
+        try:
+            return int(read_addr(pid_file))
+        except FileNotFoundError:
+            return 0
+    for _ in range(3):
+        for _ in range(10):  # 守护 10 秒内会再拉起
+            if pid():
+                break
+            net.advance(1)
+            time.sleep(0.2)
+        net.advance(1)
+        old = pid()
+        if not old:
+            return
+        os.kill(old, signal.SIGTERM)
+        poll(lambda: pid() != old, 5)
+
+
 def act_as_stream_process(proxy: Proxy, hostctl: str):
     """扮演推流进程那一端：照做踢人并回报（hostctl 契约，src/protocol/hostctl.proto）。"""
     def on_command(m):
@@ -103,6 +129,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fresh", action="store_true", help="控制端刚装好：没登录、没开允许被控（走首次向导）")
     ap.add_argument("--mac-perms", choices=("none", "all"), default="all", help="Mac 推流进程回报的权限")
+    ap.add_argument("--crash", action="store_true", help="起好后马上执行一次 crash（在后台跑、没法输入时用）")
     ap.add_argument("--fleet", action="store_true", help="设备列表的全部样子：中继、版本过旧、分享来的、离线（K-02）")
     args = ap.parse_args()
     build()
@@ -111,7 +138,7 @@ def main() -> int:
     proxy = Proxy()
     procs = []
     perms = {k: args.mac_perms == "all" for k in PERMS}
-    mac_hostctl = ""
+    mac_hostctl, mac_dir = "", None
 
     def report():
         proxy.call(mac_hostctl, HOST + "ReportPermissions", {PERMS[k]: v for k, v in perms.items()})
@@ -125,11 +152,13 @@ def main() -> int:
             hostctl = read_addr(d / "hostctl.addr")
             act_as_stream_process(proxy, hostctl)
             if os_name == "mac":
-                mac_hostctl = hostctl
+                mac_hostctl, mac_dir = hostctl, d
                 report()
         if args.fleet:
             procs += fleet(net)
-        print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，quit 结束", flush=True)
+        if args.crash:
+            crash_host(net, mac_dir)
+        print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，crash，quit 结束", flush=True)
         for line in sys.stdin:
             cmd = line.split()
             if cmd[:1] == ["quit"]:
@@ -143,8 +172,11 @@ def main() -> int:
                 if node:
                     net.update(lambda: setattr(node, "direct_blocked", cmd[0] == "block"))
                     print(f"{cmd[1]} 直连{'被挡' if cmd[0] == 'block' else '放开'}，去检查器点“重新检测”", flush=True)
+            elif cmd == ["crash"]:
+                crash_host(net, mac_dir)
+                print("MacBook Pro 的推流进程连着失败 3 次，去检查器点“远程重启服务”", flush=True)
             elif cmd:
-                print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、quit", flush=True)
+                print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑

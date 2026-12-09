@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -159,6 +160,16 @@ class Proxy:
 
 IPC = "/onedesk.ipc.v1.Onedesk/"
 HOST = "/onedesk.hostctl.v1.HostCtl/"
+
+
+def poll(cond, timeout: float) -> bool:
+    """每 50 毫秒看一次 cond，timeout 秒内成立返回 True。给不会通知的条件用（文件出现、消失）。"""
+    deadline = time.monotonic() + timeout
+    while not cond():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
+    return True
 
 
 def read_addr(f: Path, tries: int = 40) -> str:
@@ -409,6 +420,20 @@ class Live:
             assert time.monotonic() < deadline, "点断开后提示条没收起，或控制端没看到会话结束"
             time.sleep(0.02)
         return stopped
+
+    # 守护（R-009）：组网服务拉起的占位推流进程，进程号在数据目录的 host.pid（testnet_on.go hostPIDFile，守护处理完才写 / 删）
+    def host_pid(self) -> int:
+        try:
+            return int(read_addr(self.dir / "host.pid"))
+        except FileNotFoundError:
+            return 0
+
+    def kill_host(self):
+        """让推流进程异常退出，等组网服务的守护记下这次退出（host.pid 被删）再返回：之后推进的时钟不会算进这次退出的时刻。"""
+        pid = self.host_pid()
+        assert pid, "推流进程本来就没在跑"
+        os.kill(pid, signal.SIGTERM)  # Windows 上是 TerminateProcess
+        assert poll(lambda: self.host_pid() != pid, 5), "组网服务没发现推流进程退出"
 
     def wait(self, cond, timeout: float = 10) -> bool:
         with self.lock:
