@@ -24,6 +24,7 @@ import (
 	"onedesk/svc/admission"
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
+	"onedesk/svc/daemon"
 	"onedesk/svc/guard"
 	onet "onedesk/svc/net"
 	"onedesk/svc/pairing"
@@ -75,6 +76,12 @@ type Options struct {
 	// LaunchAgent 把主界面的后台模式拉进当前控制台会话（Win：刚登录时等不及系统的登录自启，D-16 的 3 秒）。
 	// 为空时不拉（Mac 由 launchd 在登录时拉 LaunchAgent；测试构建由驱动扮演）。
 	LaunchAgent func()
+	// LaunchHost 拉起一次推流进程，交给守护（daemon.Supervisor，R-009）。为空时不守护，状态一直报“正常运行”
+	// （开发机上没装推流程序时，K-01 手动起推流进程实测）。
+	LaunchHost daemon.Launcher
+	// HostChanged 在推流进程状态变了、状态已推给别的电脑之后调用，pid 是在跑的进程号（没在跑为 0）。
+	// 只有验收测试构建设：把进程号写进数据目录，驱动据此结束进程、判断是否在跑。
+	HostChanged func(pid int)
 }
 
 // Node 是一台电脑上的组网服务。
@@ -99,6 +106,8 @@ type Node struct {
 	agents   int                              // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
 	pings    map[string]pingResult            // 按节点编号：最近一次“重新检测”的结果
 	discMu   sync.Mutex                       // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
+	host     *daemon.Supervisor               // 守护推流进程；自带锁，持 mu 时可以调它，它回调 hostChanged 时不持自己的锁
+	restarts map[string]bool                  // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）
 }
 
 // control 是被控端一条 RequestControl 流。
@@ -119,9 +128,12 @@ func New(o Options) *Node {
 		o.VersionTable = DefaultVersionTable
 	}
 	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]string{},
-		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}}
+		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, restarts: map[string]bool{}}
 	n.adm = admission.New(admission.Options{AllowControl: o.Settings.AllowControl, NewToken: newToken})
 	n.guard = guard.New(o.System)
+	if o.LaunchHost != nil {
+		n.host = daemon.NewSupervisor(o.Clock, o.LaunchHost, o.Log, n.hostChanged)
+	}
 	n.SystemChanged() // 开服务前先按设置防睡眠、建防火墙规则，别人一连上来状态就是对的
 	return n
 }
@@ -149,7 +161,29 @@ func (n *Node) SystemChanged() {
 	if launch && n.o.LaunchAgent != nil {
 		n.o.LaunchAgent()
 	}
+	n.syncHost()
 	n.pushStatus()
+}
+
+// syncHost 按登录状态暂停或恢复守护：Mac 屏幕前没人登录时推流进程（用户 LaunchAgent）拉不起来，
+// 暂停守护，免得把“没人登录”算成失败、标成推流服务异常；有人登录后重新开始守护（R-009、R-011）。
+func (n *Node) syncHost() {
+	if n.host == nil {
+		return
+	}
+	if n.guard.Snapshot().WaitingLogin(n.o.OS) {
+		n.host.Hold()
+	} else {
+		n.host.Resume()
+	}
+}
+
+// hostChanged 是守护的回调：推流进程拉起、退出、标异常时把新状态推给别的电脑。
+func (n *Node) hostChanged() {
+	n.pushStatus()
+	if n.o.HostChanged != nil {
+		n.o.HostChanged(n.host.PID())
+	}
 }
 
 // admissionConsole 把 guard 读到的控制台状态换成准入状态机的（两个包互不依赖，各有一份）。

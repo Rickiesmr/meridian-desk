@@ -1,6 +1,6 @@
 // onedesk-svc 是一体远控的系统服务入口：组网 + 守护 + 设备间协议（ADR 0001 D-S2-3）。
 // 开机自启（R-011）：Win 是自动启动的系统服务（由服务控制管理器拉起时走 runAsService），Mac 是 LaunchDaemon；
-// `onedesk-svc install` 注册它们（安装包在 K-12 调同一个命令），`uninstall` 撤掉。拉起推流进程在 K-07 接上。
+// `onedesk-svc install` 注册它们（安装包在 K-12 调同一个命令），`uninstall` 撤掉。组网服务守护推流进程（K-07，host_*.go）。
 package main
 
 import (
@@ -48,6 +48,8 @@ func main() {
 		err = install(flag.Args()[1:])
 	case "uninstall":
 		err = uninstall()
+	case "fakehost": // 只有验收测试构建有：守护拉起的占位推流进程（testnet_on.go）
+		err = fakeHost()
 	case "":
 		var handled bool
 		if handled, err = runAsService(run); !handled {

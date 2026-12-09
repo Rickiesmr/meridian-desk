@@ -498,6 +498,8 @@ func peerLabel(s *peerpb.Status) string {
 	switch {
 	case s.HostState == peerpb.HostState_HOST_STATE_WAITING_LOGIN:
 		return "waiting_login"
+	case s.HostState == peerpb.HostState_HOST_STATE_ABNORMAL:
+		return "host_abnormal" // 在开关之前：要本机主人远程重启，关着允许被控时也该知道推流坏了
 	case !s.AllowControl:
 		return "not_open"
 	case !s.PermissionsOk:
@@ -545,4 +547,30 @@ func addrOnly(hostport string) string {
 		}
 	}
 	return hostport
+}
+
+// RemoteRestart 重启本机的推流进程（R-009）：只接受和本机同一用户编号的电脑，别人（被分享人）回 PERMISSION_DENIED
+// （design.md「远程重启和兜底」、威胁表“越权”一行）；同一请求编号重复送达只重启一次。
+// 本机没守护推流进程（开发机没装推流程序）时回 UNAVAILABLE。
+func (s *peerServer) RemoteRestart(ctx context.Context, req *peerpb.RemoteRestartRequest) (*peerpb.Ack, error) {
+	_, who, err := s.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n := s.n
+	if who.UserID == "" || who.UserID != n.o.Net.State().Self.UserID {
+		n.o.Log.Warn("拒绝别人远程重启推流服务", "user", who.UserID)
+		return &peerpb.Ack{Code: "PERMISSION_DENIED"}, nil
+	}
+	if n.host == nil {
+		return &peerpb.Ack{Code: "UNAVAILABLE"}, nil
+	}
+	n.mu.Lock()
+	dup := n.restarts[req.RequestId]
+	n.restarts[req.RequestId] = true // 只有本人能走到这里、每次点一下才一条，不用清
+	n.mu.Unlock()
+	if !dup {
+		n.host.RemoteRestart()
+	}
+	return &peerpb.Ack{}, nil
 }

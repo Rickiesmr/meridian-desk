@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"onedesk/svc/admission"
+	"onedesk/svc/daemon"
 	"onedesk/svc/guard"
 	"onedesk/svc/protocol/hostctlpb"
 	"onedesk/svc/protocol/ipcpb"
@@ -112,12 +113,20 @@ func (n *Node) sendControl(id admission.RequestID, u *peerpb.ControlUpdate, last
 }
 
 // statusLocked 是本机此刻对别人报的状态（peer.Status）。调用方持有 mu。
-// 推流进程是否真在跑（STARTING、ABNORMAL）随守护在 K-07 接；现在只分“等待本机登录”和正常。
+// 推流进程状态来自守护（K-07）；没守护时报正常运行。“等待本机登录”优先：那时守护是暂停的。
 func (n *Node) statusLocked() *peerpb.Status {
 	sys := n.guard.Snapshot()
 	s := &peerpb.Status{AllowControl: n.settings.AllowControl, PermissionsOk: guard.AllGranted(sys.Permissions(n.o.OS)),
 		HostState: peerpb.HostState_HOST_STATE_RUNNING, Displays: localDisplays(), FallbackEnabled: n.settings.FallbackDesktop,
 		Filevault: sys.FileVault}
+	if n.host != nil {
+		switch n.host.Phase() {
+		case daemon.Starting:
+			s.HostState = peerpb.HostState_HOST_STATE_STARTING
+		case daemon.Down:
+			s.HostState = peerpb.HostState_HOST_STATE_ABNORMAL
+		}
+	}
 	if sys.WaitingLogin(n.o.OS) {
 		s.HostState = peerpb.HostState_HOST_STATE_WAITING_LOGIN
 	}
@@ -136,6 +145,8 @@ func (n *Node) notReadyLocked() string {
 	switch st := n.statusLocked(); {
 	case st.HostState == peerpb.HostState_HOST_STATE_WAITING_LOGIN:
 		return "WAITING_LOGIN"
+	case st.HostState == peerpb.HostState_HOST_STATE_ABNORMAL:
+		return "HOST_ABNORMAL"
 	case !st.PermissionsOk:
 		return "MISSING_PERMISSION"
 	}

@@ -74,6 +74,8 @@ flowchart LR
 | `filevault_offline` | 开了 FileVault 的 Mac 重启后需要本机解锁，解锁后会自动上线 | 离线、是 Mac、上次知道它开了 FileVault（R-011） |
 | `upgrade_self` | 本机需要升级：在设置里检查更新 | 版本过旧且要升级的是本机（D-14） |
 | `upgrade_peer` | 那台电脑上的一体远控需要升级：在那台电脑的设置里检查更新 | 版本过旧且要升级的是对方（D-14） |
+| `host_abnormal_help` | 那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看 | 推流服务异常（R-009） |
+| `remote_restarted` | 已重启 | 点“远程重启服务”成功（R-009） |
 | `relay_step_firewall` | 两边的防火墙都要放行 UDP 41641：一体远控已在本机加了规则，路由器或公司防火墙可能还挡着 | 中继（R-008） |
 | `relay_step_nat` | 路由器打开 UPnP 或 NAT-PMP，或者让两边都用上 IPv6，直连更容易打通 | 中继 |
 | `relay_step_network` | 公司、学校、酒店的网络常常只能走中继：换个网络（比如手机热点）后点“重新检测” | 中继 |

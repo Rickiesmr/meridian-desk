@@ -170,6 +170,25 @@ func (s *ipcServer) Recheck(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Res
 	return &ipcpb.Result{Code: s.n.recheck(ctx, r.Id)}, nil
 }
 
+// RemoteRestart 是检查器上的“远程重启服务”（R-009）：转给那台电脑的 peer.RemoteRestart，身份由对方按用户编号判。
+// 本机正被别人控制时不许把本机当跳板（单向门 U-10）的限制随 K-06 和 Connect 一起加。
+func (s *ipcServer) RemoteRestart(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Result, error) {
+	p, ok := s.n.peerByDevice(r.Id)
+	if !ok {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	conn, err := s.n.dialPeer(p.node.Addr)
+	if err != nil {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	defer conn.Close()
+	ack, err := peerpb.NewPeerClient(conn).RemoteRestart(ctx, &peerpb.RemoteRestartRequest{RequestId: randomID()})
+	if err != nil {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	return &ipcpb.Result{Code: ack.Code}, nil
+}
+
 // Cancel 取消还在等对方允许的请求：转给对端的 CancelRequest（对端只认发起这次请求的那台，peer.go sameCaller）。
 func (s *ipcServer) Cancel(ctx context.Context, r *ipcpb.RequestRef) (*ipcpb.Result, error) {
 	return s.n.forward(r.RequestId, func(c peerpb.PeerClient) (*peerpb.Ack, error) {

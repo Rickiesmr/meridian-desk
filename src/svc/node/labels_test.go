@@ -25,6 +25,12 @@ func TestPeerLabelPrecedence(t *testing.T) {
 			s.HostState = peerpb.HostState_HOST_STATE_WAITING_LOGIN
 			s.AllowControl, s.PermissionsOk = false, false
 		}, "waiting_login"},
+		// 推流服务异常排在开关前：要主人远程重启，关着允许被控时也该知道推流坏了（R-009）
+		{"推流异常", func(s *peerpb.Status) {
+			s.HostState = peerpb.HostState_HOST_STATE_ABNORMAL
+			s.AllowControl = false
+		}, "host_abnormal"},
+		{"正在拉起不挡", func(s *peerpb.Status) { s.HostState = peerpb.HostState_HOST_STATE_STARTING }, ""},
 	}
 	for _, c := range cases {
 		s := ready()

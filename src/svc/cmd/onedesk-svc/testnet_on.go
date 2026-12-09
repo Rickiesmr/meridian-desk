@@ -6,15 +6,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	stdnet "net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
 
 	"onedesk/svc/config"
+	"onedesk/svc/daemon"
 	onet "onedesk/svc/net"
 	"onedesk/svc/net/fakenet"
 	"onedesk/svc/node"
@@ -68,7 +71,8 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings, Peers: peers, Protocol: proto, VersionTable: table,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
 		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, Identity: id,
-		System: fn.System(), InsecureLocal: true}) // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
+		System: fn.System(), InsecureLocal: true, // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
+		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log)})
 	nd.Store(n)
 	// 节点建好（防睡眠已按设置声明）再开端口、写地址文件：驱动看到地址时这台电脑的状态已经是对的
 	peerLn, err := fn.Listen(onet.PeerPort)
@@ -135,4 +139,54 @@ func fakeProtocol() (node.Version, map[uint32]string, error) {
 		}
 	}
 	return v, table, nil
+}
+
+// fakeHostLauncher 拉起占位的推流进程：本程序的 fakehost 子命令，什么都不做，标准输入关了就退出——
+// 组网服务被驱动结束时它跟着退，不留孤儿进程。推流进程的 hostctl 那一端仍由驱动扮演（live.py），
+// 占位进程只让守护有个真进程可拉、可等、可被驱动结束（R-009，T-R009-1～6）。
+func fakeHostLauncher() (daemon.Process, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, "fakehost")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return &execProc{cmd: cmd, stdin: stdin}, nil
+}
+
+type execProc struct {
+	cmd   *exec.Cmd
+	stdin interface{ Close() error }
+}
+
+func (p *execProc) Wait() error { return p.cmd.Wait() }
+func (p *execProc) Kill() error { p.stdin.Close(); return p.cmd.Process.Kill() }
+func (p *execProc) PID() int    { return p.cmd.Process.Pid }
+
+// hostPIDFile 把在跑的推流进程号写进 file（没在跑时删掉）。守护处理完拉起、退出后才调：
+// 驱动结束进程后等这个文件消失，就知道守护已经按当时的（假）时间记下了这次退出。
+func hostPIDFile(file string, log *slog.Logger) func(int) {
+	return func(pid int) {
+		if pid == 0 {
+			if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+				log.Warn("删推流进程号文件失败", "err", err)
+			}
+			return
+		}
+		if err := config.WriteFileAtomic(file, []byte(strconv.Itoa(pid))); err != nil {
+			log.Warn("写推流进程号文件失败", "err", err)
+		}
+	}
+}
+
+// fakeHost 是占位推流进程本身：一直读标准输入，读到头（组网服务关了管道或退出了）就结束。
+func fakeHost() error {
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	return nil
 }

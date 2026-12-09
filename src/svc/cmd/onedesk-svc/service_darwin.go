@@ -22,11 +22,12 @@ const (
 // runAsService：launchd 直接跑本程序，按普通进程处理信号即可。
 func runAsService(func(context.Context) error) (bool, error) { return false, nil }
 
-// install 写 LaunchDaemon（和可选的 LaunchAgent）并让 launchd 加载组网服务。要 root（sudo）。
-// 用法：onedesk-svc install [-agent <主界面可执行文件路径>]
+// install 写 LaunchDaemon（和可选的两个 LaunchAgent）并让 launchd 加载组网服务。要 root（sudo）。
+// 用法：onedesk-svc install [-agent <主界面可执行文件路径>] [-host <推流程序路径>]
 func install(args []string) error {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	agent := fs.String("agent", "", "主界面可执行文件的完整路径：登记成用户登录后以 --agent 启动")
+	host := fs.String("host", "", "推流程序的完整路径：登记成用户 LaunchAgent，由组网服务守护拉起（R-009）")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -34,8 +35,18 @@ func install(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := writePlist(daemonPlist, daemonLabel, []string{exe}, ""); err != nil {
+	if err := writePlist(daemonPlist, daemonLabel, []string{exe}, "", false); err != nil {
 		return err
+	}
+	if *host != "" {
+		abs, err := filepath.Abs(*host)
+		if err != nil {
+			return err
+		}
+		// 不自动拉起、不让 launchd 重拉：守护按 R-009 的规则决定（host_darwin.go）
+		if err := writePlist(hostPlist, hostLabel, []string{abs}, "Aqua", true); err != nil {
+			return err
+		}
 	}
 	if *agent != "" {
 		abs, err := filepath.Abs(*agent)
@@ -43,7 +54,7 @@ func install(args []string) error {
 			return err
 		}
 		// Aqua：只在有人登录到图形界面时跑；登录窗口阶段没有后台模式，推流也在等登录（R-011“等待本机登录”）
-		if err := writePlist(agentPlist, agentLabel, []string{abs, "--agent"}, "Aqua"); err != nil {
+		if err := writePlist(agentPlist, agentLabel, []string{abs, "--agent"}, "Aqua", false); err != nil {
 			return err
 		}
 	}
@@ -53,7 +64,7 @@ func install(args []string) error {
 // uninstall 让 launchd 卸下组网服务并删掉两个 plist。没装过的部分跳过。
 func uninstall() error {
 	_ = launchctl("bootout", "system/"+daemonLabel) // 没加载时会报错，不影响删文件
-	for _, p := range []string{daemonPlist, agentPlist} {
+	for _, p := range []string{daemonPlist, agentPlist, hostPlist} {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -61,7 +72,8 @@ func uninstall() error {
 	return nil
 }
 
-func writePlist(path, label string, argv []string, sessionType string) error {
+// writePlist 写一个 launchd plist。supervised：由组网服务守护（推流进程），不随加载拉起、退出后 launchd 不重拉。
+func writePlist(path, label string, argv []string, sessionType string, supervised bool) error {
 	var b strings.Builder
 	esc := func(s string) string {
 		var e strings.Builder
@@ -79,7 +91,11 @@ func writePlist(path, label string, argv []string, sessionType string) error {
 	for _, a := range argv {
 		b.WriteString("\t\t<string>" + esc(a) + "</string>\n")
 	}
-	b.WriteString("\t</array>\n\t<key>RunAtLoad</key><true/>\n\t<key>KeepAlive</key><true/>\n")
+	auto := "<true/>"
+	if supervised {
+		auto = "<false/>"
+	}
+	b.WriteString("\t</array>\n\t<key>RunAtLoad</key>" + auto + "\n\t<key>KeepAlive</key>" + auto + "\n")
 	if sessionType != "" {
 		b.WriteString("\t<key>LimitLoadToSessionType</key><string>" + esc(sessionType) + "</string>\n")
 	}
