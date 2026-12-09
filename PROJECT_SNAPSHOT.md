@@ -5,7 +5,7 @@
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
 
 ## 1. 项目是什么
-“一体远控”（工作名，代码命名待 Q10 定）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目**源码级合并**成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，家人朋友小圈子使用，不需要 RustDesk。参考资料：用户的搭建手册（下载文件夹里的 remote-control-setup(1).html）。当前阶段：**需求阶段（devflow 第 1 步），还没有代码**。
+“一体远控”（工作名，代码命名待 Q10 定）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目**源码级合并**成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，家人朋友小圈子使用，不需要 RustDesk。参考资料：用户的搭建手册（下载文件夹里的 remote-control-setup(1).html）。当前阶段：**实现中（devflow 第 5 步）**：K-01～K-05、K-07、K-08、K-13 单机完成，真机项和 K-06、K-09～K-12 没做（见第 5 节）。
 
 ## 2. 技术栈与运行
 - 技术栈已确认（2026-12-08 系统层卡口）（`docs/adr/0001-技术栈.md`）：单仓多组件，`upstream/` 放三个上游分叉（git 子模块），`src/` 放自写代码，各用原生工具链从源码构建、打成一个安装包。
@@ -70,7 +70,8 @@
 - K-07 守护与远程重启（2026-12-09，单机完成）：组网服务启动时拉起推流进程并守护（1 秒后重拉，5 分钟内 3 次 30 秒内退出标“推流服务异常”停下，拉不起来也算失败；Mac 没人登录时暂停）；`peer.RemoteRestart` 只认同一用户编号、同一请求编号只执行一次，`ipc.RemoteRestart` 转发；`Status.host_state` 报 STARTING / ABNORMAL，标签 `host_abnormal`、请求控制回 `HOST_ABNORMAL`。Win 以 SYSTEM 令牌改会话号拉进控制台会话；Mac `launchctl kickstart` 拉 `com.onedesk.host`（`install -host` 登记，KeepAlive 关）。开发机找不到推流程序时不守护。主界面检查器“远程重启服务”（异常时是主按钮）和异常说明。自动验收 28 条绿（新增 T-R009-1～6），29 待做、0 失败；改坏 5 处都变红。`fake_pair.py --crash` 看异常和远程重启。还差真机：Win 换用户登录后推流进程跟着换会话、Mac launchctl。
 - K-02 设备列表全貌（2026-12-09，单机完成）：`node/peer.go` 的发现改成一遍并行握手、全部结束才推列表（`Node.Discover`，测试构建在每次应用假组网状态后、回执前调一次，列表读取不再靠“安静窗口”）；同一安装编号的节点合成一行（在线优先，都离线取晚的；本机旧节点并进本机行）；离线行来自 `peercache`；分组：同用户 = 我的电脑，`Node.Shared` = 分享给我的（tsnode 里是“用户不是本人且不是 ShareeNode”，E8 待真账号确认）；版本表 `Options.VersionTable`（新的一方查表，`HelloReply.min_app_version`），不兼容不订阅状态、`ipc.Connect` 回 `VERSION_TOO_OLD`；`ipc.Recheck` 对每个在线节点 disco ping（10 秒），2 分钟内以结果为准。主界面 `DevicesModel` 加分段过滤、搜索、分组、`device(id)` 检查器数据、`recheck`；QML `base/OdSegmented`、`base/OdSearchField`、`devices/DeviceInspector`、`ConnectionPath`、`DeviceGroupHeader`。文字都在 `errors.md`（新加「检查器说明」一节，驱动的 `_detail_lines` 和 C++ 同源）。自动验收 22 条绿（新增 T-R004-1、T-R004-3、T-R008-1～2、T-R017-1～2、T-R011-3），35 待做、0 失败；改坏 4 处都变红（`evidence/k02-mutation.txt`）。`fake_pair.py --fleet` 起一整套电脑看列表各种样子，截图 `evidence/k02-ui-*.png`。还差：E8、真组网直连 / 中继、检查器渲染图和延迟曲线（随 K-07）。
 - K-05 提示条细则（2026-12-09，单机完成）：准入状态机加控制台例外（`ConsoleChanged`：锁屏 / 登录界面不等提示条放行；回到普通桌面重发提示条，`Banner.show_seq` 加一，解锁限 1 秒、刚登录限 3 秒等 `BannerShownReport{request_id, show_seq}`，没等到 `BANNER_FAILED`；补出计时 `TimerRestore` 和宽限计时分开）。`guard` 判控制台（Win WTS 每 250 毫秒；Mac `/dev/console` + `ioreg`）；Win 刚登录时组网服务用会话令牌把后台模式拉起来。本机调用方校验：`WatchHost`、`ReportBannerShown`、`AnswerRequest` 只认控制台会话里登记路径的主界面（签名校验留 K-12）。后台模式：每次 `show_banner` 画好后回报、单实例、提示条拒绝关窗、排除出屏幕采集（`src/app/host/captureguard*`）。模型加锁屏 / 注销两种故障和修复 F5，`run_all.py` 13 项全部符合预期（约 10 分钟、二十几 GB 内存）。自动验收 13 条绿（新增 T-R011-1、T-R012-2、T-C4-1～3），44 待做、0 失败；`machine.go` 故意改坏 T-C4 会变红。冒烟：`python -X utf8 tools/dev/banner_restore_smoke.py`（真后台模式补出 / 没补出）。还差真机：T-R012-1、T-R012-3（Mac 关不掉、不进画面）、T-R012-4（Win 锁屏 / UAC / 刚登录 3 秒，要装成系统服务）。
-- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 还要真机验的」、「K-05 还要真机验的」。不在时按任务清单接着做 K-09（断网重连，依赖 K-04）或 K-11。K-04 的两条设计补充（ReportDisplays、onedesk.ini 代替 ui.json）按自动化模式先做，记在 spec.md「待复核」。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
+- K-13 主界面对齐原型（2026-12-09，单机完成）：moonlight 补丁 `main-window` 普通启动载入自己的 `src/ui/MainWindow.qml`（标题“一体远控”、系统标题栏、Win11 Mica：`onedeskui.cpp` 的 `prepareMainWindow` / `decorateMainWindow`，`ONEDESK_NO_MATERIAL` 关掉）；`Shell.qml` = 侧栏（`shell/`：导航滑块、本机设置缺权限红角标、本机卡片）+ 设备页 / 本机设置；`DeviceList` 两层 ListView（底层画分组卡片和滑动选中，上层画行）；检查器 `DeviceHero`（渲染图在 `devices/art.js`）、`ConnectionPath`、`LinkStats`（延迟曲线）、`DeviceNotes`、`InspectorActions`（“···”菜单）；图标 `base/icons.js` + `OdIcon`，下拉 `OdSelect`；串流工具条和画质弹层改深色玻璃。组网服务加电脑形态 `form_factor`（`guard/hardware*.go`）和每 5 秒延迟采样 `Link.latency_samples`（`node/latency.go`）。并排截图 `evidence/k13-*-vs-prototype.png`。还差：Mac 的窗口材质和统一标题栏、深色模式截图。
+- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 还要真机验的」、「K-05 还要真机验的」。不在时接着做 K-09（断网重连，用户说过对齐原型后接着做）或 K-11。K-04 的两条设计补充（ReportDisplays、onedesk.ini 代替 ui.json）按自动化模式先做，记在 spec.md「待复核」。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -81,6 +82,7 @@
 - D-S2-6：跨人分享不在软件里存 Tailscale API 密钥，改为打开 Tailscale 后台分享页。
 - 视觉：用户要求“高级感、苹果风、动效丰富”（否掉了第一版 wx-theme 暗色）。推荐风格 A macOS Sequoia 原生（候选 B visionOS 玻璃、C Pro 石墨），深浅跟随系统；招牌元素是检查器里的电脑渲染图 + 实时连接路径；苹果系统色做文字时已调深到 WCAG AA。代码只用 tokens.json 生成的令牌，间距 4 的倍数。
 - 文档、交流用中文。
+- 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
 - 推送 `.github/workflows/` 要 gh 授权带 workflow 权限（`gh auth refresh -h github.com -s workflow`，浏览器授权后还要回终端按回车）。
@@ -98,6 +100,7 @@
 - 不要在开发机上跑 `onedesk-svc install / uninstall`：会注册真的系统服务（权限分类器也会拦），开机自启留到真机和安装包验。
 - 主界面 exe 旁边要有 `Qt6Grpc.dll`、`Qt6Protobuf.dll`（本机接口客户端用；`moonlight.cmd` 编完会复制，缺了双击会弹“找不到 Qt6Grpc.dll”）；编主界面要 protoc 在 PATH 里。
 - Python 的 `write_text` 在 Windows 上写出 CRLF，改仓库文件用 `write_bytes` 或 `newline="\n"`；改含 Windows 路径的文件也别用 heredoc 里的 Python（反斜杠会被吃掉）。
+- 截界面只用 PrintWindow 抓自己的窗口（scratchpad 的 grab.ps1 同款），**不要用屏幕截图**（CopyFromScreen）：会把用户桌面上置顶的私人窗口一起截进来（2026-12-09 截到过，已删）。PrintWindow 截不到 Mica，Mica 用 `DwmGetWindowAttribute(38)` = 2 验。PowerShell 变量不分大小写：脚本里 `$h`（窗口句柄）会盖掉参数 `$H`（高度）。
 - 屏幕锁着时截不到屏：用 PrintWindow 抓窗口、UI Automation 按按钮（OdButton 已接 `Accessible.onPressAction`；设备行、分段也能按，搜索框用 ValuePattern 填字）。PowerShell 5.1 脚本里有中文要存成带 BOM 的 UTF-8，否则按 ANSI 读、解析报错。
 - Windows 上组网服务刚把 `ipc.addr` 改名到位时，文件可能被杀毒软件短暂锁住，读到 PermissionError：驱动和 `fake_pair.py` 用 `live.read_addr` 重试。
 - Win 上组网服务在会话 0，看不到控制台会话的 UAC 安全桌面（输入桌面按会话分开）；判控制台只能分“没用户 / 锁屏 / 普通桌面”，UAC 时提示条被盖住但窗口还在，T-R012-4 真机验。读不出控制台状态一律按普通桌面（要等提示条）。
@@ -114,6 +117,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：K-13 主界面对齐原型：自己的主窗口和 Mica、侧栏、分组卡片列表、检查器渲染图和延迟曲线、设置页和向导、深色串流工具条；电脑形态和延迟采样；复盘写进 design.md，加推迟检查和原型对照工具。
 - 2026-12-09：K-04 会话功能：串流工具条（画质、切显示器、断开）、剪贴板同步、画质默认值、ReportDisplays、Sunshine 补丁 host-switch-display、moonlight 补丁 own-settings；T-R007-1～3 绿。
 - 2026-12-09：K-08b 内置 VNC 查看器：libvncclient 子模块和构建、VncSession / VncView / VncWindow、Ctrl→Command 键位、假屏幕共享和冒烟。
 - 2026-12-09：K-08 兜底远程桌面：防火墙规则（只放行本人其他电脑）、矩阵 FallbackPlan、本机设置开关和检查器按钮；T-R010-1～5、T-R005-2、T-R006-9 绿。
@@ -123,4 +127,3 @@
 - 2026-12-09：K-03 允许被控与权限：guard、ReportPermissions、本机设置和首次向导、系统服务注册；单机实测；T-R011-1 移 K-05、T-R011-3 移 K-02。
 - 2026-12-09：K-01 主界面设备页、连接流程、后台模式提示条（moonlight 补丁 ui-home）；组网服务补上 ipc Cancel、Disconnect；单机假组网实测到放行。
 - 2026-12-09：建三个上游私有仓库，子模块改指；moonlight 补丁 client-skip-pin。
-- 2026-12-09：K-01 推流服务端身份（pairing）、推流进程 hostctl 客户端（src/host）、Sunshine 补丁 host-authorize-hook，冒烟通过。

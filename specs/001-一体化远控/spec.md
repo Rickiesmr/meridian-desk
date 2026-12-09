@@ -389,4 +389,5 @@ flowchart TD
 ## 待复核
 
 - **【单向门 U-6，2026-12-09 自动化模式按推荐先做】主界面偏好不用 `ui.json`，用 moonlight 自己的 `onedesk.ini`**（K-04，design.md「K-04 设计补充」第 2 条）：画质默认值和推流客户端证书存在 `%APPDATA%\onedesk\onedesk.ini`（moonlight 补丁 `own-settings`），不和官方 Moonlight 共用注册表。代价：格式归 moonlight 管、没有 `schema_version`、窗口位置没存。能撤回：发布前改回 `ui.json` 只动主界面，没有存量数据。
+- **【接口，2026-12-09 自动化模式按推荐先做】设备间协议和本机接口加电脑形态、延迟采样**（主界面对齐原型，design.md 任务 K-13）：`peer.HelloReply.form_factor`、`ipc.Device.form_factor`（desktop / laptop / mini / imac）、`ipc.Link.latency_samples`（组网服务每 5 秒 ping 在线电脑，留最近 12 个），`peers.json` 加 `form_factor`。都是新增字段，旧版本读不到按台式机画、没有曲线；能撤回。代价：每台在线电脑每 5 秒一次 ping（组网内的 TSMP，几十字节），设备列表每 5 秒推一次。
 - **【接口，2026-12-09 自动化模式按推荐先做】`hostctl` 加 `ReportDisplays`**（K-04，design.md「K-04 设计补充」第 1 条）：显示器列表由推流进程回报（编号从 1 起、0 = 主显示器，无会话时每 10 秒列一次）。本机接口、两端同版本发布，能撤回。

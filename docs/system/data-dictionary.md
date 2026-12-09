@@ -105,6 +105,7 @@ flowchart LR
 | `peers[].name` | 字符串 | 电脑名 | 任意 | R-004 |
 | `peers[].os` | 字符串 | 系统 | win / mac | R-004 |
 | `peers[].os_display` | 字符串 | 系统版本文字 | 任意 | R-004 |
+| `peers[].form_factor` | 字符串 | 电脑形态，列表图标和检查器渲染图用；旧版本写的缓存没有这个字段，按台式机画 | desktop / laptop / mini / imac，可省 | R-004 |
 | `peers[].app_version` | 字符串 | 对方一体远控版本 | 如 0.1.0 | R-017 |
 | `peers[].filevault` | 布尔 | 对方是否开了 FileVault | true / false | R-011 |
 | `peers[].last_seen` | 时间 | 上次在线 | RFC 3339 | R-004、R-013 |

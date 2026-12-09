@@ -83,14 +83,15 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    W["MainWindow"]:::start --> SB["Sidebar（导航 + 本机卡片 AllowControlSwitch）"]:::step
-    W --> DP["DevicesPage"]:::step
-    W --> SP["SharePage"]:::step
-    W --> HP["HostSettingsPage"]:::step
+    W["MainWindow（替换 moonlight 的 main.qml）"]:::start --> SH["Shell"]:::step
+    SH --> SB["Sidebar（导航 + 本机卡片 MeCard）"]:::step
+    SH --> DP["DevicesPage"]:::step
+    SH --> SP["SharePage（K-06）"]:::step
+    SH --> HP["HostSettingsPage"]:::step
     W --> WZ["WizardPage"]:::step
     W --> SW["StreamWindow（moonlight SDL 窗口 + StreamToolbar）"]:::step
     DP --> DL["DeviceList → DeviceRow"]:::step
-    DP --> IN["DeviceInspector → DeviceHero、ConnectionPath、LinkStats、RelayHelp"]:::step
+    DP --> IN["DeviceInspector → DeviceHero、ConnectionPath、LinkStats、DeviceNotes、InspectorActions"]:::step
     BG["后台模式 Agent"]:::start --> CB["ControlBanner"]:::step
     BG --> AP["AllowPrompt"]:::step
     BG --> NT["系统通知（系统 API）"]:::step
@@ -98,17 +99,23 @@ flowchart TD
 
 ### 基础组件（`src/ui/base/`，设计系统已有样子）
 
-`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）；码率滑块 `OdSlider`（K-04，用 Qt Quick Controls 的 Slider 拿键盘和读屏，外观只用令牌）。
+`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）；码率滑块 `OdSlider`（K-04，用 Qt Quick Controls 的 Slider 拿键盘和读屏，外观只用令牌）；线条图标 `OdIcon`（K-13，原型的 SVG 图标换算成路径放 `base/icons.js`，用 Shape 画，换色不糊）。
 
 ### 业务组件（属性、状态、数据来源、事件）
 
 | 组件 | 目录 | 关键属性（类型，必填） | 自有状态 | 数据来源 | 事件 |
 |---|---|---|---|---|---|
-| `DeviceRow` | `devices/` | `name`、`subtitle`（系统，加谁分享的、几天前在线）、`statusText`、`statusKind`、`online`、`canConnect`、`isSelf`、`selected`、`connecting` | 悬停；离线变淡 | `DevicesModel` 的一行 | `selectRequested()`、`connectRequested()`（行上也能直接连） |
+| `MainWindow` | `src/ui/` | 无（`initialView`、`windowMaterial` 由 `onedeskui.cpp` 给） | 无 | — | 无。替换 moonlight 的 `main.qml`（补丁 ui-home）：标题“一体远控”、系统标题栏、Windows 11 上 Mica 材质（`decorateMainWindow`），没有材质时不透明底；提供 moonlight 串流页引用的 `window`、`stackView`、`toolBar`、`streamSegueErrorDialog`，K-13 |
+| `Shell` | `src/ui/` | 无 | 当前页 `view`（devices / settings） | `WizardModel`、`HostModel` | 无。侧栏 + 内容两栏，窗口窄于 980 侧栏收成 64；没登录时推向导；放 `SessionLayer`，K-13 |
+| `Sidebar`、`NavItem`、`MeCard` | `shell/` | `current`、`compact`、`selfName`、`address`、`host: HostModel` | 选中滑块位置 | `DevicesModel.selfName`、`WizardModel.address`、`HostModel` | `navigated(view)`。本机卡片：名字、“本机 100.x，可被控”、「允许被控」开关、缺权限时“去本机设置授权”，K-13 |
+| `DeviceList` | `devices/` | `model: DevicesModel`、`currentId` | 无 | `DevicesModel` | `selected(id)`。两层 ListView：底层画分组卡片和滑动的蓝色选中底，上层画行（ListView 的高亮总在行下面，同一层会被卡片白底盖住），K-13 |
+| `DeviceRow` | `devices/` | `name`、`subtitle`（系统，加谁分享的、几天前在线）、`formFactor`、`statusText`、`statusKind`、`online`、`isSelf`、`selected`、`first` | 悬停时图标放大；离线变淡 | `DevicesModel` 的一行 | `selectRequested()`。行上没有连接按钮（原型如此：先在检查器看清状态再连；K-13 前的实现放了按钮，和原型不符） |
 | `DeviceGroupHeader` | `devices/` | `section: string`（mine / shared） | 无 | `ListView.section` | 无 |
-| `DeviceInspector` | `devices/` | `device: var`（`DevicesModel.device(id)` 给的一台，必填）、`acting`（正在做的那一件事：`recheck` / `restart` / `fallback`，对应按钮转圈）、`connecting`、`note`（上一件事的结果） | 中继原因展开、更多菜单开关 | `DevicesModel.device()`（随 `revision` 重读）；`acting`、`note` 来自 `DevicesModel.actingWhat` 和 `actionFinished` | `connectRequested()`、`recheckRequested()`（K-02）；`remoteRestartRequested()`（K-07）；`fallbackRequested()`（K-08）；`requestControlRequested()` 随 K-06 加 |
+| `DeviceInspector` | `devices/` | `device: var`（`DevicesModel.device(id)` 给的一台，必填）、`acting`（正在做的那一件事：`recheck` / `restart` / `fallback`，对应按钮转圈）、`connecting`、`note`（上一件事的结果）、`quality`（画质默认值） | 换设备时的淡入上浮 | `DevicesModel.device()`（随 `revision` 重读）；`acting`、`note` 来自 `DevicesModel.actingWhat` 和 `actionFinished` | `connectRequested()`、`recheckRequested()`（K-02）；`restartRequested()`（K-07）；`fallbackRequested()`（K-08）；`settingsRequested()`（本机，K-13）；`requestControlRequested()` 随 K-06 加 |
+| `DeviceHero` | `devices/` | `formFactor`、`glow`（按状态的光）、`tiltX`、`tiltY` | 无（倾斜动画） | `Device.form_factor` | 无。渲染图形状在 `devices/art.js`（原型 `hero()` 换算），K-13 |
+| `InspectorActions`、`DeviceNotes` | `devices/` | `device`、`acting`、`connecting` / `whyShown` | “查看原因”展开、“···”菜单 | `DevicesModel.device()` | 同 `DeviceInspector`。按原型 `.cta`：本机“打开本机设置”；推流服务异常“远程重启服务 + 兜底远程桌面”；其他“连接 / 请求控制”，中继加“查看原因”，“···”里是重新检测、远程重启服务、用兜底远程桌面连接，K-13 |
 | `ConnectionPath` | `devices/` | `kind: enum{direct, relay, none}`、`relayName: string`、`idleText: string`（没有连接时写在线上，如“离线”） | 无（动画） | `DeviceItem.link` | 无 |
-| `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: real`、`samples: list<int>` | 数字递增动画 | `DeviceItem.link` | 无 |
+| `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: int`、`samples: list<int>` | 数字递增、曲线描出 | 延迟和曲线来自 `Link.latency_samples`（组网服务每 5 秒 ping）；帧每秒、兆比特每秒是画质默认值（连上后按它开流；串流中的实测值随 K-09 看要不要接） | 无。K-13 |
 | `RequestWaitCard` | `devices/` | `owner: string`、`secondsLeft: int`、`queuePosition: int`、`outcome: string`（`waiting` 或 `src/protocol/errors.md` 里 RequestControl 会返回的错误码） | 无 | `SessionModel.pending` | `cancelRequested()` |
 | ~~`FallbackDialog`~~ | — | K-08 没做成对话框：矩阵结果只有一句话，写在检查器的 `note` 里；能连时 `DevicesModel.fallbackConnect` 直接调起系统程序（Win `mstsc /v:地址`、Mac `vnc://地址`），要装 Windows App 时同时打开下载页。做内置 VNC 查看器（D-12）时再看要不要窗口 | — | — | — |
 | `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块时不显示菜单）、`currentDisplay: int`、`quality: Quality`；`reconnecting`、`secondsDown` 随 K-09 加 | 展开着的面板（画质 / 显示器）、提示文字 | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`disconnectRequested()`；方法 `showNotice(text)`。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04 |
@@ -524,6 +531,26 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 | 建议 1～9 | 建议 | 已改：`Device.group` 只留 mine / shared 另加 `is_self`；`KickClient` 改成实际字段；手机指纹只留 `paired_phones`；总是允许来源改 R-006 第 3 条；trust.json 写权限统一；`RequestWaitCard.outcome` 对齐错误码；Mac 用 audit token；`Display` 加 `name`；限流按人 |
 | 未证实 3 条 | — | 列为实验 E8（分享后节点可见性和分组字段）、E9（Mac 授权后要不要重启推流）；多个 PIN 并发由配对编号解决，E5 时顺带确认 |
 
+### 主界面和原型差很多的复盘（2026-12-09）
+
+用户在核验台看了原型、再看真主界面，问“为什么跟你给的 UI 核验风格差这么多”。对照后差在：没有侧栏和本机卡片、窗口是 moonlight 的 Material 顶栏和不透明底、列表行不是分组卡片也没有形态图标和箭头、行上多了连接按钮、检查器没有渲染图、连接数据卡和延迟曲线。
+
+根因（按影响排）：
+
+1. **没有任务负责窗口外壳。** 组件树画了 `MainWindow → Sidebar`，但业务组件表没有 `MainWindow`、`Sidebar`、`DeviceHero` 的行，任务清单里也没有哪片负责“换掉 moonlight 的窗口”。K-01 只把 moonlight 的首页换成设备页，窗口、顶栏、底色都还是 moonlight 的。
+2. **推迟的事没有主人。** `DevicesPage.qml` 写着“窗口材质随设计系统的窗口样式一起做”（1c81776），检查器写着“渲染图、延迟曲线随 K-09 补”（87c52b2），但设计系统早已定稿、K-09 的任务行里没有这两件事。代码注释里的“以后做”不进任何清单，就没人再看。
+3. **组件表有一处和原型相反。** `DeviceRow` 一行写“行上也能直接连”，实现照表做了连接按钮；原型是行上只有状态和箭头，在检查器里连。
+4. **验证只看状态和文字。** 验收测试（驱动扮演主界面）只核对组网服务给的状态和文字，evidence.md 里“原型”出现 0 次；devflow 要求的原型对照在第 7 步，切片都停在第 5 步。核验台的「代码」阶段要第 7 步后才开放，所以用户一直没看到真界面。
+5. **数据缺口被当成界面缺口。** 渲染图要电脑形态、曲线要连续的延迟，组网服务都没有；实现时没把它们当成接口任务，而是在界面里跳过。
+
+已改（K-13，本次）：外壳（MainWindow、Shell、侧栏、本机卡片、Mica 材质）、列表（分组卡片、形态图标、箭头、滑动选中、行上去掉连接按钮）、检查器（渲染图、光晕、倾斜、连接路径动画、数据卡、延迟曲线、底部按钮和“···”菜单）、本机设置（居中 680、分节卡片、图标块）、向导左栏；组网服务加电脑形态和每 5 秒的延迟采样（spec.md「待复核」）。
+
+防止再犯：
+
+- **有界面的切片，evidence.md 必须有一张和原型同尺寸、同数据的并排截图**（`evidence/` 下 `*-vs-prototype.png`），写进 `docs/standards/ui-design.md` 和快照第 6 节。单测、验收测试全绿不算界面做完。
+- **“随 K-xx 补”这类推迟必须出现在 K-xx 的任务行里**：`tools/check/deferrals.py` 扫 `src/` 的注释，找到“随 K-xx”却在 design.md 任务清单那一行里查不到所说事情的，报错（`tools/check/all.py` 跑）。
+- 组件树里的每个组件都要在业务组件表里有一行、在任务清单里有主人；本次补了 `MainWindow`、`Shell`、`Sidebar`、`DeviceList`、`DeviceHero` 等行和 K-13。
+
 ### 第 5 步开工前一致性检查（2026-12-08）
 
 无上下文子代理对照 spec、design、三个 proto、errors.md、数据字典、术语表、验收测试和刚写的 `src/svc/admission/` 查一致性：严重 7、一般 15、建议 9。
@@ -589,14 +616,15 @@ flowchart LR
 | 编号 | 切片（用户能做成什么） | 涉及的层 | 对应需求 | 要变绿的测试 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
 | K-01 | 曳光弹：同账号的 Win 电脑在列表里看到 Mac 并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式；验收驱动层支架（假组网 `fakenet`、假时钟、`fakehost`、驱动扮演主界面，见「验收驱动层架构」） | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中：组网服务测试构建 + 假组网 + 驱动层已打通，T-R002-1、T-R005-1 自动验收绿；发布构建已接内嵌 tailscaled 和本机通道，推流服务端身份和 Sunshine 补丁 host-authorize-hook 已做（单机冒烟通过）；moonlight 补丁 client-skip-pin、ui-home 和主界面设备页、连接流程、后台模式提示条已做，单机假组网走通到放行（evidence.md）；还差 Win 控制 Mac 真机出画面 |
-| K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017、R-011 | T-R004-1～3、T-R008-1～2、T-R017-1～2、T-R011-3（FileVault 重启后显示离线，从 K-03 移来） | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 单机完成：8 条自动验收绿，改坏 4 处都变红；主界面分组、搜索、分段、检查器（连接路径、状态说明、中继步骤、重新检测）。还差：E8 在两个账号上确认分组字段；检查器的渲染图和延迟曲线（设计系统招牌元素）、真机看直连 / 中继 |
+| K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017、R-011 | T-R004-1～3、T-R008-1～2、T-R017-1～2、T-R011-3（FileVault 重启后显示离线，从 K-03 移来） | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 单机完成：8 条自动验收绿，改坏 4 处都变红；主界面分组、搜索、分段、检查器（连接路径、状态说明、中继步骤、重新检测）。还差：E8 在两个账号上确认分组字段；真机看直连 / 中继（检查器的渲染图和延迟曲线已由 K-13 补上） |
 | K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、hostctl、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2、T-R016-1（T-R011-1 随 K-05、T-R011-3 随 K-02） | K-01、E9（T-R003-2“授权后不用手动重启”的真机部分） | 单机完成：自动验收 T-R003-1～3、T-R011-2、T-R016-1 绿；Win、Mac 系统实现和系统服务注册已写（Win 已编译，Mac 交叉编译通过）；首次向导、本机设置、权限清单单机实测（evidence.md）。还差：推流进程（Mac）调用 `ReportPermissions`、真机验 E9 和开机自启 |
 | K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 单机完成：T-R007-1～3 绿，补充测试 3 条；真主界面 + 假组网实测工具条、调画质、切显示器、剪贴板两个方向（0.17～0.31 秒）、断开、画质默认值；改坏 4 处都变红；推流进程回报显示器冒烟通过、Sunshine 补丁编译通过。还差真机：moonlight 断开再开流调画质、Sunshine 真切显示器、两台电脑真剪贴板、声音（T-R007-4～7） |
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission、guard、本机通道凭据 | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 单机完成：T-R011-1、T-R012-2、T-C4-1～3 自动验收绿，补出计时单元测试绿，模型检查加锁屏 / 注销和 F5 后全部符合预期；真后台模式冒烟（`tools/dev/banner_restore_smoke.py`）。还差真机：T-R012-1“关不掉”、T-R012-3“不进画面”（Mac 为主）、T-R012-4 锁屏 / UAC、Win 刚登录 3 秒补出（要装成系统服务） |
-| K-06 | 分享与允许：分享页、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
+| K-06 | 分享与允许：分享页（侧栏加“分享管理”导航项，K-13 时先不显示）、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
 | K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”随 K-06 的 T-R006-9 验 |
 | K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。K-08b 内置 VNC 查看器（Win 控制 Mac）：真主界面 + 假屏幕共享冒烟 14 步全过，改坏 4 处都抓到。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6，含查看器连真 Mac：ARD 认证、Command 键、Retina 画面）、端口扫描（T-R005-4） |
 | K-09 | 断网自动重连 | 串流窗口、admission 宽限期 | R-018 | T-R018-1～3 | K-04 | 未开始 |
+| K-13 | 主界面对齐原型：窗口外壳（标题、Mica、侧栏和本机卡片）、分组卡片列表（形态图标、箭头、滑动选中）、检查器（渲染图、连接路径动画、数据卡、延迟曲线、按钮和“···”菜单）、本机设置和向导的样式；组网服务报电脑形态、每 5 秒测延迟 | 主界面 `src/ui`（MainWindow、Shell、shell/、devices/）、moonlight 补丁 ui-home（载入自己的主窗口）、`onedeskui.cpp`（Mica）、guard（形态）、node（延迟采样）、peer/ipc 契约 | R-002、R-004、R-008 | 现有验收测试保持全绿；evidence.md 并排截图 | K-02、K-04 | 单机完成（见 evidence.md「K-13」）。每个状态和原型同尺寸并排截图（evidence/k13-*-vs-prototype.png）。还差：Mac 的窗口材质和统一标题栏（要在 Mac 上做）、深色模式截图；串流中的实测帧率码率；分享管理导航项随 K-06 |
 | K-10 | 掉线和过期提醒 | net、后台模式通知 | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
 | K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing、hostctl、PairingPinBox | R-019 | T-R019-1～2 | K-05 | 未开始 |
 | K-12 | 安装包、关于页、自动更新（防降级、同句柄验签） | 构建脚本、update、HostModel | R-001、R-014、R-015 | T-R001-1～2、T-R014-1、T-R015-1 | K-06、K-08、K-11（T-R014-1 要总是允许、兜底、iPhone） | 未开始 |
