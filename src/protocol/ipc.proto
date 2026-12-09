@@ -35,6 +35,8 @@ service Onedesk {
   rpc Cancel(RequestRef) returns (Result);
   // Disconnect 结束会话。
   rpc Disconnect(RequestRef) returns (Result);
+  // ReportStream 串流窗口回报画面断了 / 又有了（R-018）：组网服务据此和到对方的连接一起判“正在重连”。
+  rpc ReportStream(StreamReport) returns (Result);
   // SwitchDisplay 会话中切换对方显示器。
   rpc SwitchDisplay(SwitchDisplayRequest) returns (Result);
   // PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
@@ -228,11 +230,31 @@ message ConnectUpdate {
     Result ended = 5;
     // 会话中对方推来的剪贴板文本，发起这次会话的主界面写入本机剪贴板（D-13 反方向）。
     ClipboardText clipboard = 6;
+    // 正在重连（R-018）：画面或到对方组网服务的连接断了。60 秒内恢复不了，组网服务发 ended RECONNECT_TIMEOUT。
+    Reconnecting reconnecting = 8;
+    // 重连成功：画面和到对方的连接都恢复了。
+    Empty resumed = 9;
   }
   // 带 waiting_seconds_left 时：前面还有几个请求在排队（来自 peer Waiting.queue_position）。
   uint32 queue_position = 7;
   // 本次请求的编号（取消、断开时用）。
   string request_id = 4;
+}
+
+// 正在重连的进度（R-018）。
+message Reconnecting {
+  // 离放弃还有几秒（从断开起最多 60 秒）。
+  uint32 seconds_left = 1;
+  // 到对方组网服务的连接通了：画面还断着的话串流窗口马上重开流，不用等下一次定时重试。
+  bool peer_reachable = 2;
+}
+
+// 串流窗口回报画面状态（R-018）。
+message StreamReport {
+  // 会话的请求编号（ConnectUpdate.request_id）。
+  string request_id = 1;
+  // 开流成功、有画面为真；意外断流（不是关窗口、不是调画质）为假。
+  bool playing = 2;
 }
 
 // 放行：开串流窗口需要的一切。

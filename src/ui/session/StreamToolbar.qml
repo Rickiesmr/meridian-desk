@@ -15,6 +15,8 @@ Window {
     property string linkKind
     /// 延迟毫秒（直连时显示）
     property int latencyMs
+    /// 正在重连（K-09）：状态写“正在重连”
+    property bool reconnecting
     /// 那台电脑的显示器：[{ index, name, primary, width, height }]；只有一块时不显示菜单
     property var displays: []
     /// 正在推的显示器编号
@@ -78,10 +80,10 @@ Window {
                 }
                 OdStatus {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.linkKind === "direct" || root.linkKind === "relay"
+                    visible: root.reconnecting || root.linkKind === "direct" || root.linkKind === "relay"
                     onGlass: true
-                    kind: root.linkKind
-                    text: root.linkKind === "relay" ? qsTr("中继")
+                    kind: root.reconnecting ? "warn" : root.linkKind
+                    text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "relay" ? qsTr("中继")
                           : root.latencyMs > 0 ? qsTr("直连 %1 毫秒").arg(root.latencyMs) : qsTr("直连")
                 }
                 Text {

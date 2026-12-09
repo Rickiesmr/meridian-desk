@@ -3,7 +3,6 @@ package node
 
 import (
 	"context"
-	"io"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -120,13 +119,8 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 	if p.minApp != "" || p.upgradeSelf {
 		return refuse("VERSION_TOO_OLD", p.minApp)
 	}
-	conn, err := n.dialPeer(p.node.Addr)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
 	rid := randomID()
-	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4)}
+	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4), playing: true, poke: make(chan struct{}, 1)}
 	n.mu.Lock()
 	n.outgoing[rid] = o
 	n.mu.Unlock()
@@ -135,66 +129,9 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 		delete(n.outgoing, rid)
 		n.mu.Unlock()
 	}()
-	up, err := peerpb.NewPeerClient(conn).RequestControl(stream.Context(), &peerpb.ControlRequest{
+	// 对方的回复、对方推来的剪贴板（peer.PushClipboard 收下后放进 o.clip）都从这条流交给主界面；放行后断网由 follow 重连（R-018）
+	return n.follow(stream, rid, o, &peerpb.ControlRequest{
 		RequestId: rid, DisplayIndex: req.DisplayIndex, StreamClientCertSha256: req.StreamClientCertSha256})
-	if err != nil {
-		return err
-	}
-	// 对方的回复和对方推来的剪贴板（peer.PushClipboard 收下后放进 o.clip）都从这条流交给主界面
-	recv := make(chan *peerpb.ControlUpdate)
-	recvErr := make(chan error, 1)
-	go func() {
-		for {
-			m, err := up.Recv()
-			if err != nil {
-				recvErr <- err
-				return
-			}
-			select {
-			case recv <- m:
-			case <-stream.Context().Done():
-				return
-			}
-		}
-	}()
-	for {
-		out := &ipcpb.ConnectUpdate{RequestId: rid}
-		select {
-		case <-stream.Context().Done():
-			return nil
-		case err := <-recvErr:
-			if err == io.EOF {
-				return nil
-			}
-			return err
-		case c := <-o.clip:
-			out.Update = &ipcpb.ConnectUpdate_Clipboard{Clipboard: c}
-		case m := <-recv:
-			switch u := m.Update.(type) {
-			case *peerpb.ControlUpdate_Waiting:
-				out.Update = &ipcpb.ConnectUpdate_WaitingSecondsLeft{WaitingSecondsLeft: u.Waiting.SecondsLeft}
-				out.QueuePosition = u.Waiting.QueuePosition
-			case *peerpb.ControlUpdate_Allowed:
-				n.mu.Lock()
-				o.granted = true
-				n.mu.Unlock()
-				out.Update = &ipcpb.ConnectUpdate_Grant{Grant: &ipcpb.Grant{GrantToken: u.Allowed.GrantToken,
-					StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem}}
-			case *peerpb.ControlUpdate_Refused:
-				out.Update = &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: u.Refused.Code, Detail: u.Refused.Detail}}
-			case *peerpb.ControlUpdate_Ended:
-				n.mu.Lock()
-				o.granted = false // 会话结束：之后对方推来的剪贴板不收
-				n.mu.Unlock()
-				out.Update = &ipcpb.ConnectUpdate_Ended{Ended: &ipcpb.Result{Code: u.Ended.Code}}
-			default:
-				continue
-			}
-		}
-		if err := stream.Send(out); err != nil {
-			return err
-		}
-	}
 }
 
 // Recheck 是设备检查器里的“重新检测”（R-008）：对那台电脑做一次组网 ping，10 秒内把新的连接方式推到设备列表。
@@ -231,9 +168,23 @@ func (s *ipcServer) Cancel(ctx context.Context, r *ipcpb.RequestRef) (*ipcpb.Res
 // Disconnect 控制端主动结束会话（关串流窗口、握手失败）：转给对端的 EndSession。
 // 不这样做的话对端按掉线处理，留 60 秒重连宽限，提示条一直挂着。
 func (s *ipcServer) Disconnect(ctx context.Context, r *ipcpb.RequestRef) (*ipcpb.Result, error) {
-	return s.n.forward(r.RequestId, func(c peerpb.PeerClient) (*peerpb.Ack, error) {
+	n := s.n
+	n.mu.Lock()
+	o, mine := n.outgoing[r.RequestId]
+	if mine {
+		o.quit = true // 正在重连时也不再连了
+		defer o.wake()
+	}
+	n.mu.Unlock()
+	res, err := n.forward(r.RequestId, func(c peerpb.PeerClient) (*peerpb.Ack, error) {
 		return c.EndSession(ctx, &peerpb.EndSessionRequest{RequestId: r.RequestId})
 	})
+	if mine && err == nil && res.Code == "UNAVAILABLE" {
+		// 断网重连中对方连不上：这边照样结束；对方推流断开后的宽限（60 秒）到点会自己收起提示条（R-018）
+		n.o.Log.Info("断开时对方连不上，就地结束", "request", r.RequestId)
+		return &ipcpb.Result{}, nil
+	}
+	return res, err
 }
 
 // forward 把对一次请求的操作转给发起时连的那台电脑；请求的 Connect 流已经结束时回 NOT_IN_SESSION。

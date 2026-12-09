@@ -56,6 +56,7 @@ func (n *Node) apply(e admission.Effect) {
 	case admission.Refused:
 		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: e.Code, Detail: e.Detail}}}, true)
 	case admission.Ended:
+		n.ended.add(e.To, e.Code)
 		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Ended{Ended: &peerpb.Ended{Code: e.Code}}}, true)
 	case admission.AskQueue:
 		q := &ipcpb.AskQueue{}

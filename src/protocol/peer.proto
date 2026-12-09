@@ -161,6 +161,10 @@ message ControlRequest {
   // 控制端这次要用的推流客户端证书的 SHA-256 指纹（小写十六进制），由控制端主界面经 ipc.Connect 报来。
   // 放行码和会话绑定（这个指纹，WhoIs 得到的组网地址）；身份不靠它。
   string stream_client_cert_sha256 = 3;
+  // 重连（R-018）：这条流断了以后控制端用同一 request_id 再开一次，接回已有的会话，不是新请求。
+  // 被控端的会话（会话中、宽限）还在、而且是同一台控制端（组网地址）时回 Resumed，之后照常推 Ended；
+  // 会话已经结束时回 Ended（结束原因，记不得时为 RECONNECT_TIMEOUT）。
+  bool resume = 4;
 }
 
 // RequestControl 流里的一条更新。
@@ -175,8 +179,13 @@ message ControlUpdate {
     Refused refused = 3;
     // 会话结束（放行之后才会出现），是流里的最后一条。
     Ended ended = 4;
+    // 重连接回了会话（ControlRequest.resume），是接回后的第一条。
+    Resumed resumed = 5;
   }
 }
+
+// 重连接回了会话（R-018）。
+message Resumed {}
 
 // 会话结束。
 message Ended {

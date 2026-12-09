@@ -73,6 +73,8 @@ QtObject {
     readonly property color streamText: dark ? "#FFFFFF" : "#FFFFFF"
     readonly property color streamGreen: dark ? "#30D158" : "#30D158"
     readonly property color streamOrange: dark ? "#FF9F0A" : "#FF9F0A"
+    readonly property color streamScrim: dark ? "#73000000" : "#73000000"
+    readonly property color streamSpinTrack: dark ? "#40FFFFFF" : "#40FFFFFF"
 
     // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）
     readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"
@@ -131,6 +133,9 @@ QtObject {
     readonly property int sizeStepDot: 22
     readonly property int sizeTileIcon: 28
     readonly property int sizeSegmented: 208
+    readonly property int sizeReconnectBox: 380
+    readonly property int sizeSpinner: 34
+    readonly property int sizeSpinnerStroke: 3
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakCompact: 760
@@ -148,6 +153,7 @@ QtObject {
     readonly property int durationFlow: 1000
     readonly property int durationHop: 1600
     readonly property int durationBreathe: 2400
+    readonly property int durationSpin: 800
     readonly property var springCurve: [0.32, 0.72, 0, 1, 1, 1]
     readonly property var easeCurve: [0.25, 0.1, 0.25, 1, 1, 1]
 }

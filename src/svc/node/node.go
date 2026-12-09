@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/keepalive"
 
 	"onedesk/svc/admission"
 	"onedesk/svc/clock"
@@ -32,6 +33,7 @@ import (
 	"onedesk/svc/protocol/hostctlpb"
 	"onedesk/svc/protocol/ipcpb"
 	"onedesk/svc/protocol/peerpb"
+	"onedesk/svc/timing"
 )
 
 // ProtocolMajor、ProtocolMinor 是本版本说的设备间协议版本（peer.proto 文件开头的版本规则）。
@@ -115,6 +117,7 @@ type Node struct {
 	restarts map[string]bool                  // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）
 	displays []*hostctlpb.Display             // 推流进程回报的显示器（hostctl.ReportDisplays）
 	switches map[string]bool                  // 已执行的切换显示器编号：重复送达只切一次（peer.SwitchDisplayRequest）
+	ended    endedLog                         // 被控端：最近结束的会话的原因，控制端断网后来接回时告诉它（R-018）
 	clipFrom admission.RequestID              // 被控端：clipSeq 属于哪次会话
 	clipSeq  uint64                           // 被控端：收到的控制端剪贴板最大序号，乱序的旧内容丢掉
 }
@@ -278,7 +281,8 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 
 // ServePeer 在组网地址上提供设备间协议，直到 ctx 结束或监听出错（组网地址变了时调用方关掉旧的、换新的）。
 func (n *Node) ServePeer(ctx context.Context, ln stdnet.Listener) error {
-	srv := grpc.NewServer()
+	// 对方按 timing.PeerKeepalive 发心跳（dialPeer）；默认策略 5 分钟内超过两次心跳就断连接，要放宽
+	srv := grpc.NewServer(grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: timing.PeerKeepalive / 2}))
 	peerpb.RegisterPeerServer(srv, &peerServer{n: n})
 	return serve(ctx, map[*grpc.Server]stdnet.Listener{srv: ln})
 }
@@ -306,6 +310,8 @@ func serve(ctx context.Context, m map[*grpc.Server]stdnet.Listener) error {
 func (n *Node) dialPeer(addr string) (*grpc.ClientConn, error) {
 	return grpc.NewClient("passthrough:///"+addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		// 只在有流开着时发心跳：会话的 RequestControl 流靠它及时发现断网（R-018）
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: timing.PeerKeepalive, Timeout: timing.PeerKeepaliveTimeout}),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (stdnet.Conn, error) {
 			return n.o.Net.Dial(ctx, addr, onet.PeerPort)
 		}))

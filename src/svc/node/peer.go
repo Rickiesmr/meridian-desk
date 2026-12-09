@@ -84,6 +84,9 @@ func (s *peerServer) RequestControl(req *peerpb.ControlRequest, stream grpc.Serv
 	}
 	n := s.n
 	id := admission.RequestID(req.RequestId)
+	if req.Resume {
+		return n.resumeControl(id, addr, stream)
+	}
 	ch := make(chan *peerpb.ControlUpdate, 16)
 	n.mu.Lock()
 	if _, dup := n.controls[id]; dup {

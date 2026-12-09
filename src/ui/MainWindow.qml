@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Controls
 import onedesk.theme
 import SystemProperties 1.0
+import onedesk.app
 import "qrc:/gui"
 
 ApplicationWindow {
@@ -45,6 +46,9 @@ ApplicationWindow {
                 Qt.quit()
             text = ""
         }
+        // StreamSegue 在 moonlight 报错时填文字、串流结束时有文字就弹框。正在重连时的断流和重开流失败由重连遮罩说明，
+        // 不弹（SessionModel 先于 StreamSegue 收到同一个报错，所以这时已经是“正在重连”，K-09）
+        onTextChanged: if (text && SessionModel.reconnecting) text = ""
     }
 
     Component.onCompleted: {

@@ -4,10 +4,13 @@
 // 会话中（K-04，R-007、D-13）：串流工具条调画质（moonlight 断开再按新画质开流，靠会话绑定放行）、切显示器（ipc.SwitchDisplay，
 // 不重开流）、断开；两端剪贴板文本同步（ClipboardSync）。画质默认值就是 moonlight 的 StreamingPreferences（1920×1080、60 帧、
 // 码率按 moonlight 的默认算法），工具条里改的只影响这次连接，会话结束后恢复。
+// 断网重连（K-09，R-018）：moonlight 意外断流时不关会话，回报组网服务（ipc.ReportStream）、显示“正在重连”，
+// 组网服务说到对方的连接通了就不带放行码重开流；“正在重连”什么时候结束、60 秒放弃都由组网服务定（reconnect.go）。
 #pragma once
 
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 #include <QVariant>
 
 #include "../ipc/ipcclient.h"
@@ -40,6 +43,12 @@ namespace onedesk::app {
     /// 连接方式：direct / relay（连接时从设备列表拿）和延迟毫秒
     Q_PROPERTY(QString linkKind READ linkKind NOTIFY changed)
     Q_PROPERTY(int latencyMs READ latencyMs NOTIFY changed)
+    /// 正在重连（画面或到对方的连接断了，最多 60 秒）
+    Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
+    /// 这次断开已经等了几秒（正在重连时每秒加一）
+    Q_PROPERTY(int secondsDown READ secondsDown NOTIFY changed)
+    /// 会话是重连没成功结束的：失败提示显示成盖住窗口的“会话已断开”，而不是设备页上的一句话
+    Q_PROPERTY(bool dropped READ dropped NOTIFY changed)
     /// 开发用替身画面：假组网里没有推流进程，放行后不开 moonlight，只打开替身窗口验工具条（ONEDESK_FAKE_STREAM）
     Q_PROPERTY(bool fakeStream READ fakeStream CONSTANT)
 
@@ -79,7 +88,8 @@ namespace onedesk::app {
     /// 看完失败原因，回到没有连接
     Q_INVOKABLE void dismiss();
 
-    /// 取走已准备好的 moonlight Session（交给 StreamSegue，所有权归 QML，和 moonlight 自己的 AppModel 一样）
+    /// 取走已准备好的 moonlight Session（交给 StreamSegue，所有权归 QML，和 moonlight 自己的 AppModel 一样）。
+    /// 本模型还留着一个不拥有的指针：断开、调画质时要 interrupt 它，断流时要认出是不是它
     Q_INVOKABLE Session *takeSession();
 
     Phase phase() const { return m_phase; }
@@ -94,6 +104,9 @@ namespace onedesk::app {
     QVariantMap defaultQuality() const { return m_savedQuality.isEmpty() ? quality() : m_savedQuality; }
     QString linkKind() const { return m_linkKind; }
     int latencyMs() const { return m_latencyMs; }
+    bool reconnecting() const { return m_reconnecting; }
+    int secondsDown() const { return m_secondsDown; }
+    bool dropped() const { return m_dropped; }
     /// 开发用替身画面是否打开（见 fakeStream 属性）
     bool fakeStream() const;
 
@@ -114,6 +127,14 @@ namespace onedesk::app {
     void startSession();
     /// 会话彻底结束（不是调画质的断开）：停剪贴板同步、恢复画质默认值、放掉 NvComputer
     void endStreaming();
+    /// moonlight 意外断流或组网服务说正在重连：进“正在重连”，开始计秒（已经在重连就什么也不做）
+    void beginReconnect();
+    /// 重开一次流（不带放行码，组网服务按会话绑定放行）；替身画面直接当作开成了
+    void relaunchStream();
+    /// 告诉组网服务串流窗口有没有画面（ipc.ReportStream）
+    void reportStream(bool playing);
+    /// 回到“没在重连”
+    void stopReconnect();
     /// 进入失败状态并记下原因
     void fail(const QString &message);
 
@@ -124,10 +145,18 @@ namespace onedesk::app {
     int m_queuePosition = 0;
     QString m_message;
     std::unique_ptr<QGrpcServerStream> m_stream;
-    QPointer<Session> m_session;
+    QPointer<Session> m_session;  // 正在跑的 moonlight Session（对象归 QML）；结束后置空
+    QPointer<Session> m_last;  // 最近一个 Session，可能已结束、等 QML 回收：NvComputer 要等它销毁再释放
     NvComputer *m_computer = nullptr;  // 放行后握手得到的；一次会话里调画质重开流还用它，会话结束时释放
     NvApp m_app;
     bool m_relaunching = false;  // 调画质：这次 Session 结束后按新画质再开，不是断开
+    bool m_streamUp = false;  // 串流窗口此刻有画面（moonlight connectionStarted 之后、sessionFinished 之前）
+    bool m_reconnecting = false;
+    int m_secondsDown = 0;
+    bool m_dropped = false;
+    bool m_peerReachable = false;  // 组网服务最近说到对方的连接通了：重开流失败后过一会儿再试
+    QTimer *m_downTick = nullptr;  // 正在重连时每秒加一次 m_secondsDown
+    QTimer *m_retry = nullptr;  // 重开流失败后隔一会儿再开
     QVariantList m_displays;
     int m_display = 0;
     QString m_linkKind;

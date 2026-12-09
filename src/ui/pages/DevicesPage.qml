@@ -129,7 +129,7 @@ Item {
 
     RequestWaitCard {
         id: card
-        visible: SessionModel.phase !== SessionModel.Idle && SessionModel.phase !== SessionModel.Streaming
+        visible: SessionModel.phase !== SessionModel.Idle && SessionModel.phase !== SessionModel.Streaming && !SessionModel.dropped
         deviceName: SessionModel.deviceName
         outcome: SessionModel.phase === SessionModel.Waiting ? "waiting"
                : SessionModel.phase === SessionModel.Preparing ? "preparing"

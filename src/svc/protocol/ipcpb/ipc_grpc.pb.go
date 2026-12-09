@@ -36,6 +36,7 @@ const (
 	Onedesk_Connect_FullMethodName           = "/onedesk.ipc.v1.Onedesk/Connect"
 	Onedesk_Cancel_FullMethodName            = "/onedesk.ipc.v1.Onedesk/Cancel"
 	Onedesk_Disconnect_FullMethodName        = "/onedesk.ipc.v1.Onedesk/Disconnect"
+	Onedesk_ReportStream_FullMethodName      = "/onedesk.ipc.v1.Onedesk/ReportStream"
 	Onedesk_SwitchDisplay_FullMethodName     = "/onedesk.ipc.v1.Onedesk/SwitchDisplay"
 	Onedesk_PushClipboard_FullMethodName     = "/onedesk.ipc.v1.Onedesk/PushClipboard"
 	Onedesk_RemoteRestart_FullMethodName     = "/onedesk.ipc.v1.Onedesk/RemoteRestart"
@@ -80,6 +81,8 @@ type OnedeskClient interface {
 	Cancel(ctx context.Context, in *RequestRef, opts ...grpc.CallOption) (*Result, error)
 	// Disconnect 结束会话。
 	Disconnect(ctx context.Context, in *RequestRef, opts ...grpc.CallOption) (*Result, error)
+	// ReportStream 串流窗口回报画面断了 / 又有了（R-018）：组网服务据此和到对方的连接一起判“正在重连”。
+	ReportStream(ctx context.Context, in *StreamReport, opts ...grpc.CallOption) (*Result, error)
 	// SwitchDisplay 会话中切换对方显示器。
 	SwitchDisplay(ctx context.Context, in *SwitchDisplayRequest, opts ...grpc.CallOption) (*Result, error)
 	// PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
@@ -231,6 +234,16 @@ func (c *onedeskClient) Disconnect(ctx context.Context, in *RequestRef, opts ...
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
 	err := c.cc.Invoke(ctx, Onedesk_Disconnect_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *onedeskClient) ReportStream(ctx context.Context, in *StreamReport, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, Onedesk_ReportStream_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -441,6 +454,8 @@ type OnedeskServer interface {
 	Cancel(context.Context, *RequestRef) (*Result, error)
 	// Disconnect 结束会话。
 	Disconnect(context.Context, *RequestRef) (*Result, error)
+	// ReportStream 串流窗口回报画面断了 / 又有了（R-018）：组网服务据此和到对方的连接一起判“正在重连”。
+	ReportStream(context.Context, *StreamReport) (*Result, error)
 	// SwitchDisplay 会话中切换对方显示器。
 	SwitchDisplay(context.Context, *SwitchDisplayRequest) (*Result, error)
 	// PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
@@ -514,6 +529,9 @@ func (UnimplementedOnedeskServer) Cancel(context.Context, *RequestRef) (*Result,
 }
 func (UnimplementedOnedeskServer) Disconnect(context.Context, *RequestRef) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method Disconnect not implemented")
+}
+func (UnimplementedOnedeskServer) ReportStream(context.Context, *StreamReport) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportStream not implemented")
 }
 func (UnimplementedOnedeskServer) SwitchDisplay(context.Context, *SwitchDisplayRequest) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method SwitchDisplay not implemented")
@@ -706,6 +724,24 @@ func _Onedesk_Disconnect_Handler(srv interface{}, ctx context.Context, dec func(
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OnedeskServer).Disconnect(ctx, req.(*RequestRef))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Onedesk_ReportStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StreamReport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).ReportStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_ReportStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).ReportStream(ctx, req.(*StreamReport))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1035,6 +1071,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Disconnect",
 			Handler:    _Onedesk_Disconnect_Handler,
+		},
+		{
+			MethodName: "ReportStream",
+			Handler:    _Onedesk_ReportStream_Handler,
 		},
 		{
 			MethodName: "SwitchDisplay",

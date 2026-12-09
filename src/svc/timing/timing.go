@@ -35,6 +35,14 @@ const (
 	// ReconnectGrace 是推流断开后等同一个控制端重新开流的时间（R-018）。
 	ReconnectGrace = 60 * time.Second
 
+	// ReconnectRetry 是控制端断网后重连对方组网服务的间隔（R-018）；组网状态一变（网络回来了）也会马上再试。
+	ReconnectRetry = 2 * time.Second
+
+	// PeerKeepalive、PeerKeepaliveTimeout：设备间连接空闲这么久发一次心跳，心跳这么久没回就当连接断了（R-018）。
+	// 换网络时 TCP 不一定会报错，不靠心跳要等到系统的重传超时（几分钟）才发现，60 秒重连期限就过了。
+	PeerKeepalive        = 10 * time.Second
+	PeerKeepaliveTimeout = 5 * time.Second
+
 	// KickAckTimeout 内推流进程没回报“已断开”，就重启推流进程（design.md「状态机验证」F1）。
 	KickAckTimeout = 5 * time.Second
 

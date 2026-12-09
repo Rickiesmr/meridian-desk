@@ -133,6 +133,16 @@ func (m *Machine) Session() (Request, bool) {
 	return Request{}, false
 }
 
+// Attached 返回控制端还接得回去的那个请求（会话中、宽限、收尾中）：控制端断网后用同一请求编号重连（R-018），
+// 收尾中也接回，让它收到最后的 Ended。只读，不改状态。
+func (m *Machine) Attached() (Request, bool) {
+	switch m.mode {
+	case InSession, Grace, Closing:
+		return *m.cur, true
+	}
+	return Request{}, false
+}
+
 // Handle 处理一个事件，返回调用方要按顺序执行的动作。
 func (m *Machine) Handle(ev Event) []Effect {
 	o := &out{before: m.askIDs()}

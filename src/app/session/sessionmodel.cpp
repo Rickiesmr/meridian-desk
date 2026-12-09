@@ -1,6 +1,8 @@
 // 控制端连接视图模型的实现（sessionmodel.h）。
 #include "sessionmodel.h"
 
+#include <memory>
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QSslCertificate>
@@ -96,6 +98,21 @@ namespace onedesk::app {
   SessionModel::SessionModel(QObject *parent):
       QObject(parent) {
     connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
+    m_downTick = new QTimer(this);
+    m_downTick->setInterval(1000);
+    connect(m_downTick, &QTimer::timeout, this, [this] {
+      ++m_secondsDown;
+      emit changed();
+    });
+    // 到对方的连接已经通了、重开流却没成（推流进程还没发现旧的断了）：隔一会儿再开
+    m_retry = new QTimer(this);
+    m_retry->setSingleShot(true);
+    m_retry->setInterval(3000);
+    connect(m_retry, &QTimer::timeout, this, [this] {
+      if (m_reconnecting && !m_session) {
+        relaunchStream();
+      }
+    });
   }
 
   bool SessionModel::fakeStream() const {
@@ -149,6 +166,8 @@ namespace onedesk::app {
     m_latencyMs = device.value("latencyMs").toInt();
     m_requestId.clear();
     m_message.clear();
+    m_dropped = false;
+    stopReconnect();
     m_secondsLeft = 0;
     m_queuePosition = 0;
     emit changed();
@@ -192,11 +211,27 @@ namespace onedesk::app {
           emit notice(codeText("TOO_LARGE"));  // 对方复制的超过 1 MB，这边只拿到前 1 MB
         }
       }
+    } else if (u.hasReconnecting()) {
+      if (m_phase != Streaming) {
+        return;
+      }
+      beginReconnect();
+      m_peerReachable = u.reconnecting().peerReachable();
+      if (m_peerReachable && !m_streamUp && !m_session) {
+        relaunchStream();  // 到对方的连接通了：马上重开流，不等定时重试
+      }
+    } else if (u.hasResumed()) {
+      if (m_reconnecting) {
+        const int seconds = m_secondsDown;
+        stopReconnect();
+        emit notice(tr("已恢复画面（重连用了 %1 秒）").arg(seconds));
+      }
     } else if (u.hasRefused()) {
       fail(codeText(u.refused().code(), u.refused().detail()));
     } else if (u.hasEnded() && m_phase != Idle && m_phase != Failed) {
       // Idle：是我们自己关窗口断开的；Failed：握手失败后我们发的断开引来的回音，保留第一条原因
       // 会话结束：推流进程已被踢（Ended 在 Kicked 之后才发，design.md 第 4 步 F1），串流窗口自己会关
+      m_dropped = m_reconnecting;  // 重连期间结束的（含 60 秒没连上）：盖住窗口说明，不只是设备页上一句话
       endStreaming();
       fail(codeText(u.ended().code(), u.ended().detail()));
     }
@@ -207,6 +242,7 @@ namespace onedesk::app {
     if (fakeStream()) {
       // 开发用：假组网里没有推流进程，不握手、不开 moonlight，直接进“串流中”让替身窗口和工具条出来
       m_phase = Streaming;
+      m_streamUp = true;
       m_clip.setRequestId(m_requestId);
       emit changed();
       return;
@@ -237,13 +273,32 @@ namespace onedesk::app {
 
   void SessionModel::startSession() {
     auto *session = new Session(m_computer, m_app);
-    // 用户关了串流窗口：就是要断开，告诉组网服务结束会话（否则它按掉线处理，留 60 秒重连宽限，提示条也一直挂着）。
-    // 调画质时是我们自己让它结束的：按新画质再开一次（不带放行码，组网服务按会话绑定放行，design.md 第 5 条）
+    auto started = std::make_shared<bool>(false);
+    connect(session, &Session::connectionStarted, this, [this, session, started] {
+      *started = true;
+      if (m_session == session) {
+        m_streamUp = true;
+        if (m_reconnecting) {
+          reportStream(true);  // 重开流成了；“正在重连”什么时候结束由组网服务说（还要到对方的连接通）
+        }
+      }
+    });
+    // 出过画面以后 moonlight 再报错就是意外断流（session.cpp clConnectionTerminated；用户关窗口不报错）。
+    // 这个处理先于 StreamSegue 自己的（连接先建）：先进“正在重连”，主窗口据此不弹 moonlight 的错误框（MainWindow.qml）
+    connect(session, &Session::displayLaunchError, this, [this, session, started] {
+      if (m_session == session && *started && m_phase == Streaming && !m_relaunching) {
+        beginReconnect();
+      }
+    });
     connect(session, &Session::sessionFinished, this, [this, session] {
       if (m_session != session || m_phase != Streaming) {
         return;
       }
+      m_session = nullptr;
+      const bool wasUp = m_streamUp;
+      m_streamUp = false;
       if (m_relaunching) {
+        // 调画质：是我们自己让它结束的，按新画质再开一次（不带放行码，组网服务按会话绑定放行，design.md 第 5 条）。
         // 等 moonlight 的 StreamSegue 处理完同一个 sessionFinished（它会把自己弹出页面栈）再推新的，免得新页面被它弹掉
         m_relaunching = false;
         QTimer::singleShot(0, this, [this] {
@@ -253,14 +308,66 @@ namespace onedesk::app {
         });
         return;
       }
+      if (m_reconnecting) {
+        // 断流：告诉组网服务没画面了，等它说到对方通了再开。重开流没成：到对方已经通了的话过一会儿再试
+        if (wasUp) {
+          reportStream(false);
+        } else if (m_peerReachable) {
+          m_retry->start();
+        }
+        return;
+      }
+      // 用户关了串流窗口（或第一次开流就失败）：就是要断开，告诉组网服务结束会话（否则它按掉线处理，留 60 秒重连宽限）
       cancel();
       endStreaming();
       m_phase = Idle;
       emit changed();
     });
     m_session = session;
+    m_last = session;
     emit changed();
     emit streamReady(m_app.name);
+  }
+
+  void SessionModel::beginReconnect() {
+    if (m_reconnecting) {
+      return;
+    }
+    m_reconnecting = true;
+    m_secondsDown = 0;
+    m_peerReachable = false;
+    m_downTick->start();
+    emit changed();
+  }
+
+  void SessionModel::stopReconnect() {
+    m_downTick->stop();
+    m_retry->stop();
+    m_peerReachable = false;
+    if (m_reconnecting) {
+      m_reconnecting = false;
+      emit changed();
+    }
+  }
+
+  void SessionModel::relaunchStream() {
+    if (fakeStream()) {
+      m_streamUp = true;  // 替身画面没有 moonlight：当作重开成了
+      reportStream(true);
+      return;
+    }
+    if (!m_computer) {
+      return;
+    }
+    m_computer->onedeskGrant.clear();  // 放行码早用掉了；重开流靠会话绑定（证书指纹，组网地址）
+    startSession();
+  }
+
+  void SessionModel::reportStream(bool playing) {
+    pb::StreamReport r;
+    r.setRequestId(m_requestId);
+    r.setPlaying(playing);
+    whenDone(ipc().ReportStream(r), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
   }
 
   void SessionModel::switchDisplay(int index) {
@@ -308,6 +415,7 @@ namespace onedesk::app {
     if (m_phase != Streaming) {
       return;
     }
+    stopReconnect();  // 正在重连时点“不等了，断开”：下面重开流的那个结束时按断开处理
     if (m_session) {
       m_session->interrupt();  // 串流窗口关掉后 sessionFinished 里告诉组网服务、收尾
       return;
@@ -321,6 +429,8 @@ namespace onedesk::app {
   void SessionModel::endStreaming() {
     m_clip.setRequestId({});
     m_relaunching = false;
+    m_streamUp = false;
+    stopReconnect();
     if (!m_savedQuality.isEmpty() && m_savedQuality != quality()) {
       applyQuality(m_savedQuality);
     }
@@ -333,8 +443,8 @@ namespace onedesk::app {
       // Session 只借用 NvComputer；最后一个 Session 由 QML 垃圾回收删掉时它已不再用，跟着它一起释放
       NvComputer *computer = m_computer;
       m_computer = nullptr;
-      if (m_session) {
-        connect(m_session, &QObject::destroyed, [computer] { delete computer; });
+      if (m_last) {
+        connect(m_last, &QObject::destroyed, [computer] { delete computer; });
       } else {
         delete computer;
       }
@@ -342,9 +452,7 @@ namespace onedesk::app {
   }
 
   Session *SessionModel::takeSession() {
-    Session *s = m_session;
-    m_session = nullptr;
-    return s;
+    return m_session;  // 不清空：断开、调画质、断流都要认它（K-04 清空过，结果关窗口和调画质的处理都没生效）
   }
 
   void SessionModel::cancel() {
@@ -364,6 +472,7 @@ namespace onedesk::app {
     if (m_phase == Failed) {
       m_phase = Idle;
       m_message.clear();
+      m_dropped = false;
       emit changed();
     }
   }

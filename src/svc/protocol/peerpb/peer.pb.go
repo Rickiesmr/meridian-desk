@@ -625,8 +625,12 @@ type ControlRequest struct {
 	// 控制端这次要用的推流客户端证书的 SHA-256 指纹（小写十六进制），由控制端主界面经 ipc.Connect 报来。
 	// 放行码和会话绑定（这个指纹，WhoIs 得到的组网地址）；身份不靠它。
 	StreamClientCertSha256 string `protobuf:"bytes,3,opt,name=stream_client_cert_sha256,json=streamClientCertSha256,proto3" json:"stream_client_cert_sha256,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// 重连（R-018）：这条流断了以后控制端用同一 request_id 再开一次，接回已有的会话，不是新请求。
+	// 被控端的会话（会话中、宽限）还在、而且是同一台控制端（组网地址）时回 Resumed，之后照常推 Ended；
+	// 会话已经结束时回 Ended（结束原因，记不得时为 RECONNECT_TIMEOUT）。
+	Resume        bool `protobuf:"varint,4,opt,name=resume,proto3" json:"resume,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ControlRequest) Reset() {
@@ -680,6 +684,13 @@ func (x *ControlRequest) GetStreamClientCertSha256() string {
 	return ""
 }
 
+func (x *ControlRequest) GetResume() bool {
+	if x != nil {
+		return x.Resume
+	}
+	return false
+}
+
 // RequestControl 流里的一条更新。
 type ControlUpdate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -691,6 +702,7 @@ type ControlUpdate struct {
 	//	*ControlUpdate_Allowed
 	//	*ControlUpdate_Refused
 	//	*ControlUpdate_Ended
+	//	*ControlUpdate_Resumed
 	Update        isControlUpdate_Update `protobuf_oneof:"update"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -769,6 +781,15 @@ func (x *ControlUpdate) GetEnded() *Ended {
 	return nil
 }
 
+func (x *ControlUpdate) GetResumed() *Resumed {
+	if x != nil {
+		if x, ok := x.Update.(*ControlUpdate_Resumed); ok {
+			return x.Resumed
+		}
+	}
+	return nil
+}
+
 type isControlUpdate_Update interface {
 	isControlUpdate_Update()
 }
@@ -793,6 +814,11 @@ type ControlUpdate_Ended struct {
 	Ended *Ended `protobuf:"bytes,4,opt,name=ended,proto3,oneof"`
 }
 
+type ControlUpdate_Resumed struct {
+	// 重连接回了会话（ControlRequest.resume），是接回后的第一条。
+	Resumed *Resumed `protobuf:"bytes,5,opt,name=resumed,proto3,oneof"`
+}
+
 func (*ControlUpdate_Waiting) isControlUpdate_Update() {}
 
 func (*ControlUpdate_Allowed) isControlUpdate_Update() {}
@@ -800,6 +826,45 @@ func (*ControlUpdate_Allowed) isControlUpdate_Update() {}
 func (*ControlUpdate_Refused) isControlUpdate_Update() {}
 
 func (*ControlUpdate_Ended) isControlUpdate_Update() {}
+
+func (*ControlUpdate_Resumed) isControlUpdate_Update() {}
+
+// 重连接回了会话（R-018）。
+type Resumed struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Resumed) Reset() {
+	*x = Resumed{}
+	mi := &file_peer_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Resumed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Resumed) ProtoMessage() {}
+
+func (x *Resumed) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Resumed.ProtoReflect.Descriptor instead.
+func (*Resumed) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{8}
+}
 
 // 会话结束。
 type Ended struct {
@@ -813,7 +878,7 @@ type Ended struct {
 
 func (x *Ended) Reset() {
 	*x = Ended{}
-	mi := &file_peer_proto_msgTypes[8]
+	mi := &file_peer_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -825,7 +890,7 @@ func (x *Ended) String() string {
 func (*Ended) ProtoMessage() {}
 
 func (x *Ended) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[8]
+	mi := &file_peer_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -838,7 +903,7 @@ func (x *Ended) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ended.ProtoReflect.Descriptor instead.
 func (*Ended) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{8}
+	return file_peer_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Ended) GetCode() string {
@@ -861,7 +926,7 @@ type Waiting struct {
 
 func (x *Waiting) Reset() {
 	*x = Waiting{}
-	mi := &file_peer_proto_msgTypes[9]
+	mi := &file_peer_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -873,7 +938,7 @@ func (x *Waiting) String() string {
 func (*Waiting) ProtoMessage() {}
 
 func (x *Waiting) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[9]
+	mi := &file_peer_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -886,7 +951,7 @@ func (x *Waiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Waiting.ProtoReflect.Descriptor instead.
 func (*Waiting) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{9}
+	return file_peer_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Waiting) GetSecondsLeft() uint32 {
@@ -919,7 +984,7 @@ type Allowed struct {
 
 func (x *Allowed) Reset() {
 	*x = Allowed{}
-	mi := &file_peer_proto_msgTypes[10]
+	mi := &file_peer_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -931,7 +996,7 @@ func (x *Allowed) String() string {
 func (*Allowed) ProtoMessage() {}
 
 func (x *Allowed) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[10]
+	mi := &file_peer_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -944,7 +1009,7 @@ func (x *Allowed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Allowed.ProtoReflect.Descriptor instead.
 func (*Allowed) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{10}
+	return file_peer_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Allowed) GetGrantToken() string {
@@ -981,7 +1046,7 @@ type Refused struct {
 
 func (x *Refused) Reset() {
 	*x = Refused{}
-	mi := &file_peer_proto_msgTypes[11]
+	mi := &file_peer_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -993,7 +1058,7 @@ func (x *Refused) String() string {
 func (*Refused) ProtoMessage() {}
 
 func (x *Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[11]
+	mi := &file_peer_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1006,7 +1071,7 @@ func (x *Refused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Refused.ProtoReflect.Descriptor instead.
 func (*Refused) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{11}
+	return file_peer_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Refused) GetCode() string {
@@ -1034,7 +1099,7 @@ type CancelRequestMessage struct {
 
 func (x *CancelRequestMessage) Reset() {
 	*x = CancelRequestMessage{}
-	mi := &file_peer_proto_msgTypes[12]
+	mi := &file_peer_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1046,7 +1111,7 @@ func (x *CancelRequestMessage) String() string {
 func (*CancelRequestMessage) ProtoMessage() {}
 
 func (x *CancelRequestMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[12]
+	mi := &file_peer_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1059,7 +1124,7 @@ func (x *CancelRequestMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRequestMessage.ProtoReflect.Descriptor instead.
 func (*CancelRequestMessage) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{12}
+	return file_peer_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CancelRequestMessage) GetRequestId() string {
@@ -1080,7 +1145,7 @@ type EndSessionRequest struct {
 
 func (x *EndSessionRequest) Reset() {
 	*x = EndSessionRequest{}
-	mi := &file_peer_proto_msgTypes[13]
+	mi := &file_peer_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1092,7 +1157,7 @@ func (x *EndSessionRequest) String() string {
 func (*EndSessionRequest) ProtoMessage() {}
 
 func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[13]
+	mi := &file_peer_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1105,7 +1170,7 @@ func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndSessionRequest.ProtoReflect.Descriptor instead.
 func (*EndSessionRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{13}
+	return file_peer_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *EndSessionRequest) GetRequestId() string {
@@ -1126,7 +1191,7 @@ type RemoteRestartRequest struct {
 
 func (x *RemoteRestartRequest) Reset() {
 	*x = RemoteRestartRequest{}
-	mi := &file_peer_proto_msgTypes[14]
+	mi := &file_peer_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1138,7 +1203,7 @@ func (x *RemoteRestartRequest) String() string {
 func (*RemoteRestartRequest) ProtoMessage() {}
 
 func (x *RemoteRestartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[14]
+	mi := &file_peer_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1151,7 +1216,7 @@ func (x *RemoteRestartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoteRestartRequest.ProtoReflect.Descriptor instead.
 func (*RemoteRestartRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{14}
+	return file_peer_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RemoteRestartRequest) GetRequestId() string {
@@ -1172,7 +1237,7 @@ type FallbackPlanRequest struct {
 
 func (x *FallbackPlanRequest) Reset() {
 	*x = FallbackPlanRequest{}
-	mi := &file_peer_proto_msgTypes[15]
+	mi := &file_peer_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1184,7 +1249,7 @@ func (x *FallbackPlanRequest) String() string {
 func (*FallbackPlanRequest) ProtoMessage() {}
 
 func (x *FallbackPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[15]
+	mi := &file_peer_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1197,7 +1262,7 @@ func (x *FallbackPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FallbackPlanRequest.ProtoReflect.Descriptor instead.
 func (*FallbackPlanRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{15}
+	return file_peer_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *FallbackPlanRequest) GetControllerOs() string {
@@ -1222,7 +1287,7 @@ type FallbackPlanReply struct {
 
 func (x *FallbackPlanReply) Reset() {
 	*x = FallbackPlanReply{}
-	mi := &file_peer_proto_msgTypes[16]
+	mi := &file_peer_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1234,7 +1299,7 @@ func (x *FallbackPlanReply) String() string {
 func (*FallbackPlanReply) ProtoMessage() {}
 
 func (x *FallbackPlanReply) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[16]
+	mi := &file_peer_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1247,7 +1312,7 @@ func (x *FallbackPlanReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FallbackPlanReply.ProtoReflect.Descriptor instead.
 func (*FallbackPlanReply) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{16}
+	return file_peer_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *FallbackPlanReply) GetKind() FallbackKind {
@@ -1286,7 +1351,7 @@ type SwitchDisplayRequest struct {
 
 func (x *SwitchDisplayRequest) Reset() {
 	*x = SwitchDisplayRequest{}
-	mi := &file_peer_proto_msgTypes[17]
+	mi := &file_peer_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1298,7 +1363,7 @@ func (x *SwitchDisplayRequest) String() string {
 func (*SwitchDisplayRequest) ProtoMessage() {}
 
 func (x *SwitchDisplayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[17]
+	mi := &file_peer_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1311,7 +1376,7 @@ func (x *SwitchDisplayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwitchDisplayRequest.ProtoReflect.Descriptor instead.
 func (*SwitchDisplayRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{17}
+	return file_peer_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SwitchDisplayRequest) GetRequestId() string {
@@ -1350,7 +1415,7 @@ type ClipboardText struct {
 
 func (x *ClipboardText) Reset() {
 	*x = ClipboardText{}
-	mi := &file_peer_proto_msgTypes[18]
+	mi := &file_peer_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1362,7 +1427,7 @@ func (x *ClipboardText) String() string {
 func (*ClipboardText) ProtoMessage() {}
 
 func (x *ClipboardText) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[18]
+	mi := &file_peer_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1375,7 +1440,7 @@ func (x *ClipboardText) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClipboardText.ProtoReflect.Descriptor instead.
 func (*ClipboardText) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{18}
+	return file_peer_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ClipboardText) GetText() string {
@@ -1410,7 +1475,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_peer_proto_msgTypes[19]
+	mi := &file_peer_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1422,7 +1487,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[19]
+	mi := &file_peer_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1435,7 +1500,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{19}
+	return file_peer_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Ack) GetCode() string {
@@ -1490,18 +1555,21 @@ const file_peer_proto_rawDesc = "" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x14\n" +
 	"\x05width\x18\x03 \x01(\rR\x05width\x12\x16\n" +
 	"\x06height\x18\x04 \x01(\rR\x06height\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\"\x8f\x01\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\"\xa7\x01\n" +
 	"\x0eControlRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
 	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\x129\n" +
-	"\x19stream_client_cert_sha256\x18\x03 \x01(\tR\x16streamClientCertSha256\"\xeb\x01\n" +
+	"\x19stream_client_cert_sha256\x18\x03 \x01(\tR\x16streamClientCertSha256\x12\x16\n" +
+	"\x06resume\x18\x04 \x01(\bR\x06resume\"\xa1\x02\n" +
 	"\rControlUpdate\x124\n" +
 	"\awaiting\x18\x01 \x01(\v2\x18.onedesk.peer.v1.WaitingH\x00R\awaiting\x124\n" +
 	"\aallowed\x18\x02 \x01(\v2\x18.onedesk.peer.v1.AllowedH\x00R\aallowed\x124\n" +
 	"\arefused\x18\x03 \x01(\v2\x18.onedesk.peer.v1.RefusedH\x00R\arefused\x12.\n" +
-	"\x05ended\x18\x04 \x01(\v2\x16.onedesk.peer.v1.EndedH\x00R\x05endedB\b\n" +
-	"\x06update\"\x1b\n" +
+	"\x05ended\x18\x04 \x01(\v2\x16.onedesk.peer.v1.EndedH\x00R\x05ended\x124\n" +
+	"\aresumed\x18\x05 \x01(\v2\x18.onedesk.peer.v1.ResumedH\x00R\aresumedB\b\n" +
+	"\x06update\"\t\n" +
+	"\aResumed\"\x1b\n" +
 	"\x05Ended\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\"S\n" +
 	"\aWaiting\x12!\n" +
@@ -1582,7 +1650,7 @@ func file_peer_proto_rawDescGZIP() []byte {
 }
 
 var file_peer_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_peer_proto_goTypes = []any{
 	(HostState)(0),               // 0: onedesk.peer.v1.HostState
 	(FallbackKind)(0),            // 1: onedesk.peer.v1.FallbackKind
@@ -1594,54 +1662,56 @@ var file_peer_proto_goTypes = []any{
 	(*Display)(nil),              // 7: onedesk.peer.v1.Display
 	(*ControlRequest)(nil),       // 8: onedesk.peer.v1.ControlRequest
 	(*ControlUpdate)(nil),        // 9: onedesk.peer.v1.ControlUpdate
-	(*Ended)(nil),                // 10: onedesk.peer.v1.Ended
-	(*Waiting)(nil),              // 11: onedesk.peer.v1.Waiting
-	(*Allowed)(nil),              // 12: onedesk.peer.v1.Allowed
-	(*Refused)(nil),              // 13: onedesk.peer.v1.Refused
-	(*CancelRequestMessage)(nil), // 14: onedesk.peer.v1.CancelRequestMessage
-	(*EndSessionRequest)(nil),    // 15: onedesk.peer.v1.EndSessionRequest
-	(*RemoteRestartRequest)(nil), // 16: onedesk.peer.v1.RemoteRestartRequest
-	(*FallbackPlanRequest)(nil),  // 17: onedesk.peer.v1.FallbackPlanRequest
-	(*FallbackPlanReply)(nil),    // 18: onedesk.peer.v1.FallbackPlanReply
-	(*SwitchDisplayRequest)(nil), // 19: onedesk.peer.v1.SwitchDisplayRequest
-	(*ClipboardText)(nil),        // 20: onedesk.peer.v1.ClipboardText
-	(*Ack)(nil),                  // 21: onedesk.peer.v1.Ack
+	(*Resumed)(nil),              // 10: onedesk.peer.v1.Resumed
+	(*Ended)(nil),                // 11: onedesk.peer.v1.Ended
+	(*Waiting)(nil),              // 12: onedesk.peer.v1.Waiting
+	(*Allowed)(nil),              // 13: onedesk.peer.v1.Allowed
+	(*Refused)(nil),              // 14: onedesk.peer.v1.Refused
+	(*CancelRequestMessage)(nil), // 15: onedesk.peer.v1.CancelRequestMessage
+	(*EndSessionRequest)(nil),    // 16: onedesk.peer.v1.EndSessionRequest
+	(*RemoteRestartRequest)(nil), // 17: onedesk.peer.v1.RemoteRestartRequest
+	(*FallbackPlanRequest)(nil),  // 18: onedesk.peer.v1.FallbackPlanRequest
+	(*FallbackPlanReply)(nil),    // 19: onedesk.peer.v1.FallbackPlanReply
+	(*SwitchDisplayRequest)(nil), // 20: onedesk.peer.v1.SwitchDisplayRequest
+	(*ClipboardText)(nil),        // 21: onedesk.peer.v1.ClipboardText
+	(*Ack)(nil),                  // 22: onedesk.peer.v1.Ack
 }
 var file_peer_proto_depIdxs = []int32{
 	2,  // 0: onedesk.peer.v1.HelloRequest.protocol_version:type_name -> onedesk.peer.v1.ProtocolVersion
 	2,  // 1: onedesk.peer.v1.HelloReply.protocol_version:type_name -> onedesk.peer.v1.ProtocolVersion
 	0,  // 2: onedesk.peer.v1.Status.host_state:type_name -> onedesk.peer.v1.HostState
 	7,  // 3: onedesk.peer.v1.Status.displays:type_name -> onedesk.peer.v1.Display
-	11, // 4: onedesk.peer.v1.ControlUpdate.waiting:type_name -> onedesk.peer.v1.Waiting
-	12, // 5: onedesk.peer.v1.ControlUpdate.allowed:type_name -> onedesk.peer.v1.Allowed
-	13, // 6: onedesk.peer.v1.ControlUpdate.refused:type_name -> onedesk.peer.v1.Refused
-	10, // 7: onedesk.peer.v1.ControlUpdate.ended:type_name -> onedesk.peer.v1.Ended
-	1,  // 8: onedesk.peer.v1.FallbackPlanReply.kind:type_name -> onedesk.peer.v1.FallbackKind
-	3,  // 9: onedesk.peer.v1.Peer.Hello:input_type -> onedesk.peer.v1.HelloRequest
-	5,  // 10: onedesk.peer.v1.Peer.GetStatus:input_type -> onedesk.peer.v1.GetStatusRequest
-	5,  // 11: onedesk.peer.v1.Peer.WatchStatus:input_type -> onedesk.peer.v1.GetStatusRequest
-	8,  // 12: onedesk.peer.v1.Peer.RequestControl:input_type -> onedesk.peer.v1.ControlRequest
-	14, // 13: onedesk.peer.v1.Peer.CancelRequest:input_type -> onedesk.peer.v1.CancelRequestMessage
-	15, // 14: onedesk.peer.v1.Peer.EndSession:input_type -> onedesk.peer.v1.EndSessionRequest
-	16, // 15: onedesk.peer.v1.Peer.RemoteRestart:input_type -> onedesk.peer.v1.RemoteRestartRequest
-	17, // 16: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
-	19, // 17: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
-	20, // 18: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
-	4,  // 19: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
-	6,  // 20: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
-	6,  // 21: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
-	9,  // 22: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
-	21, // 23: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
-	21, // 24: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
-	21, // 25: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
-	18, // 26: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
-	21, // 27: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
-	21, // 28: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
-	19, // [19:29] is the sub-list for method output_type
-	9,  // [9:19] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	12, // 4: onedesk.peer.v1.ControlUpdate.waiting:type_name -> onedesk.peer.v1.Waiting
+	13, // 5: onedesk.peer.v1.ControlUpdate.allowed:type_name -> onedesk.peer.v1.Allowed
+	14, // 6: onedesk.peer.v1.ControlUpdate.refused:type_name -> onedesk.peer.v1.Refused
+	11, // 7: onedesk.peer.v1.ControlUpdate.ended:type_name -> onedesk.peer.v1.Ended
+	10, // 8: onedesk.peer.v1.ControlUpdate.resumed:type_name -> onedesk.peer.v1.Resumed
+	1,  // 9: onedesk.peer.v1.FallbackPlanReply.kind:type_name -> onedesk.peer.v1.FallbackKind
+	3,  // 10: onedesk.peer.v1.Peer.Hello:input_type -> onedesk.peer.v1.HelloRequest
+	5,  // 11: onedesk.peer.v1.Peer.GetStatus:input_type -> onedesk.peer.v1.GetStatusRequest
+	5,  // 12: onedesk.peer.v1.Peer.WatchStatus:input_type -> onedesk.peer.v1.GetStatusRequest
+	8,  // 13: onedesk.peer.v1.Peer.RequestControl:input_type -> onedesk.peer.v1.ControlRequest
+	15, // 14: onedesk.peer.v1.Peer.CancelRequest:input_type -> onedesk.peer.v1.CancelRequestMessage
+	16, // 15: onedesk.peer.v1.Peer.EndSession:input_type -> onedesk.peer.v1.EndSessionRequest
+	17, // 16: onedesk.peer.v1.Peer.RemoteRestart:input_type -> onedesk.peer.v1.RemoteRestartRequest
+	18, // 17: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
+	20, // 18: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
+	21, // 19: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
+	4,  // 20: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
+	6,  // 21: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
+	6,  // 22: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
+	9,  // 23: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
+	22, // 24: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
+	22, // 25: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
+	22, // 26: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
+	19, // 27: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
+	22, // 28: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
+	22, // 29: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
+	20, // [20:30] is the sub-list for method output_type
+	10, // [10:20] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_peer_proto_init() }
@@ -1654,6 +1724,7 @@ func file_peer_proto_init() {
 		(*ControlUpdate_Allowed)(nil),
 		(*ControlUpdate_Refused)(nil),
 		(*ControlUpdate_Ended)(nil),
+		(*ControlUpdate_Resumed)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1661,7 +1732,7 @@ func file_peer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_peer_proto_rawDesc), len(file_peer_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   20,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
