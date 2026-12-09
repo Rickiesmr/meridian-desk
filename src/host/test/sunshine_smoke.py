@@ -5,7 +5,9 @@
 2. HTTPS 出示的服务端证书就是组网服务下发的那张，HTTP serverinfo 的 uniqueid 是组网服务保存的那个；
 3. 证书、私钥没有落盘（配置里的 cert / pkey 路径下没有文件）；
 4. 没有放行码的客户端在 TLS 校验处被拒（401），日志里有 onedesk 的拒绝记录；
-5. 组网服务退出后 Sunshine 记下指令流断开。
+5. 不是本机主人的设备发起 PIN 配对（K-11，R-019）：组网服务 WhoIs 不到本机主人，Sunshine 取消这次配对，不等 PIN；
+6. 组网服务退出后 Sunshine 记下指令流断开。
+本机主人的 iPhone 输 PIN 配对成功要真 iPhone（假组网的地址不在本机网卡上，WhoIs 不到本人），在 T-R019-3 真机实测里验。
 带放行码出画面要 moonlight 一侧的 client-skip-pin 补丁，在 K-01 真机实测里验。
 
 用法（仓库根目录，先 bash tools/build/sunshine.sh）：python -X utf8 src/host/test/sunshine_smoke.py
@@ -21,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -122,9 +125,16 @@ def main() -> int:
         wait(lambda: "onedesk: TLS 被拒" in text(), 5, "日志里的拒绝记录")
         print("4 没有放行码在 TLS 校验处被拒：通过")
 
+        q = urllib.parse.urlencode({"uniqueid": "0123456789ABCDEF", "devicename": "iPhone", "updateState": 1,
+                                    "phrase": "getservercert", "salt": "00" * 16, "clientcert": crt.read_bytes().hex()})
+        body = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/pair?{q}", timeout=10).read().decode()
+        assert "<paired>0</paired>" in body and "cancelled" in body, "不是本机主人发起的配对没被取消：" + body[:200]
+        wait(lambda: "不是本机主人的设备发起配对" in text(), 5, "日志里的取消记录")
+        print("5 不是本机主人的设备发起 PIN 配对被取消：通过")
+
         svc.kill()
         wait(lambda: "指令流断开" in text(), 15, "Sunshine 记下指令流断开")
-        print("5 组网服务退出后指令流断开：通过")
+        print("6 组网服务退出后指令流断开：通过")
         ok = True
     except AssertionError as e:
         print("失败：", e)

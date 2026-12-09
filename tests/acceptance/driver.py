@@ -19,6 +19,8 @@
 from __future__ import annotations
 
 import collections
+import hashlib
+import secrets
 import sys
 import threading
 import time
@@ -515,22 +517,64 @@ class Computer:
         return pending("一键更新到新版本")
 
     def enter_pairing_pin(self, pin: str) -> str:
-        """在本机设置“输入配对 PIN”里输入，返回界面文字：“配对成功” / “PIN 不正确”。"""
-        return pending("输入配对 PIN")
+        """在本机设置“输入配对 PIN”里输入，返回界面文字：“配对成功” / “PIN 不正确”。
+        和设置页一样：先读“在等你输入 PIN”的那次配对（Settings.pin_asks），带着它的编号提交。"""
+        if self.live is None:
+            return pending("输入配对 PIN")
+        asks = self.live.proxy.call(self.live.ipc, live.IPC + "GetSettings").get("pin_asks") or []
+        body = {"pin": pin, "pairing_id": asks[-1]["pairing_id"] if asks else ""}
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "SubmitPairingPin", body, timeout=20)
+        return live.code_text(r["code"]) if r.get("code") else "配对成功"
+
+    def paired_phones(self) -> list[str]:
+        """本机设置「iPhone 配对」里列出的已配对 iPhone 名字。"""
+        if self.live is None:
+            return pending("读已配对 iPhone")
+        return [p["name"] for p in self.live.proxy.call(self.live.ipc, live.IPC + "GetSettings").get("paired") or []]
+
+    def unpair_phone(self, name: str):
+        """在本机设置里点那部 iPhone 的“取消配对”并确认。"""
+        if self.live is None:
+            return pending("取消 iPhone 配对")
+        paired = self.live.proxy.call(self.live.ipc, live.IPC + "GetSettings").get("paired") or []
+        pid = next(p["id"] for p in paired if p["name"] == name)
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "Unpair", {"id": pid})
+        assert not r.get("code"), f"取消配对失败：{r}"
+        self.live.settled_devices()
+
+
+@dataclass
+class PhoneAttempt:
+    """iPhone 上 Moonlight 点一台电脑的结果。"""
+    connected: bool
+    code: str = ""  # 没连上时推流进程收到的错误码（src/protocol/errors.md）
 
 
 class Phone:
-    """装了官方 Tailscale 和官方 Moonlight 的 iPhone（R-019）。"""
+    """装了官方 Tailscale 和官方 Moonlight 的 iPhone（R-019）。
+    假组网里 iPhone 只是一个节点；Moonlight 和被控端推流进程之间的 PIN 配对、开流由驱动扮演
+    （推流进程一侧照 hostctl 契约调组网服务，真推流进程的挂钩在 Sunshine 补丁 host-pin-hook）。"""
 
-    def __init__(self, fleet: "Fleet", name: str, owner: str):
-        self.fleet, self.name, self.owner = fleet, name, owner
+    def __init__(self, fleet: "Fleet", name: str, owner: str, node=None):
+        self.fleet, self.name, self.owner, self.node = fleet, name, owner, node
+        # Moonlight 第一次运行生成的客户端证书，这里只要指纹
+        self.cert_fp = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
 
     def add_host(self, computer: Computer) -> str:
-        """在 Moonlight 里添加电脑，返回 Moonlight 显示的 PIN。"""
-        return pending("iPhone 添加电脑")
+        """在 Moonlight 里添加电脑，返回 Moonlight 显示的 PIN。
+        Moonlight 先显示 PIN 再发配对请求；那台电脑的推流进程收到后调 hostctl.PinRequested。"""
+        if self.node is None or computer.live is None:
+            return pending("iPhone 添加电脑")
+        pin = f"{secrets.randbelow(10000):04d}"
+        computer.live.pin_requested(secrets.token_hex(8), self.name, self.node.addr, pin, self.cert_fp)
+        return pin
 
-    def connect(self, computer: Computer) -> Attempt:
-        return pending("iPhone 连接电脑")
+    def connect(self, computer: Computer) -> PhoneAttempt:
+        """在 Moonlight 里点这台电脑：推流进程先做 TLS 校验、再开流（/launch），都问组网服务（hostctl.AuthorizeStream，没有放行码）。"""
+        if self.node is None or computer.live is None:
+            return pending("iPhone 连接电脑")
+        code = computer.live.phone_launch(self.cert_fp, self.node.addr, self.name)
+        return PhoneAttempt(connected=not code, code=code)
 
 
 @dataclass
@@ -579,9 +623,9 @@ class Fleet:
         if DRY_RUN:
             return pending("在假组网里加一部 iPhone")
         self._ensure_net()
-        self._net.add(name, owner, "ios", online=True)  # 官方 Tailscale 一开就在线；不跑一体远控
+        node = self._net.add(name, owner, "ios", online=True)  # 官方 Tailscale 一开就在线；不跑一体远控
         self._settle()
-        return Phone(self, name, owner)
+        return Phone(self, name, owner, node)
 
     def other_device(self, name: str, owner: str):
         """同账号下没装本软件的设备（如 NAS）。"""

@@ -19,6 +19,9 @@
   在检查器里点“远程重启服务”恢复（K-07，R-009）。组网服务守护的是测试构建的占位进程（fakehost），不是真推流。
 断网重连（K-09，R-018）：连上后输入 `drop 书房电脑`（或 MacBook Pro）断网，主界面盖上“正在重连”；`restore 书房电脑`
   恢复，工具条下方提示“已恢复画面”。`advance 61` 把假时钟拨过 60 秒，看“会话已断开”（假组网的时钟不自己走）。
+iPhone 配对（K-11，R-019）：输入 `iphone add` 模拟 alice 的 iPhone 在 Moonlight 里添加 MacBook Pro，打印它显示的 PIN；
+  在 MacBook Pro 的主界面（ONEDESK_IPC=被控端地址）本机设置「iPhone 配对」里输入。`iphone connect` 模拟它开流：
+  被控端提示条写“alice（iPhone）正在控制这台电脑”。`iphone add bob` 模拟 bob 的 iPhone（组网服务拒绝，设置页不提示）。
 
 假组网里没有真的推流进程：放行之后的握手会失败（“连不上那台电脑的推流服务”），出画面要真机（K-01 evidence.md）；
 本脚本替推流进程订阅 hostctl 指令、收到踢人就回报 Kicked（同验收驱动），被控端的提示条才会按 F1 收起。
@@ -27,8 +30,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import secrets
 import signal
 import subprocess
 import sys
@@ -126,10 +131,24 @@ def crash_host(net: FakeNet, d: Path):
         poll(lambda: pid() != old, 5)
 
 
+# 推流进程正在做的 iPhone PIN 配对：配对编号 →（iPhone 上显示的 PIN，手机证书指纹）。和验收驱动一样（tests/acceptance/live.py）
+PAIRINGS: dict[str, tuple[str, str]] = {}
+PHONE_FP = hashlib.sha256(b"fake iphone").hexdigest()
+
+
 def act_as_stream_process(proxy: Proxy, hostctl: str, name: str, displays: int = 1):
-    """扮演推流进程那一端：回报能采集的显示器，照做踢人并回报，切显示器时打印一行（hostctl 契约，src/protocol/hostctl.proto）。
-    多块显示器时主显示器是第 2 块（和验收驱动一样，默认推的是主显示器，不是第一块）。"""
+    """扮演推流进程那一端：回报能采集的显示器，照做踢人并回报，切显示器时打印一行，主人输了 PIN 就核对并回报配对结果
+    （hostctl 契约，src/protocol/hostctl.proto）。多块显示器时主显示器是第 2 块（和验收驱动一样，默认推的是主显示器，不是第一块）。"""
     def on_command(m):
+        sp = m.get("submit_pin")
+        if sp:
+            pin, fp = PAIRINGS.pop(sp.get("pairing_id", ""), ("", ""))
+            ok = bool(pin) and sp.get("pin") == pin
+            proxy.watch(hostctl, HOST + "PairingFinished", {"pairing_id": sp.get("pairing_id", ""), "ok": ok,
+                                                           "client_cert_sha256": fp if ok else "", "code": "" if ok else "PIN_WRONG"},
+                        lambda _: None)
+            print(f"iPhone 配对{'成功' if ok else '失败：PIN 不对'}", flush=True)
+            return
         fp = m.get("kick_client_cert_sha256")
         if fp:
             proxy.watch(hostctl, HOST + "Kicked", {"client_cert_sha256": fp}, lambda _: None)
@@ -219,12 +238,35 @@ def main() -> int:
             elif len(cmd) == 2 and cmd[0] == "advance" and cmd[1].isdigit():
                 net.advance(int(cmd[1]))
                 print(f"假时钟往前拨了 {cmd[1]} 秒", flush=True)
+            elif cmd[:1] == ["iphone"] and len(cmd) >= 2 and cmd[1] in ("add", "connect"):
+                owner = cmd[2] if len(cmd) > 2 else "alice"
+                phone_name = "iPhone" if owner == "alice" else f"{owner} 的 iPhone"
+                phone = next((n for n in net.nodes.values() if n.name == phone_name), None) or net.add(phone_name, owner, "ios", online=True)
+                fp = PHONE_FP if owner == "alice" else hashlib.sha256(owner.encode()).hexdigest()
+                if cmd[1] == "add":
+                    pin, pid = f"{secrets.randbelow(10000):04d}", secrets.token_hex(8)
+                    r = proxy.call(mac_hostctl, HOST + "PinRequested", {"pairing_id": pid, "client_name": phone_name,
+                                                                        "client_address": phone.addr})
+                    if r.get("code"):
+                        print(f"{phone_name} 请求配对被拒（{r['code']}）：不是本机主人的 iPhone", flush=True)
+                    else:
+                        PAIRINGS[pid] = (pin, fp)
+                        print(f"{phone_name} 上 Moonlight 显示 PIN：{pin}，去 MacBook Pro 的本机设置「iPhone 配对」里输入", flush=True)
+                else:
+                    code = ""
+                    for launch in (False, True):
+                        r = proxy.call(mac_hostctl, HOST + "AuthorizeStream", {"client_cert_sha256": fp, "client_address": phone.addr,
+                                                                              "grant_token": "", "is_launch": launch})
+                        if not r.get("allowed"):
+                            code = r.get("code") or "GRANT_INVALID"
+                            break
+                    print(f"{phone_name} {'连上了，看 MacBook Pro 的提示条' if not code else '连不上：' + code}", flush=True)
             elif cmd == ["crash"]:
                 crash_host(net, mac_dir)
                 print("MacBook Pro 的推流进程连着失败 3 次，去检查器点“远程重启服务”", flush=True)
             elif cmd:
                 print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、drop / restore 电脑名、"
-                      "advance 秒数、quit", flush=True)
+                      "advance 秒数、iphone add / connect [bob]、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑

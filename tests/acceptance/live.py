@@ -248,6 +248,7 @@ class Live:
         self.clip_seq = 0  # 本机发出的剪贴板序号（主界面、后台模式各自单调递增，这里合用一个）
         self.held_kicks: list[str] | None = None  # 不为 None 时踢人指令攒着不执行（T-C4-1）
         self.held_reports: list[dict] | None = None  # 不为 None 时提示条回报攒着不发（T-C4-3）
+        self.pairings: dict[str, tuple[str, str]] = {}  # 推流进程正在做的 PIN 配对：配对编号 →（iPhone 上显示的 PIN，手机证书指纹）
         self.host_rid = None  # 推流进程订阅 Commands 的那条流
         self.agent_rid = None  # 后台模式订阅 WatchHost 的那条流
         self._boot()
@@ -371,6 +372,15 @@ class Live:
 
     # 推流进程：踢人指令照做（画面停）并回报 Kicked；指令流断了就断开全部客户端（F2，真代码在 src/host，冒烟 src/host/test/smoke.py）
     def _on_command(self, m):
+        if m.get("submit_pin"):  # 主人输了 PIN：推流进程拿它完成那次配对（Sunshine nvhttp::pin），再回报结果
+            sp = m["submit_pin"]
+            with self.lock:
+                pin, fp = self.pairings.pop(sp.get("pairing_id", ""), ("", ""))
+            ok = bool(pin) and sp.get("pin") == pin
+            self.proxy.watch(self.hostctl, HOST + "PairingFinished", {
+                "pairing_id": sp.get("pairing_id", ""), "ok": ok, "client_cert_sha256": fp if ok else "",
+                "code": "" if ok else "PIN_WRONG"}, lambda _: None)
+            return
         if m.get("switch_display_index"):  # 换采集的显示器，不断流（补丁 host-switch-display）
             with self.lock:
                 self.capture = m["switch_display_index"]
@@ -410,6 +420,24 @@ class Live:
             self.streaming.pop(fp, None)
             self.stream_info.pop(fp, None)
         self.proxy.call(self.hostctl, HOST + "StreamEnded", {"client_cert_sha256": fp, "graceful": graceful})
+
+    def pin_requested(self, pairing_id: str, client_name: str, client_addr: str, pin: str, phone_fp: str):
+        """推流进程收到官方 Moonlight 的 PIN 配对请求（hostctl.PinRequested）。组网服务拒绝时推流进程结束那次配对。"""
+        r = self.proxy.call(self.hostctl, HOST + "PinRequested",
+                            {"pairing_id": pairing_id, "client_name": client_name, "client_address": client_addr})
+        if not r.get("code"):
+            with self.lock:
+                self.pairings[pairing_id] = (pin, phone_fp)
+
+    def phone_launch(self, fp: str, addr: str, name: str) -> str:
+        """iPhone 开流：TLS 校验、再 /launch，都问组网服务（没有放行码）。放行了就开始推，返回空；否则返回错误码。"""
+        for launch in (False, True):
+            r = self.proxy.call(self.hostctl, HOST + "AuthorizeStream",
+                                {"client_cert_sha256": fp, "client_address": addr, "grant_token": "", "is_launch": launch})
+            if not r.get("allowed"):
+                return r.get("code") or "GRANT_INVALID"
+        self.stream_started(fp, name, {"width": 1920, "height": 1080, "fps": 60, "bitrate_kbps": 20000}, r.get("display_index", 0))
+        return ""
 
     def streams(self) -> list[str]:
         with self.lock:
