@@ -117,7 +117,7 @@ func (n *Node) sendControl(id admission.RequestID, u *peerpb.ControlUpdate, last
 func (n *Node) statusLocked() *peerpb.Status {
 	sys := n.guard.Snapshot()
 	s := &peerpb.Status{AllowControl: n.settings.AllowControl, PermissionsOk: guard.AllGranted(sys.Permissions(n.o.OS)),
-		HostState: peerpb.HostState_HOST_STATE_RUNNING, Displays: localDisplays(), FallbackEnabled: n.settings.FallbackDesktop,
+		HostState: peerpb.HostState_HOST_STATE_RUNNING, Displays: n.displaysLocked(), FallbackEnabled: n.settings.FallbackDesktop,
 		Filevault: sys.FileVault, OsEdition: sys.Edition}
 	if n.host != nil {
 		switch n.host.Phase() {
@@ -151,9 +151,4 @@ func (n *Node) notReadyLocked() string {
 		return "MISSING_PERMISSION"
 	}
 	return ""
-}
-
-// localDisplays 是本机的显示器。K-01 只报一块主显示器；读真实显示器在 K-04。
-func localDisplays() []*peerpb.Display {
-	return []*peerpb.Display{{Index: 1, Primary: true, Width: 1920, Height: 1080, Name: "显示器 1（主）"}}
 }

@@ -43,8 +43,9 @@ flowchart LR
 | `SHARE_REVOKED` | 分享已收回 | 否 | RequestControl 的 Ended | R-006 第 5 条 |
 | `RATE_LIMITED` | 请求太频繁，稍后再试 | 稍后 | RequestControl | 安全设计 |
 | `GRANT_INVALID` | 放行已失效，请重新连接 | 是 | AuthorizeStream、RequestControl 的 Ended（放行码 60 秒没用） | 安全设计 |
-| `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | 不是错误码：发送方截断时（ClipboardText.truncated）自己的界面显示这句 | 单向门 U-9 |
+| `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | ipc.PushClipboard：截断后照常同步了前 1 MB，回它让发送方界面显示这句（不算失败）；peer.PushClipboard：收到超过 1 MB 的（对方没截断），不写入 | 单向门 U-9 |
 | `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard（含不是会话另一端发来的）、SwitchDisplay | D-13 |
+| `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
 | `UNAVAILABLE` | 连不上那台电脑的一体远控 | 是 | 所有设备间请求 | — |
 | `INTERNAL` | 出了点问题，日志已记下；重试或重启一体远控 | 是 | 所有 | — |
 
@@ -88,3 +89,15 @@ flowchart LR
 | `relay_step_firewall` | 两边的防火墙都要放行 UDP 41641：一体远控已在本机加了规则，路由器或公司防火墙可能还挡着 | 中继（R-008） |
 | `relay_step_nat` | 路由器打开 UPnP 或 NAT-PMP，或者让两边都用上 IPv6，直连更容易打通 | 中继 |
 | `relay_step_network` | 公司、学校、酒店的网络常常只能走中继：换个网络（比如手机热点）后点“重新检测” | 中继 |
+
+## 串流窗口
+
+控制别的电脑时，串流窗口上方工具条和它弹出的面板里的文字（R-007、D-13，K-04）。
+
+| 取值 | 界面文字 | 什么时候显示 |
+|---|---|---|
+| `ended_by_me` | 你断开了连接 | 点工具条上的“断开”或关掉串流窗口之后 |
+| `clip_syncing` | 剪贴板同步中 | 工具条上，会话中一直显示：两边复制的文字会自动同步 |
+| `quality_hint` | 默认值在本机设置里改。网络慢时调低码率，字会稍微糊一点 | 画质面板底部 |
+| `quality_applying` | 正在按新画质重新连接… | 改了画质，串流窗口断开再开流时 |
+| `display_switched` | 已切到{} | 在显示器菜单里选了另一块之后；{} 是显示器名 |

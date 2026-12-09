@@ -124,6 +124,15 @@ func (m *Machine) Controller() (who Requester, how How, ok bool) {
 	return Requester{}, "", false
 }
 
+// Session 返回进行中的会话（会话中、重连宽限）；没有时 ok 为 false。剪贴板只在这时同步，
+// 而且被控端只收这个请求的控制端（Addr）发来的（D-13，单向门 U-9）。
+func (m *Machine) Session() (Request, bool) {
+	if m.mode == InSession || m.mode == Grace {
+		return *m.cur, true
+	}
+	return Request{}, false
+}
+
 // Handle 处理一个事件，返回调用方要按顺序执行的动作。
 func (m *Machine) Handle(ev Event) []Effect {
 	o := &out{before: m.askIDs()}

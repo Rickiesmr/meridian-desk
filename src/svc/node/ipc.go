@@ -126,8 +126,9 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 	}
 	defer conn.Close()
 	rid := randomID()
+	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4)}
 	n.mu.Lock()
-	n.outgoing[rid] = p.node.Addr
+	n.outgoing[rid] = o
 	n.mu.Unlock()
 	defer func() {
 		n.mu.Lock()
@@ -139,28 +140,56 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 	if err != nil {
 		return err
 	}
+	// 对方的回复和对方推来的剪贴板（peer.PushClipboard 收下后放进 o.clip）都从这条流交给主界面
+	recv := make(chan *peerpb.ControlUpdate)
+	recvErr := make(chan error, 1)
+	go func() {
+		for {
+			m, err := up.Recv()
+			if err != nil {
+				recvErr <- err
+				return
+			}
+			select {
+			case recv <- m:
+			case <-stream.Context().Done():
+				return
+			}
+		}
+	}()
 	for {
-		m, err := up.Recv()
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
 		out := &ipcpb.ConnectUpdate{RequestId: rid}
-		switch u := m.Update.(type) {
-		case *peerpb.ControlUpdate_Waiting:
-			out.Update = &ipcpb.ConnectUpdate_WaitingSecondsLeft{WaitingSecondsLeft: u.Waiting.SecondsLeft}
-			out.QueuePosition = u.Waiting.QueuePosition
-		case *peerpb.ControlUpdate_Allowed:
-			out.Update = &ipcpb.ConnectUpdate_Grant{Grant: &ipcpb.Grant{GrantToken: u.Allowed.GrantToken,
-				StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem}}
-		case *peerpb.ControlUpdate_Refused:
-			out.Update = &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: u.Refused.Code, Detail: u.Refused.Detail}}
-		case *peerpb.ControlUpdate_Ended:
-			out.Update = &ipcpb.ConnectUpdate_Ended{Ended: &ipcpb.Result{Code: u.Ended.Code}}
-		default:
-			continue
+		select {
+		case <-stream.Context().Done():
+			return nil
+		case err := <-recvErr:
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		case c := <-o.clip:
+			out.Update = &ipcpb.ConnectUpdate_Clipboard{Clipboard: c}
+		case m := <-recv:
+			switch u := m.Update.(type) {
+			case *peerpb.ControlUpdate_Waiting:
+				out.Update = &ipcpb.ConnectUpdate_WaitingSecondsLeft{WaitingSecondsLeft: u.Waiting.SecondsLeft}
+				out.QueuePosition = u.Waiting.QueuePosition
+			case *peerpb.ControlUpdate_Allowed:
+				n.mu.Lock()
+				o.granted = true
+				n.mu.Unlock()
+				out.Update = &ipcpb.ConnectUpdate_Grant{Grant: &ipcpb.Grant{GrantToken: u.Allowed.GrantToken,
+					StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem}}
+			case *peerpb.ControlUpdate_Refused:
+				out.Update = &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: u.Refused.Code, Detail: u.Refused.Detail}}
+			case *peerpb.ControlUpdate_Ended:
+				n.mu.Lock()
+				o.granted = false // 会话结束：之后对方推来的剪贴板不收
+				n.mu.Unlock()
+				out.Update = &ipcpb.ConnectUpdate_Ended{Ended: &ipcpb.Result{Code: u.Ended.Code}}
+			default:
+				continue
+			}
 		}
 		if err := stream.Send(out); err != nil {
 			return err
@@ -210,12 +239,12 @@ func (s *ipcServer) Disconnect(ctx context.Context, r *ipcpb.RequestRef) (*ipcpb
 // forward 把对一次请求的操作转给发起时连的那台电脑；请求的 Connect 流已经结束时回 NOT_IN_SESSION。
 func (n *Node) forward(rid string, call func(peerpb.PeerClient) (*peerpb.Ack, error)) (*ipcpb.Result, error) {
 	n.mu.Lock()
-	addr, ok := n.outgoing[rid]
+	o, ok := n.outgoing[rid]
 	n.mu.Unlock()
 	if !ok {
 		return &ipcpb.Result{Code: "NOT_IN_SESSION"}, nil
 	}
-	conn, err := n.dialPeer(addr)
+	conn, err := n.dialPeer(o.addr)
 	if err != nil {
 		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
 	}

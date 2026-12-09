@@ -50,6 +50,11 @@ service HostCtl {
   // （CGPreflightScreenCaptureAccess、AXIsProcessTrusted）。Win 的“防火墙”由组网服务自己查和建，推流进程不调。
   // 组网服务据此决定 peer.Status.permissions_ok、设置页的权限清单和本机状态“缺少权限”（K-03 设计补充，2026-12-09）。
   rpc ReportPermissions(Permissions) returns (Empty);
+
+  // ReportDisplays 推流进程启动时和显示器变化时（插拔、改分辨率）回报它能采集的显示器（R-007、D-13）。
+  // 由推流进程报而不是组网服务自己查：Win 组网服务在会话 0 里看不到控制台会话的显示器；
+  // 而且编号要和推流进程的采集编号一致，HostCommand.switch_display_index 按这个编号切（K-04 设计补充，2026-12-09）。
+  rpc ReportDisplays(Displays) returns (Empty);
 }
 
 // AuthorizeStream 的请求：推流进程在 TLS 校验时（不带放行码）和开流时（带放行码）各问一次。
@@ -70,7 +75,7 @@ message AuthorizeStreamReply {
   bool allowed = 1;
   // 不放行时的错误码（src/protocol/errors.md），写进推流进程日志。
   string code = 2;
-  // 放行时：要采集的显示器编号。
+  // 放行时：要采集的显示器编号（Display.index）；0 表示主显示器（会话里还没切过）。
   uint32 display_index = 3;
 }
 
@@ -153,6 +158,24 @@ message Permissions {
   bool screen_recording = 1;
   // 辅助功能（注入键盘鼠标）。
   bool accessibility = 2;
+}
+
+// ReportDisplays 的请求：推流进程能采集的全部显示器。
+message Displays {
+  // 按推流进程的采集编号排列；空表示还没查到（列表上显示器数量为 0，不能切换）。
+  repeated Display displays = 1;
+}
+
+// 推流进程能采集的一个显示器。显示名由组网服务统一取（“显示器 1（主）”），推流进程不报。
+message Display {
+  // 采集编号，从 1 开始；HostCommand.switch_display_index、AuthorizeStreamReply.display_index 用它。
+  uint32 index = 1;
+  // 是否系统设定的主显示器（默认推它，R-007）。
+  bool primary = 2;
+  // 像素宽。
+  uint32 width = 3;
+  // 像素高。
+  uint32 height = 4;
 }
 
 // 无参数、无返回内容。

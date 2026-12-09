@@ -93,7 +93,7 @@ type Node struct {
 	guard    *guard.Guard // 自带锁；持 mu 时可以读它的 Snapshot，反过来不行
 	settings config.Settings
 	controls map[admission.RequestID]*control // 被控端：还开着的 RequestControl 流
-	outgoing map[string]string                // 控制端：还开着的 Connect，请求编号 → 对端组网地址（Cancel、Disconnect 转发用）
+	outgoing map[string]*outgoing             // 控制端：还开着的 Connect，按请求编号（node/session.go）
 	hostSubs subs[*ipcpb.HostEvent]           // 后台模式（WatchHost）
 	cmdSubs  subs[*hostctlpb.HostCommand]     // 推流进程（Commands）
 	statSubs subs[*peerpb.Status]             // 别的电脑（WatchStatus）
@@ -108,6 +108,10 @@ type Node struct {
 	discMu   sync.Mutex                       // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
 	host     *daemon.Supervisor               // 守护推流进程；自带锁，持 mu 时可以调它，它回调 hostChanged 时不持自己的锁
 	restarts map[string]bool                  // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）
+	displays []*hostctlpb.Display             // 推流进程回报的显示器（hostctl.ReportDisplays）
+	switches map[string]bool                  // 已执行的切换显示器编号：重复送达只切一次（peer.SwitchDisplayRequest）
+	clipFrom admission.RequestID              // 被控端：clipSeq 属于哪次会话
+	clipSeq  uint64                           // 被控端：收到的控制端剪贴板最大序号，乱序的旧内容丢掉
 }
 
 // control 是被控端一条 RequestControl 流。
@@ -127,8 +131,8 @@ func New(o Options) *Node {
 	if o.VersionTable == nil {
 		o.VersionTable = DefaultVersionTable
 	}
-	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]string{},
-		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, restarts: map[string]bool{}}
+	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]*outgoing{},
+		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, restarts: map[string]bool{}, switches: map[string]bool{}}
 	n.adm = admission.New(admission.Options{AllowControl: o.Settings.AllowControl, NewToken: newToken})
 	n.guard = guard.New(o.System)
 	if o.LaunchHost != nil {

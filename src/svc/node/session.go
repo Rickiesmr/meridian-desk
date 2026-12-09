@@ -1,0 +1,184 @@
+// 会话中的功能：被控端显示器的回报和切换、两端剪贴板文本同步（R-007、D-13，K-04）。
+// 规则见 design.md「剪贴板和显示器（D-13）」：只在会话中、只认会话的另一端、只文本、≤ 1 MB；内容不落盘、不进日志。
+package node
+
+import (
+	"context"
+	"fmt"
+	"unicode/utf8"
+
+	"onedesk/svc/admission"
+	"onedesk/svc/protocol/hostctlpb"
+	"onedesk/svc/protocol/ipcpb"
+	"onedesk/svc/protocol/peerpb"
+)
+
+// ClipboardLimit 是一次同步的剪贴板文本上限（单向门 U-9）。设备间消息上限 2 MB（评审 G9），留出余量。
+const ClipboardLimit = 1024 * 1024
+
+// outgoing 是控制端一条还开着的 Connect（本机发起的一次请求）。
+type outgoing struct {
+	addr    string                    // 对端组网地址：Cancel、Disconnect、切显示器、剪贴板都转给它
+	granted bool                      // 收到放行后才算会话中，之前对方推来的剪贴板不收
+	clip    chan *ipcpb.ClipboardText // 对方推来的剪贴板，Connect 流转给发起这次会话的主界面
+	seq     uint64                    // 收到的对方剪贴板最大序号：乱序到达的旧内容丢掉
+}
+
+// ---- 显示器 ----
+
+// displaysLocked 是推流进程最近回报的显示器（hostctl.ReportDisplays），带上统一的显示名。
+// 推流进程还没报（Mac 没人登录、刚启动）时为空，列表上显示器数量为 0，不能切换。
+func (n *Node) displaysLocked() []*peerpb.Display {
+	out := make([]*peerpb.Display, 0, len(n.displays))
+	for _, d := range n.displays {
+		name := fmt.Sprintf("显示器 %d", d.Index)
+		if d.Primary {
+			name += "（主）"
+		}
+		out = append(out, &peerpb.Display{Index: d.Index, Primary: d.Primary, Width: d.Width, Height: d.Height, Name: name})
+	}
+	return out
+}
+
+// ReportDisplays 记下推流进程能采集的显示器，有变化就推状态，别人列表和串流工具条随即更新。
+func (s *hostServer) ReportDisplays(_ context.Context, r *hostctlpb.Displays) (*hostctlpb.Empty, error) {
+	n := s.n
+	n.mu.Lock()
+	n.displays = r.Displays
+	n.mu.Unlock()
+	n.o.Log.Info("推流进程回报显示器", "count", len(r.Displays))
+	n.pushStatus()
+	return &hostctlpb.Empty{}, nil
+}
+
+// SwitchDisplay 是串流工具条上的“切换显示器”：控制端组网服务给这次切换起编号，转给对方的 peer.SwitchDisplay。
+func (s *ipcServer) SwitchDisplay(ctx context.Context, r *ipcpb.SwitchDisplayRequest) (*ipcpb.Result, error) {
+	return s.n.forward(r.RequestId, func(c peerpb.PeerClient) (*peerpb.Ack, error) {
+		return c.SwitchDisplay(ctx, &peerpb.SwitchDisplayRequest{RequestId: randomID(), DisplayIndex: r.DisplayIndex,
+			SessionRequestId: r.RequestId})
+	})
+}
+
+// SwitchDisplay 被控端：只接受当前会话的控制端；准入状态机记下当前显示器（之后重开流还推它），再让推流进程换采集的显示器。
+// 同一切换编号重复送达只切一次；没有这块显示器（刚拔掉）回 NO_DISPLAY。
+func (s *peerServer) SwitchDisplay(ctx context.Context, r *peerpb.SwitchDisplayRequest) (*peerpb.Ack, error) {
+	if !s.sameCaller(ctx, r.SessionRequestId) {
+		return &peerpb.Ack{Code: "NOT_IN_SESSION"}, nil
+	}
+	n := s.n
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.switches[r.RequestId] {
+		return &peerpb.Ack{}, nil
+	}
+	known := false
+	for _, d := range n.displays {
+		known = known || d.Index == r.DisplayIndex
+	}
+	if !known {
+		return &peerpb.Ack{Code: "NO_DISPLAY"}, nil
+	}
+	for _, e := range n.handleLocked(admission.DisplaySwitched{ID: admission.RequestID(r.SessionRequestId),
+		Display: r.DisplayIndex, Now: n.o.Clock.Now()}) {
+		if _, ok := e.(admission.SwitchDisplay); ok {
+			n.switches[r.RequestId] = true
+			return &peerpb.Ack{}, nil
+		}
+	}
+	return &peerpb.Ack{Code: "NOT_IN_SESSION"}, nil
+}
+
+// ---- 剪贴板 ----
+
+// truncateUTF8 截到不超过 limit 字节，且不切断一个 UTF-8 字符。
+func truncateUTF8(s string, limit int) (string, bool) {
+	if len(s) <= limit {
+		return s, false
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut], true
+}
+
+// PushClipboard 本机主界面（控制端，request_id 是它发起的会话）或后台模式（被控端，request_id 是提示条上的会话）
+// 复制了文字：截到 1 MB 以内，转给会话的另一端。截断过时回的结果带 truncated，发送方界面提示“只同步了前 1 MB”。
+func (s *ipcServer) PushClipboard(ctx context.Context, r *ipcpb.ClipboardText) (*ipcpb.Result, error) {
+	n := s.n
+	text, cut := truncateUTF8(r.Text, ClipboardLimit)
+	msg := &peerpb.ClipboardText{Text: text, Seq: r.Seq, Truncated: cut}
+	n.mu.Lock()
+	o, mine := n.outgoing[r.RequestId]
+	addr, granted := "", false
+	if mine {
+		addr, granted = o.addr, o.granted
+	} else if cur, ok := n.adm.Session(); ok && string(cur.ID) == r.RequestId {
+		// 被控端往控制端推：只接受当前控制台会话里的后台模式（和提示条同一个来源），别的会话里的程序不能替电脑前的人复制
+		addr, granted = string(cur.Addr), true
+	}
+	n.mu.Unlock()
+	if !mine && granted && !n.consoleAgent(ctx) {
+		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil
+	}
+	if !granted {
+		return &ipcpb.Result{Code: "NOT_IN_SESSION"}, nil
+	}
+	conn, err := n.dialPeer(addr)
+	if err != nil {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	defer conn.Close()
+	ack, err := peerpb.NewPeerClient(conn).PushClipboard(ctx, msg)
+	if err != nil {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	if ack.Code == "" && cut {
+		return &ipcpb.Result{Code: "TOO_LARGE"}, nil // 不是失败：已同步前 1 MB，界面据此提示（errors.md）
+	}
+	return &ipcpb.Result{Code: ack.Code}, nil
+}
+
+// PushClipboard 收到对方推来的剪贴板。只认会话的另一端（按 WhoIs 出来的组网地址）：
+// 本机被控时只收当前控制端的，交给控制台会话里的后台模式写入；本机在控制别人时只收正在控制的那台的，
+// 交给发起这次会话的主界面（Connect 流）。其余回 NOT_IN_SESSION（威胁模型：往控制端剪贴板塞内容）。
+func (s *peerServer) PushClipboard(ctx context.Context, r *peerpb.ClipboardText) (*peerpb.Ack, error) {
+	addr, _, err := s.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n := s.n
+	if len(r.Text) > ClipboardLimit {
+		return &peerpb.Ack{Code: "TOO_LARGE"}, nil // 对方没按规矩截断：不写入
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if cur, ok := n.adm.Session(); ok && string(cur.Addr) == addr {
+		if n.clipFrom != cur.ID {
+			n.clipFrom, n.clipSeq = cur.ID, 0 // 新会话，序号重新算
+		}
+		if r.Seq <= n.clipSeq && r.Seq != 0 {
+			return &peerpb.Ack{}, nil // 乱序到达的旧内容
+		}
+		n.clipSeq = r.Seq
+		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_Clipboard{Clipboard: &ipcpb.ClipboardText{
+			Text: r.Text, Seq: r.Seq, RequestId: string(cur.ID), Truncated: r.Truncated}}})
+		return &peerpb.Ack{}, nil
+	}
+	for rid, o := range n.outgoing {
+		if o.addr != addr || !o.granted {
+			continue
+		}
+		if r.Seq <= o.seq && r.Seq != 0 {
+			return &peerpb.Ack{}, nil
+		}
+		o.seq = r.Seq
+		select {
+		case o.clip <- &ipcpb.ClipboardText{Text: r.Text, Seq: r.Seq, RequestId: rid, Truncated: r.Truncated}:
+		default:
+			n.o.Log.Warn("剪贴板积压，丢一条", "request", rid) // 主界面没在读；只记编号，不记内容
+		}
+		return &peerpb.Ack{}, nil
+	}
+	return &peerpb.Ack{Code: "NOT_IN_SESSION"}, nil
+}

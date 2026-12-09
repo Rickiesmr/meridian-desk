@@ -33,6 +33,7 @@ const (
 	HostCtl_Kicked_FullMethodName            = "/onedesk.hostctl.v1.HostCtl/Kicked"
 	HostCtl_PairingFinished_FullMethodName   = "/onedesk.hostctl.v1.HostCtl/PairingFinished"
 	HostCtl_ReportPermissions_FullMethodName = "/onedesk.hostctl.v1.HostCtl/ReportPermissions"
+	HostCtl_ReportDisplays_FullMethodName    = "/onedesk.hostctl.v1.HostCtl/ReportDisplays"
 )
 
 // HostCtlClient is the client API for HostCtl service.
@@ -73,6 +74,10 @@ type HostCtlClient interface {
 	// （CGPreflightScreenCaptureAccess、AXIsProcessTrusted）。Win 的“防火墙”由组网服务自己查和建，推流进程不调。
 	// 组网服务据此决定 peer.Status.permissions_ok、设置页的权限清单和本机状态“缺少权限”（K-03 设计补充，2026-12-09）。
 	ReportPermissions(ctx context.Context, in *Permissions, opts ...grpc.CallOption) (*Empty, error)
+	// ReportDisplays 推流进程启动时和显示器变化时（插拔、改分辨率）回报它能采集的显示器（R-007、D-13）。
+	// 由推流进程报而不是组网服务自己查：Win 组网服务在会话 0 里看不到控制台会话的显示器；
+	// 而且编号要和推流进程的采集编号一致，HostCommand.switch_display_index 按这个编号切（K-04 设计补充，2026-12-09）。
+	ReportDisplays(ctx context.Context, in *Displays, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type hostCtlClient struct {
@@ -172,6 +177,16 @@ func (c *hostCtlClient) ReportPermissions(ctx context.Context, in *Permissions, 
 	return out, nil
 }
 
+func (c *hostCtlClient) ReportDisplays(ctx context.Context, in *Displays, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, HostCtl_ReportDisplays_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // HostCtlServer is the server API for HostCtl service.
 // All implementations must embed UnimplementedHostCtlServer
 // for forward compatibility.
@@ -210,6 +225,10 @@ type HostCtlServer interface {
 	// （CGPreflightScreenCaptureAccess、AXIsProcessTrusted）。Win 的“防火墙”由组网服务自己查和建，推流进程不调。
 	// 组网服务据此决定 peer.Status.permissions_ok、设置页的权限清单和本机状态“缺少权限”（K-03 设计补充，2026-12-09）。
 	ReportPermissions(context.Context, *Permissions) (*Empty, error)
+	// ReportDisplays 推流进程启动时和显示器变化时（插拔、改分辨率）回报它能采集的显示器（R-007、D-13）。
+	// 由推流进程报而不是组网服务自己查：Win 组网服务在会话 0 里看不到控制台会话的显示器；
+	// 而且编号要和推流进程的采集编号一致，HostCommand.switch_display_index 按这个编号切（K-04 设计补充，2026-12-09）。
+	ReportDisplays(context.Context, *Displays) (*Empty, error)
 	mustEmbedUnimplementedHostCtlServer()
 }
 
@@ -243,6 +262,9 @@ func (UnimplementedHostCtlServer) PairingFinished(context.Context, *PairingResul
 }
 func (UnimplementedHostCtlServer) ReportPermissions(context.Context, *Permissions) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportPermissions not implemented")
+}
+func (UnimplementedHostCtlServer) ReportDisplays(context.Context, *Displays) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportDisplays not implemented")
 }
 func (UnimplementedHostCtlServer) mustEmbedUnimplementedHostCtlServer() {}
 func (UnimplementedHostCtlServer) testEmbeddedByValue()                 {}
@@ -402,6 +424,24 @@ func _HostCtl_ReportPermissions_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HostCtl_ReportDisplays_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Displays)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostCtlServer).ReportDisplays(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HostCtl_ReportDisplays_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostCtlServer).ReportDisplays(ctx, req.(*Displays))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // HostCtl_ServiceDesc is the grpc.ServiceDesc for HostCtl service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -436,6 +476,10 @@ var HostCtl_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportPermissions",
 			Handler:    _HostCtl_ReportPermissions_Handler,
+		},
+		{
+			MethodName: "ReportDisplays",
+			Handler:    _HostCtl_ReportDisplays_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

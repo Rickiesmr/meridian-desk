@@ -107,7 +107,7 @@ type AuthorizeStreamReply struct {
 	Allowed bool `protobuf:"varint,1,opt,name=allowed,proto3" json:"allowed,omitempty"`
 	// 不放行时的错误码（src/protocol/errors.md），写进推流进程日志。
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	// 放行时：要采集的显示器编号。
+	// 放行时：要采集的显示器编号（Display.index）；0 表示主显示器（会话里还没切过）。
 	DisplayIndex  uint32 `protobuf:"varint,3,opt,name=display_index,json=displayIndex,proto3" json:"display_index,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -726,6 +726,125 @@ func (x *Permissions) GetAccessibility() bool {
 	return false
 }
 
+// ReportDisplays 的请求：推流进程能采集的全部显示器。
+type Displays struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 按推流进程的采集编号排列；空表示还没查到（列表上显示器数量为 0，不能切换）。
+	Displays      []*Display `protobuf:"bytes,1,rep,name=displays,proto3" json:"displays,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Displays) Reset() {
+	*x = Displays{}
+	mi := &file_hostctl_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Displays) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Displays) ProtoMessage() {}
+
+func (x *Displays) ProtoReflect() protoreflect.Message {
+	mi := &file_hostctl_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Displays.ProtoReflect.Descriptor instead.
+func (*Displays) Descriptor() ([]byte, []int) {
+	return file_hostctl_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Displays) GetDisplays() []*Display {
+	if x != nil {
+		return x.Displays
+	}
+	return nil
+}
+
+// 推流进程能采集的一个显示器。显示名由组网服务统一取（“显示器 1（主）”），推流进程不报。
+type Display struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 采集编号，从 1 开始；HostCommand.switch_display_index、AuthorizeStreamReply.display_index 用它。
+	Index uint32 `protobuf:"varint,1,opt,name=index,proto3" json:"index,omitempty"`
+	// 是否系统设定的主显示器（默认推它，R-007）。
+	Primary bool `protobuf:"varint,2,opt,name=primary,proto3" json:"primary,omitempty"`
+	// 像素宽。
+	Width uint32 `protobuf:"varint,3,opt,name=width,proto3" json:"width,omitempty"`
+	// 像素高。
+	Height        uint32 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Display) Reset() {
+	*x = Display{}
+	mi := &file_hostctl_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Display) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Display) ProtoMessage() {}
+
+func (x *Display) ProtoReflect() protoreflect.Message {
+	mi := &file_hostctl_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Display.ProtoReflect.Descriptor instead.
+func (*Display) Descriptor() ([]byte, []int) {
+	return file_hostctl_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *Display) GetIndex() uint32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *Display) GetPrimary() bool {
+	if x != nil {
+		return x.Primary
+	}
+	return false
+}
+
+func (x *Display) GetWidth() uint32 {
+	if x != nil {
+		return x.Width
+	}
+	return 0
+}
+
+func (x *Display) GetHeight() uint32 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
 // 无参数、无返回内容。
 type Empty struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -735,7 +854,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_hostctl_proto_msgTypes[11]
+	mi := &file_hostctl_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -747,7 +866,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[11]
+	mi := &file_hostctl_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -760,7 +879,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{11}
+	return file_hostctl_proto_rawDescGZIP(), []int{13}
 }
 
 var File_hostctl_proto protoreflect.FileDescriptor
@@ -814,8 +933,15 @@ const file_hostctl_proto_rawDesc = "" +
 	"\x04code\x18\x04 \x01(\tR\x04code\"^\n" +
 	"\vPermissions\x12)\n" +
 	"\x10screen_recording\x18\x01 \x01(\bR\x0fscreenRecording\x12$\n" +
-	"\raccessibility\x18\x02 \x01(\bR\raccessibility\"\a\n" +
-	"\x05Empty2\x98\x05\n" +
+	"\raccessibility\x18\x02 \x01(\bR\raccessibility\"C\n" +
+	"\bDisplays\x127\n" +
+	"\bdisplays\x18\x01 \x03(\v2\x1b.onedesk.hostctl.v1.DisplayR\bdisplays\"g\n" +
+	"\aDisplay\x12\x14\n" +
+	"\x05index\x18\x01 \x01(\rR\x05index\x12\x18\n" +
+	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x14\n" +
+	"\x05width\x18\x03 \x01(\rR\x05width\x12\x16\n" +
+	"\x06height\x18\x04 \x01(\rR\x06height\"\a\n" +
+	"\x05Empty2\xe3\x05\n" +
 	"\aHostCtl\x12g\n" +
 	"\x0fAuthorizeStream\x12*.onedesk.hostctl.v1.AuthorizeStreamRequest\x1a(.onedesk.hostctl.v1.AuthorizeStreamReply\x12P\n" +
 	"\vStreamEnded\x12&.onedesk.hostctl.v1.StreamEndedRequest\x1a\x19.onedesk.hostctl.v1.Empty\x12J\n" +
@@ -824,7 +950,8 @@ const file_hostctl_proto_rawDesc = "" +
 	"\bCommands\x12\x19.onedesk.hostctl.v1.Empty\x1a\x1f.onedesk.hostctl.v1.HostCommand0\x01\x12F\n" +
 	"\x06Kicked\x12!.onedesk.hostctl.v1.KickedRequest\x1a\x19.onedesk.hostctl.v1.Empty\x12O\n" +
 	"\x0fPairingFinished\x12!.onedesk.hostctl.v1.PairingResult\x1a\x19.onedesk.hostctl.v1.Empty\x12O\n" +
-	"\x11ReportPermissions\x12\x1f.onedesk.hostctl.v1.Permissions\x1a\x19.onedesk.hostctl.v1.EmptyB Z\x1eonedesk/svc/protocol/hostctlpbb\x06proto3"
+	"\x11ReportPermissions\x12\x1f.onedesk.hostctl.v1.Permissions\x1a\x19.onedesk.hostctl.v1.Empty\x12I\n" +
+	"\x0eReportDisplays\x12\x1c.onedesk.hostctl.v1.Displays\x1a\x19.onedesk.hostctl.v1.EmptyB Z\x1eonedesk/svc/protocol/hostctlpbb\x06proto3"
 
 var (
 	file_hostctl_proto_rawDescOnce sync.Once
@@ -838,7 +965,7 @@ func file_hostctl_proto_rawDescGZIP() []byte {
 	return file_hostctl_proto_rawDescData
 }
 
-var file_hostctl_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_hostctl_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_hostctl_proto_goTypes = []any{
 	(*AuthorizeStreamRequest)(nil), // 0: onedesk.hostctl.v1.AuthorizeStreamRequest
 	(*AuthorizeStreamReply)(nil),   // 1: onedesk.hostctl.v1.AuthorizeStreamReply
@@ -851,31 +978,36 @@ var file_hostctl_proto_goTypes = []any{
 	(*SubmitPin)(nil),              // 8: onedesk.hostctl.v1.SubmitPin
 	(*PairingResult)(nil),          // 9: onedesk.hostctl.v1.PairingResult
 	(*Permissions)(nil),            // 10: onedesk.hostctl.v1.Permissions
-	(*Empty)(nil),                  // 11: onedesk.hostctl.v1.Empty
+	(*Displays)(nil),               // 11: onedesk.hostctl.v1.Displays
+	(*Display)(nil),                // 12: onedesk.hostctl.v1.Display
+	(*Empty)(nil),                  // 13: onedesk.hostctl.v1.Empty
 }
 var file_hostctl_proto_depIdxs = []int32{
 	8,  // 0: onedesk.hostctl.v1.HostCommand.submit_pin:type_name -> onedesk.hostctl.v1.SubmitPin
-	0,  // 1: onedesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> onedesk.hostctl.v1.AuthorizeStreamRequest
-	2,  // 2: onedesk.hostctl.v1.HostCtl.StreamEnded:input_type -> onedesk.hostctl.v1.StreamEndedRequest
-	3,  // 3: onedesk.hostctl.v1.HostCtl.PinRequested:input_type -> onedesk.hostctl.v1.PinRequest
-	11, // 4: onedesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> onedesk.hostctl.v1.Empty
-	11, // 5: onedesk.hostctl.v1.HostCtl.Commands:input_type -> onedesk.hostctl.v1.Empty
-	6,  // 6: onedesk.hostctl.v1.HostCtl.Kicked:input_type -> onedesk.hostctl.v1.KickedRequest
-	9,  // 7: onedesk.hostctl.v1.HostCtl.PairingFinished:input_type -> onedesk.hostctl.v1.PairingResult
-	10, // 8: onedesk.hostctl.v1.HostCtl.ReportPermissions:input_type -> onedesk.hostctl.v1.Permissions
-	1,  // 9: onedesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> onedesk.hostctl.v1.AuthorizeStreamReply
-	11, // 10: onedesk.hostctl.v1.HostCtl.StreamEnded:output_type -> onedesk.hostctl.v1.Empty
-	4,  // 11: onedesk.hostctl.v1.HostCtl.PinRequested:output_type -> onedesk.hostctl.v1.Result
-	5,  // 12: onedesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> onedesk.hostctl.v1.ServerIdentity
-	7,  // 13: onedesk.hostctl.v1.HostCtl.Commands:output_type -> onedesk.hostctl.v1.HostCommand
-	11, // 14: onedesk.hostctl.v1.HostCtl.Kicked:output_type -> onedesk.hostctl.v1.Empty
-	11, // 15: onedesk.hostctl.v1.HostCtl.PairingFinished:output_type -> onedesk.hostctl.v1.Empty
-	11, // 16: onedesk.hostctl.v1.HostCtl.ReportPermissions:output_type -> onedesk.hostctl.v1.Empty
-	9,  // [9:17] is the sub-list for method output_type
-	1,  // [1:9] is the sub-list for method input_type
-	1,  // [1:1] is the sub-list for extension type_name
-	1,  // [1:1] is the sub-list for extension extendee
-	0,  // [0:1] is the sub-list for field type_name
+	12, // 1: onedesk.hostctl.v1.Displays.displays:type_name -> onedesk.hostctl.v1.Display
+	0,  // 2: onedesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> onedesk.hostctl.v1.AuthorizeStreamRequest
+	2,  // 3: onedesk.hostctl.v1.HostCtl.StreamEnded:input_type -> onedesk.hostctl.v1.StreamEndedRequest
+	3,  // 4: onedesk.hostctl.v1.HostCtl.PinRequested:input_type -> onedesk.hostctl.v1.PinRequest
+	13, // 5: onedesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> onedesk.hostctl.v1.Empty
+	13, // 6: onedesk.hostctl.v1.HostCtl.Commands:input_type -> onedesk.hostctl.v1.Empty
+	6,  // 7: onedesk.hostctl.v1.HostCtl.Kicked:input_type -> onedesk.hostctl.v1.KickedRequest
+	9,  // 8: onedesk.hostctl.v1.HostCtl.PairingFinished:input_type -> onedesk.hostctl.v1.PairingResult
+	10, // 9: onedesk.hostctl.v1.HostCtl.ReportPermissions:input_type -> onedesk.hostctl.v1.Permissions
+	11, // 10: onedesk.hostctl.v1.HostCtl.ReportDisplays:input_type -> onedesk.hostctl.v1.Displays
+	1,  // 11: onedesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> onedesk.hostctl.v1.AuthorizeStreamReply
+	13, // 12: onedesk.hostctl.v1.HostCtl.StreamEnded:output_type -> onedesk.hostctl.v1.Empty
+	4,  // 13: onedesk.hostctl.v1.HostCtl.PinRequested:output_type -> onedesk.hostctl.v1.Result
+	5,  // 14: onedesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> onedesk.hostctl.v1.ServerIdentity
+	7,  // 15: onedesk.hostctl.v1.HostCtl.Commands:output_type -> onedesk.hostctl.v1.HostCommand
+	13, // 16: onedesk.hostctl.v1.HostCtl.Kicked:output_type -> onedesk.hostctl.v1.Empty
+	13, // 17: onedesk.hostctl.v1.HostCtl.PairingFinished:output_type -> onedesk.hostctl.v1.Empty
+	13, // 18: onedesk.hostctl.v1.HostCtl.ReportPermissions:output_type -> onedesk.hostctl.v1.Empty
+	13, // 19: onedesk.hostctl.v1.HostCtl.ReportDisplays:output_type -> onedesk.hostctl.v1.Empty
+	11, // [11:20] is the sub-list for method output_type
+	2,  // [2:11] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hostctl_proto_init() }
@@ -894,7 +1026,7 @@ func file_hostctl_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hostctl_proto_rawDesc), len(file_hostctl_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
