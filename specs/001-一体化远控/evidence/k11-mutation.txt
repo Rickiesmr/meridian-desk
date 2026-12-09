@@ -1,0 +1,25 @@
+K-11 改坏检查（每次只改坏一处，跑 test_pairing_extra 和 test_release.IPhonePin，跑完还原）
+
+## PinRequested 不查 WhoIs 是不是本机主人
+src/svc/node/pairing.go: `if err != nil || who.UserID == "" || who.UserID != self.UserID {` → `if err != nil || who.UserID == "" || self.UserID == "" {`
+FAIL: test_shared_persons_iphone_cannot_ask_for_pin (test_pairing_extra.PairingRules.test_shared_persons_iphone_cannot_ask_for_pin)
+Ran 9 tests in 9.267s
+FAILED (failures=1)
+
+## 开流时不比对 WhoIs 用户编号和配对时记下的
+src/svc/node/pairing.go: `if err != nil || who.UserID != ph.PersonID || who.UserID != n.o.Net.State().Self.UserID {` → `if err != nil {`
+FAIL: test_iphone_certificate_from_another_persons_address_refused (test_pairing_extra.PairingRules.test_iphone_certificate_from_another_persons_address_refused)
+Ran 9 tests in 7.454s
+FAILED (failures=1)
+
+## 取消配对不删 trust.json 里的那部
+src/svc/pairing/phones.go: `next := append(append([]Phone{}, p.list[:i]...), p.list[i+1:]...)` → `next := append([]Phone{}, p.list...); _ = i`
+FAIL: test_unpaired_iphone_cannot_connect (test_pairing_extra.PairingRules.test_unpaired_iphone_cannot_connect)
+Ran 9 tests in 9.270s
+FAILED (failures=1)
+
+## 已配对 iPhone 只记在内存、不读写 trust.json
+src/svc/cmd/onedesk-svc/testnet_on.go: `pairing.LoadPhones(filepath.Join(dir, "trust.json"))` → `pairing.LoadPhones("")`
+FAIL: test_pairing_survives_service_restart (test_pairing_extra.PairingRules.test_pairing_survives_service_restart)
+Ran 9 tests in 7.384s
+FAILED (failures=1)

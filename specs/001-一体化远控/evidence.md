@@ -391,3 +391,46 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 2. 被控端换网络（Mac 从 Wi-Fi 换到有线）：Sunshine 那边流断了以后宽限期内接回。
 3. gRPC 心跳在真组网（WireGuard）上：网络静默断开（没有 RST）时 15 秒内发现。
 
+
+## K-11 iPhone PIN 配对逐条验收
+
+环境：Windows 11 开发机，假组网 + 真组网服务（被控端“MacBook Pro”）+ 真主界面和后台模式。iPhone 用 `tools/dev/fake_pair.py` 新加的 `iphone add` / `iphone connect` 模拟：它扮演 Sunshine 那一端调 `hostctl.PinRequested`、收到 `submit_pin` 后核对 PIN 并回报 `PairingFinished`，开流时调 `AuthorizeStream`（和验收驱动 `tests/acceptance/live.py` 一样）。
+
+### 自动验收
+
+- T-R019-1（本人 iPhone 显示 PIN，主人输入后配对成功，iPhone 控制时提示条照常显示）、T-R019-2（PIN 错回“PIN 不正确”、不配对）通过。T-R019-3 要真 iPhone。
+- 补充测试 `test_pairing_extra.py` 7 条通过：被分享人的 iPhone 发起配对直接拒绝（设置页没有在等的配对，输 PIN 回“iPhone 没在等配对…”）；提示条写“alice（iPhone）正在控制这台电脑”、设置页列出它；有人在控制时 iPhone 回 `BUSY`、断开后能连；证书被拷到被分享人的设备上（指纹对、WhoIs 用户不对）拒绝；取消配对后连不上；关了「允许被控」回 `NOT_OPEN`；组网服务重启后配对还在。
+- Go：`go test ./pairing ./admission ./node` 通过（`pairing/phones_test.go`：trust.json 保留其他键、重新载入还在）；`go vet ./...` 通过；`tools/check/all.py`、`tools/proto.py` 全过。
+- 全套 `python tools/test.py`：验收 73 条，通过 59、待实现 14、失败 0（K-09 时 66 条通过 50；T-R019-1～2 转绿、补充 7 条）。
+- 准入状态机模型检查（`verification/run_all.py`，`admission/machine.go` 加了 `HowPhone`）：13 项全部符合预期。
+- Sunshine 冒烟（`src/host/test/sunshine_smoke.py`，打了补丁 0003 的真 Sunshine + 真组网服务）：6 步通过，新加的第 5 步“不是本机主人的设备发起 PIN 配对被取消”——HTTP `/pair` 的 getservercert 回 `paired=0`、“cancelled”，日志有 onedesk 的取消记录。
+
+### 真主界面实测（截图在 `evidence/`）
+
+1. `iphone add`：本机设置最下面「iPhone 配对」写出“「iPhone」在等你输入 PIN”（`k11-ui-a-asking.png`）。
+2. 输错（1111）：框标红，下面红字“PIN 不正确。看清 iPhone 上的 4 位数字再输一次；iPhone 上的 PIN 过期了就在 Moonlight 里重新添加。”；这次配对作废，“在等你输入”随之消失（`k11-ui-b-wrong.png`，和原型并排 `k11-wrong-pin-vs-prototype.png`）。
+3. 输对：绿字“配对成功：iPhone”，下面多一行“iPhone / 日期 配对。它连进来时提示条照常显示。”和“取消配对”（`k11-ui-c-paired.png`，和原型并排 `k11-paired-vs-prototype.png`）；`trust.json` 写进 `paired_phones`（指纹、用户编号 `u-alice`），组网服务日志“iPhone 配对成功”。
+4. `iphone connect`：后台模式日志“后台模式收到提示条 phone-…”“提示条已显示，回报组网服务”，组网服务日志“会话建立 how=phone”。提示条是透明分层窗口，PrintWindow 截出来是黑的（隐私规则不许截整个屏幕），所以这一条用日志和 UI Automation 读到的“断开”按钮作证据。
+5. 点“取消配对”：下面展开红色确认“取消和「iPhone」的配对？取消后它要重新输入 PIN 才能连这台电脑。”（`k11-ui-e-confirm.png`）；确认后列表清空（`k11-ui-f-unpaired.png`），`iphone connect` 回“连不上：GRANT_INVALID”。
+6. `iphone add bob`：组网服务回 `PERMISSION_DENIED`，设置页没有“在等你输入 PIN”。
+
+### 实测中发现并修掉的
+
+1. 输 1111 也说“PIN 是 4 位数字”：C++ 里写成了 `"^\d{4}$"`，`\d` 在 C++ 普通字符串里就是字母 d（编译器有 C4129 警告），改成原始字符串 `R"(^\d{4}$)"`。
+2. 行上的“取消配对”和确认里的“取消配对”读屏念出来一样、多部 iPhone 时分不清：行上的按钮读屏名改成“取消和「名字」的配对”。
+3. 原型输错时框标红，主界面没有：`OdTextField` 加 `invalid`（外框红色），PairingPinBox 出错时打开。
+
+### 和原型有意不同的
+
+- 配对成功原型用右下角 toast，主界面没有 toast 组件，在输入框下面写绿字“配对成功：名字”；取消配对的确认原型是弹窗，主界面在行下面展开（和兜底远程桌面的确认一样）。
+- 输入框没提示时显示“配对 PIN”（原型是“····”）：这段字也是读屏念的名字；输错不抖动、数字不加宽字距。
+- 多了一行“「名字」在等你输入 PIN”：原型是演示，不知道有没有 iPhone 在等。
+
+### 改坏检查（`evidence/k11-mutation.txt`）
+
+配对时不查 WhoIs 是不是本机主人、开流时不比对用户编号、取消配对不删、已配对 iPhone 只记在内存，4 处各自改坏，对应的那一条测试变红，恢复后全绿。第一次跑时“不比对用户编号”没被抓到：那条测试用的“陌生人”设备本机 WhoIs 不到，走不到比对这一步；改成被分享人（连得到这台电脑）拷走证书后抓到。
+
+### K-11 还要真机验的
+
+1. 真 iPhone（官方 Tailscale 同账号 + 官方 Moonlight）添加电脑、在本机设置输 PIN、配对后控制时提示条照常显示（T-R019-3）；Sunshine 补丁 0003 的 `submit_pin` → `nvhttp::pin` 这一段只有真 iPhone 能走到。
+2. 后台模式“去本机设置输 PIN”的提醒随 K-10 的通知一起做。

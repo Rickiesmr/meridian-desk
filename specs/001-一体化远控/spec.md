@@ -388,6 +388,7 @@ flowchart TD
 
 ## 待复核
 
+- **【接口，2026-12-09 自动化模式按推荐先做】iPhone 配对的接口**（K-11，design.md「K-11 设计补充」）：`ipc.Settings.pin_asks`（设置页读等输 PIN 的配对，只读）；新错误码 `PAIRING_NOT_FOUND`；`ipc.SubmitPairingPin` 最长等 15 秒（原设计 10 秒，Sunshine 判 PIN 错要等 10 秒）；`trust.json` 写 `paired_phones{id, name, sha256, person_id, paired_at}`（保留 `always_allow` 等其他键）；Sunshine 补丁 `0003-host-pin-hook`（非本机主人的配对请求直接取消）。iPhone 开流复用“本人自己的电脑发起请求”的准入路径，状态机只加连接方式标记 `HowPhone`（模型检查重跑通过）。
 - **【接口，2026-12-09 自动化模式按推荐先做】断网重连的接口**（K-09，design.md「K-09 设计补充」）：`peer.ControlRequest.resume`、`peer.ControlUpdate.resumed`（同一请求编号接回会话），`ipc.ReportStream`（串流窗口回报画面断了 / 又有了），`ipc.ConnectUpdate.reconnecting{seconds_left, peer_reachable}`、`resumed`；设备间连接加 gRPC 心跳（10 秒，5 秒没回算断）。都是新增，旧版本的被控端不认 `resume`（当新请求，回“正在被控制”）：控制端重连不上，60 秒后按超时结束，和没这功能一样。能撤回。代价：会话中每 10 秒一个心跳包。
 - **【单向门 U-6，2026-12-09 自动化模式按推荐先做】主界面偏好不用 `ui.json`，用 moonlight 自己的 `onedesk.ini`**（K-04，design.md「K-04 设计补充」第 2 条）：画质默认值和推流客户端证书存在 `%APPDATA%\onedesk\onedesk.ini`（moonlight 补丁 `own-settings`），不和官方 Moonlight 共用注册表。代价：格式归 moonlight 管、没有 `schema_version`、窗口位置没存。能撤回：发布前改回 `ui.json` 只动主界面，没有存量数据。
 - **【接口，2026-12-09 自动化模式按推荐先做】设备间协议和本机接口加电脑形态、延迟采样**（主界面对齐原型，design.md 任务 K-13）：`peer.HelloReply.form_factor`、`ipc.Device.form_factor`（desktop / laptop / mini / imac）、`ipc.Link.latency_samples`（组网服务每 5 秒 ping 在线电脑，留最近 12 个），`peers.json` 加 `form_factor`。都是新增字段，旧版本读不到按台式机画、没有曲线；能撤回。代价：每台在线电脑每 5 秒一次 ping（组网内的 TSMP，几十字节），设备列表每 5 秒推一次。

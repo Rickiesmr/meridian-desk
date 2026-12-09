@@ -129,7 +129,7 @@ flowchart TD
 | `HistoryTable` | `share/` | `rows: list<HistoryItem>` | 无 | `ShareModel.history` | 无 |
 | `PermissionList` | `host/` | `items: list<Permission>`（名字、已授权、说明） | 无 | `HostModel.permissions` | `grantRequested(name)` |
 | `AllowControlCard` | `host/` | `host: HostModel` | 无 | `HostModel` | 无（直接调 `setAllowControl`、`grant`）；首次向导第 2 步用，K-03 实现时加 |
-| `PairingPinBox` | `host/` | `paired: list<PairedPhone>` | 输入内容、出错提示 | `HostModel` | `pinSubmitted(string)`、`unpairRequested(id)` |
+| `PairingPinBox` | `host/` | `host`（HostModel：`paired`、`pinAskName`、`pinBusy`、`pinMessage`、`pinOk`） | 输入内容、出错提示（框标红）、取消配对的确认 | `HostModel` | 直接调 `submitPin(pin)`、`unpair(id)`、`clearPinMessage()`（K-11 实现时改：和本机设置其他行一样直接用 HostModel，不再往外抛信号） |
 | `ControlBanner` | `host/`（后台模式） | `who: string`（控制者显示名）、`fromDevice: string`、`reconnecting: bool` | 计时；等第一帧画完 | `AgentModel` | `shown()`（画好后）、`disconnectRequested()`；方法 `redrawAndReport()`（再画一帧后发 `shown`）。拒绝一切关窗请求；窗口排除出屏幕采集（`src/app/host/captureguard`，K-05） |
 | `AllowPrompt` | `host/`（后台模式） | `request: Ask`（`ipc.proto`）、`queued: list<string>`、`secondsLeft: int` | “总是允许此人”勾选 | `AgentModel.asking` | `answered(requestId, allow: bool, always: bool)` |
 | `VncWindow` | `vnc/`（只在 Win 版） | `deviceName`、`address`（组网地址，开发时可带端口） | 账号、密码输入（不保存，连上即清空） | `VncSession` | 无（关窗即断开）；`DevicesModel.vncRequested` 时由 `DevicesPage` 建，K-08b |
@@ -340,6 +340,16 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 4. **界面**：照原型 `netDrop`。正在重连时盖住整个主窗口的深色遮罩：转圈、“正在重连”、“网络断了，一体远控在自动重连，不用做什么。已等 N 秒；超过 60 秒还连不上会断开并说明原因。”、“不等了，断开”；工具条状态写“正在重连”（橙）。恢复后工具条下方提示“已恢复画面（重连用了 N 秒）”。重连中结束的会话，遮罩换成“会话已断开”、原因和“回到设备列表”，设备页底部的请求卡片不再重复。moonlight 断流时自己要弹的错误框，正在重连时不弹（`MainWindow.qml`）。
 5. **正在重连时点断开**：不再重连，马上“已断开：你断开了连接”；连得上对方就照常 `EndSession`，连不上就算了（被控端的宽限到点自己收起提示条），`ipc.Disconnect` 这时回成功。
 6. **顺带修的 K-04 漏洞**：`SessionModel.takeSession()` 把自己的 Session 指针清空了，结果关串流窗口（应结束会话）、调画质（应重开流）的处理永远不会触发。K-04 只用替身画面验过，没发现；现在保留指针。
+
+**K-11 设计补充（2026-12-09，实现时定的，自动化模式按推荐先做，记在 spec.md「待复核」）**：
+
+1. **iPhone 开流不加新的准入规则**：`AuthorizeStream` 没有放行码、准入的普通检查也不放行时，组网服务看指纹是不是已配对 iPhone、WhoIs 用户编号是不是配对时记下的那个且是本机主人（`node/pairing.go` 的 `phoneAuthorize`）。都对上时，非开流的 TLS 校验直接放行；开流时替它在准入状态机里走一遍“本人自己的电脑发起请求”（`admission.Requested`，`Requester{Owner, Phone}`，请求编号 `phone-…`）：本人不用点允许，照常等提示条显示、回报后才放行，再按这次的放行码走普通的 `Authorize`。2 秒（`timing.PhoneBannerWait`）没等到就取消、回 `BANNER_FAILED`。这样 iPhone 和本人的电脑走同一条已做过模型检查的路径（被占用回 `BUSY`、关了「允许被控」回 `NOT_OPEN`、提示条“断开”照常踢掉），状态机只多一个连接方式标记 `HowPhone`（连接记录写“iPhone”）。
+2. **等配对结果 15 秒，不是 10 秒**：Sunshine 判 PIN 错要等 iPhone 那边超时（`ping_timeout` 10 秒），10 秒正好卡在边上，所以 `ipc.SubmitPairingPin` 等 `PairingFinished` 最长 15 秒（`timing.PairingReply`），超时回 `UNAVAILABLE`。
+3. **在等输 PIN 的配对怎么到设置页**：`ipc.Settings` 加只读字段 `pin_asks`（配对编号、iPhone 名字）；设置页本来就每 2 秒重读设置，不另开订阅。最多同时记 8 次，5 分钟（`timing.PairingPending`，和 Sunshine 的 `PAIRING_SESSION_TIMEOUT` 一样）没输就丢掉。没有在等的配对时提交 PIN 回新错误码 `PAIRING_NOT_FOUND`（“iPhone 没在等配对：先在 iPhone 的 Moonlight 里添加这台电脑，它显示 PIN 后再输入”）。后台模式的“去本机设置输 PIN”提醒（`HostEvent.pin_requested` 已经推了）随 K-10 的通知一起显示。
+4. **推流进程报“配对成功”也要对得上**：`PairingFinished(ok)` 必须有对应的 `PinRequested`（那次的 WhoIs 结果）且指纹格式对，否则不记——不能凭推流进程一句话把一张证书加成本人设备。PIN 格式不对（不是 4 位数字）组网服务直接回 `PIN_WRONG`，不转给推流进程。
+5. **Sunshine 一侧（补丁 `0003-host-pin-hook`）**：配对请求进来、会话登记好后先问 `hostctl.PinRequested`，拒绝就 `cancel_pairing`（iPhone 上显示配对失败，不弹 PIN）；`submit_pin` 另开线程调 Sunshine 自带的 `nvhttp::pin`（它会等 iPhone 走完配对），之前先取这次配对的客户端证书指纹。Sunshine 自己的已配对名单（`named_devices`）照样会写，但开流授权不看它，只看组网服务的 `trust.json`。
+6. **取消配对**：`ipc.Unpair` 删 `trust.json` 里那部；它正在连着时按“被控端结束”收尾（提示条收起、推流断开）。设置页每部 iPhone 一行“取消配对”，先在下面展开确认（和兜底远程桌面的确认一样），不用弹窗。
+7. **还没做**：U-10 的“会话中不能改危险设置”（`IN_SESSION`）各个危险操作都还没接，随 K-06 一起做。
 
 **收回分享（R-006 第 5 条）**：Tailscale 收回分享后，被分享人的节点从被控端的组网状态里消失（tailscaled 推送，通常 1～2 秒）。`admission/` 订阅组网状态变化：对应的人不再有节点可见 → 立即结束会话（`RequestControl` 流里发 `Ended{SHARE_REVOKED}`，再 `HostCommand.kick_client_cert_sha256` 断推流，等 `Kicked` 回来才收起提示条，见状态图“收尾中”）。删“总是允许”更谨慎：只在本机组网处于 Running、网络图已完整收到时比对，“此人不可见”要间隔 5 秒连续两次确认才删，并写日志——防止服务刚启动、网络图还没到齐时误删（T-R014-1）。最长约 7 秒，满足 10 秒内生效。控制端那边目标节点同时从组网状态消失，按控制端规则直接“已断开”。
 
@@ -635,6 +645,6 @@ flowchart LR
 | K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。K-08b 内置 VNC 查看器（Win 控制 Mac）：真主界面 + 假屏幕共享冒烟 14 步全过，改坏 4 处都抓到。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6，含查看器连真 Mac：ARD 认证、Command 键、Retina 画面）、端口扫描（T-R005-4） |
 | K-09 | 断网自动重连 | 控制端组网服务判“正在重连”并用同一请求编号接回（`node/reconnect.go`）、被控端接回和结束原因、设备间心跳、`ipc.ReportStream`、串流窗口重开流、重连遮罩和工具条状态（design.md「K-09 设计补充」） | R-018 | T-R018-1～3，补充 `test_reconnect_extra.py` 5 条 | K-04 | 单机完成（2026-12-09）。还差：真 moonlight 断流、换 Wi-Fi 的真机实测 |
 | K-13 | 主界面对齐原型：窗口外壳（标题、Mica、侧栏和本机卡片）、分组卡片列表（形态图标、箭头、滑动选中）、检查器（渲染图、连接路径动画、数据卡、延迟曲线、按钮和“···”菜单）、本机设置和向导的样式；组网服务报电脑形态、每 5 秒测延迟 | 主界面 `src/ui`（MainWindow、Shell、shell/、devices/）、moonlight 补丁 ui-home（载入自己的主窗口）、`onedeskui.cpp`（Mica）、guard（形态）、node（延迟采样）、peer/ipc 契约 | R-002、R-004、R-008 | 现有验收测试保持全绿；evidence.md 并排截图 | K-02、K-04 | 单机完成（见 evidence.md「K-13」）。每个状态和原型同尺寸并排截图（evidence/k13-*-vs-prototype.png）。还差：Mac 的窗口材质和统一标题栏（要在 Mac 上做）、深色模式截图；串流中的实测帧率码率；分享管理导航项随 K-06 |
-| K-10 | 掉线和过期提醒 | net、后台模式通知 | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
-| K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing、hostctl、PairingPinBox | R-019 | T-R019-1～2 | K-05 | 未开始 |
+| K-10 | 掉线和过期提醒 | net、后台模式通知（也接 K-11 留下的“iPhone 在请求配对，去本机设置输 PIN”提醒：组网服务已推 HostEvent.pin_requested，后台模式还没显示） | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
+| K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing（`svc/pairing/phones.go`、`node/pairing.go`）、hostctl、`ipc.Settings.pin_asks`、PairingPinBox、Sunshine 补丁 0003（design.md「K-11 设计补充」） | R-019 | T-R019-1～2，补充 `test_pairing_extra.py` 7 条 | K-05 | 单机完成（2026-12-09）。还差：真 iPhone 实测（T-R019-3）、后台模式的配对提醒（随 K-10） |
 | K-12 | 安装包、关于页、自动更新（防降级、同句柄验签） | 构建脚本、update、HostModel | R-001、R-014、R-015 | T-R001-1～2、T-R014-1、T-R015-1 | K-06、K-08、K-11（T-R014-1 要总是允许、兜底、iPhone） | 未开始 |

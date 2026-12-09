@@ -55,6 +55,9 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 状态标签 | `Device.label` | 设备列表上一行的状态文字；正常时为空，取值见 `src/protocol/errors.md` | 状态码 | R-004 |
 | 连接记录 | `history` | 被控端本机记下的“谁在什么时候连了多久”，分享管理页显示 | 日志、审计 | R-006 |
 | 信任名单 | `trust.json` | 总是允许的人、配对过的 iPhone | 白名单 | 数据字典 |
+| 配对 PIN | `ipc.PinMessage.pin`、`HostCommand.submit_pin` | iPhone 的 Moonlight 添加这台电脑时显示的 4 位数字，本机主人在本机设置「iPhone 配对」里输入 | 验证码、密码 | R-019 |
+| 等输 PIN 的配对 | `PinAsk`（`ipc.Settings.pin_asks`、`HostEvent.pin_requested`） | 本机主人自己的 iPhone 发起、还没输 PIN 的那次配对；别人的 iPhone 发起的直接拒绝，不算 | 配对请求弹窗 | R-019、K-11 |
+| 已配对 iPhone | `pairing.Phone`、`ipc.PairedPhone`、`trust.json` 的 `paired_phones` | 输过 PIN、记下证书指纹和配对时用户编号的 iPhone；连进来时提示条照常显示，取消配对后要重新输 PIN | 信任设备 | R-019、K-11 |
 | 远程重启服务 | `RemoteRestart` | 本人在控制端让被控端的推流进程重新拉起、清零失败计数 | 重启电脑 | R-009 |
 | 推流服务异常 | `HOST_STATE_ABNORMAL` / `host_abnormal` | 5 分钟内 3 次启动后 30 秒内退出，停止自动重启 | 崩溃、宕机 | R-009 |
 
