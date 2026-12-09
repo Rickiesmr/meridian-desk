@@ -11,9 +11,10 @@
 --fleet：设备列表的全部样子（K-02）——再加客厅电脑（直连被挡，走中继）、旧电脑（版本过旧）、bob 分享来的爸爸的电脑、
   开了 FileVault 后离线的办公室 iMac，以及不该显示的 iPhone 和 NAS。运行中输入 `block 客厅电脑` / `unblock 客厅电脑`
   挡住或放开直连，再在检查器里点“重新检测”。
---fallback：兜底远程桌面（K-08，R-010）——再加开了兜底的家里台式机（Win 专业版）和妈妈的笔记本（Win 家庭版），
-  MacBook Pro 没开兜底。在检查器里点“用兜底远程桌面连接”：台式机会真的打开系统的远程桌面连接（连假地址，连不上，关掉即可），
-  另外两台说明为什么不能连。控制端自己的本机设置里能拨「兜底远程桌面」看开启前的确认。
+--fallback：兜底远程桌面（K-08，R-010）——再加开了兜底的家里台式机（Win 专业版）、妈妈的笔记本（Win 家庭版）
+  和工作室 iMac（Mac，配一个本机 5901 上的假屏幕共享 tools/dev/fake_vnc.py），MacBook Pro 没开兜底。
+  在检查器里点“用兜底远程桌面连接”：台式机会真的打开系统的远程桌面连接（连假地址，连不上，关掉即可），
+  工作室 iMac 打开内置 VNC 查看器（主界面要再设 ONEDESK_VNC_ADDR=127.0.0.1:5901，K-08b），另外两台说明为什么不能连。控制端自己的本机设置里能拨「兜底远程桌面」看开启前的确认。
 运行中输入 `crash`：MacBook Pro 的推流进程连着 3 次拉起后马上退出，列表上它变成“推流服务异常”，
   在检查器里点“远程重启服务”恢复（K-07，R-009）。组网服务守护的是测试构建的占位进程（fakehost），不是真推流。
 
@@ -35,6 +36,8 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# 假屏幕共享的测试账号（只在本机 127.0.0.1 上，不是谁的真密码）
+VNC_USER, VNC_PASSWORD = "dev", "dev-pass"
 sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
 from fakenet import FakeNet  # noqa: E402
 from live import BIN, EXE, HOST, Proxy, build, poll, read_addr  # noqa: E402
@@ -162,10 +165,17 @@ def main() -> int:
         if args.fleet:
             procs += fleet(net)
         if args.fallback:
-            for name, edition in (("家里台式机", "pro"), ("妈妈的笔记本", "home")):
-                p, d = start(net, name, "win", True, edition=edition, fallback=True)
+            for name, os_name, edition in (("家里台式机", "win", "pro"), ("妈妈的笔记本", "win", "home"), ("工作室 iMac", "mac", "pro")):
+                p, d = start(net, name, os_name, True, edition=edition, fallback=True)
                 addr(d, p)
                 procs.append(p)
+            # 工作室 iMac 的“屏幕共享”：假的，在本机 5901 上（假组网的 100.64 地址本机连不到，主界面靠 ONEDESK_VNC_ADDR 改连这里）
+            procs.append(subprocess.Popen([sys.executable, "-X", "utf8", str(ROOT / "tools/dev/fake_vnc.py"), "--port", "5901",
+                                           "--user", VNC_USER, "--password", VNC_PASSWORD, "--name", "工作室 iMac"],
+                                          # 显式交出标准输出：Windows 上不指定时子进程拿不到父进程的管道，第一次打印就崩（vnc_smoke.py 读它的事件）。
+                                          # 标准输入给空设备：本脚本一直同步读着自己的标准输入（管道时），子进程共用同一个管道会在启动时卡住
+                                          stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr))
+            print(f"工作室 iMac 的假屏幕共享：ONEDESK_VNC_ADDR=127.0.0.1:5901，账号 {VNC_USER}，密码 {VNC_PASSWORD}", flush=True)
         if args.crash:
             crash_host(net, mac_dir)
         print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，crash，quit 结束", flush=True)
