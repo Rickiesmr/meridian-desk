@@ -48,16 +48,17 @@ FLEET_TABLE = "1=0.1;2=0.2"
 
 
 def start(net: FakeNet, name: str, os_name: str, ready: bool, owner: str = "alice", protocol: str = "",
-          filevault: bool = False, edition: str = "pro", fallback: bool = False) -> tuple[subprocess.Popen, Path]:
+          filevault: bool = False, edition: str = "pro", fallback: bool = False, form: str = "") -> tuple[subprocess.Popen, Path]:
     """起一台“电脑”，默认组网账号 alice。ready：已登录、允许被控已打开；否则是刚装好的。返回进程和数据目录。
     protocol 不为空时假装说这个设备间协议版本（--fleet 的“版本过旧”，版本表 FLEET_TABLE）。
-    edition：Windows 的 pro / home；fallback：兜底远程桌面开着（--fallback）。"""
+    edition：Windows 的 pro / home；fallback：兜底远程桌面开着（--fallback）。form：电脑形态 desktop / laptop / mini / imac，
+    空时 Win 按台式机、Mac 按笔记本。每 5 秒测一次延迟（列表“直连 12 毫秒”、检查器曲线）。"""
     node = net.add(name, owner, os_name, logged_in=ready)
     node.filevault, node.edition = filevault, edition
     d = Path(tempfile.mkdtemp(prefix="onedesk-dev-"))
     (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready, "fallback_desktop": fallback}))
     env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
-               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name)
+               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name, ONEDESK_FAKE_FORM=form, ONEDESK_LATENCY_EVERY="5s")
     if protocol:
         env.update(ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=FLEET_TABLE)
     p = subprocess.Popen([str(BIN / ("onedesk-svc" + EXE))], env=env,
@@ -79,9 +80,9 @@ def addr(d: Path, p: subprocess.Popen) -> str:
 def fleet(net: FakeNet) -> list[subprocess.Popen]:
     """--fleet 的其余电脑（K-02 设备列表的各种样子）。办公室 iMac 先上线让控制端握手、记下 FileVault，再离线。"""
     procs = []
-    for name, os_name, owner, proto in (("客厅电脑", "win", "alice", "2.0"), ("旧电脑", "win", "alice", "1.0"),
-                                        ("爸爸的电脑", "win", "bob", "2.0"), ("办公室 iMac", "mac", "alice", "2.0")):
-        p, d = start(net, name, os_name, True, owner=owner, protocol=proto, filevault=name == "办公室 iMac")
+    for name, os_name, owner, proto, form in (("客厅电脑", "win", "alice", "2.0", ""), ("旧电脑", "win", "alice", "1.0", "laptop"),
+                                              ("爸爸的电脑", "win", "bob", "2.0", ""), ("办公室 iMac", "mac", "alice", "2.0", "imac")):
+        p, d = start(net, name, os_name, True, owner=owner, protocol=proto, filevault=name == "办公室 iMac", form=form)
         addr(d, p)
         procs.append(p)
     nodes = {n.name: n for n in net.nodes.values()}
@@ -150,6 +151,7 @@ def main() -> int:
     build()
     net = FakeNet()
     net.auto_login = 3.0
+    net.jitter = True
     proxy = Proxy()
     procs = []
     perms = {k: args.mac_perms == "all" for k in PERMS}
@@ -172,8 +174,9 @@ def main() -> int:
         if args.fleet:
             procs += fleet(net)
         if args.fallback:
-            for name, os_name, edition in (("家里台式机", "win", "pro"), ("妈妈的笔记本", "win", "home"), ("工作室 iMac", "mac", "pro")):
-                p, d = start(net, name, os_name, True, edition=edition, fallback=True)
+            for name, os_name, edition, form in (("家里台式机", "win", "pro", ""), ("妈妈的笔记本", "win", "home", "laptop"),
+                                                 ("工作室 iMac", "mac", "pro", "imac")):
+                p, d = start(net, name, os_name, True, edition=edition, fallback=True, form=form)
                 addr(d, p)
                 procs.append(p)
             # 工作室 iMac 的“屏幕共享”：假的，在本机 5901 上（假组网的 100.64 地址本机连不到，主界面靠 ONEDESK_VNC_ADDR 改连这里）

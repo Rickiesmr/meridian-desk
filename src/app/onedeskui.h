@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QGuiApplication>
+#include <QQmlApplicationEngine>
 #include <QString>
 #include <QStringList>
 
@@ -17,7 +18,17 @@ namespace onedesk::ui {
   /// 后台模式：不开主窗口，只加载提示条，跑到进程退出。返回值当进程退出码。
   int runAgent(QGuiApplication &app);
 
-  /// 普通启动时主窗口的首页（替换 moonlight 的电脑列表）
+  /// 普通启动时主窗口的首页（替换 moonlight 的电脑列表）：侧栏 + 设备页 / 本机设置（qrc:/onedesk/Shell.qml）
   QString homeView();
+
+  /// 普通启动时的主窗口（替换 moonlight 的 main.qml）：一体远控自己的标题、窗口材质、侧栏，
+  /// 并提供 moonlight 的串流页面要用的 window、stackView、toolBar、streamSegueErrorDialog（design.md「主界面对齐原型」）
+  QString mainWindow();
+
+  /// 加载主窗口之前调：决定用不用系统窗口材质（QML 里的 windowMaterial），要用时让窗口带透明通道
+  void prepareMainWindow(QQmlApplicationEngine &engine);
+
+  /// 主窗口加载之后调：Windows 11 上给窗口铺 Mica 材质、标题栏跟随系统深浅色
+  void decorateMainWindow(QQmlApplicationEngine &engine);
 
 }  // namespace onedesk::ui

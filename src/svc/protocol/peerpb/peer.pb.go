@@ -302,6 +302,8 @@ type HelloReply struct {
 	OsDisplay string `protobuf:"bytes,6,opt,name=os_display,json=osDisplay,proto3" json:"os_display,omitempty"`
 	// 两边大版本不同、且应答方较新时：应答方查自己的表得到的最低一体远控版本（D-14），否则为空。
 	MinAppVersion string `protobuf:"bytes,7,opt,name=min_app_version,json=minAppVersion,proto3" json:"min_app_version,omitempty"`
+	// 应答方的电脑形态：desktop / laptop / mini / imac；对方用它选列表图标和检查器渲染图（主界面对齐原型）。旧版本为空，按台式机画。
+	FormFactor    string `protobuf:"bytes,8,opt,name=form_factor,json=formFactor,proto3" json:"form_factor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -374,6 +376,13 @@ func (x *HelloReply) GetOsDisplay() string {
 func (x *HelloReply) GetMinAppVersion() string {
 	if x != nil {
 		return x.MinAppVersion
+	}
+	return ""
+}
+
+func (x *HelloReply) GetFormFactor() string {
+	if x != nil {
+		return x.FormFactor
 	}
 	return ""
 }
@@ -1450,7 +1459,7 @@ const file_peer_proto_rawDesc = "" +
 	"\vapp_version\x18\x02 \x01(\tR\n" +
 	"appVersion\x12\x1d\n" +
 	"\n" +
-	"install_id\x18\x03 \x01(\tR\tinstallIdJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\x91\x02\n" +
+	"install_id\x18\x03 \x01(\tR\tinstallIdJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\xb2\x02\n" +
 	"\n" +
 	"HelloReply\x12K\n" +
 	"\x10protocol_version\x18\x01 \x01(\v2 .onedesk.peer.v1.ProtocolVersionR\x0fprotocolVersion\x12\x1f\n" +
@@ -1461,7 +1470,9 @@ const file_peer_proto_rawDesc = "" +
 	"\x02os\x18\x05 \x01(\tR\x02os\x12\x1d\n" +
 	"\n" +
 	"os_display\x18\x06 \x01(\tR\tosDisplay\x12&\n" +
-	"\x0fmin_app_version\x18\a \x01(\tR\rminAppVersionJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\x12\n" +
+	"\x0fmin_app_version\x18\a \x01(\tR\rminAppVersion\x12\x1f\n" +
+	"\vform_factor\x18\b \x01(\tR\n" +
+	"formFactorJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\x12\n" +
 	"\x10GetStatusRequest\"\xd2\x02\n" +
 	"\x06Status\x12#\n" +
 	"\rallow_control\x18\x01 \x01(\bR\fallowControl\x12%\n" +

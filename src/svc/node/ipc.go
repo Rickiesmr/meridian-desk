@@ -203,7 +203,7 @@ func (s *ipcServer) Recheck(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Res
 }
 
 // RemoteRestart 是检查器上的“远程重启服务”（R-009）：转给那台电脑的 peer.RemoteRestart，身份由对方按用户编号判。
-// 本机正被别人控制时不许把本机当跳板（单向门 U-10）的限制随 K-06 和 Connect 一起加。
+// 跳板限制（本机正被别人控制时不许把本机当跳板，单向门 U-10）随 K-06 和 Connect 一起加。
 func (s *ipcServer) RemoteRestart(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Result, error) {
 	p, ok := s.n.peerByDevice(r.Id)
 	if !ok {

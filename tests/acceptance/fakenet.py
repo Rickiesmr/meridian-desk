@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import random
 import secrets
 import socket
 import socketserver
@@ -71,6 +72,7 @@ class FakeNet:
         self.nodes: dict[str, Node] = {}
         self.acks: dict[str, int] = {}
         self.links: dict[tuple[str, str], bool] = {}  # （看的电脑, 被看的电脑）→ 看到的是不是直连
+        self.jitter = False  # 为真时 ping 的延迟带随机起伏（只给 tools/dev/fake_pair.py 看曲线用）
         self.auto_login: float | None = None  # 有值时调 /login 后这么多秒自动完成登录（验收测试不用，由驱动完成）
         self._http = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         self._router = _Router(("127.0.0.1", 0), _RouterHandler)
@@ -245,9 +247,13 @@ def _handler(net: FakeNet):
                     if o is None or not o.online or not net.visible(me, o):
                         return self._reply(404, {"error": "ping 不通"})
                     direct = net.can_direct(me, o)
-                    net.links[(me.id, o.id)] = direct
-                    net._bump()
-                return self._reply(200, {"direct": direct, "relay": RELAY, "latency_ms": 12 if direct else 85})
+                    if net.links.get((me.id, o.id)) != direct:  # 定时测延迟（fake_pair）每 5 秒一次：没变就不让大家重新应用
+                        net.links[(me.id, o.id)] = direct
+                        net._bump()
+                base = 12 if direct else 85
+                # 看界面时（fake_pair）延迟带点起伏，检查器的曲线才看得出形状；验收测试要固定值
+                ms = base + random.randint(0, base * 2 // 5) if net.jitter else base
+                return self._reply(200, {"direct": direct, "relay": RELAY, "latency_ms": ms})
             if self.path == "/login":
                 if net.auto_login is not None:  # 只给 tools/dev/fake_pair.py 试界面用：假浏览器过几秒自己完成授权
                     threading.Timer(net.auto_login, lambda: net.update(lambda: setattr(me, "logged_in", True))).start()

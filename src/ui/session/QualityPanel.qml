@@ -26,70 +26,61 @@ Column {
         bitrate.value = mbps
     }
 
-    spacing: Theme.space3
+    spacing: Theme.space2
 
     Text {
         text: qsTr("画质（只影响这次连接）")
-        color: Theme.text1
+        color: Theme.streamText
+        bottomPadding: Theme.space1
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontBody
         font.weight: Theme.weightSemibold
     }
 
-    Text {
-        text: qsTr("分辨率")
-        color: Theme.text2
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontFootnote
+    // 照原型 .rpop：深色玻璃上一行一项，名字在左、下拉或滑块在右
+    PanelRow {
+        title: qsTr("分辨率")
+        OdSelect {
+            onGlass: true
+            label: qsTr("分辨率")
+            options: [{ value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
+                      { value: "1280x720", text: "1280×720" }]
+            current: root.res
+            onActivated: value => root.res = value
+        }
     }
-    OdSegmented {
-        width: root.width
-        options: [{ value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
-                  { value: "1280x720", text: "1280×720" }]
-        current: root.res
-        onActivated: value => root.res = value
-        Accessible.name: qsTr("分辨率")
+    PanelRow {
+        title: qsTr("帧率")
+        OdSelect {
+            onGlass: true
+            label: qsTr("帧率")
+            options: [{ value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
+            current: String(root.fps)
+            onActivated: value => root.fps = Number(value)
+        }
     }
-
-    Text {
-        text: qsTr("帧率")
-        color: Theme.text2
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontFootnote
-    }
-    OdSegmented {
-        width: root.width
-        options: [{ value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
-        current: String(root.fps)
-        onActivated: value => root.fps = Number(value)
-        Accessible.name: qsTr("帧率")
-    }
-
-    Text {
-        text: qsTr("码率 %1 兆比特每秒").arg(root.mbps)
-        color: Theme.text2
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontFootnote
-    }
-    OdSlider {
-        id: bitrate
-        width: root.width
-        label: qsTr("码率")
-        from: 5
-        to: 80
-        stepSize: 1
-        value: root.mbps
-        // 听 valueChanged 不听 moved：读屏软件调滑块不发 moved（实测），跟着改的“码率 N”会不对
-        onValueChanged: root.mbps = Math.round(value)
+    PanelRow {
+        title: qsTr("码率 %1 兆比特每秒").arg(root.mbps)
+        OdSlider {
+            id: bitrate
+            label: qsTr("码率")
+            from: 5
+            to: 80
+            stepSize: 1
+            value: root.mbps
+            // 听 valueChanged 不听 moved：读屏软件调滑块不发 moved（实测），跟着改的“码率 N”会不对
+            onValueChanged: root.mbps = Math.round(value)
+        }
     }
 
     Text {
         width: root.width
         wrapMode: Text.Wrap
         text: qsTr("默认值在本机设置里改。网络慢时调低码率，字会稍微糊一点")
-        color: Theme.text3
+        color: Theme.streamText
+        opacity: 0.65
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontFootnote
+        font.pixelSize: Theme.fontCaption
     }
 
     OdButton {
@@ -99,6 +90,31 @@ Column {
         onClicked: {
             const wh = root.res.split("x")
             root.applied(Number(wh[0]), Number(wh[1]), root.fps, root.mbps * 1000)
+        }
+    }
+
+    /// 面板里的一行：左边名字，右边放进来的控件
+    component PanelRow: Item {
+        id: row
+        /// 左边的名字
+        property string title
+        default property alias control: slot.data
+        width: root.width
+        height: Math.max(name.implicitHeight, slot.height)
+        Text {
+            id: name
+            anchors.verticalCenter: parent.verticalCenter
+            text: row.title
+            color: Theme.streamText
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontFootnote
+        }
+        Item {
+            id: slot
+            width: childrenRect.width
+            height: childrenRect.height
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
         }
     }
 }

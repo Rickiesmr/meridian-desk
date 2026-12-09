@@ -25,6 +25,8 @@ namespace onedesk::app {
     Q_PROPERTY(int totalCount READ totalCount NOTIFY revisionChanged)
     /// 列表每变一次加一；检查器绑定它，随列表刷新（device() 不是属性，QML 不会自己重算）
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
+    /// 本机在组网里的名字（侧栏底部“本机”卡片；不受分段和搜索影响），还没读到时为空
+    Q_PROPERTY(QString selfName READ selfName NOTIFY revisionChanged)
     /// 检查器上正在进行的操作针对哪台设备（那个按钮转圈），没有时为空。一次只做一件：重新检测最多等 10 秒，别的按钮这时不响应
     Q_PROPERTY(QString acting READ acting NOTIFY actingChanged)
     /// 正在进行的是哪个操作：recheck（重新检测）/ restart（远程重启服务）/ fallback（用兜底远程桌面连接）
@@ -49,6 +51,7 @@ namespace onedesk::app {
       IsSelfRole,
       GroupRole,
       SubtitleRole,
+      FormFactorRole,
     };
 
     /// 建好就开始订阅
@@ -70,6 +73,8 @@ namespace onedesk::app {
     void setQuery(const QString &q);
     /// 过滤前别的电脑台数
     int totalCount() const;
+    /// 本机的名字
+    QString selfName() const;
     /// 列表版本
     int revision() const { return m_revision; }
     /// 正在重新检测的设备
@@ -132,6 +137,9 @@ namespace onedesk::app {
 
   /// 一行状态的颜色类别：direct 绿、relay 橙、busy 蓝、error 红、neutral 灰（design-system「颜色只表示状态」）
   QString deviceStatusKind(const pb::Device &d);
+
+  /// 电脑形态 desktop / laptop / mini / imac：列表图标和检查器渲染图（原型 ICON、hero）
+  QString deviceFormFactor(const pb::Device &d);
 
   /// 列表第二行：系统，加上“谁分享的”或“几天前在线”
   QString deviceSubtitle(const pb::Device &d, const QDateTime &now);

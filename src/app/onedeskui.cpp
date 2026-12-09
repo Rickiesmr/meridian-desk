@@ -4,6 +4,10 @@
 #include <QDebug>
 #include <QDir>
 #include <QLockFile>
+#include <QOperatingSystemVersion>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QStyleHints>
 #include <QQmlApplicationEngine>
 #include <QQmlEngine>
 #include <QUrl>
@@ -18,6 +22,9 @@
 #ifdef ONEDESK_VNC
 #include "vnc/vncsession.h"
 #include "vnc/vncview.h"
+#endif
+#ifdef Q_OS_WIN
+#include <dwmapi.h>
 #endif
 
 namespace onedesk::ui {
@@ -63,7 +70,62 @@ namespace onedesk::ui {
   }
 
   QString homeView() {
-    return "qrc:/onedesk/pages/DevicesPage.qml";
+    return "qrc:/onedesk/Shell.qml";
+  }
+
+  QString mainWindow() {
+    return "qrc:/onedesk/MainWindow.qml";
+  }
+
+  namespace {
+    /// 系统能给窗口铺材质：Windows 11 22H2（内部版本 22621）起有 DWMWA_SYSTEMBACKDROP_TYPE；更早的 Win11、Win10 没有，
+    /// 用不透明底（tokens windowSolid）。Mac 的窗口材质（NSVisualEffectView）要在 Mac 上做，先不透明（PROJECT_SNAPSHOT 第 7 节）。
+    bool materialSupported() {
+#ifdef Q_OS_WIN
+      return QOperatingSystemVersion::current() >= QOperatingSystemVersion(QOperatingSystemVersion::Windows, 10, 0, 22621);
+#else
+      return false;
+#endif
+    }
+
+#ifdef Q_OS_WIN
+    /// 标题栏跟随系统深浅色（DWMWA_USE_IMMERSIVE_DARK_MODE = 20），否则深色模式下标题栏还是白的
+    void applyDarkTitle(HWND hwnd) {
+      BOOL dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+      DwmSetWindowAttribute(hwnd, 20, &dark, sizeof dark);
+    }
+#endif
+  }  // namespace
+
+  void prepareMainWindow(QQmlApplicationEngine &engine) {
+    const bool material = materialSupported() && qEnvironmentVariableIsEmpty("ONEDESK_NO_MATERIAL");
+    engine.rootContext()->setContextProperty("windowMaterial", material);
+    if (material) {
+      QQuickWindow::setDefaultAlphaBuffer(true);  // 窗口底透明的地方才透出系统材质
+    }
+  }
+
+  void decorateMainWindow(QQmlApplicationEngine &engine) {
+#ifdef Q_OS_WIN
+    auto *window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QWindow *>(engine.rootObjects().first());
+    if (!window) {
+      return;
+    }
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    applyDarkTitle(hwnd);
+    QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, window, [hwnd] { applyDarkTitle(hwnd); });
+    if (!engine.rootContext()->contextProperty("windowMaterial").toBool()) {
+      return;
+    }
+    // 系统标题栏保留（拖动、贴靠、最大化按钮都是系统的），材质铺满整个客户区：
+    // 边框延伸进客户区（-1 = 全部），再选 Mica（DWMWA_SYSTEMBACKDROP_TYPE = 38，DWMSBT_MAINWINDOW = 2）
+    const MARGINS all{-1, -1, -1, -1};
+    DwmExtendFrameIntoClientArea(hwnd, &all);
+    const int mica = 2;
+    DwmSetWindowAttribute(hwnd, 38, &mica, sizeof mica);
+#else
+    Q_UNUSED(engine);
+#endif
   }
 
 }  // namespace onedesk::ui

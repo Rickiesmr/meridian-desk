@@ -57,11 +57,11 @@ Window {
             anchors.horizontalCenter: parent.horizontalCenter
             implicitWidth: row.implicitWidth + Theme.space3 * 2
             width: implicitWidth
-            height: Theme.sizeButtonHeight + Theme.space2 * 2
+            height: Theme.sizeControlHeight + Theme.space2 * 2
             radius: Theme.radiusWindow
-            color: Theme.window
+            color: Theme.streamBar
             border.width: 1
-            border.color: Theme.hairline
+            border.color: Theme.streamButton
 
             Row {
                 id: row
@@ -71,7 +71,7 @@ Window {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.deviceName
-                    color: Theme.text1
+                    color: Theme.streamText
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontBody
                     font.weight: Theme.weightSemibold
@@ -79,6 +79,7 @@ Window {
                 OdStatus {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.linkKind === "direct" || root.linkKind === "relay"
+                    onGlass: true
                     kind: root.linkKind
                     text: root.linkKind === "relay" ? qsTr("中继")
                           : root.latencyMs > 0 ? qsTr("直连 %1 毫秒").arg(root.latencyMs) : qsTr("直连")
@@ -86,22 +87,28 @@ Window {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("剪贴板同步中")
-                    color: Theme.text3
+                    color: Theme.streamText
+                    opacity: 0.75
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontFootnote
                 }
                 OdButton {
+                    kind: "hud"
+                    small: true
                     text: qsTr("画质")
                     onClicked: root.panel = root.panel === "quality" ? "" : "quality"
                 }
                 OdButton {
                     visible: root.displays.length > 1
+                    kind: "hud"
+                    small: true
                     text: root.current.name || qsTr("显示器")
                     onClicked: root.panel = root.panel === "display" ? "" : "display"
                 }
                 OdButton {
                     text: qsTr("断开")
-                    kind: "danger"
+                    kind: "stop"
+                    small: true
                     onClicked: root.disconnectRequested()
                 }
             }
@@ -114,10 +121,10 @@ Window {
             implicitWidth: Theme.sizeInspector
             width: implicitWidth
             height: (root.panel === "quality" ? quality.implicitHeight : displayMenu.implicitHeight) + Theme.space4 * 2
-            radius: Theme.radiusGroup
-            color: Theme.inspector
+            radius: Theme.radiusWindow
+            color: Theme.streamBar
             border.width: 1
-            border.color: Theme.hairline
+            border.color: Theme.streamButton
             Keys.onEscapePressed: root.panel = ""
 
             QualityPanel {
@@ -147,7 +154,7 @@ Window {
                         /// 这一块显示器：{ index, name, primary, width, height }
                         required property var modelData
                         width: displayMenu.width
-                        kind: modelData.index === root.currentDisplay ? "primary" : "normal"
+                        kind: modelData.index === root.currentDisplay ? "primary" : "hud"
                         text: qsTr("%1　%2×%3").arg(modelData.name).arg(modelData.width).arg(modelData.height)
                         onClicked: {
                             root.panel = ""
@@ -164,14 +171,14 @@ Window {
             width: notice.implicitWidth + Theme.space4 * 2
             height: notice.implicitHeight + Theme.space2 * 2
             radius: Theme.radiusPill
-            color: Theme.window
+            color: Theme.streamBar
             border.width: 1
-            border.color: Theme.hairline
+            border.color: Theme.streamButton
 
             Text {
                 id: notice
                 anchors.centerIn: parent
-                color: Theme.text1
+                color: Theme.streamText
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontFootnote
                 Accessible.role: Accessible.AlertMessage

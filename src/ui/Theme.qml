@@ -30,6 +30,49 @@ QtObject {
     readonly property color switchOn: dark ? "#30D158" : "#34C759"
     readonly property color focus: dark ? "#8C0A84FF" : "#730066D6"
     readonly property color statusBg: dark ? "#33767680" : "#1A767680"
+    readonly property color windowSolid: dark ? "#1E1E20" : "#F5F5F7"
+    readonly property color selectionSub: dark ? "#D1FFFFFF" : "#D1FFFFFF"
+    readonly property color selectionChip: dark ? "#38FFFFFF" : "#38FFFFFF"
+    readonly property color iconTop: dark ? "#3A3A3E" : "#F7F7F9"
+    readonly property color iconBottom: dark ? "#2A2A2E" : "#E9E9EE"
+    readonly property color button: dark ? "#1AFFFFFF" : "#FFFFFF"
+    readonly property color accentShadow: dark ? "#590A84FF" : "#520066D6"
+    readonly property color glow: dark ? "#8C0A84FF" : "#73007AFF"
+    readonly property color glowRelay: dark ? "#73FF9F0A" : "#73FF9F0A"
+    readonly property color glowError: dark ? "#66FF453A" : "#66FF453A"
+    readonly property color glowIdle: dark ? "#4C8E8E93" : "#4C8E8E93"
+    readonly property color sparkFill: dark ? "#470A84FF" : "#470A84FF"
+    readonly property color tintBlue: dark ? "#240A84FF" : "#14007AFF"
+    readonly property color tintOrange: dark ? "#1FFF9F0A" : "#1AFF9500"
+    readonly property color tintRed: dark ? "#1AFF6961" : "#14FF3B30"
+    readonly property color tintGreen: dark ? "#1F30D158" : "#1A34C759"
+    readonly property color hud: dark ? "#DB2C2C30" : "#D1F6F6F8"
+    readonly property color navIcon: dark ? "#0A84FF" : "#0066D6"
+    readonly property color artBezel: dark ? "#1D1D1F" : "#1D1D1F"
+    readonly property color artAluTop: dark ? "#F2F2F4" : "#F2F2F4"
+    readonly property color artAluBottom: dark ? "#C9C9CF" : "#C9C9CF"
+    readonly property color artScreen1: dark ? "#4C86FF" : "#4C86FF"
+    readonly property color artScreen2: dark ? "#9B6BFF" : "#9B6BFF"
+    readonly property color artScreen3: dark ? "#FF8AC2" : "#FF8AC2"
+    readonly property color artPane: dark ? "#D9FFFFFF" : "#D9FFFFFF"
+    readonly property color artPaneDim: dark ? "#B2FFFFFF" : "#B2FFFFFF"
+    readonly property color artIMac: dark ? "#E9E3F5" : "#E9E3F5"
+    readonly property color artHinge: dark ? "#A5A5AB" : "#A5A5AB"
+    readonly property color artMiniBase: dark ? "#B9B9C0" : "#B9B9C0"
+    readonly property color artLed: dark ? "#7D7D84" : "#7D7D84"
+    readonly property color artShadow: dark ? "#47000000" : "#47000000"
+    readonly property color tileBlue: dark ? "#0A84FF" : "#0A84FF"
+    readonly property color tileGreen: dark ? "#34C759" : "#34C759"
+    readonly property color tileOrange: dark ? "#FF9500" : "#FF9500"
+    readonly property color tileGray: dark ? "#8E8E93" : "#8E8E93"
+    readonly property color tilePurple: dark ? "#AF52DE" : "#AF52DE"
+    readonly property color tileRed: dark ? "#FF3B30" : "#FF3B30"
+    readonly property color streamBar: dark ? "#D11E1E20" : "#D11E1E20"
+    readonly property color streamButton: dark ? "#24FFFFFF" : "#24FFFFFF"
+    readonly property color streamStop: dark ? "#D12C22" : "#D12C22"
+    readonly property color streamText: dark ? "#FFFFFF" : "#FFFFFF"
+    readonly property color streamGreen: dark ? "#30D158" : "#30D158"
+    readonly property color streamOrange: dark ? "#FF9F0A" : "#FF9F0A"
 
     // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）
     readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"
@@ -68,9 +111,43 @@ QtObject {
     readonly property int sizeInspector: 360
     readonly property int sizeWindowMinWidth: 760
     readonly property int sizeWindowMinHeight: 520
+    readonly property int sizeWindowWidth: 1180
+    readonly property int sizeWindowHeight: 720
+    readonly property int sizeNavIcon: 16
+    readonly property int sizeIconBox: 38
+    readonly property int sizeIconGlyph: 26
+    readonly property int sizeHero: 172
+    readonly property int sizeHeroDevice: 214
+    readonly property int sizePath: 74
+    readonly property int sizeSpark: 40
+    readonly property int sizeSearch: 180
+    readonly property int sizeStatusDot: 7
+    readonly property int sizeChevron: 12
+    readonly property int sizeSidebarCompact: 64
+    readonly property int sizeSettings: 680
+    readonly property int sizeInspectorNarrow: 320
+    readonly property int sizeWizardSide: 300
+    readonly property int sizeLogo: 40
+    readonly property int sizeStepDot: 22
+    readonly property int sizeTileIcon: 28
+    readonly property int sizeSegmented: 208
 
-    // 动效时长（毫秒）
+    // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
+    readonly property int breakCompact: 760
+    readonly property int breakMedium: 980
+    readonly property int breakWide: 1100
+
+    // 动效时长（毫秒）和曲线（QML 的 Easing.BezierSpline 要 [x1, y1, x2, y2, 1, 1]）
     readonly property int durationFast: 250
     readonly property int durationBase: 450
     readonly property int durationSlow: 750
+    readonly property int durationSelect: 550
+    readonly property int durationSwap: 600
+    readonly property int durationCount: 900
+    readonly property int durationDraw: 1400
+    readonly property int durationFlow: 1000
+    readonly property int durationHop: 1600
+    readonly property int durationBreathe: 2400
+    readonly property var springCurve: [0.32, 0.72, 0, 1, 1, 1]
+    readonly property var easeCurve: [0.25, 0.1, 0.25, 1, 1, 1]
 }

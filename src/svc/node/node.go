@@ -58,9 +58,13 @@ type Options struct {
 	Settings     config.Settings
 	SaveSettings func(config.Settings) error
 	AppVersion   string
-	InstallID    string           // 安装编号；同一台电脑的多个节点合成一行（R-004）
-	OS           string           // win / mac
-	OSDisplay    string           // 列表第二行的系统版本文字
+	InstallID    string // 安装编号；同一台电脑的多个节点合成一行（R-004）
+	OS           string // win / mac
+	OSDisplay    string // 列表第二行的系统版本文字
+	FormFactor   string // 电脑形态 guard.FormDesktop 等，列表图标和检查器渲染图用
+	// LatencyEvery 是给别的电脑测延迟的间隔（列表上的“直连 12 毫秒”、检查器的延迟曲线）；0 不测。
+	// 验收测试构建默认不测：测延迟会刷新连接方式，用例要靠“重新检测”控制它（T-R008）。
+	LatencyEvery time.Duration
 	Identity     pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
 	System       guard.System     // 防睡眠、防火墙、登录状态（guard/）
 	Peers        *peercache.Cache // 对端缓存 peers.json；为空时新建一个只在内存的
@@ -104,7 +108,8 @@ type Node struct {
 	asks     *ipcpb.AskQueue                  // 当前允许弹窗队列，同上
 	console  guard.Console                    // 上次交给准入状态机的控制台状态
 	agents   int                              // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
-	pings    map[string]pingResult            // 按节点编号：最近一次“重新检测”的结果
+	pings    map[string]pingResult            // 按节点编号：最近一次 ping（“重新检测”或定时测延迟）的结果
+	samples  map[string][]uint32              // 按节点编号：最近一分钟的延迟采样（毫秒，旧的在前），检查器画曲线
 	discMu   sync.Mutex                       // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
 	host     *daemon.Supervisor               // 守护推流进程；自带锁，持 mu 时可以调它，它回调 hostChanged 时不持自己的锁
 	restarts map[string]bool                  // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）
@@ -132,7 +137,7 @@ func New(o Options) *Node {
 		o.VersionTable = DefaultVersionTable
 	}
 	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]*outgoing{},
-		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, restarts: map[string]bool{}, switches: map[string]bool{}}
+		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, samples: map[string][]uint32{}, restarts: map[string]bool{}, switches: map[string]bool{}}
 	n.adm = admission.New(admission.Options{AllowControl: o.Settings.AllowControl, NewToken: newToken})
 	n.guard = guard.New(o.System)
 	if o.LaunchHost != nil {
@@ -263,6 +268,9 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 	ipcpb.RegisterOnedeskServer(ipcSrv, &ipcServer{n: n})
 	hostctlpb.RegisterHostCtlServer(hostSrv, &hostServer{n: n})
 	go n.discover(ctx)
+	if n.o.LatencyEvery > 0 {
+		go n.sampleLatency(ctx, n.o.LatencyEvery)
+	}
 	go n.watchSystem(ctx)
 	go n.ensureAgent(ctx)
 	return serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})

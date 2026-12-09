@@ -24,6 +24,7 @@ type Entry struct {
 	Name       string    `json:"name"`
 	OS         string    `json:"os"`
 	OSDisplay  string    `json:"os_display"`
+	FormFactor string    `json:"form_factor,omitempty"` // 电脑形态（guard.FormDesktop 等），离线时检查器照样画对渲染图
 	AppVersion string    `json:"app_version"`
 	FileVault  bool      `json:"filevault"`
 	LastSeen   time.Time `json:"last_seen"`

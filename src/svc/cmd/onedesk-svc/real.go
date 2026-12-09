@@ -10,6 +10,7 @@ import (
 	stdnet "net"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
@@ -48,7 +49,9 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	if err != nil {
 		log.Warn("对端缓存读不出来，离线的电脑先不显示", "err", err) // 缓存丢了不影响连接，照常启动
 	}
+	hw := guard.ReadHardware()
 	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings, Peers: peers,
+		OSDisplay: hw.OSDisplay, FormFactor: hw.FormFactor, LatencyEvery: 5 * time.Second,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
 		AppVersion:   version, InstallID: settings.InstallID, Identity: id, System: guard.NewSystem(), OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS],
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log)})

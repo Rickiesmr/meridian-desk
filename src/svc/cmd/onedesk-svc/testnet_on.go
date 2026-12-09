@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"onedesk/svc/config"
 	"onedesk/svc/daemon"
@@ -59,6 +60,13 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	if fn.System().Edition() == guard.EditionWinHome { // 驱动加电脑时定的版本（R-010 家庭版），第一份状态里已有
 		osDisplay = "Windows 11 家庭版"
 	}
+	// 电脑形态由驱动加电脑时定（live.py ONEDESK_FAKE_FORM），没定时 Win 按台式机、Mac 按笔记本，同 guard.ReadHardware 的缺省
+	form := os.Getenv("ONEDESK_FAKE_FORM")
+	if form == "" {
+		form = map[string]string{"win": guard.FormDesktop, "mac": guard.FormLaptop}[osName]
+	}
+	// 定时测延迟默认不开（会刷新连接方式，用例靠“重新检测”控制它）；tools/dev/fake_pair.py 看界面时开
+	every, _ := time.ParseDuration(os.Getenv("ONEDESK_LATENCY_EVERY"))
 	// 测试构建用普通文件存推流服务端身份（发布构建用 DPAPI / 钥匙串，identity_*.go）
 	id, err := pairing.LoadIdentity(pairing.FileStore(filepath.Join(dir, "stream-identity.json")))
 	if err != nil {
@@ -74,7 +82,7 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	}
 	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings, Peers: peers, Protocol: proto, VersionTable: table,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
-		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, Identity: id,
+		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, FormFactor: form, LatencyEvery: every, Identity: id,
 		System: fn.System(), InsecureLocal: true, // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
 		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log)})
 	nd.Store(n)

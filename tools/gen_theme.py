@@ -75,9 +75,16 @@ def render(t: dict) -> str:
             lines.append(f"    readonly property int size{cap(k)}Height: {v[1]}")
         else:
             lines.append(f"    readonly property int size{cap(k)}: {v}")
-    lines += ["", "    // 动效时长（毫秒）"]
-    for k in ("fast", "base", "slow"):
-        lines.append(f"    readonly property int duration{cap(k)}: {t['motion'][k]}")
+    lines += ["", "    // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）"]
+    for k, v in t["breakpoint"].items():
+        lines.append(f"    readonly property int break{cap(k)}: {v}")
+    lines += ["", "    // 动效时长（毫秒）和曲线（QML 的 Easing.BezierSpline 要 [x1, y1, x2, y2, 1, 1]）"]
+    for k, v in t["motion"].items():
+        if isinstance(v, int):
+            lines.append(f"    readonly property int duration{cap(k)}: {v}")
+    for k in ("spring", "ease"):
+        nums = re.findall(r"[\d.]+", t["motion"][k])
+        lines.append(f"    readonly property var {k}Curve: [{', '.join(nums)}, 1, 1]")
     lines.append("}")
     return "\n".join(lines) + "\n"
 

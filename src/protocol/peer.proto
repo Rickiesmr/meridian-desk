@@ -97,6 +97,8 @@ message HelloReply {
   string os_display = 6;
   // 两边大版本不同、且应答方较新时：应答方查自己的表得到的最低一体远控版本（D-14），否则为空。
   string min_app_version = 7;
+  // 应答方的电脑形态：desktop / laptop / mini / imac；对方用它选列表图标和检查器渲染图（主界面对齐原型）。旧版本为空，按台式机画。
+  string form_factor = 8;
 }
 
 // GetStatus 的请求，没有参数。

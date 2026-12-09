@@ -46,7 +46,7 @@ func (s *peerServer) Hello(ctx context.Context, req *peerpb.HelloRequest) (*peer
 	}
 	o := s.n.o
 	r := &peerpb.HelloReply{ProtocolVersion: &peerpb.ProtocolVersion{Major: o.Protocol.Major, Minor: o.Protocol.Minor},
-		AppVersion: o.AppVersion, InstallId: o.InstallID, Os: o.OS, OsDisplay: o.OSDisplay}
+		AppVersion: o.AppVersion, InstallId: o.InstallID, Os: o.OS, OsDisplay: o.OSDisplay, FormFactor: o.FormFactor}
 	if req.GetProtocolVersion().GetMajor() < o.Protocol.Major {
 		r.MinAppVersion = o.VersionTable[o.Protocol.Major]
 	}
@@ -295,7 +295,7 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 	}
 	n.peers[p.ID] = info
 	old, _ := n.o.Peers.Get(p.ID)
-	n.cacheErr(n.o.Peers.Put(peercache.Entry{NodeID: p.ID, InstallID: h.InstallId, Name: p.Name, OS: h.Os, OSDisplay: h.OsDisplay,
+	n.cacheErr(n.o.Peers.Put(peercache.Entry{NodeID: p.ID, InstallID: h.InstallId, Name: p.Name, OS: h.Os, OSDisplay: h.OsDisplay, FormFactor: h.FormFactor,
 		AppVersion: h.AppVersion, FileVault: old.FileVault, LastSeen: n.o.Clock.Now()}))
 	n.mu.Unlock()
 	if info.minApp != "" || info.upgradeSelf {
@@ -359,7 +359,7 @@ func (n *Node) deviceList() *ipcpb.DeviceList {
 		return l
 	}
 	l.Devices = append(l.Devices, &ipcpb.Device{Id: n.o.InstallID, Name: st.Self.Name, Group: "mine", IsSelf: true,
-		Os: n.o.OS, OsDisplay: n.o.OSDisplay, AppVersion: n.o.AppVersion, Online: true, OpenForControl: n.settings.AllowControl,
+		Os: n.o.OS, OsDisplay: n.o.OSDisplay, FormFactor: n.o.FormFactor, AppVersion: n.o.AppVersion, Online: true, OpenForControl: n.settings.AllowControl,
 		Label: selfLabel(n.statusLocked())})
 	rows := map[string]*ipcpb.Device{}
 	var order []string
@@ -419,7 +419,7 @@ func better(d, old *ipcpb.Device) bool {
 
 // liveRow 是握手过、此刻在线的一台电脑。
 func (n *Node) liveRow(p *peerInfo, nd onet.Node, now time.Time) *ipcpb.Device {
-	d := &ipcpb.Device{Id: p.hello.InstallId, Name: nd.Name, Os: p.hello.Os, OsDisplay: p.hello.OsDisplay,
+	d := &ipcpb.Device{Id: p.hello.InstallId, Name: nd.Name, Os: p.hello.Os, OsDisplay: p.hello.OsDisplay, FormFactor: p.hello.FormFactor,
 		AppVersion: p.hello.AppVersion, Online: true, Link: n.linkLocked(nd, now)}
 	if p.minApp != "" || p.upgradeSelf {
 		d.Label, d.MinAppVersion, d.UpgradeSelf = "version_too_old", p.minApp, p.upgradeSelf
@@ -441,7 +441,7 @@ func (n *Node) liveRow(p *peerInfo, nd onet.Node, now time.Time) *ipcpb.Device {
 
 // offlineRow 是按对端缓存显示的离线电脑（R-004；FileVault 的 Mac 检查器另有说明，R-011）。
 func offlineRow(e peercache.Entry) *ipcpb.Device {
-	return &ipcpb.Device{Id: e.InstallID, Name: e.Name, Os: e.OS, OsDisplay: e.OSDisplay, AppVersion: e.AppVersion,
+	return &ipcpb.Device{Id: e.InstallID, Name: e.Name, Os: e.OS, OsDisplay: e.OSDisplay, FormFactor: e.FormFactor, AppVersion: e.AppVersion,
 		LastSeen: e.LastSeen.UTC().Format(time.RFC3339), Filevault: e.FileVault, Label: "offline", Link: &ipcpb.Link{Kind: "none"}}
 }
 
@@ -455,7 +455,8 @@ func (n *Node) linkLocked(nd onet.Node, now time.Time) *ipcpb.Link {
 			direct, relay = r.Direct, r.Relay
 		}
 	}
-	l := &ipcpb.Link{Kind: "relay", RelayName: relay, LatencyMs: uint32(latency / time.Millisecond)}
+	l := &ipcpb.Link{Kind: "relay", RelayName: relay, LatencyMs: uint32(latency / time.Millisecond),
+		LatencySamples: append([]uint32(nil), n.samples[nd.ID]...)}
 	if direct {
 		l.Kind, l.RelayName = "direct", ""
 	}

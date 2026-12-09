@@ -1,7 +1,9 @@
-// 检查器里的连接路径（design.md 3b DeviceInspector → ConnectionPath；R-008）：本机到这台电脑，
-// 直连画一条绿色直线，中继画一条绕过中继节点的橙色弧线并写中继区域，没有连接画灰色虚线。
-// 颜色只表示状态，旁边一定有文字（design-system「体验底线」）。
+// 检查器里的连接路径（design.md 3b DeviceInspector → ConnectionPath；R-008；原型 pathSvg()）：本机到这台电脑，
+// 直连是一条绿线、上面的点一直往前流，写“点对点直连”；中继是一条绕过中继节点的橙色弧线，节点是写着“东京中继”的
+// 胶囊、一直轻轻放大缩小；没有连接是灰色虚线，线上写原因。颜色只表示状态，旁边一定有文字（design-system「体验底线」）。
+// 坐标照原型的 320×74 画，横向按实际宽度拉伸（检查器窄时 280）。
 import QtQuick
+import QtQuick.Shapes
 import onedesk.theme
 
 Item {
@@ -15,75 +17,102 @@ Item {
     property string idleText
 
     readonly property color tone: kind === "direct" ? Theme.green : kind === "relay" ? Theme.orange : Theme.text3
-    readonly property real lineY: height - Theme.space6
+    readonly property real k: width / 320  // 原型坐标 → 实际横坐标
+    readonly property real lineY: 46
+    property real flow: 0  // 流动的点往前走的距离（虚线偏移）
 
-    implicitHeight: Theme.space10 + Theme.space8
+    implicitHeight: Theme.sizePath
     Accessible.role: Accessible.StaticText
-    Accessible.name: caption.text
+    Accessible.name: kind === "direct" ? qsTr("点对点直连") : kind === "relay" ? hopText.text : idleText
 
-    onKindChanged: path.requestPaint()
-    onWidthChanged: path.requestPaint()
-    Connections {
-        target: Theme
-        function onDarkChanged() { path.requestPaint() }
+    NumberAnimation on flow {
+        from: 0; to: -11; duration: Theme.durationFlow; loops: Animation.Infinite
+        running: root.visible && root.kind !== "none"
     }
 
-    Canvas {
-        id: path
+    Shape {
         anchors.fill: parent
-        onPaint: {
-            const c = getContext("2d")
-            c.reset()
-            // 弧顶在中继文字下面，不压字
-            const r = Theme.space1 + Theme.space1 / 2, x0 = Theme.space4, x1 = width - Theme.space4, y = root.lineY
-            const top = caption.height + Theme.space2
-            c.strokeStyle = root.tone
-            c.lineWidth = root.kind === "none" ? 1.5 : 2
-            c.setLineDash(root.kind === "none" ? [3, 6] : [])
-            c.beginPath()
-            if (root.kind === "relay") {
-                c.moveTo(x0 + r, y)
-                c.bezierCurveTo(width * 0.3, y, width * 0.35, top, width / 2, top)
-                c.bezierCurveTo(width * 0.65, top, width * 0.7, y, x1 - r, y)
-            } else {
-                c.moveTo(x0 + r, y)
-                c.lineTo(x1 - r, y)
+        preferredRendererType: Shape.CurveRenderer
+
+        ShapePath {  // 连线
+            strokeColor: root.tone
+            strokeWidth: root.kind === "none" ? 1.5 : 2.2
+            fillColor: "transparent"
+            capStyle: ShapePath.RoundCap
+            strokeStyle: ShapePath.DashLine
+            // QML 的虚线以线宽为单位：直连、中继是原型的“2 9”流动点，没有连接是“3 6”的静止虚线
+            dashPattern: root.kind === "none" ? [3 / 1.5, 6 / 1.5] : [2 / 2.2, 9 / 2.2]
+            dashOffset: root.kind === "none" ? 0 : root.flow / 2.2
+            PathSvg {
+                path: root.kind === "relay"
+                      ? `M${26 * root.k} 46 C ${90 * root.k} 46, ${110 * root.k} 14, ${160 * root.k} 14 S ${230 * root.k} 46, ${294 * root.k} 46`
+                      : `M${26 * root.k} 46 H${294 * root.k}`
             }
-            c.stroke()
-            c.setLineDash([])
-            c.fillStyle = Theme.text2
-            c.beginPath(); c.arc(x0, y, r, 0, Math.PI * 2); c.fill()
-            c.beginPath(); c.arc(x1, y, r, 0, Math.PI * 2)
-            if (root.kind === "none") { c.strokeStyle = Theme.text3; c.lineWidth = 1.5; c.stroke() } else { c.fillStyle = root.tone; c.fill() }
+        }
+        ShapePath {  // 本机这一端
+            strokeColor: "transparent"
+            fillColor: Theme.text2
+            PathAngleArc { centerX: 20 * root.k; centerY: root.lineY; radiusX: 6; radiusY: 6; startAngle: 0; sweepAngle: 360 }
+        }
+        ShapePath {  // 那台电脑这一端：连得上实心、连不上空心
+            strokeColor: root.kind === "none" ? Theme.text3 : "transparent"
+            strokeWidth: 1.5
+            fillColor: root.kind === "none" ? "transparent" : root.tone
+            PathAngleArc { centerX: 300 * root.k; centerY: root.lineY; radiusX: 6; radiusY: 6; startAngle: 0; sweepAngle: 360 }
+        }
+    }
+
+    Text {  // 直连、没有连接时线上的字
+        visible: root.kind !== "relay"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.lineY - height - Theme.space1
+        text: root.kind === "direct" ? qsTr("点对点直连") : root.idleText
+        color: root.tone
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontCaption - 1
+    }
+
+    Rectangle {  // 中继节点
+        id: hop
+        visible: root.kind === "relay"
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 2
+        width: hopText.implicitWidth + Theme.space4
+        height: Theme.space5 + Theme.space1 / 2
+        radius: height / 2
+        color: Theme.card
+        border.width: 1
+        border.color: Theme.orange
+        SequentialAnimation on scale {
+            running: hop.visible
+            loops: Animation.Infinite
+            NumberAnimation { to: 1.18; duration: Theme.durationHop / 2; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeCurve }
+            NumberAnimation { to: 1; duration: Theme.durationHop / 2; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeCurve }
+        }
+        Text {
+            id: hopText
+            anchors.centerIn: parent
+            text: root.relayName ? qsTr("%1中继").arg(root.relayName) : qsTr("中继")
+            color: Theme.orange
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption - 1
         }
     }
 
     Text {
-        id: caption
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.kind === "relay" ? 0 : root.lineY - height - Theme.space1
-        text: root.kind === "direct" ? qsTr("点对点直连")
-            : root.kind === "relay" ? (root.relayName ? qsTr("经%1中继转发").arg(root.relayName) : qsTr("经中继转发"))
-            : root.idleText
-        color: root.tone
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontFootnote
-    }
-
-    Text {
         text: qsTr("本机")
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        color: Theme.text3
+        x: 14 * root.k
+        y: root.lineY + Theme.space3
+        color: Theme.text2
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontCaption
+        font.pixelSize: Theme.fontCaption - 1
     }
     Text {
         text: qsTr("这台电脑")
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        color: Theme.text3
+        x: 306 * root.k - width
+        y: root.lineY + Theme.space3
+        color: Theme.text2
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontCaption
+        font.pixelSize: Theme.fontCaption - 1
     }
 }

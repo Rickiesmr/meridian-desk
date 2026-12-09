@@ -359,6 +359,8 @@ type Device struct {
 	OpenForControl bool `protobuf:"varint,20,opt,name=open_for_control,json=openForControl,proto3" json:"open_for_control,omitempty"`
 	// label 为 version_too_old 时：要升级到的最低一体远控版本，填进“需升级到 ≥ {}”（D-14）。
 	MinAppVersion string `protobuf:"bytes,21,opt,name=min_app_version,json=minAppVersion,proto3" json:"min_app_version,omitempty"`
+	// 电脑形态：desktop / laptop / mini / imac（来自对方 HelloReply.form_factor，本机读自己的），列表图标和检查器渲染图用；为空按台式机。
+	FormFactor    string `protobuf:"bytes,22,opt,name=form_factor,json=formFactor,proto3" json:"form_factor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -540,6 +542,13 @@ func (x *Device) GetMinAppVersion() string {
 	return ""
 }
 
+func (x *Device) GetFormFactor() string {
+	if x != nil {
+		return x.FormFactor
+	}
+	return ""
+}
+
 // 被控端的一个显示器（同 peer.Display）。
 type Display struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -632,9 +641,11 @@ type Link struct {
 	// 延迟毫秒。
 	LatencyMs uint32 `protobuf:"varint,3,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
 	// 中继时的原因说明，如“对方网络不允许直连”，来自 tailscaled 的对端状态；说不清时为空（检查器不显示这一行）。
-	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// 最近一分钟的延迟采样（毫秒，旧的在前，每 5 秒一个，最多 12 个），检查器画延迟曲线；没采到时为空。
+	LatencySamples []uint32 `protobuf:"varint,5,rep,packed,name=latency_samples,json=latencySamples,proto3" json:"latency_samples,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Link) Reset() {
@@ -693,6 +704,13 @@ func (x *Link) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *Link) GetLatencySamples() []uint32 {
+	if x != nil {
+		return x.LatencySamples
+	}
+	return nil
 }
 
 // 指向列表里的一台电脑。
@@ -2607,7 +2625,7 @@ const file_ipc_proto_rawDesc = "" +
 	"\bauth_url\x18\x01 \x01(\tR\aauthUrl\">\n" +
 	"\n" +
 	"DeviceList\x120\n" +
-	"\adevices\x18\x01 \x03(\v2\x16.onedesk.ipc.v1.DeviceR\adevices\"\x97\x05\n" +
+	"\adevices\x18\x01 \x03(\v2\x16.onedesk.ipc.v1.DeviceR\adevices\"\xb8\x05\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -2634,20 +2652,23 @@ const file_ipc_proto_rawDesc = "" +
 	"\fupgrade_self\x18\x12 \x01(\bR\vupgradeSelf\x123\n" +
 	"\bdisplays\x18\x13 \x03(\v2\x17.onedesk.ipc.v1.DisplayR\bdisplays\x12(\n" +
 	"\x10open_for_control\x18\x14 \x01(\bR\x0eopenForControl\x12&\n" +
-	"\x0fmin_app_version\x18\x15 \x01(\tR\rminAppVersion\"{\n" +
+	"\x0fmin_app_version\x18\x15 \x01(\tR\rminAppVersion\x12\x1f\n" +
+	"\vform_factor\x18\x16 \x01(\tR\n" +
+	"formFactor\"{\n" +
 	"\aDisplay\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x14\n" +
 	"\x05width\x18\x04 \x01(\rR\x05width\x12\x16\n" +
-	"\x06height\x18\x05 \x01(\rR\x06height\"p\n" +
+	"\x06height\x18\x05 \x01(\rR\x06height\"\x99\x01\n" +
 	"\x04Link\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
 	"relay_name\x18\x02 \x01(\tR\trelayName\x12\x1d\n" +
 	"\n" +
 	"latency_ms\x18\x03 \x01(\rR\tlatencyMs\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x1b\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12'\n" +
+	"\x0flatency_samples\x18\x05 \x03(\rR\x0elatencySamples\"\x1b\n" +
 	"\tDeviceRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x8d\x01\n" +
 	"\x0eConnectRequest\x12\x1b\n" +

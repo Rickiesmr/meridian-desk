@@ -25,10 +25,24 @@
         <file>base/OdTextField.qml</file>
         <file>vnc/VncWindow.qml</file>
         <file>base/OdSlider.qml</file>
+        <file>base/OdSelect.qml</file>
         <file>session/SessionLayer.qml</file>
         <file>session/StreamToolbar.qml</file>
         <file>session/QualityPanel.qml</file>
         <file>session/FakeStreamWindow.qml</file>
         <file>session/QualityDefaults.qml</file>
+        <file>MainWindow.qml</file>
+        <file>Shell.qml</file>
+        <file>shell/Sidebar.qml</file>
+        <file>shell/NavItem.qml</file>
+        <file>shell/MeCard.qml</file>
+        <file>base/OdIcon.qml</file>
+        <file>base/icons.js</file>
+        <file>devices/art.js</file>
+        <file>devices/DeviceList.qml</file>
+        <file>devices/DeviceHero.qml</file>
+        <file>devices/LinkStats.qml</file>
+        <file>devices/InspectorActions.qml</file>
+        <file>devices/DeviceNotes.qml</file>
     </qresource>
 </RCC>

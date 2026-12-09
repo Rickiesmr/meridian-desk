@@ -20,15 +20,17 @@ Column {
 
     Text {
         text: qsTr("画质默认值（控制别的电脑时）")
-        color: Theme.text2
+        color: Theme.text3
+        leftPadding: Theme.space1
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontFootnote
+        font.pixelSize: Theme.fontCaption
         font.weight: Theme.weightSemibold
     }
 
+    // 照原型设置页：一张分组卡片三行，名字在左、控件在右（分辨率、帧率是下拉，码率是滑块）
     Rectangle {
         width: parent.width
-        height: rows.implicitHeight + Theme.space4 * 2
+        height: rows.implicitHeight
         radius: Theme.radiusGroup
         color: Theme.card
         border.width: 1
@@ -36,62 +38,98 @@ Column {
 
         Column {
             id: rows
-            anchors.fill: parent
-            anchors.margins: Theme.space4
-            spacing: Theme.space3
+            width: parent.width
 
+            QualityRow {
+                title: qsTr("分辨率")
+                OdSelect {
+                    id: res
+                    label: qsTr("默认分辨率")
+                    options: [{ value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
+                              { value: "1280x720", text: "1280×720" }]
+                    current: root.q.width + "x" + root.q.height
+                    onActivated: value => root.save(value, root.q.fps, bitrate.mbps)
+                }
+            }
+            QualityRow {
+                title: qsTr("帧率")
+                OdSelect {
+                    label: qsTr("默认帧率")
+                    options: [{ value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
+                    current: String(root.q.fps)
+                    onActivated: value => root.save(res.current, Number(value), bitrate.mbps)
+                }
+            }
+            QualityRow {
+                title: qsTr("码率")
+                note: qsTr("%1 兆比特每秒。网络慢时调低。").arg(bitrate.mbps)
+                last: true
+                OdSlider {
+                    id: bitrate
+                    /// 滑块上的码率（兆比特每秒）
+                    readonly property int mbps: Math.round(value)
+                    label: qsTr("默认码率")
+                    from: 5
+                    to: 80
+                    stepSize: 1
+                    value: Math.round(root.q.bitrateKbps / 1000)
+                    // 拖动时不存，松手再存；读屏软件调的（没有按下）立即存。
+                    // 处理函数里直接用 value：这时 mbps 的绑定可能还没重算（实测拿到旧值，没存上）
+                    onPressedChanged: if (!pressed) root.save(res.current, root.q.fps, Math.round(value))
+                    onValueChanged: if (!pressed && Math.round(value) !== Math.round(root.q.bitrateKbps / 1000))
+                        root.save(res.current, root.q.fps, Math.round(value))
+                }
+            }
+        }
+    }
+
+    /// 卡片里的一行：左边名字（和一行说明），右边是放进来的控件
+    component QualityRow: Item {
+        id: row
+        /// 左边的名字
+        property string title
+        /// 名字下面一行小字（码率写当前值）
+        property string note
+        /// 最后一行不画分隔线
+        property bool last: false
+        default property alias control: slot.data
+        width: rows.width
+        height: Math.max(names.implicitHeight, slot.childrenRect.height) + Theme.space3 * 2
+
+        Column {
+            id: names
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.space4
+            anchors.verticalCenter: parent.verticalCenter
             Text {
-                text: qsTr("分辨率")
+                text: row.title
                 color: Theme.text1
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
             }
-            OdSegmented {
-                id: res
-                width: rows.width
-                options: [{ value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
-                          { value: "1280x720", text: "1280×720" }]
-                current: root.q.width + "x" + root.q.height
-                onActivated: value => root.save(value, root.q.fps, bitrate.mbps)
-                Accessible.name: qsTr("默认分辨率")
-            }
-
             Text {
-                text: qsTr("帧率")
-                color: Theme.text1
+                visible: row.note !== ""
+                text: row.note
+                color: Theme.text2
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontBody
+                font.pixelSize: Theme.fontCaption
             }
-            OdSegmented {
-                width: rows.width
-                options: [{ value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
-                current: String(root.q.fps)
-                onActivated: value => root.save(res.current, Number(value), bitrate.mbps)
-                Accessible.name: qsTr("默认帧率")
-            }
-
-            Text {
-                text: qsTr("码率 %1 兆比特每秒。网络慢时调低。").arg(bitrate.mbps)
-                color: Theme.text1
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontBody
-            }
-            OdSlider {
-                id: bitrate
-                /// 滑块上的码率（兆比特每秒）
-                readonly property int mbps: Math.round(value)
-                width: rows.width
-                label: qsTr("默认码率")
-                from: 5
-                to: 80
-                stepSize: 1
-                value: Math.round(root.q.bitrateKbps / 1000)
-                // 拖动时不存，松手再存；读屏软件调的（没有按下）立即存。
-                // 处理函数里直接用 value：这时 mbps 的绑定可能还没重算（实测拿到旧值，没存上）
-                onPressedChanged: if (!pressed) root.save(res.current, root.q.fps, Math.round(value))
-                onValueChanged: if (!pressed && Math.round(value) !== Math.round(root.q.bitrateKbps / 1000))
-                    root.save(res.current, root.q.fps, Math.round(value))
-            }
+        }
+        Item {
+            id: slot
+            width: childrenRect.width
+            height: childrenRect.height
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space4
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Rectangle {  // 行间细线，从文字起头处开始（同设置页其他分组）
+            visible: !row.last
+            anchors.bottom: parent.bottom
+            x: Theme.space4
+            width: parent.width - x
+            height: 1
+            color: Theme.hairline
         }
     }
 }

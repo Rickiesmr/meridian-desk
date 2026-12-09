@@ -25,6 +25,8 @@ Column {
     signal skipAllowControl()
 
     readonly property bool mac: Qt.platform.os === "osx"
+    /// 底部按钮行（上一步、继续…）：页面把它挪到右下角（原型 .wiz-main 的按钮贴底靠右），这里只管有哪些按钮
+    readonly property Item actions: nav
 
     spacing: Theme.space4
 
@@ -33,8 +35,8 @@ Column {
         wrapMode: Text.Wrap
         color: Theme.text1
         font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontTitle2
-        font.weight: Theme.weightBold
+        font.pixelSize: Theme.fontTitle1 + 4
+        font.weight: Theme.weightSemibold
         text: [qsTr("在你的电脑之间远程控制"), qsTr("登录组网"), qsTr("要让你的其他电脑控制这台吗？"), qsTr("可以用了")][root.step]
     }
 
@@ -111,13 +113,13 @@ Column {
         visible: root.step === 3
         tone: Theme.green
         title: root.host.allowControl ? qsTr("这台电脑：可被控") : qsTr("这台电脑：只用来控制别人")
-        body: root.host.allowControl ? qsTr("以后要改，在设备页右上角的「本机设置」里改。")
-                                     : qsTr("以后想让别的电脑控制它，在设备页右上角的「本机设置」里打开「允许被控」。")
+        body: root.host.allowControl ? qsTr("以后要改，在侧栏的「本机设置」里改。")
+                                     : qsTr("以后想让别的电脑控制它，在侧栏的「本机设置」里打开「允许被控」。")
     }
 
     Row {
+        id: nav
         spacing: Theme.space3
-        topPadding: Theme.space4
 
         OdButton {
             visible: root.step === 2

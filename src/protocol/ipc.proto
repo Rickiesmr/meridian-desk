@@ -165,6 +165,8 @@ message Device {
   bool open_for_control = 20;
   // label 为 version_too_old 时：要升级到的最低一体远控版本，填进“需升级到 ≥ {}”（D-14）。
   string min_app_version = 21;
+  // 电脑形态：desktop / laptop / mini / imac（来自对方 HelloReply.form_factor，本机读自己的），列表图标和检查器渲染图用；为空按台式机。
+  string form_factor = 22;
 }
 
 // 被控端的一个显示器（同 peer.Display）。
@@ -191,6 +193,8 @@ message Link {
   uint32 latency_ms = 3;
   // 中继时的原因说明，如“对方网络不允许直连”，来自 tailscaled 的对端状态；说不清时为空（检查器不显示这一行）。
   string reason = 4;
+  // 最近一分钟的延迟采样（毫秒，旧的在前，每 5 秒一个，最多 12 个），检查器画延迟曲线；没采到时为空。
+  repeated uint32 latency_samples = 5;
 }
 
 // 指向列表里的一台电脑。

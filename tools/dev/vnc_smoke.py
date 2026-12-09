@@ -4,7 +4,7 @@
 
 要先编好主界面（tools/build/moonlight.cmd）。只在 Windows 上跑（查看器只在 Win 版里）。步骤和断言：
 1. fake_pair.py --fallback 起假组网和工作室 iMac（开了兜底，配本机 5901 的 tools/dev/fake_vnc.py）；主界面设 ONEDESK_VNC_ADDR 连它。
-2. 点工作室 iMac → “用兜底远程桌面连接”：弹出“工作室 iMac 的屏幕”窗口。
+2. 点工作室 iMac → “···” → “用兜底远程桌面连接”：弹出“工作室 iMac 的屏幕”窗口。
 3. 错的密码：假屏幕共享解出账号、判失败；窗口写“账号或密码不对”。（同时证明 ARD 认证的 DH + AES 两边对得上）
 4. 对的密码：认证通过，客户端申请的编码里有 ZRLE（16，靠 Qt 的 zlib）。
 5. 键鼠（要屏幕没锁、窗口能到前台，否则这一步记“跳过”）：Ctrl+C 到对方是 Command（Super_L 65515）+ c，Shift+1 是 “!”，
@@ -114,6 +114,9 @@ def main() -> int:
         pid = str(ui.pid)
 
         check(wait_for(lambda: uia("invoke", "-ProcId", pid, "-Name", "工作室 iMac*").returncode == 0, 30), "列表里点到工作室 iMac")
+        time.sleep(1)
+        # 照原型，“用兜底远程桌面连接”在检查器“···”（更多操作）菜单里（K-13）
+        check(uia("invoke", "-ProcId", pid, "-Name", "更多操作").returncode == 0, "点“···”打开更多操作")
         time.sleep(1)
         check(uia("invoke", "-ProcId", pid, "-Name", "用兜底远程桌面连接").returncode == 0, "点“用兜底远程桌面连接”")
         check(wait_for(lambda: "账号（用户名）" in uia("names", "-ProcId", pid, "-Title", TITLE).stdout), "弹出查看器窗口，有账号框")

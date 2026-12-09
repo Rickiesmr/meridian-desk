@@ -65,15 +65,29 @@ namespace onedesk::app {
   }
 
   void DevicesModel::refilter() {
-    beginResetModel();
-    m_devices.clear();
+    QList<pb::Device> next;
     for (const auto &d : m_all) {
       // 本机那一行只在“全部”“我的电脑”里、没搜索时出现：搜别的电脑时它只是挡道
       if (d.isSelf() ? (m_filter != "shared" && m_query.isEmpty()) : matches(d, m_filter, m_query)) {
-        m_devices.append(d);
+        next.append(d);
       }
     }
-    endResetModel();
+    // 还是那几台、顺序没变（组网服务每 5 秒推一次延迟）：只通知内容变了，不重建行——重建会让列表每次都重放出现动画、
+    // 选中的蓝底跳一下
+    bool sameRows = next.size() == m_devices.size();
+    for (qsizetype i = 0; sameRows && i < next.size(); ++i) {
+      sameRows = next.at(i).id_proto() == m_devices.at(i).id_proto() && next.at(i).group() == m_devices.at(i).group();
+    }
+    if (sameRows) {
+      m_devices = next;
+      if (!m_devices.isEmpty()) {
+        emit dataChanged(index(0), index(static_cast<int>(m_devices.size()) - 1));
+      }
+    } else {
+      beginResetModel();
+      m_devices = next;
+      endResetModel();
+    }
     ++m_revision;
     emit revisionChanged();
   }
@@ -110,6 +124,15 @@ namespace onedesk::app {
     return n;
   }
 
+  QString DevicesModel::selfName() const {
+    for (const auto &d : m_all) {
+      if (d.isSelf()) {
+        return d.name();
+      }
+    }
+    return {};
+  }
+
   int DevicesModel::rowCount(const QModelIndex &parent) const {
     return parent.isValid() ? 0 : static_cast<int>(m_devices.size());
   }
@@ -144,6 +167,8 @@ namespace onedesk::app {
         return d.group();
       case SubtitleRole:
         return deviceSubtitle(d, QDateTime::currentDateTimeUtc());
+      case FormFactorRole:
+        return deviceFormFactor(d);
       default:
         return {};
     }
@@ -163,10 +188,20 @@ namespace onedesk::app {
       {IsSelfRole, "isSelf"},
       {GroupRole, "group"},
       {SubtitleRole, "subtitle"},
+      {FormFactorRole, "formFactor"},
     };
   }
 
   namespace {
+    /// 检查器延迟曲线的点（毫秒，旧的在前；组网服务每 5 秒 ping 一次，最多 12 个）
+    QVariantList latencySamples(const pb::Device &d) {
+      QVariantList out;
+      for (const auto ms : d.link().latencySamples()) {
+        out.append(static_cast<int>(ms));
+      }
+      return out;
+    }
+
     /// 那台电脑的显示器，给串流工具条的“显示器”菜单（名字由那台的组网服务统一取，如“显示器 1（主）”）
     QVariantList displayList(const pb::Device &d) {
       QVariantList out;
@@ -198,10 +233,17 @@ namespace onedesk::app {
         {"canRestart", !d.isSelf() && d.online() && d.group() == "mine" && d.label() != "version_too_old"},
         {"statusText", deviceStatusText(d)},
         {"statusKind", deviceStatusKind(d)},
+        {"label", d.label()},
         {"linkKind", d.online() && !d.isSelf() ? d.link().kind() : QString("none")},
         {"relayName", d.link().relayName()},
         {"latencyMs", static_cast<int>(d.link().latencyMs())},
         {"appVersion", d.appVersion()},
+        {"osDisplay", d.osDisplay()},
+        {"group", d.group()},
+        {"ownerName", d.ownerName()},
+        {"formFactor", deviceFormFactor(d)},
+        {"isOpen", d.openForControl()},
+        {"latencySamples", latencySamples(d)},
         {"detail", deviceDetailLines(d, now)},
         {"relayHelp", relayHelpLines(d)},
         {"displays", displayList(d)},
@@ -369,8 +411,15 @@ namespace onedesk::app {
     return {};
   }
 
+  // 颜色照原型 kindOf()：本机可被控绿、本机缺权限和等待登录橙（要人去做点什么，但不是坏了）
   QString deviceStatusKind(const pb::Device &d) {
     const QString &label = d.label();
+    if (d.isSelf()) {
+      return label == "missing_permission" ? "warn" : label == "not_open" ? "neutral" : "ok";
+    }
+    if (label == "waiting_login") {
+      return "warn";
+    }
     if (label == "busy") {
       return "busy";
     }
@@ -386,6 +435,14 @@ namespace onedesk::app {
       }
     }
     return "neutral";
+  }
+
+  QString deviceFormFactor(const pb::Device &d) {
+    const QString &f = d.formFactor();
+    if (f == "laptop" || f == "mini" || f == "imac") {
+      return f;
+    }
+    return "desktop";  // 旧版本不报形态、或报了界面画不出的：按台式机画（ipc.proto Device.form_factor）
   }
 
   QString deviceSubtitle(const pb::Device &d, const QDateTime &now) {

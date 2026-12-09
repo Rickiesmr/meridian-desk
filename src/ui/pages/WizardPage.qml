@@ -20,27 +20,62 @@ Item {
         active: page.step === 2 && page.StackView.status === StackView.Active
     }
 
+    // 整窗盖住侧栏和设备页（原型 .wiz）：有窗口材质时半透明，材质透上来
     Rectangle {
         anchors.fill: parent
-        color: Theme.card
+        color: windowMaterial ? Theme.window : Theme.windowSolid
     }
 
-    // 左侧步骤
+    // 左栏：标志 + 步骤（原型 .wiz-side；窗口窄于 Theme.breakMedium 时收起）
+    Rectangle {
+        id: side
+        visible: page.width >= Theme.breakMedium
+        width: visible ? Theme.sizeWizardSide : 0
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        color: Theme.sidebar
+        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.hairline }
+    }
+
     Column {
         id: steps
+        visible: side.visible
         anchors.left: parent.left
         anchors.top: parent.top
-        anchors.margins: Theme.space6
-        width: Theme.sizeSidebar - Theme.space6 * 2
-        spacing: Theme.space3
+        anchors.leftMargin: Theme.space5 + 2
+        anchors.topMargin: Theme.space8 - 2
+        width: side.width - Theme.space5 * 2
+        spacing: Theme.space2 + 2
 
-        Text {
-            text: qsTr("一体远控")
-            color: Theme.text1
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontTitle3
-            font.weight: Theme.weightBold
-            bottomPadding: Theme.space3
+        Row {
+            spacing: Theme.space2 + 2
+            bottomPadding: Theme.space5
+            Rectangle {
+                width: Theme.sizeLogo
+                height: width
+                radius: Theme.radiusButton
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Theme.artScreen1 }
+                    GradientStop { position: 1; color: Theme.artScreen2 }
+                }
+                Text {
+                    anchors.centerIn: parent
+                    text: qsTr("一")
+                    color: Theme.textOnAccent
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontTitle3
+                    font.weight: Theme.weightBold
+                }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("一体远控")
+                color: Theme.text1
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontTitle3 + 1
+                font.weight: Theme.weightSemibold
+            }
         }
 
         Repeater {
@@ -53,16 +88,18 @@ Item {
                 required property int index
                 spacing: Theme.space2
                 Rectangle {
-                    width: Theme.space6
+                    width: Theme.sizeStepDot
                     height: width
                     radius: width / 2
-                    color: stepRow.index < page.step ? Theme.green : stepRow.index === page.step ? Theme.accent : Theme.field
+                    color: stepRow.index < page.step ? Theme.green : stepRow.index === page.step ? Theme.accent : "transparent"
+                    border.width: stepRow.index > page.step ? 1 : 0
+                    border.color: Theme.text3
                     Text {
                         anchors.centerIn: parent
                         text: stepRow.index < page.step ? "✓" : stepRow.index + 1
                         color: stepRow.index <= page.step ? Theme.textOnAccent : Theme.text2
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontFootnote
+                        font.pixelSize: Theme.fontCaption
                         font.weight: Theme.weightSemibold
                     }
                 }
@@ -79,12 +116,13 @@ Item {
     }
 
     WizardSteps {
-        anchors.left: steps.right
+        id: content
+        anchors.left: side.right
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: Theme.space8
-        anchors.rightMargin: Theme.space8
-        anchors.topMargin: Theme.space10
+        anchors.leftMargin: Theme.space10 + Theme.space4
+        anchors.rightMargin: Theme.space10 + Theme.space4
+        anchors.topMargin: Theme.space10 + Theme.space2
         step: page.step
         account: accountModel
         host: hostModel
@@ -112,5 +150,16 @@ Item {
             }
             page.step += 1
         }
+    }
+
+    Item {  // 向导的按钮贴右下角（原型 .wiz-main 底部按钮行）；按钮本身在 WizardSteps 里
+        id: actionsHolder
+        width: childrenRect.width
+        height: childrenRect.height
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: Theme.space10 + Theme.space4
+        anchors.bottomMargin: Theme.space6
+        Component.onCompleted: content.actions.parent = actionsHolder
     }
 }

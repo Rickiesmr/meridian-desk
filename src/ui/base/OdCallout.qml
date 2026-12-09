@@ -1,5 +1,5 @@
-// 提示块（design.md 3b 基础组件 OdCallout；设计系统样张的 callout）：左边一道颜色竖条 + 标题 + 正文，可带一个链接按钮。
-// 颜色只表示语义：绿 成功、橙 要用户处理、红 出错、蓝 进行中。
+// 提示块（design.md 3b 基础组件 OdCallout；原型 .callout）：按语义着色的浅色底 + 粗体标题 + 正文，可带一个链接按钮。
+// 颜色只表示语义：绿 成功、橙 要用户处理、红 出错、蓝 说明和进行中。
 import QtQuick
 import onedesk.theme
 
@@ -18,36 +18,29 @@ Rectangle {
     signal linkActivated()
 
     width: parent ? parent.width : 0
-    height: calloutCol.implicitHeight + Theme.space3 * 2
-    radius: Theme.radiusControl
-    color: Theme.statusBg
-
-    Rectangle {
-        width: Theme.space1
-        height: parent.height - Theme.space2 * 2
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.space2
-        anchors.verticalCenter: parent.verticalCenter
-        radius: width / 2
-        color: callout.tone
-    }
+    height: calloutCol.implicitHeight + Theme.space3 * 2 - Theme.space1
+    radius: Theme.radiusButton
+    color: Qt.colorEqual(tone, Theme.orange) ? Theme.tintOrange
+         : Qt.colorEqual(tone, Theme.red) ? Theme.tintRed
+         : Qt.colorEqual(tone, Theme.green) ? Theme.tintGreen : Theme.tintBlue
 
     Column {
         id: calloutCol
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: Theme.space5
-        anchors.rightMargin: Theme.space4
-        spacing: Theme.space1
+        anchors.leftMargin: Theme.space3
+        anchors.rightMargin: Theme.space3
+        spacing: Theme.space1 / 2
 
         Text {
             width: parent.width
             text: callout.title
             wrapMode: Text.Wrap
+            visible: callout.title !== ""
             color: Theme.text1
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontBody
+            font.pixelSize: Theme.fontFootnote
             font.weight: Theme.weightSemibold
         }
         Text {
@@ -55,11 +48,13 @@ Rectangle {
             visible: callout.body !== ""
             text: callout.body
             wrapMode: Text.Wrap
-            color: Theme.text2
+            color: Theme.text1
+            lineHeight: 1.3
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontFootnote
         }
         OdButton {
+            small: true
             visible: callout.linkText !== ""
             text: callout.linkText
             onClicked: callout.linkActivated()
