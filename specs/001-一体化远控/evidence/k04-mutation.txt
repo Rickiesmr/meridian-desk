@@ -1,0 +1,5 @@
+变红（抓到了） 不记切过的显示器（调画质重开流后回到主显示器）  ← test_switched_display_survives_quality_change
+变红（抓到了） 控制端请求时固定要第 1 块显示器（不是主显示器）  ← test_T_R007_1
+变红（抓到了） 超过 1 MB 按字节硬截（切断汉字）  ← test_clipboard_over_1mb
+变红（抓到了） 控制端收任何电脑推来的剪贴板（不核对是不是正在控制的那台）  ← TestControllerTakesClipboardOnlyFromControlledPeer
+原文件已恢复

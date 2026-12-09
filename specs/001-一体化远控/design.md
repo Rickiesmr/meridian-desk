@@ -62,7 +62,7 @@ flowchart LR
 | `history/` | 连接记录 | `history.jsonl` |
 | `update/` | 检查新版本、下载、校验签名、调用安装器 | 无 |
 
-主界面只拥有界面自己的偏好（`ui.json`：画质默认值、窗口位置）和推流客户端证书（每个系统用户一张，在用户目录里）。推流进程不拥有任何授权数据：它的“已配对客户端”名单不再使用（证书挂钩见 3d）。
+主界面只拥有界面自己的偏好（画质默认值）和推流客户端证书（每个系统用户一张，在用户目录里）；K-04 实现时这两样都存在 moonlight 自己的设置文件 `onedesk.ini` 里，原设计的 `ui.json` 没有用（见「K-04 设计补充」第 2 条，待你确认）。推流进程不拥有任何授权数据：它的“已配对客户端”名单不再使用（证书挂钩见 3d）。
 
 ### 进程之间怎么说话
 
@@ -98,7 +98,7 @@ flowchart TD
 
 ### 基础组件（`src/ui/base/`，设计系统已有样子）
 
-`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）。
+`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）；码率滑块 `OdSlider`（K-04，用 Qt Quick Controls 的 Slider 拿键盘和读屏，外观只用令牌）。
 
 ### 业务组件（属性、状态、数据来源、事件）
 
@@ -111,7 +111,11 @@ flowchart TD
 | `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: real`、`samples: list<int>` | 数字递增动画 | `DeviceItem.link` | 无 |
 | `RequestWaitCard` | `devices/` | `owner: string`、`secondsLeft: int`、`queuePosition: int`、`outcome: string`（`waiting` 或 `src/protocol/errors.md` 里 RequestControl 会返回的错误码） | 无 | `SessionModel.pending` | `cancelRequested()` |
 | ~~`FallbackDialog`~~ | — | K-08 没做成对话框：矩阵结果只有一句话，写在检查器的 `note` 里；能连时 `DevicesModel.fallbackConnect` 直接调起系统程序（Win `mstsc /v:地址`、Mac `vnc://地址`），要装 Windows App 时同时打开下载页。做内置 VNC 查看器（D-12）时再看要不要窗口 | — | — | — |
-| `StreamToolbar` | `session/` | `deviceName`、`link`、`displays: list`、`currentDisplay: int`、`quality: Quality`、`reconnecting: bool`、`secondsDown: int` | 画质面板开关 | `SessionModel` | `qualityChanged(Quality)`、`displaySwitchRequested(int)`、`disconnectRequested()` |
+| `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块时不显示菜单）、`currentDisplay: int`、`quality: Quality`；`reconnecting`、`secondsDown` 随 K-09 加 | 展开着的面板（画质 / 显示器）、提示文字 | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`disconnectRequested()`；方法 `showNotice(text)`。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04 |
+| `QualityPanel` | `session/` | `quality: Quality` | 面板里正在选的分辨率、帧率、码率 | `StreamToolbar` | `applied(w, h, fps, kbps)`（点“按新画质重新连接”才生效：每改一次都要断开再开流） |
+| `SessionLayer` | `session/` | `stack`（设备页所在的页面栈） | 无 | `SessionModel` | 无。放行后把 moonlight 的 `StreamSegue` 推上页面栈、串流中显示 `StreamToolbar`、开发时显示 `FakeStreamWindow`；从 `DevicesPage` 拆出（页面 200 行上限），K-04 |
+| `QualityDefaults` | `session/` | 无 | 无 | `SessionModel.defaultQuality` | 无（直接调 `setDefaultQuality`，改了立即存盘）。本机设置「画质默认值（控制别的电脑时）」，K-04 |
+| `FakeStreamWindow` | `session/`（开发用） | `deviceName`、`displayName`、`quality` | 无 | `SessionModel` | `closeRequested()`。假组网里没有推流进程，`ONEDESK_IPC` + `ONEDESK_FAKE_STREAM=1` 时代替串流窗口，验工具条，K-04 |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
 | `ShareList` | `share/` | `shares: list<ShareItem>` | 无 | `ShareModel` | `alwaysAllowToggled(id, bool)`、`revokeRequested(id)` |
 | `HistoryTable` | `share/` | `rows: list<HistoryItem>` | 无 | `ShareModel.history` | 无 |
@@ -308,6 +312,13 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 **守护推流进程（R-009，K-07 实现）**：组网服务启动时拉起推流进程，等它退出，按 `daemon.Policy` 决定 1 秒后再拉起还是标“推流服务异常”停下；拉不起来（程序不在、没有控制台会话）也算一次失败。状态随 `peer.Status.host_state` 推给别的电脑：正在拉起报 `STARTING`（列表不挡），异常报 `ABNORMAL`（标签 `host_abnormal`，请求控制回 `HOST_ABNORMAL`）。Mac 屏幕前没人登录时暂停守护（推流进程是用户 LaunchAgent，拉不起来不该算失败；那时状态是“等待本机登录”），有人登录后清零重新开始。`RemoteRestart` 结束在跑的进程（它的退出不算失败）、清零计数、马上拉起；同一请求编号只执行一次。怎么拉起：Win 复制组网服务的 SYSTEM 令牌、把会话号改成控制台会话，在 `winsta0\default` 上启动组网服务旁边的 `onedesk-host.exe`；Mac 用 `launchctl kickstart -kp gui/<uid>/com.onedesk.host` 拉起登记好的 LaunchAgent（`onedesk-svc install -host`，plist 里 `RunAtLoad`、`KeepAlive` 都关，重拉只由守护定），按进程号每秒看它还在不在。开发机上找不到推流程序或没登记 LaunchAgent 时不守护，状态照旧报正常（K-01 手动起推流进程实测）。验收测试构建拉起的是占位进程（`onedesk-svc fakehost`，标准输入关了就退出），进程号写在数据目录的 `host.pid`，驱动据此结束进程。
 
 **剪贴板和显示器（D-13）**：会话中两端主界面监听本机剪贴板的文本变化，经各自组网服务用 `peer.PushClipboard` 发给对端（只在会话中、只文本、≤ 1 MB，截断在 UTF-8 字符边界上）。接收方只认会话的另一端：被控端只收当前控制端（WhoIs 节点）的，控制端只收自己正在控制的那台的，其余回 `NOT_IN_SESSION`。被控端把内容只发给**当前控制台会话**里的后台模式写入剪贴板；控制端经 `ipc.Connect` 流里的 `clipboard` 交给发起这次会话的主界面写入。超过 1 MB 时发送方截断、带 `truncated`，接收方照常写入，发送方界面提示“只同步了前 1 MB”。显示器：切换只有一种机制——控制端组网服务为每次切换生成自己的编号，调 `peer.SwitchDisplay(切换编号, 显示器, 会话编号)`；被控端准入状态机记下会话的“当前显示器”，再经 `hostctl` 的 `switch_display_index` 让推流进程换采集的显示器（补丁 `host-switch-display`），不重开流。之后因重连、调画质重开流时，`AuthorizeStream` 回的是记下的当前显示器，不会切回原来那块。
+
+**会话功能（R-007、D-13，K-04 实现）**：画质默认值就是 moonlight 的 `StreamingPreferences`（1920×1080、60 帧、码率按 moonlight 的默认算法，1080p60 是 20 兆比特每秒；声音推给控制端），驱动从 moonlight 源码读默认值，不另抄一份。串流工具条（`StreamToolbar`）是浮在屏幕顶部中间的置顶小窗：设备名、直连毫秒 / 中继、“剪贴板同步中”、画质、显示器（多于一块时）、断开。调画质：只改内存里的偏好、不存盘，`interrupt()` 当前 moonlight 会话，等 `StreamSegue` 弹出后用同一台 `NvComputer`、清掉一次性放行码再开流（组网服务按会话绑定放行）；会话真正结束时改回默认值。切显示器：`ipc.SwitchDisplay` → 上面那条机制，工具条显示“已切到显示器 N”，不重开流。剪贴板：`ClipboardSync`（`src/app/session/`）监听本机剪贴板文本，控制端在 `SessionModel` 里用这次会话的编号推，被控端在后台模式（`AgentModel`，提示条显示着时）用提示条上的会话编号推；收到的写进剪贴板。防回声：记住“两边最近一次对上的文字”（推出去的或替对方写进来的），和它一样就不推——只记“写进来的”、推完清掉的话，两端在同一台电脑上（开发时）会互相推个不停（实测见到）。画质默认值在本机设置「画质默认值（控制别的电脑时）」改，立即存盘；会话中改的不动这次连接，会话结束恢复时再存。开发时主界面在已用 `ONEDESK_IPC` 连假组网的前提下认 `ONEDESK_FAKE_STREAM=1`：放行后不开 moonlight，打开替身窗口 `FakeStreamWindow`，用来验工具条走真组网服务（`tools/dev/fake_pair.py` 的 MacBook Pro 回报两块显示器，主显示器是第 2 块）。
+
+**K-04 设计补充（2026-12-09，实现时定的，请你过目）**：
+
+1. 显示器列表由**推流进程**回报：`hostctl` 新增 `ReportDisplays(Displays)`（每块：编号、是不是主显示器、宽、高），组网服务存下来、起名“显示器 N”加“（主）”，放进设备列表给控制端的显示器菜单。原因：Win 上组网服务跑在会话 0，看不到控制台会话的显示器；编号也必须和推流进程采集用的一致。推流进程（`src/host/`）在订阅上指令流时和之后每 10 秒列一次（有会话在推时不列：Win 列的时候要试一次桌面复制，会和正在采集的冲突），变了才报；编号从 1 起，0 仍表示“主显示器”。Sunshine 补丁 `host-switch-display` 只给列表回调（`platf::display_names` 的顺序配 libdisplaydevice 的分辨率、主显示器），切显示器和开流选显示器都走 Sunshine 自带的 `mail::switch_display`，采集线程启动时先取已指定的那块。
+2. 画质默认值和推流客户端证书存在 moonlight 自己的设置文件里，**没有用原设计的 `ui.json`**：moonlight 补丁 `own-settings` 把组织名、应用名改成 onedesk、设置存成 INI（Win `%APPDATA%\onedesk\onedesk.ini`，Mac `~/.config/onedesk/onedesk.ini`）。起因是实测发现 moonlight 默认把设置写在注册表里官方 Moonlight 的位置：这台电脑装过官方 Moonlight，它存的 1280×720 变成了我们的默认画质，客户端证书也和它共用。改成 INI 后两者分开；再另写一份 `ui.json` 就有两处画质默认值要同步，所以没做。代价：这个文件的格式由 moonlight 管，没有我们的 `schema_version`；窗口位置没有存。单向门 U-6 列的是 `ui.json`：自动化模式下按推荐先做，记进 spec.md「待复核」（排最前）。
 
 **允许被控、权限和等待登录（R-003、R-011、R-016；K-03 实现时补）**：`guard/` 把系统相关的部分藏在 `guard.System` 接口后面（控制台用户、FileVault、是否接着电源、防睡眠、防火墙规则、系统变化通知），规则是纯函数：要防睡眠 = 允许被控 且 「接着电源时不睡眠」开着 且 接着电源；权限清单 Mac 是屏幕录制、辅助功能，Win 是防火墙；Mac 没有控制台用户时状态是“等待本机登录”。Mac 的屏幕录制、辅助功能是按进程授权的（TCC），组网服务以 root 运行查不到推流进程的授权，所以由推流进程用新增的 `hostctl.ReportPermissions` 回报，组网服务记下后推给主界面和其他电脑；Win 的防火墙由组网服务自己加三条只放行 `100.64.0.0/10` 的规则（设备间协议 TCP 47910、推流 TCP 47984/47989/48010、推流 UDP 47998/47999/48000/48002），每 60 秒复查，失败时显示“去授权”，点了就重新提交设置再加一次。系统变化（登录、拔电源、授权）到了就重算一遍并推送状态和设备列表，所以授权后不用重启软件（T-R003-2；真机上推流进程授权后要不要重启看实验 E9）。请求控制时先看本机是否就绪：等待登录回 `WAITING_LOGIN`、缺权限回 `MISSING_PERMISSION`，这一步在准入状态机之外，不改第 4 步的模型。设备列表的状态标签优先级：等待本机登录 > 未开放控制 > 缺少权限 > 被控中；本机一行：未开放控制 > 缺少权限 > 可被控。开机自启：Win 注册成系统服务（失败后 5 秒重启，最多 3 次），后台模式写进 HKLM Run；Mac 是 LaunchDaemon `com.onedesk.svc` 加 Aqua LaunchAgent `com.onedesk.agent`；由 `onedesk-svc install / uninstall` 做，安装包（K-12）调用。
 
@@ -580,7 +591,7 @@ flowchart LR
 | K-01 | 曳光弹：同账号的 Win 电脑在列表里看到 Mac 并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式；验收驱动层支架（假组网 `fakenet`、假时钟、`fakehost`、驱动扮演主界面，见「验收驱动层架构」） | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中：组网服务测试构建 + 假组网 + 驱动层已打通，T-R002-1、T-R005-1 自动验收绿；发布构建已接内嵌 tailscaled 和本机通道，推流服务端身份和 Sunshine 补丁 host-authorize-hook 已做（单机冒烟通过）；moonlight 补丁 client-skip-pin、ui-home 和主界面设备页、连接流程、后台模式提示条已做，单机假组网走通到放行（evidence.md）；还差 Win 控制 Mac 真机出画面 |
 | K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017、R-011 | T-R004-1～3、T-R008-1～2、T-R017-1～2、T-R011-3（FileVault 重启后显示离线，从 K-03 移来） | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 单机完成：8 条自动验收绿，改坏 4 处都变红；主界面分组、搜索、分段、检查器（连接路径、状态说明、中继步骤、重新检测）。还差：E8 在两个账号上确认分组字段；检查器的渲染图和延迟曲线（设计系统招牌元素）、真机看直连 / 中继 |
 | K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、hostctl、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2、T-R016-1（T-R011-1 随 K-05、T-R011-3 随 K-02） | K-01、E9（T-R003-2“授权后不用手动重启”的真机部分） | 单机完成：自动验收 T-R003-1～3、T-R011-2、T-R016-1 绿；Win、Mac 系统实现和系统服务注册已写（Win 已编译，Mac 交叉编译通过）；首次向导、本机设置、权限清单单机实测（evidence.md）。还差：推流进程（Mac）调用 `ReportPermissions`、真机验 E9 和开机自启 |
-| K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 未开始 |
+| K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 单机完成：T-R007-1～3 绿，补充测试 3 条；真主界面 + 假组网实测工具条、调画质、切显示器、剪贴板两个方向（0.17～0.31 秒）、断开、画质默认值；改坏 4 处都变红；推流进程回报显示器冒烟通过、Sunshine 补丁编译通过。还差真机：moonlight 断开再开流调画质、Sunshine 真切显示器、两台电脑真剪贴板、声音（T-R007-4～7） |
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission、guard、本机通道凭据 | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 单机完成：T-R011-1、T-R012-2、T-C4-1～3 自动验收绿，补出计时单元测试绿，模型检查加锁屏 / 注销和 F5 后全部符合预期；真后台模式冒烟（`tools/dev/banner_restore_smoke.py`）。还差真机：T-R012-1“关不掉”、T-R012-3“不进画面”（Mac 为主）、T-R012-4 锁屏 / UAC、Win 刚登录 3 秒补出（要装成系统服务） |
 | K-06 | 分享与允许：分享页、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
 | K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”随 K-06 的 T-R006-9 验 |

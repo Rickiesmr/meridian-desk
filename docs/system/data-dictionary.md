@@ -113,6 +113,8 @@ flowchart LR
 
 ### ui.json（主界面偏好）
 
+> K-04 实现时没有用这个文件（待用户确认，见 design.md「K-04 设计补充」第 2 条）：画质默认值和推流客户端证书存在 moonlight 自己的设置文件 `onedesk.ini`（moonlight 补丁 `own-settings`；键 `width`、`height`、`fps`、`bitrate` 等由 moonlight 定义），不和官方 Moonlight 共用注册表。下表保留原设计，确认后删或改。
+
 - 位置：Windows `%APPDATA%/onedesk/ui.json`；Mac `~/Library/Application Support/onedesk/ui.json`（每个系统用户一份，界面自己读写，不经组网服务）。
 - 归属模块：`src/ui/`（moonlight-qt 分叉里的偏好读写）。
 - 当前版本：1。
