@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
 # 干跑模式：运行器在 --expect-red 卡口里打开，让 pending() 返回占位值而不是抛错，
 # 这样能把用例从头执行到尾，查出测试代码自己的错（拼错动作名、对 None 调方法）。
@@ -188,14 +189,14 @@ class Computer:
     def reboot(self):
         """重启，停在登录界面（Mac 开了 FileVault 时停在解锁界面）。"""
         # Win 停在登录界面：组网服务按系统状态判定“登录界面例外”，不等提示条（K-05，design.md「提示条判定规则」）。
-        # FileVault 的 Mac 重启后整机离线，要列表的离线行（K-02），到那个切片再接。
-        if self.live is None or self.traits.get("filevault"):
+        # FileVault 的 Mac 停在解锁界面：整机离线，别人的列表按对端缓存显示离线行（K-02，live.reboot）。
+        if self.live is None:
             return pending("重启电脑")
         self.live.reboot()
 
     def log_in(self):
         """电脑前的人在登录界面登录（Mac 开了 FileVault 时含解锁）。"""
-        if self.live is None or self.traits.get("filevault"):
+        if self.live is None:
             return pending("本机登录")
         self.live.log_in()
 
@@ -208,7 +209,8 @@ class Computer:
             online = bool(d.get("online"))
             link = (d.get("link") or {}).get("kind", "")
             label = d.get("label", "")
-            text = live.LABEL_TEXT.get(label, label).replace("{}", d.get("controlled_by", "")) if label else ""
+            fill = d.get("min_app_version", "") if label == "version_too_old" else d.get("controlled_by", "")
+            text = live.LABEL_TEXT.get(label, label).replace("{}", fill) if label else ""
             rows.append(Row(name=d["name"], group={"mine": "我的电脑", "shared": "分享给我的"}[d["group"]],
                             os={"win": "Windows", "mac": "macOS"}.get(d.get("os", ""), d.get("os", "")),
                             online=online, open_for_control=bool(d.get("open_for_control")), is_self=bool(d.get("is_self")),
@@ -217,8 +219,15 @@ class Computer:
         return rows
 
     def row_detail(self, target: "Computer") -> str:
-        """点开列表里某台电脑后看到的说明文字。"""
-        return pending("读设备详情")
+        """点开列表里某台电脑后看到的说明文字（检查器的状态区，和主界面 DevicesModel 同一套规则）。"""
+        if self.live is None or target.live is None:
+            return pending("读设备详情")
+        return "\n".join(_detail_lines(self._device(target), self.fleet._now()))
+
+    def _device(self, target: "Computer") -> dict:
+        d = next((d for d in self.live.settled_devices() if d.get("id") == target.live.install_id), None)
+        assert d is not None, f"{self.name} 的列表里没有 {target.name}"
+        return d
 
     def connect(self, target: "Computer") -> Attempt:
         if self.live is None or target.live is None:
@@ -227,10 +236,19 @@ class Computer:
 
     def recheck_connection(self, target: "Computer") -> float:
         """点“重新检测”，返回多少秒后列表上的连接方式更新。"""
-        return pending("重新检测连接方式")
+        if self.live is None or target.live is None:
+            return pending("重新检测连接方式")
+        t0 = time.monotonic()
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "Recheck", {"id": target.live.install_id})
+        assert not r.get("code"), f"重新检测失败：{r}"
+        self.live.settled_devices()
+        return time.monotonic() - t0 + self.fleet._elapsed(t0)
 
     def relay_help(self, target: "Computer") -> list[str]:
-        return pending("读中继的原因和处理步骤")
+        """点开“中继”看到的原因和处理步骤；直连时为空。"""
+        if self.live is None or target.live is None:
+            return pending("读中继的原因和处理步骤")
+        return _relay_lines(self._device(target))
 
     # 被控电脑前的人（R-006、R-012）
     def allow_prompts(self) -> list[str]:
@@ -333,7 +351,11 @@ class Computer:
 
     # 分享（R-006）
     def share_to(self, person: str):
-        return pending("把本机分享给某人")
+        """在 Tailscale 后台把本机分享给某人（D-S2-6：软件只打开分享页，分享本身在 Tailscale 里做）；对方接受前看不到。"""
+        if self.live is None:
+            return pending("把本机分享给某人")
+        node = self.live.node
+        self.fleet._net.update(lambda: node.offered.add(person))
 
     def revoke_share(self, person: str):
         return pending("收回分享")
@@ -385,16 +407,25 @@ class Fleet:
                  displays: int = 1, extra_node: bool = False) -> Computer:
         """加一台电脑。owner 是组网账号；edition 只对 Windows 有意义（pro / home）；
         extra_node：这台电脑同时装了官方 Tailscale 客户端，在组网里多出一个节点（R-004 补充说明）。"""
-        # 还没接的特性（家庭版、FileVault、别的协议版本、多显示器、多节点）照旧待实现，不悄悄当成默认值
-        if DRY_RUN or (edition, filevault, protocol, displays, extra_node) != ("pro", False, "1.0", 1, False):
+        # 还没接的特性（家庭版、多显示器）照旧待实现，不悄悄当成默认值
+        if DRY_RUN or (edition, displays) != ("pro", 1):
             return pending("在假组网里加一台电脑")
+        self._ensure_net()
+        c = Computer(self, name, owner, os, ready=ready, filevault=filevault)
+        c.live = live.Live(self._net, self._proxy, name, owner, os, ready, protocol=protocol, filevault=filevault)
+        if extra_node:  # 官方客户端的节点：同名、同账号、在线，但上面没有一体远控，设备间协议端口没人听
+            self._net.add(name, owner, os, online=True)
+        self.computers.append(c)
+        return c
+
+    def _ensure_net(self):
         if self._net is None:
             live.build()
             self._net, self._proxy = live.FakeNet(), live.Proxy()
-        c = Computer(self, name, owner, os, ready=ready, filevault=filevault)
-        c.live = live.Live(self._net, self._proxy, name, owner, os, ready)
-        self.computers.append(c)
-        return c
+
+    def _now(self) -> datetime:
+        """假组网时钟此刻（组网服务看到的时间，src/svc/net/net.go Epoch 起算）。"""
+        return EPOCH + timedelta(seconds=self._net.now)
 
     def _elapsed(self, since_monotonic: float) -> float:
         """假时钟在这段时间里被推进了多少秒（“秒数”类动作 = 实际耗时 + 假时钟推进量）。"""
@@ -405,15 +436,29 @@ class Fleet:
         self._net.wait_acked([n.token for n in self._net.nodes.values() if n.listen])
 
     def phone(self, name: str, owner: str) -> Phone:
-        return pending("在假组网里加一部 iPhone")
+        if DRY_RUN:
+            return pending("在假组网里加一部 iPhone")
+        self._ensure_net()
+        self._net.add(name, owner, "ios", online=True)  # 官方 Tailscale 一开就在线；不跑一体远控
+        self._settle()
+        return Phone(self, name, owner)
 
     def other_device(self, name: str, owner: str):
         """同账号下没装本软件的设备（如 NAS）。"""
-        return pending("在假组网里加一台没装本软件的设备")
+        if DRY_RUN:
+            return pending("在假组网里加一台没装本软件的设备")
+        self._ensure_net()
+        self._net.add(name, owner, "linux", online=True)
+        self._settle()
 
     def accept_share(self, computer: Computer, person: str):
         """被分享人在 Tailscale 里接受分享。"""
-        return pending("接受设备分享")
+        if DRY_RUN or computer.live is None:
+            return pending("接受设备分享")
+        node = computer.live.node
+        assert person in node.offered, f"{computer.name} 没分享给 {person}"
+        self._net.update(lambda: (node.offered.discard(person), node.shared_to.add(person)))
+        self._settle()
 
     def advance(self, seconds: float):
         if DRY_RUN or self._net is None:
@@ -432,8 +477,12 @@ class Fleet:
         self._settle()
 
     def block_direct(self, computer: Computer, blocked: bool = True):
-        """让这台电脑的直连打不通（模拟 UDP 41641 被挡），只能走中继。"""
-        return pending("模拟直连受阻")
+        """让这台电脑的直连打不通（模拟 UDP 41641 被挡），只能走中继。别人看到的连接方式要等它“重新检测”才变（fakenet.py）。"""
+        if DRY_RUN or computer.live is None:
+            return pending("模拟直连受阻")
+        node = computer.live.node
+        self._net.update(lambda: setattr(node, "direct_blocked", blocked))
+        self._settle()
 
     def change_network(self, computer: Computer, outage_seconds: float = 5):
         """模拟换网络（Wi-Fi 切手机热点或 IP 变化）：断网 outage_seconds 秒后以新 IP 恢复。"""
@@ -455,6 +504,47 @@ class Fleet:
     def installer_size_mb(self, os: str) -> float:
         """打好的安装包体积（R-001：Win、Mac 各不超过 200 MB）。"""
         return pending("读安装包体积")
+
+
+# ---- 检查器里的文字（主界面 src/app/devices/devicesmodel.cpp 同一套规则，文字来自 errors.md「检查器说明」） ----
+
+EPOCH = datetime(2026, 12, 8, tzinfo=timezone.utc)
+
+
+def _ago(last_seen: str, now: datetime) -> str:
+    """“3 天”“2 小时”“几分钟”：上次在线距今多久。"""
+    secs = (now - datetime.fromisoformat(last_seen.replace("Z", "+00:00"))).total_seconds()
+    if secs >= 86400:
+        return f"{int(secs // 86400)} 天"
+    if secs >= 3600:
+        return f"{int(secs // 3600)} 小时"
+    return "几分钟"
+
+
+def _detail_lines(d: dict, now: datetime) -> list[str]:
+    """检查器状态区的几行：状态、离线多久、FileVault 说明、本机要升级、中继的原因和处理步骤。"""
+    t = live.INSPECTOR_TEXT
+    label = d.get("label", "")
+    lines = []
+    if label:
+        fill = d.get("min_app_version", "") if label == "version_too_old" else d.get("controlled_by", "")
+        lines.append(live.LABEL_TEXT.get(label, label).replace("{}", fill))
+    if label == "offline" and d.get("last_seen"):
+        lines.append(t["last_seen"].replace("{}", _ago(d["last_seen"], now)))
+        if d.get("os") == "mac" and d.get("filevault"):
+            lines.append(t["filevault_offline"])
+    if label == "version_too_old":
+        lines.append(t["upgrade_self"] if d.get("upgrade_self") else t["upgrade_peer"])
+    lines += _relay_lines(d)
+    return lines
+
+
+def _relay_lines(d: dict) -> list[str]:
+    link = d.get("link") or {}
+    if not d.get("online") or link.get("kind") != "relay":
+        return []
+    lines = [t for t in (link.get("reason", ""),) if t]
+    return lines + [v for k, v in live.INSPECTOR_TEXT.items() if k.startswith("relay_step_")]
 
 
 # ---- 干跑占位值 ----
@@ -540,4 +630,9 @@ def _connect(me: Computer, target: Computer) -> Attempt:
         with lv.lock:
             if lv.held_reports and lv.banner and lv.banner.get("from_device") == me.name:
                 break
+    # 控制端收到“等待对方允许”时，被控端的弹窗队列是另一条流推给驱动的，可能晚一点到：
+    # 等它出现再返回，用例紧接着读 allow_prompts() 才不会偶尔读到空（满载跑全套时见过）
+    if a.message == "等待对方允许":
+        with lv.lock:
+            lv.lock.wait_for(lambda: any(x.get("who") == me.owner for x in lv.asks), timeout=5)
     return a

@@ -7,8 +7,9 @@
 
 只模拟用例用到的事：账号（每人一个）、电脑 / iPhone / 没装本软件的设备、分享（分享并接受后被分享人能看到那台电脑）、
 在线离线、登录、时钟，以及每台电脑的操作系统状态（控制台有没有人登录、FileVault、电源）和睡眠：
-组网服务回报防睡眠声明（/awake），空闲超过系统睡眠时间又没有声明的电脑会睡着、离线（R-016）。
-直连 / 中继、过期时间等用到时再加。
+组网服务回报防睡眠声明（/awake），空闲超过系统睡眠时间又没有声明的电脑会睡着、离线（R-016）；
+直连 / 中继（R-008）：每台电脑看另一台的连接方式第一次看到时定下，之后只在它“重新检测”（/ping）时按此刻有没有被挡更新，
+和 tailscaled 一样旧路径不会自己马上变。过期时间等用到时再加。
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ from urllib.parse import parse_qs, urlparse
 LONG_POLL_SECONDS = 20
 # 系统默认多久不操作就睡眠：Win 11 接电源默认 30 分钟（Mac 默认 1 小时以内），取短的
 SLEEP_AFTER_SECONDS = 30 * 60
+RELAY = "东京"  # 假中继区域名
 
 
 @dataclass
@@ -38,7 +40,9 @@ class Node:
     logged_in: bool = True
     online: bool = False      # 组网服务起来、开了设备间协议端口才算上线（tailscaled 内嵌在组网服务里）
     listen: dict[int, int] = field(default_factory=dict)  # 组网端口 → 本机回环端口
+    offered: set[str] = field(default_factory=set)         # 分享给了谁、对方还没接受
     shared_to: set[str] = field(default_factory=set)       # 分享给了谁且对方已接受
+    direct_blocked: bool = False  # 这台电脑的直连被挡（UDP 41641 不通），别人连它只能中继
     console_user: bool = True   # 屏幕前有人登录（重启后为假，直到 log_in）
     locked: bool = False        # 锁屏（R-012 例外）
     filevault: bool = False
@@ -57,6 +61,7 @@ class FakeNet:
         self.now = 0.0               # 从 2026-12-08 00:00 UTC 起的秒数（src/svc/net/net.go Epoch）
         self.nodes: dict[str, Node] = {}
         self.acks: dict[str, int] = {}
+        self.links: dict[tuple[str, str], bool] = {}  # （看的电脑, 被看的电脑）→ 看到的是不是直连
         self.auto_login: float | None = None  # 有值时调 /login 后这么多秒自动完成登录（验收测试不用，由驱动完成）
         self._http = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         self._router = _Router(("127.0.0.1", 0), _RouterHandler)
@@ -125,12 +130,19 @@ class FakeNet:
     def visible(self, viewer: Node, other: Node) -> bool:
         if other is viewer or not viewer.logged_in or not other.logged_in:
             return False
-        return other.owner == viewer.owner or viewer.owner in other.shared_to
+        # 分享是双向可见的：被分享人看得到分享出来的电脑；那台电脑也看得到被分享人的节点（tailscaled 的 ShareeNode），
+        # 否则它连 WhoIs 都认不出来请求控制的人（实验 E8 待在真账号上确认）
+        return (other.owner == viewer.owner or viewer.owner in other.shared_to
+                or other.owner in viewer.shared_to)
+
+    def can_direct(self, a: Node, b: Node) -> bool:
+        return not (a.direct_blocked or b.direct_blocked)
 
     def state(self, n: Node) -> dict:
         def node(o: Node) -> dict:
+            direct = self.links.setdefault((n.id, o.id), self.can_direct(n, o)) if o is not n else True
             return {"id": o.id, "name": o.name, "user_id": o.user_id(), "user_name": o.owner, "addr": o.addr,
-                    "os": o.os, "online": o.online, "shared": o.owner != n.owner}
+                    "os": o.os, "online": o.online, "shared": n.owner in o.shared_to, "direct": direct, "relay": RELAY}
         return {"version": self.version, "now": self.now, "logged_in": n.logged_in,
                 "system": {"console_user": n.console_user, "locked": n.locked, "filevault": n.filevault, "on_power": n.on_power},
                 "login_name": f"{n.owner}@example.com" if n.logged_in else "",
@@ -199,6 +211,15 @@ def _handler(net: FakeNet):
                         me.online = True
                         net._bump()
                 return self._reply(200)
+            if self.path == "/ping":  # “重新检测”：按此刻有没有被挡定下连接方式，记进之后下发的状态
+                with net._cond:
+                    o = net.by_addr(body.get("addr", ""))
+                    if o is None or not o.online or not net.visible(me, o):
+                        return self._reply(404, {"error": "ping 不通"})
+                    direct = net.can_direct(me, o)
+                    net.links[(me.id, o.id)] = direct
+                    net._bump()
+                return self._reply(200, {"direct": direct, "relay": RELAY, "latency_ms": 12 if direct else 85})
             if self.path == "/login":
                 if net.auto_login is not None:  # 只给 tools/dev/fake_pair.py 试界面用：假浏览器过几秒自己完成授权
                     threading.Timer(net.auto_login, lambda: net.update(lambda: setattr(me, "logged_in", True))).start()

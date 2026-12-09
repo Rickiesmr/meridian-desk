@@ -72,7 +72,7 @@ def _start(args, **kw) -> subprocess.Popen:
 
 def _texts():
     md = (ROOT / "src" / "protocol" / "errors.md").read_text(encoding="utf-8")
-    codes, labels = {}, {}
+    codes, labels, inspector = {}, {}, {}
     section = None
     for line in md.splitlines():
         if line.startswith("## "):
@@ -82,10 +82,15 @@ def _texts():
             codes[m[1]] = m[2]
         elif m and section == "状态标签":
             labels[m[1]] = re.sub(r"（.*?）", "", m[2]).strip()
-    return codes, labels
+        elif m and section == "检查器说明":
+            inspector[m[1]] = m[2]
+    return codes, labels, inspector
 
 
-CODE_TEXT, LABEL_TEXT = _texts()
+CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT = _texts()
+
+# 设备间协议大版本 → 第一个支持它的一体远控版本（假组网注入的表，peer.proto 文件头，D-14）
+VERSION_TABLE = "1=0.1;2=2.0"
 
 
 def code_text(code: str, detail: str = "") -> str:
@@ -156,16 +161,30 @@ IPC = "/onedesk.ipc.v1.Onedesk/"
 HOST = "/onedesk.hostctl.v1.HostCtl/"
 
 
+def read_addr(f: Path, tries: int = 40) -> str:
+    """读组网服务刚写出的地址文件。Windows 上文件刚改名到位时可能被杀毒软件扫描短暂锁住（PermissionError），过一会儿再读。"""
+    for _ in range(tries - 1):
+        try:
+            return f.read_text().strip()
+        except PermissionError:
+            time.sleep(0.05)
+    return f.read_text().strip()
+
+
 class Live:
     """一台“电脑”的真实组件：组网服务进程 + 驱动扮演的主界面、后台模式、推流进程。"""
 
-    def __init__(self, net: FakeNet, proxy: Proxy, name: str, owner: str, os_name: str, ready: bool):
+    def __init__(self, net: FakeNet, proxy: Proxy, name: str, owner: str, os_name: str, ready: bool,
+                 protocol: str = "1.0", filevault: bool = False):
         self.net, self.proxy, self.os = net, proxy, os_name
         self.node = net.add(name, owner, os_name, logged_in=ready)
+        self.node.filevault = filevault
+        self.install_id = str(uuid.uuid4())
         self.dir = Path(tempfile.mkdtemp(prefix="onedesk-acc-"))
         (self.dir / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready}))
         self.env = dict(os.environ, ONEDESK_DATA_DIR=str(self.dir), ONEDESK_FAKENET=net.base,
-                        ONEDESK_FAKENET_TOKEN=self.node.token, ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name)
+                        ONEDESK_FAKENET_TOKEN=self.node.token, ONEDESK_INSTALL_ID=self.install_id, ONEDESK_FAKE_OS=os_name,
+                        ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=VERSION_TABLE)
         # 推流客户端证书：每台电脑一张（主界面所在用户的目录里），这里只需要指纹
         self.cert_fp = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
         # Mac 推流进程查到的系统权限（hostctl.ReportPermissions）；新造的电脑权限齐全，刚装好的都没授权
@@ -226,12 +245,19 @@ class Live:
         self.svc.wait(10)
         # 别的电脑先看到它离线，再看到它重新上线（不然重启快到别人察觉不到）
         self.net.wait_acked([n.token for n in self.net.nodes.values() if n.listen])
+        # 开了 FileVault 的 Mac 停在解锁界面：系统还没解密，组网服务起不来，整台电脑离线（R-011）
+        self.sealed = self.os == "mac" and self.node.filevault
+        if self.sealed:
+            return
         self._boot()
         if self.os == "win":
             self.start_host()
 
     def log_in(self):
         self.net.update(lambda: setattr(self.node, "console_user", True))
+        if getattr(self, "sealed", False):  # FileVault 解锁即登录：系统解密后组网服务才起来
+            self.sealed = False
+            self._boot()
         self.start_session()
         self.net.wait_acked([n.token for n in self.net.nodes.values() if n.listen])
 
@@ -242,7 +268,7 @@ class Live:
             if self.svc.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError(f"组网服务没起来：{(self.dir / 'stdout.txt').read_text(errors='replace')[-2000:]}")
             time.sleep(0.05)
-        return f.read_text().strip()
+        return read_addr(f)
 
     def _on(self, attr):
         def f(m):

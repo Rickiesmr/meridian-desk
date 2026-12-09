@@ -8,6 +8,9 @@
 --fresh：控制端“刚装好”——没登录组网、没开允许被控，主界面会先走首次向导；向导里点登录后 3 秒假浏览器自动完成授权。
 --mac-perms：Mac 推流进程回报的权限，默认 all（K-01 的连接流程要它）；none 时 Mac 显示“缺少权限”，
   运行中输入 `grant 屏幕录制` / `grant 辅助功能` 模拟用户在系统设置里授权（R-003 不用重启软件）。
+--fleet：设备列表的全部样子（K-02）——再加客厅电脑（直连被挡，走中继）、旧电脑（版本过旧）、bob 分享来的爸爸的电脑、
+  开了 FileVault 后离线的办公室 iMac，以及不该显示的 iPhone 和 NAS。运行中输入 `block 客厅电脑` / `unblock 客厅电脑`
+  挡住或放开直连，再在检查器里点“重新检测”。
 
 假组网里没有真的推流进程：放行之后的握手会失败（“连不上那台电脑的推流服务”），出画面要真机（K-01 evidence.md）；
 本脚本替推流进程订阅 hostctl 指令、收到踢人就回报 Kicked（同验收驱动），被控端的提示条才会按 F1 收起。
@@ -28,18 +31,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
 from fakenet import FakeNet  # noqa: E402
-from live import BIN, EXE, HOST, Proxy, build  # noqa: E402
+from live import BIN, EXE, HOST, Proxy, build, read_addr  # noqa: E402
 
 PERMS = {"屏幕录制": "screen_recording", "辅助功能": "accessibility"}
+# --fleet 时大家说 2.0、旧电脑说 1.0：大版本 2 第一个支持它的一体远控版本假装是 0.2
+FLEET_TABLE = "1=0.1;2=0.2"
 
 
-def start(net: FakeNet, name: str, os_name: str, ready: bool) -> tuple[subprocess.Popen, Path]:
-    """起一台“电脑”，同一个组网账号 alice。ready：已登录、允许被控已打开；否则是刚装好的。返回进程和数据目录。"""
-    node = net.add(name, "alice", os_name, logged_in=ready)
+def start(net: FakeNet, name: str, os_name: str, ready: bool, owner: str = "alice", protocol: str = "",
+          filevault: bool = False) -> tuple[subprocess.Popen, Path]:
+    """起一台“电脑”，默认组网账号 alice。ready：已登录、允许被控已打开；否则是刚装好的。返回进程和数据目录。
+    protocol 不为空时假装说这个设备间协议版本（--fleet 的“版本过旧”，版本表 FLEET_TABLE）。"""
+    node = net.add(name, owner, os_name, logged_in=ready)
+    node.filevault = filevault
     d = Path(tempfile.mkdtemp(prefix="onedesk-dev-"))
     (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready}))
     env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
                ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name)
+    if protocol:
+        env.update(ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=FLEET_TABLE)
     p = subprocess.Popen([str(BIN / ("onedesk-svc" + EXE))], env=env,
                          stdout=open(d / "stdout.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
     return p, d
@@ -53,7 +63,31 @@ def addr(d: Path, p: subprocess.Popen) -> str:
         if p.poll() is not None or time.monotonic() > deadline:
             sys.exit(f"组网服务没起来，看 {d / 'stdout.txt'}")
         time.sleep(0.05)
-    return f.read_text().strip()
+    return read_addr(f)
+
+
+def fleet(net: FakeNet) -> list[subprocess.Popen]:
+    """--fleet 的其余电脑（K-02 设备列表的各种样子）。办公室 iMac 先上线让控制端握手、记下 FileVault，再离线。"""
+    procs = []
+    for name, os_name, owner, proto in (("客厅电脑", "win", "alice", "2.0"), ("旧电脑", "win", "alice", "1.0"),
+                                        ("爸爸的电脑", "win", "bob", "2.0"), ("办公室 iMac", "mac", "alice", "2.0")):
+        p, d = start(net, name, os_name, True, owner=owner, protocol=proto, filevault=name == "办公室 iMac")
+        addr(d, p)
+        procs.append(p)
+    nodes = {n.name: n for n in net.nodes.values()}
+    def setup():
+        nodes["爸爸的电脑"].shared_to.add("alice")
+        nodes["客厅电脑"].direct_blocked = True
+        for k in [k for k in net.links if nodes["客厅电脑"].id in k]:
+            del net.links[k]  # 控制端看到它时还没挡：忘掉那次看到的直连
+    net.update(setup)
+    net.add("iPhone", "alice", "ios", online=True)
+    net.add("NAS", "alice", "linux", online=True)
+    time.sleep(3)  # 等控制端和 iMac 握完手
+    imac = procs.pop()
+    imac.kill()
+    net.update(lambda: (setattr(nodes["办公室 iMac"], "online", False), nodes["办公室 iMac"].listen.clear()))
+    return procs
 
 
 def act_as_stream_process(proxy: Proxy, hostctl: str):
@@ -69,6 +103,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fresh", action="store_true", help="控制端刚装好：没登录、没开允许被控（走首次向导）")
     ap.add_argument("--mac-perms", choices=("none", "all"), default="all", help="Mac 推流进程回报的权限")
+    ap.add_argument("--fleet", action="store_true", help="设备列表的全部样子：中继、版本过旧、分享来的、离线（K-02）")
     args = ap.parse_args()
     build()
     net = FakeNet()
@@ -81,17 +116,20 @@ def main() -> int:
     def report():
         proxy.call(mac_hostctl, HOST + "ReportPermissions", {PERMS[k]: v for k, v in perms.items()})
 
+    proto = "2.0" if args.fleet else ""
     try:
         for name, os_name, role, ready in (("书房电脑", "win", "控制端", not args.fresh), ("MacBook Pro", "mac", "被控端", True)):
-            p, d = start(net, name, os_name, ready)
+            p, d = start(net, name, os_name, ready, protocol=proto)
             procs.append(p)
             print(f"{role}「{name}」ONEDESK_IPC={addr(d, p)}  日志 {d / 'stdout.txt'}", flush=True)
-            hostctl = (d / "hostctl.addr").read_text().strip()
+            hostctl = read_addr(d / "hostctl.addr")
             act_as_stream_process(proxy, hostctl)
             if os_name == "mac":
                 mac_hostctl = hostctl
                 report()
-        print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，quit 结束", flush=True)
+        if args.fleet:
+            procs += fleet(net)
+        print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，quit 结束", flush=True)
         for line in sys.stdin:
             cmd = line.split()
             if cmd[:1] == ["quit"]:
@@ -100,8 +138,13 @@ def main() -> int:
                 perms[cmd[1]] = True
                 report()
                 print(f"已授权：{cmd[1]}", flush=True)
+            elif len(cmd) == 2 and cmd[0] in ("block", "unblock"):
+                node = next((n for n in net.nodes.values() if n.name == cmd[1]), None)
+                if node:
+                    net.update(lambda: setattr(node, "direct_blocked", cmd[0] == "block"))
+                    print(f"{cmd[1]} 直连{'被挡' if cmd[0] == 'block' else '放开'}，去检查器点“重新检测”", flush=True)
             elif cmd:
-                print("不认识：只有 grant 屏幕录制、grant 辅助功能、quit", flush=True)
+                print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑
