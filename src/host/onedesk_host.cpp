@@ -29,6 +29,9 @@ namespace onedesk::host {
 
     // 指令流断开后多久重连。组网服务重启要几秒，1 秒重试一次足够快，也不会刷屏。
     constexpr auto resubscribe_delay = 1s;
+    // 多久重新列一次显示器（插拔、改分辨率后控制端的显示器菜单要跟上）。只在没人推流时真列（见 list_displays），
+    // Win 上每次要试一遍桌面复制，几十毫秒，10 秒一次不显眼
+    constexpr auto displays_poll = 10s;
 
     struct state_t {
       std::thread thread;
@@ -38,6 +41,9 @@ namespace onedesk::host {
       callbacks_t cb;
       std::atomic<bool> subscribed {false};
       std::once_flag once;
+      std::mutex displays_mu;  // reported 在内部线程里写，capture_position 在 Sunshine 的 HTTP 线程里读
+      std::vector<display_t> reported;  // 上次组网服务收下的显示器列表
+      bool reported_ok = false;  // 这次订阅后组网服务收过列表没有（组网服务重启后要重报）
     };
 
     state_t &st() {
@@ -75,9 +81,52 @@ namespace onedesk::host {
 
     void subscribe();
 
+    /// 列一次显示器，和上次报的不一样（或这次订阅后还没报过）就报给组网服务（hostctl.ReportDisplays）。在内部线程里调用。
+    void report_displays() {
+      auto &s = st();
+      if (!s.cb.list_displays || !s.subscribed) {
+        return;
+      }
+      auto list = s.cb.list_displays();
+      if (!list) {
+        return;  // 正在推流：下次再列
+      }
+      {
+        std::lock_guard lock(s.displays_mu);
+        if (s.reported_ok && *list == s.reported) {
+          return;
+        }
+      }
+      pb::Displays msg;
+      QList<pb::Display> out;
+      for (size_t i = 0; i < list->size(); ++i) {
+        pb::Display d;
+        d.setIndex(static_cast<quint32>(i + 1));  // 从 1 起：0 在 hostctl 里表示“主显示器”
+        d.setPrimary((*list)[i].primary);
+        d.setWidth((*list)[i].width);
+        d.setHeight((*list)[i].height);
+        out.append(d);
+      }
+      msg.setDisplays(out);
+      when_done(s.client->ReportDisplays(msg), [list = *list](QGrpcCallReply *, const QGrpcStatus &status) {
+        if (!status.isOk()) {
+          return;  // 下次再报
+        }
+        auto &s = st();
+        std::lock_guard lock(s.displays_mu);
+        s.reported = list;
+        s.reported_ok = true;
+        log("已回报显示器 " + std::to_string(list.size()) + " 块");
+      });
+    }
+
     void on_commands_finished() {
       auto &s = st();
       bool was = s.subscribed.exchange(false);
+      {
+        std::lock_guard lock(s.displays_mu);
+        s.reported_ok = false;  // 组网服务可能重启了，订阅上后重报
+      }
       if (was && s.cb.lost) {
         s.cb.lost();  // F2：组网服务不在了，就不能还有画面在推
       }
@@ -99,8 +148,9 @@ namespace onedesk::host {
             cb.kick(m->kickClientCertSha256().toStdString());
           }
         } else if (m->hasSwitchDisplayIndex()) {
-          if (cb.switch_display) {
-            cb.switch_display(m->switchDisplayIndex());
+          auto pos = capture_position(m->switchDisplayIndex());
+          if (cb.switch_display && pos) {
+            cb.switch_display(*pos);
           }
         }
         // submit_pin 在 K-11 接
@@ -118,6 +168,7 @@ namespace onedesk::host {
         if (status.isOk() && st().commands.get() == stream) {
           log("hostctl 指令流已订阅");
           st().subscribed = true;
+          report_displays();
         }
       });
     }
@@ -151,6 +202,9 @@ namespace onedesk::host {
         s.client = new pb::HostCtl::Client(s.ctx);
         s.client->attachChannel(std::make_shared<QGrpcHttp2Channel>(QUrl(QString::fromStdString(channel_url()))));
         subscribe();
+        auto *poll = new QTimer(s.ctx);
+        QObject::connect(poll, &QTimer::timeout, s.ctx, [] { report_displays(); });
+        poll->start(displays_poll);
         ready.set_value();  // 这之后 ctx 可用，别的线程才能往里投递
         app.exec();
       });
@@ -222,6 +276,23 @@ namespace onedesk::host {
     QMetaObject::invokeMethod(st().ctx, [req] {
       when_done(st().client->StreamEnded(req), [](QGrpcCallReply *, const QGrpcStatus &) {});
     }, Qt::QueuedConnection);
+  }
+
+  std::optional<int> capture_position(uint32_t display_index) {
+    auto &s = st();
+    std::lock_guard lock(s.displays_mu);
+    if (display_index == 0) {
+      for (size_t i = 0; i < s.reported.size(); ++i) {
+        if (s.reported[i].primary) {
+          return static_cast<int>(i);
+        }
+      }
+      return std::nullopt;
+    }
+    if (display_index <= s.reported.size()) {
+      return static_cast<int>(display_index - 1);
+    }
+    return std::nullopt;
   }
 
   void kicked(const std::string &fp) {

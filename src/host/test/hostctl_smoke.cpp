@@ -24,6 +24,10 @@ int main() {
   std::atomic<bool> lost {false};
   h::start({.kick = [](const std::string &fp) { std::cout << "KICK " << fp << std::endl; },
             .switch_display = {},
+            .list_displays = [] {
+              // 两块，主显示器是第 2 块（和验收驱动一样：默认推主显示器，不是第一块）
+              return std::optional<std::vector<h::display_t>>({{"A", false, 1920, 1080}, {"B", true, 2560, 1440}});
+            },
             .lost = [&] { lost = true; std::cout << "LOST" << std::endl; },
             .log = [](const std::string &l) { std::cout << "LOG " << l << std::endl; }});
   std::cout << "URL " << h::channel_url() << std::endl;
@@ -33,6 +37,17 @@ int main() {
     return 1;
   }
   std::cout << "SUBSCRIBED" << std::endl;
+
+  // K-04：订阅上就回报显示器；组网服务收下后，编号 0（主显示器）对应采集列表第 2 项、编号 1 对应第 1 项
+  if (!wait_for([] { return h::capture_position(0).has_value(); }, 5s)) {
+    std::cout << "FAIL 订阅上后没回报显示器（或组网服务没收下）" << std::endl;
+    return 1;
+  }
+  if (h::capture_position(0) != 1 || h::capture_position(1) != 0 || h::capture_position(2) != 1 || h::capture_position(3)) {
+    std::cout << "FAIL 显示器编号换算不对" << std::endl;
+    return 1;
+  }
+  std::cout << "DISPLAYS ok" << std::endl;
 
   auto id = h::server_identity(5s);
   if (!id || id->cert_pem.find("BEGIN CERTIFICATE") == std::string::npos || id->key_pem.empty() || id->unique_id.size() != 36) {

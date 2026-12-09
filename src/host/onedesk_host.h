@@ -12,6 +12,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace onedesk::host {
 
@@ -22,12 +23,25 @@ namespace onedesk::host {
     std::string unique_id;
   };
 
+  /// 一块能采集的显示器（K-04，R-007、D-13）。
+  struct display_t {
+    std::string name;  ///< Sunshine 的采集名（Win 如 \\.\DISPLAY1）：只用来判断列表变没变，不上报
+    bool primary = false;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool operator==(const display_t &) const = default;
+  };
+
   /// 组网服务下发的指令。回调在内部线程里调用，不要在里面阻塞太久。
   struct callbacks_t {
     /// 立即断开这个证书指纹的客户端；断开（会话、音视频都停了）后调用 kicked(fp)。客户端已经不在也要调 kicked。
     std::function<void(const std::string &fp)> kick;
-    /// 切换采集的显示器（D-13，K-04 接）。
-    std::function<void(uint32_t display_index)> switch_display;
+    /// 切换采集的显示器（D-13，K-04）。position 已从组网服务的显示器编号换算成 list_displays 列表里的位置（从 0 起），
+    /// 正是 Sunshine 切显示器（mail::switch_display）用的值。
+    std::function<void(int position)> switch_display;
+    /// 列出能采集的显示器，顺序就是 Sunshine 采集用的位置。有客户端在推时返回 nullopt：采集中再枚举会和正在用的
+    /// 桌面复制冲突（Win 枚举时要试一次桌面复制），等会话结束再问。在内部线程里调用，组网服务订阅上时和之后每 10 秒一次。
+    std::function<std::optional<std::vector<display_t>>()> list_displays;
     /// 指令流断了（组网服务崩溃、重启）：立刻断开全部客户端（第 4 步模型检查 F2）。之后 authorize 一律拒绝，直到重新订阅上。
     std::function<void()> lost;
     /// 写一行日志（Sunshine 里接到 BOOST_LOG）。不会带私钥。
@@ -63,5 +77,9 @@ namespace onedesk::host {
 
   /// kick 指令执行完（hostctl.Kicked），不等回复。
   void kicked(const std::string &fp);
+
+  /// 组网服务的显示器编号（hostctl.Display.index，从 1 起；0 表示主显示器）换成采集列表里的位置（从 0 起），
+  /// 开流时按 authorize 返回的 display_index 选显示器用。还没列出过显示器、或编号不认识时返回 nullopt（按 Sunshine 默认采）。
+  std::optional<int> capture_position(uint32_t display_index);
 
 }  // namespace onedesk::host

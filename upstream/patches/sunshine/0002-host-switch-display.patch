@@ -1,0 +1,106 @@
+From 6f1ed0e3ecaf1efbd4bd13a15b8893eba0fcc795 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 19:19:31 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20host-switch-display=20=E5=9B=9E?=
+ =?UTF-8?q?=E6=8A=A5=E6=98=BE=E7=A4=BA=E5=99=A8=E3=80=81=E6=8C=89=E7=BB=84?=
+ =?UTF-8?q?=E7=BD=91=E6=9C=8D=E5=8A=A1=E5=88=87=E6=98=BE=E7=A4=BA=E5=99=A8?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+list_displays 给 src/host 回报能采集的显示器（platf::display_names 的顺序配 libdisplaydevice 的分辨率和主显示器，
+有会话时不列）；切显示器指令和开流时的 display_index 都走 Sunshine 自带的 mail::switch_display；
+采集线程启动时先取已指定的显示器，不先采默认那块再重新初始化（K-04，R-007、D-13）。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/main.cpp   | 29 ++++++++++++++++++++++++++++-
+ src/nvhttp.cpp |  7 ++++++-
+ src/video.cpp  |  6 ++++++
+ 3 files changed, 40 insertions(+), 2 deletions(-)
+
+diff --git a/src/main.cpp b/src/main.cpp
+index fd960f24..c2593447 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -33,6 +33,8 @@
+ // local includes
+ #ifdef ONEDESK_HOST
+   #include "onedesk_host.h"  // onedesk: hostctl 客户端（主仓库 src/host/）
++  #include "platform/common.h"
++  #include "rtsp.h"
+ #endif
+ #include "confighttp.h"
+ #include "display_device.h"
+@@ -473,7 +475,32 @@ int main(int argc, char *argv[]) {
+       rtsp_stream::terminate_sessions();
+       onedesk::host::kicked(fp);
+     },
+-    .switch_display = {},
++    // onedesk（K-04，D-13）：切显示器走 Sunshine 自带的 mail::switch_display（客户端 Ctrl+Alt+Shift+F1… 用的同一条路），
++    // 采集线程收到后重新初始化到那块显示器，不断开会话
++    .switch_display = [](int position) {
++      mail::man->event<int>(mail::switch_display)->raise(position);
++    },
++    // 采集列表（platf::display_names，切显示器用的就是它的位置）配上 libdisplaydevice 的分辨率和“主显示器”。
++    // 有会话时不列：Win 列的时候要试一次桌面复制，会和正在采集的冲突
++    .list_displays = []() -> std::optional<std::vector<onedesk::host::display_t>> {
++      if (rtsp_stream::session_count() > 0) {
++        return std::nullopt;
++      }
++      const auto devices = display_device::enumerate_devices();
++      std::vector<onedesk::host::display_t> out;
++      for (const auto &name : platf::display_names(platf::mem_type_e::system)) {
++        onedesk::host::display_t d {.name = name};
++        for (const auto &dev : devices) {
++          if (dev.m_display_name == name && dev.m_info) {
++            d.primary = dev.m_info->m_primary;
++            d.width = dev.m_info->m_resolution.m_width;
++            d.height = dev.m_info->m_resolution.m_height;
++          }
++        }
++        out.push_back(d);
++      }
++      return out;
++    },
+     .lost = [] {
+       rtsp_stream::terminate_sessions();
+     },
+diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
+index caaec900..6be78afc 100644
+--- a/src/nvhttp.cpp
++++ b/src/nvhttp.cpp
+@@ -1364,7 +1364,12 @@ namespace nvhttp {
+     auto addr = net::addr_to_normalized_string(request->remote_endpoint().address());
+     auto v = onedesk::host::authorize(fp, addr, get_arg(args, "onedesk_grant", ""), true);
+     if (v.allowed) {
+-      return false;  // v.display_index 在 K-04 接（切显示器补丁）
++      // K-04：推组网服务指定的显示器（0 = 主显示器；会话里切过的，调画质重开流后还推那块）。采集线程启动时先取这个，
++      // 不先采 Sunshine 默认的第一块再切（video.cpp 的 onedesk 改动）。还没列出显示器时按 Sunshine 默认
++      if (auto pos = onedesk::host::capture_position(v.display_index)) {
++        mail::man->event<int>(mail::switch_display)->raise(*pos);
++      }
++      return false;
+     }
+     BOOST_LOG(info) << "onedesk: 开流被拒 "sv << addr << " ("sv << v.code << ')';
+     tree.put("root.<xmlattr>.status_code", 401);
+diff --git a/src/video.cpp b/src/video.cpp
+index 843a19a0..487c0bf0 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -1591,6 +1591,12 @@ namespace video {
+     std::vector<std::string> display_names;
+     int display_p = -1;
+     refresh_displays(encoder.platform_formats->dev_type, display_names, display_p);
++#ifdef ONEDESK_HOST
++    // onedesk（K-04）：开流时已指定了显示器（nvhttp 的 onedesk_launch_denied），一开始就采它，免得先采默认那块再重新初始化
++    if (switch_display_event->peek()) {
++      display_p = std::clamp(*switch_display_event->pop(), 0, static_cast<int>(display_names.size()) - 1);
++    }
++#endif
+     auto disp = platf::display(encoder.platform_formats->dev_type, display_names[display_p], capture_ctxs.front().config);
+     if (!disp) {
+       return;
+-- 
+2.52.0.windows.1
+
