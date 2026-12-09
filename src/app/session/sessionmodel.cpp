@@ -5,10 +5,12 @@
 #include <QCryptographicHash>
 #include <QSslCertificate>
 #include <QThreadPool>
+#include <QTimer>
 
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
 #include "backend/nvhttp.h"
+#include "settings/streamingpreferences.h"
 
 namespace onedesk::app {
 
@@ -92,14 +94,59 @@ namespace onedesk::app {
   }
 
   SessionModel::SessionModel(QObject *parent):
-      QObject(parent) {}
+      QObject(parent) {
+    connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
+  }
 
-  void SessionModel::connectTo(const QString &deviceId, const QString &deviceName) {
+  bool SessionModel::fakeStream() const {
+    // 只在已用 ONEDESK_IPC 连假组网（开发、测试构建）时认，发布版正常安装时这两个都不设（同 ONEDESK_VNC_ADDR）
+    return !qEnvironmentVariableIsEmpty("ONEDESK_IPC") && qEnvironmentVariable("ONEDESK_FAKE_STREAM") == QLatin1String("1");
+  }
+
+  namespace {
+    /// 把画质写进 moonlight 的偏好（内存里；存盘另调 save()）
+    void applyQuality(const QVariantMap &q) {
+      StreamingPreferences *p = StreamingPreferences::get();
+      p->width = q.value("width").toInt();
+      p->height = q.value("height").toInt();
+      p->fps = q.value("fps").toInt();
+      p->bitrateKbps = q.value("bitrateKbps").toInt();
+    }
+  }  // namespace
+
+  void SessionModel::setDefaultQuality(int width, int height, int fps, int bitrateKbps) {
+    const QVariantMap q{{"width", width}, {"height", height}, {"fps", fps}, {"bitrateKbps", bitrateKbps}};
+    if (!m_savedQuality.isEmpty()) {
+      // 会话中：偏好里此刻是这次连接的画质，现在存盘会把它存成默认值。记下新默认值，会话结束恢复时再存
+      m_savedQuality = q;
+      m_saveDefaults = true;
+    } else {
+      applyQuality(q);
+      StreamingPreferences::get()->save();
+    }
+    emit changed();
+  }
+
+  QVariantMap SessionModel::quality() const {
+    const StreamingPreferences *p = StreamingPreferences::get();
+    return {{"width", p->width}, {"height", p->height}, {"fps", p->fps}, {"bitrateKbps", p->bitrateKbps}};
+  }
+
+  void SessionModel::connectTo(const QString &deviceId, const QString &deviceName, const QVariantMap &device) {
     if (m_phase != Idle && m_phase != Failed) {
       return;
     }
     m_phase = Asking;
     m_deviceName = deviceName;
+    m_displays = device.value("displays").toList();
+    m_display = 0;
+    for (const QVariant &d : m_displays) {
+      if (d.toMap().value("primary").toBool()) {
+        m_display = d.toMap().value("index").toInt();  // 默认推主显示器（R-007）
+      }
+    }
+    m_linkKind = device.value("linkKind").toString();
+    m_latencyMs = device.value("latencyMs").toInt();
     m_requestId.clear();
     m_message.clear();
     m_secondsLeft = 0;
@@ -138,16 +185,32 @@ namespace onedesk::app {
       emit changed();
     } else if (u.hasGrant()) {
       onGrant(u.grant());
+    } else if (u.hasClipboard()) {
+      if (m_phase == Streaming) {
+        m_clip.write(u.clipboard().text());
+        if (u.clipboard().truncated()) {
+          emit notice(codeText("TOO_LARGE"));  // 对方复制的超过 1 MB，这边只拿到前 1 MB
+        }
+      }
     } else if (u.hasRefused()) {
       fail(codeText(u.refused().code(), u.refused().detail()));
     } else if (u.hasEnded() && m_phase != Idle && m_phase != Failed) {
       // Idle：是我们自己关窗口断开的；Failed：握手失败后我们发的断开引来的回音，保留第一条原因
       // 会话结束：推流进程已被踢（Ended 在 Kicked 之后才发，design.md 第 4 步 F1），串流窗口自己会关
+      endStreaming();
       fail(codeText(u.ended().code(), u.ended().detail()));
     }
   }
 
   void SessionModel::onGrant(const pb::Grant &g) {
+    m_savedQuality = quality();
+    if (fakeStream()) {
+      // 开发用：假组网里没有推流进程，不握手、不开 moonlight，直接进“串流中”让替身窗口和工具条出来
+      m_phase = Streaming;
+      m_clip.setRequestId(m_requestId);
+      emit changed();
+      return;
+    }
     m_phase = Preparing;
     emit changed();
     QPointer<SessionModel> self(this);
@@ -163,27 +226,119 @@ namespace onedesk::app {
           self->fail(p.error);
           return;
         }
-        NvApp app = p.app;
-        auto *session = new Session(p.computer, app);
-        NvComputer *computer = p.computer;
-        // Session 只借用 NvComputer：随 Session 一起释放（QML 用完 Session 后由垃圾回收删掉它）
-        QObject::connect(session, &QObject::destroyed, [computer] {
-          delete computer;
-        });
-        // 用户关了串流窗口：就是要断开，告诉组网服务结束会话（否则它按掉线处理，留 60 秒重连宽限，提示条也一直挂着）
-        QObject::connect(session, &Session::sessionFinished, self, [self] {
-          if (self->m_phase == Streaming) {
-            self->cancel();
-            self->m_phase = Idle;
-            emit self->changed();
-          }
-        });
-        self->m_session = session;
+        self->m_computer = p.computer;
+        self->m_app = p.app;
         self->m_phase = Streaming;
-        emit self->changed();
-        emit self->streamReady(app.name);
+        self->m_clip.setRequestId(self->m_requestId);
+        self->startSession();
       });
     });
+  }
+
+  void SessionModel::startSession() {
+    auto *session = new Session(m_computer, m_app);
+    // 用户关了串流窗口：就是要断开，告诉组网服务结束会话（否则它按掉线处理，留 60 秒重连宽限，提示条也一直挂着）。
+    // 调画质时是我们自己让它结束的：按新画质再开一次（不带放行码，组网服务按会话绑定放行，design.md 第 5 条）
+    connect(session, &Session::sessionFinished, this, [this, session] {
+      if (m_session != session || m_phase != Streaming) {
+        return;
+      }
+      if (m_relaunching) {
+        // 等 moonlight 的 StreamSegue 处理完同一个 sessionFinished（它会把自己弹出页面栈）再推新的，免得新页面被它弹掉
+        m_relaunching = false;
+        QTimer::singleShot(0, this, [this] {
+          if (m_phase == Streaming) {
+            startSession();
+          }
+        });
+        return;
+      }
+      cancel();
+      endStreaming();
+      m_phase = Idle;
+      emit changed();
+    });
+    m_session = session;
+    emit changed();
+    emit streamReady(m_app.name);
+  }
+
+  void SessionModel::switchDisplay(int index) {
+    if (m_phase != Streaming || index == m_display) {
+      return;
+    }
+    pb::SwitchDisplayRequest req;
+    req.setRequestId(m_requestId);
+    req.setDisplayIndex(static_cast<quint32>(index));
+    whenDone(ipc().SwitchDisplay(req), this, [this, index](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = reply->read<pb::Result>();
+      if (!status.isOk() || !r) {
+        emit notice(codeText("UNAVAILABLE"));
+        return;
+      }
+      if (!r->code().isEmpty()) {
+        emit notice(codeText(r->code(), r->detail()));
+        return;
+      }
+      m_display = index;
+      emit changed();
+      for (const QVariant &d : m_displays) {
+        if (d.toMap().value("index").toInt() == index) {
+          emit notice(tr("已切到%1").arg(d.toMap().value("name").toString()));
+        }
+      }
+    });
+  }
+
+  void SessionModel::changeQuality(int width, int height, int fps, int bitrateKbps) {
+    if (m_phase != Streaming) {
+      return;
+    }
+    // 只改内存里的偏好、不 save()：只影响这次连接，会话结束时 endStreaming 改回去（默认值在本机设置里改）
+    applyQuality({{"width", width}, {"height", height}, {"fps", fps}, {"bitrateKbps", bitrateKbps}});
+    emit changed();
+    if (m_session) {
+      m_relaunching = true;
+      m_computer->onedeskGrant.clear();  // 放行码只能用一次；重开流靠会话绑定（证书指纹，组网地址）
+      m_session->interrupt();
+    }
+  }
+
+  void SessionModel::disconnect() {
+    if (m_phase != Streaming) {
+      return;
+    }
+    if (m_session) {
+      m_session->interrupt();  // 串流窗口关掉后 sessionFinished 里告诉组网服务、收尾
+      return;
+    }
+    cancel();  // 替身画面：没有 moonlight 会话，直接结束
+    endStreaming();
+    m_phase = Idle;
+    emit changed();
+  }
+
+  void SessionModel::endStreaming() {
+    m_clip.setRequestId({});
+    m_relaunching = false;
+    if (!m_savedQuality.isEmpty() && m_savedQuality != quality()) {
+      applyQuality(m_savedQuality);
+    }
+    if (m_saveDefaults) {
+      StreamingPreferences::get()->save();
+      m_saveDefaults = false;
+    }
+    m_savedQuality.clear();
+    if (m_computer) {
+      // Session 只借用 NvComputer；最后一个 Session 由 QML 垃圾回收删掉时它已不再用，跟着它一起释放
+      NvComputer *computer = m_computer;
+      m_computer = nullptr;
+      if (m_session) {
+        connect(m_session, &QObject::destroyed, [computer] { delete computer; });
+      } else {
+        delete computer;
+      }
+    }
   }
 
   Session *SessionModel::takeSession() {

@@ -1,0 +1,58 @@
+// 开发用替身画面（K-04）：假组网里没有推流进程，放行后主界面不开 moonlight，打开这个窗口代替串流窗口，
+// 用来验串流工具条（调画质、切显示器、剪贴板、断开）走真组网服务。只在设了 ONEDESK_IPC 和 ONEDESK_FAKE_STREAM=1 时出现
+// （SessionModel.fakeStream），发布版正常安装时不会有。窗口上写清现在“推”的是哪块显示器、什么画质。
+import QtQuick
+import QtQuick.Window
+import onedesk.theme
+
+Window {
+    id: root
+
+    /// 连的是哪台电脑
+    property string deviceName
+    /// 正在推的显示器名字
+    property string displayName
+    /// 这次连接的画质：{ width, height, fps, bitrateKbps }
+    property var quality: ({})
+    /// 关了窗口：和关掉真串流窗口一样，就是断开
+    signal closeRequested()
+
+    title: qsTr("%1（开发用替身画面）").arg(deviceName)
+    width: Theme.sizeWindowMinWidth * 1.25
+    height: Theme.sizeWindowMinHeight * 1.1
+    color: Theme.field
+    // 不让窗口自己关（会打断 visible 的绑定，下次连接就不出来了）：交给 SessionModel 断开，它把 visible 绑回 false
+    onClosing: close => {
+        close.accepted = false
+        root.closeRequested()
+    }
+
+    Column {
+        anchors.centerIn: parent
+        spacing: Theme.space3
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("开发用替身画面：假组网里没有真推流")
+            color: Theme.text3
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontFootnote
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("%1 · %2").arg(root.deviceName).arg(root.displayName)
+            color: Theme.text1
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontTitle2
+            font.weight: Theme.weightSemibold
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: qsTr("%1×%2　%3 帧每秒　%4 兆比特每秒").arg(root.quality.width).arg(root.quality.height)
+                  .arg(root.quality.fps).arg(Math.round(root.quality.bitrateKbps / 1000))
+            color: Theme.text2
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontBody
+        }
+    }
+}

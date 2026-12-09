@@ -41,16 +41,20 @@ namespace onedesk::app {
       m_since = b.since();
       m_reconnecting = b.reconnecting();
       m_showSeq = b.showSeq();
+      m_clip.setRequestId(m_requestId);
       emit changed();
       emit drawRequested();
     } else if (e.hasHideBannerReason()) {
       hide();
+    } else if (e.hasClipboard() && !m_requestId.isEmpty()) {
+      m_clip.write(e.clipboard().text());  // 内容不进日志
     }
   }
 
   void AgentModel::hide() {
     if (!m_requestId.isEmpty()) {
       m_requestId.clear();
+      m_clip.setRequestId({});
       m_reconnecting = false;
       emit changed();
     }

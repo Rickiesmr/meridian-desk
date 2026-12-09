@@ -13,4 +13,7 @@ qmake.exe -r "%~dp0..\..\upstream\moonlight-qt\moonlight-qt.pro" CONFIG+=release
 nmake /nologo release || exit /b 3
 rem Moonlight.exe 依赖 AntiHooking.dll，nmake 不会把它放到 exe 旁边；少了它启动时报 0xC0000135（实验 E5 踩过）
 copy /y AntiHooking\release\AntiHooking.dll app\release\ >nul || exit /b 4
+rem 本机接口客户端（src\app\ipc，QtGrpc）要的两个 Qt 库也放到 exe 旁边：别的 Qt 库 exe 旁边已有，只缺这两个，
+rem 直接双击 Moonlight.exe 会弹“找不到 Qt6Grpc.dll”（2026-12-09 用户遇到；开发脚本都把 Qt 加进 PATH，所以一直没暴露）
+for %%d in (Qt6Grpc.dll Qt6Protobuf.dll) do copy /y "C:\Qt\6.11.3\msvc2022_64\bin\%%d" app\release\ >nul || exit /b 6
 echo BUILD_OK

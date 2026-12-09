@@ -24,5 +24,11 @@
         <file>host/SettingRow.qml</file>
         <file>base/OdTextField.qml</file>
         <file>vnc/VncWindow.qml</file>
+        <file>base/OdSlider.qml</file>
+        <file>session/SessionLayer.qml</file>
+        <file>session/StreamToolbar.qml</file>
+        <file>session/QualityPanel.qml</file>
+        <file>session/FakeStreamWindow.qml</file>
+        <file>session/QualityDefaults.qml</file>
     </qresource>
 </RCC>

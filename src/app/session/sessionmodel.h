@@ -1,12 +1,17 @@
 // 控制端一次连接的视图模型（design.md 3b「视图模型」SessionModel；R-005 不输 PIN 出画面、R-006 请求控制）。
 // 点连接 → ipc.Connect（流在整个会话期间开着）→ 等对方允许 → 拿到放行（Grant）→ 用放行里的地址和钉住的推流服务端证书
 // 建一台 moonlight 的 NvComputer，带上放行码开流（补丁 client-skip-pin）→ 交给 moonlight 的 StreamSegue 出画面。
+// 会话中（K-04，R-007、D-13）：串流工具条调画质（moonlight 断开再按新画质开流，靠会话绑定放行）、切显示器（ipc.SwitchDisplay，
+// 不重开流）、断开；两端剪贴板文本同步（ClipboardSync）。画质默认值就是 moonlight 的 StreamingPreferences（1920×1080、60 帧、
+// 码率按 moonlight 的默认算法），工具条里改的只影响这次连接，会话结束后恢复。
 #pragma once
 
 #include <QObject>
 #include <QPointer>
+#include <QVariant>
 
 #include "../ipc/ipcclient.h"
+#include "clipboardsync.h"
 #include "streaming/session.h"
 
 namespace onedesk::app {
@@ -24,6 +29,19 @@ namespace onedesk::app {
     Q_PROPERTY(int queuePosition READ queuePosition NOTIFY changed)
     /// 失败或结束时给用户看的一句话（errors.md 的界面文字）
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    /// 被控端的显示器：[{ index, name, primary, width, height }]（连接时从设备列表拿）
+    Q_PROPERTY(QVariantList displays READ displays NOTIFY changed)
+    /// 正在推的显示器编号（Display.index）
+    Q_PROPERTY(int currentDisplay READ currentDisplay NOTIFY changed)
+    /// 这次连接的画质：{ width, height, fps, bitrateKbps }
+    Q_PROPERTY(QVariantMap quality READ quality NOTIFY changed)
+    /// 画质默认值（本机设置「画质默认值」，存在磁盘上）：{ width, height, fps, bitrateKbps }；会话中调过的不算
+    Q_PROPERTY(QVariantMap defaultQuality READ defaultQuality NOTIFY changed)
+    /// 连接方式：direct / relay（连接时从设备列表拿）和延迟毫秒
+    Q_PROPERTY(QString linkKind READ linkKind NOTIFY changed)
+    Q_PROPERTY(int latencyMs READ latencyMs NOTIFY changed)
+    /// 开发用替身画面：假组网里没有推流进程，放行后不开 moonlight，只打开替身窗口验工具条（ONEDESK_FAKE_STREAM）
+    Q_PROPERTY(bool fakeStream READ fakeStream CONSTANT)
 
   public:
     /// 连接进行到的步骤
@@ -40,8 +58,20 @@ namespace onedesk::app {
     /// 建好时没有连接
     explicit SessionModel(QObject *parent = nullptr);
 
-    /// 连接一台电脑（显示器 0）。已有连接时忽略。
-    Q_INVOKABLE void connectTo(const QString &deviceId, const QString &deviceName);
+    /// 连接一台电脑（推主显示器）。device 是 DevicesModel.device(id)：拿它的显示器列表和连接方式给工具条。已有连接时忽略。
+    Q_INVOKABLE void connectTo(const QString &deviceId, const QString &deviceName, const QVariantMap &device = {});
+
+    /// 串流工具条“显示器”菜单：让对方推另一块显示器（不重开流）。结果经 notice 告诉工具条
+    Q_INVOKABLE void switchDisplay(int index);
+
+    /// 串流工具条“画质”面板：按新画质断开再开流，只影响这次连接
+    Q_INVOKABLE void changeQuality(int width, int height, int fps, int bitrateKbps);
+
+    /// 串流工具条“断开”：结束会话、关掉串流窗口
+    Q_INVOKABLE void disconnect();
+
+    /// 本机设置改画质默认值：存盘，下次连接起生效。会话中改的不动这次连接，会话结束时再存
+    Q_INVOKABLE void setDefaultQuality(int width, int height, int fps, int bitrateKbps);
 
     /// 等待中取消请求，或串流中断开；都会让组网服务结束这次请求。
     Q_INVOKABLE void cancel();
@@ -57,18 +87,33 @@ namespace onedesk::app {
     int secondsLeft() const { return m_secondsLeft; }
     int queuePosition() const { return m_queuePosition; }
     QString message() const { return m_message; }
+    QVariantList displays() const { return m_displays; }
+    int currentDisplay() const { return m_display; }
+    /// 这次连接的画质：就是 moonlight 偏好里此刻的值
+    QVariantMap quality() const;
+    QVariantMap defaultQuality() const { return m_savedQuality.isEmpty() ? quality() : m_savedQuality; }
+    QString linkKind() const { return m_linkKind; }
+    int latencyMs() const { return m_latencyMs; }
+    /// 开发用替身画面是否打开（见 fakeStream 属性）
+    bool fakeStream() const;
 
   signals:
     /// 任一属性变了
     void changed();
     /// Session 已准备好：QML 调 takeSession() 后打开 StreamSegue；appName 是推流端的应用名（Desktop）
     void streamReady(const QString &appName);
+    /// 工具条上要短暂显示的一句话（切到了哪块显示器、剪贴板只同步了前 1 MB、切换失败的原因）
+    void notice(const QString &text);
 
   private:
     /// 处理 Connect 流里的一条更新
     void onUpdate(const pb::ConnectUpdate &u);
     /// 拿到放行：后台握手，成功后发 streamReady
     void onGrant(const pb::Grant &g);
+    /// 用 m_computer、m_app 建一个 moonlight Session 并交给 QML（第一次开流和调画质后重开流都走这里）
+    void startSession();
+    /// 会话彻底结束（不是调画质的断开）：停剪贴板同步、恢复画质默认值、放掉 NvComputer
+    void endStreaming();
     /// 进入失败状态并记下原因
     void fail(const QString &message);
 
@@ -80,6 +125,16 @@ namespace onedesk::app {
     QString m_message;
     std::unique_ptr<QGrpcServerStream> m_stream;
     QPointer<Session> m_session;
+    NvComputer *m_computer = nullptr;  // 放行后握手得到的；一次会话里调画质重开流还用它，会话结束时释放
+    NvApp m_app;
+    bool m_relaunching = false;  // 调画质：这次 Session 结束后按新画质再开，不是断开
+    QVariantList m_displays;
+    int m_display = 0;
+    QString m_linkKind;
+    int m_latencyMs = 0;
+    QVariantMap m_savedQuality;  // 开流前的画质默认值；调过画质的话会话结束时恢复
+    bool m_saveDefaults = false;  // 会话中在本机设置改了默认值：会话结束恢复后存盘
+    ClipboardSync m_clip;
   };
 
   /// 本机推流客户端证书（moonlight 的 IdentityManager，每个系统用户一张）的 SHA-256 指纹，小写十六进制；

@@ -8,6 +8,7 @@ import onedesk.theme
 import onedesk.app
 import "../base"
 import "../host"
+import "../session"
 
 Item {
     id: page
@@ -120,6 +121,10 @@ Item {
                 wrapMode: Text.Wrap
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontFootnote
+            }
+
+            QualityDefaults {
+                width: parent.width
             }
 
             Rectangle {

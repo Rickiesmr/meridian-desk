@@ -1,13 +1,15 @@
 // 后台模式的视图模型（design.md 3b「视图模型」AgentModel；R-012 被控时有提示条，单向门 U-4 先显示再推流）。
 // 订阅 ipc.WatchHost：收到 show_banner 就让 ControlBanner 显示，真正画到屏幕上之后才回报 ReportBannerShown，
 // 组网服务收到回报才放行推流——没有提示条就没有画面。每条 show_banner 都要回报（带回 show_seq）：解锁、刚登录后
-// 组网服务重发提示条，限 1 秒 / 3 秒等这次回报（R-012 例外，K-05）。允许弹窗、剪贴板、通知随各切片接。
+// 组网服务重发提示条，限 1 秒 / 3 秒等这次回报（R-012 例外，K-05）。会话中同步剪贴板文本：控制端复制的写进本机剪贴板，
+// 本机复制的推给控制端（K-04，D-13；只发给控制台会话里的后台模式，所以由它来做）。允许弹窗、通知随各切片接。
 #pragma once
 
 #include <QObject>
 #include <QSet>
 
 #include "../ipc/ipcclient.h"
+#include "../session/clipboardsync.h"
 
 namespace onedesk::app {
 
@@ -50,7 +52,7 @@ namespace onedesk::app {
   private:
     /// 订阅 WatchHost；流断了 1 秒后重订
     void subscribe();
-    /// 处理一条后台模式事件（K-01 只处理提示条）
+    /// 处理一条后台模式事件：提示条、剪贴板
     void onEvent(const pb::HostEvent &e);
     /// 收起提示条
     void hide();
@@ -63,6 +65,7 @@ namespace onedesk::app {
     quint32 m_showSeq = 0;
     QSet<QString> m_reported;  // 已回报的“请求编号/显示编号”
     std::unique_ptr<QGrpcServerStream> m_stream;
+    ClipboardSync m_clip;  // 会话（提示条显示着）期间同步剪贴板
   };
 
 }  // namespace onedesk::app

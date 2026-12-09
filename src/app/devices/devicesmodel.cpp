@@ -166,6 +166,18 @@ namespace onedesk::app {
     };
   }
 
+  namespace {
+    /// 那台电脑的显示器，给串流工具条的“显示器”菜单（名字由那台的组网服务统一取，如“显示器 1（主）”）
+    QVariantList displayList(const pb::Device &d) {
+      QVariantList out;
+      for (const auto &x : d.displays()) {
+        out.append(QVariantMap{{"index", static_cast<int>(x.index())}, {"name", x.name()}, {"primary", x.primary()},
+                               {"width", static_cast<int>(x.width())}, {"height", static_cast<int>(x.height())}});
+      }
+      return out;
+    }
+  }  // namespace
+
   QVariantMap DevicesModel::device(const QString &id) const {
     // 只找当前列表里显示的：切到别的分段或搜索后，检查器不该还停在看不见的那台上
     for (const auto &d : m_devices) {
@@ -192,6 +204,7 @@ namespace onedesk::app {
         {"appVersion", d.appVersion()},
         {"detail", deviceDetailLines(d, now)},
         {"relayHelp", relayHelpLines(d)},
+        {"displays", displayList(d)},
       };
     }
     return {};
