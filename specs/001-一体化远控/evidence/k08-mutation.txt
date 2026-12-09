@@ -1,0 +1,13 @@
+K-08 改坏检查（2026-12-09 13:26）：在真代码上逐处改坏，跑对应验收测试，确认变红后恢复。脚本见会话临时目录 mutate_k08.py。
+
+变红（抓到了） 兜底端口对所有组网地址开放  ← test_only_own_computers_reach_fallback_port
+变红（抓到了） 推流端口不限来源  ← test_T_R005_2_services_only_reachable_over_tailnet
+变红（抓到了） 算规则时不带本人其他电脑  ← test_only_own_computers_reach_fallback_port
+变红（抓到了） 被分享人也给连法  ← test_T_R006_9_recipient_limits
+变红（抓到了） 没开兜底也给连法  ← test_T_R010_4_disabled_fallback_refused
+变红（抓到了） 家庭版当专业版  ← test_T_R010_3_windows_home_not_supported
+变红（抓到了） Mac 控制 Win 也说能直接连  ← test_T_R010_2_mac_to_windows_needs_windows_app
+原文件已恢复
+
+结果：7/7 抓到。
+注：第一版第 3 处改的是 node.go 里 SystemChanged 的调用，组网发现循环也会用本人电脑名单重算，两条路径互为备份，所以改坏一处不变红（等价变异）；改成改坏名单本身后抓到。

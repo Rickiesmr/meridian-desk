@@ -64,10 +64,11 @@
 - 上游私有仓库（2026-12-09 用户确认建）：`Rickiesmr/onedesk-sunshine`、`onedesk-moonlight-qt`、`onedesk-tailscale`（私有，不用派生——公开仓库的派生只能公开），各存基线标签 + `onedesk` 分支。Sunshine、moonlight-qt 子模块已指向它们的 `onedesk` 分支（本机已拉完整历史）；tailscale 子模块还指官方（没补丁，CI 要拉它，换前得给 CI 配读私有仓库的令牌）。补丁另导出在 `upstream/patches/`。moonlight 补丁 `client-skip-pin`（51d32456）：开流带 `onedesk_grant`，编译通过。
 - 主界面（K-01 最薄版本，2026-12-09）：`src/app/`（C++ 视图模型：`ipc/ipcclient` 本机接口客户端、`DevicesModel`、`SessionModel` 放行后建 moonlight 的 NvComputer 带放行码开流、`AgentModel`）+ `src/ui/`（QML：`Theme.qml` 由 `tools/gen_theme.py` 从 tokens.json 生成，`base/OdButton`、`OdStatus`，`devices/`，`pages/DevicesPage`，`host/ControlBanner`、`AgentRoot`）。经 moonlight 补丁 `ui-home` 挂进：`app.pro` 在 `ONEDESK_UI_PRI` 有值时 include `src/ui/onedesk.pri`（qmake 时用 protoc + qtprotobufgen/qtgrpcgen 生成本机接口代码）；`Moonlight.exe --agent` 是后台模式。本机试界面：`python tools/dev/fake_pair.py` 起假组网两台电脑，按它打印的地址设 `ONEDESK_IPC` 再启动（evidence.md）。
 - K-03 允许被控与权限（2026-12-09，单机完成）：组网服务 `guard/` + `hostctl.ReportPermissions`（Mac 的屏幕录制、辅助功能按进程授权，由推流进程回报）；请求控制先查本机就绪（`WAITING_LOGIN` / `MISSING_PERMISSION`，在准入状态机之外）；`ipc.GetSettings / UpdateSettings`；系统服务注册（Win 服务 + HKLM Run，Mac LaunchDaemon + LaunchAgent）。主界面 `src/app/host/HostModel`、`wizard/WizardModel`，QML `pages/WizardPage`（首次向导，没登录时设备页自动推出）、`pages/HostSettingsPage`（本机设置）、`host/PermissionList`、`base/OdSwitch`。自动验收 8 条绿（T-R002-1、T-R003-1～3、T-R004-2、T-R005-1、T-R011-2、T-R016-1），46 待做、0 失败；单机实测截图在 evidence.md。`fake_pair.py --fresh --mac-perms none` 走首次向导和缺权限，运行中输入 `grant 屏幕录制` 模拟授权。T-R011-1 移到 K-05、T-R011-3 移到 K-02。还差：推流进程（Mac）调 `ReportPermissions`、真机验 E9 和开机自启。
+- K-08 兜底远程桌面（2026-12-09，单机完成，内置 VNC 查看器除外）：防火墙规则一处算出 `guard.FirewallFor(版本, 设置, 本人其他电脑地址)`（`src/svc/guard/firewall.go`）：47910 永远只放组网网段、推流端口允许被控时只放组网网段、兜底端口（Win 3389 / Mac 5900）只放本人其他电脑的组网地址；启动、设置变化、每次组网发现后重算，每 60 秒校验。Win netsh + 改注册表开系统远程桌面 + 禁用系统“远程桌面”规则组，`EditionID` 以 Core 开头是家庭版（不支持）；Mac pf 子锚点 `com.apple/onedesk`。`peer.FallbackPlan` 只认同一用户编号，返回矩阵结果（`node/fallback.go`）；`Status.os_edition`、`Settings.fallback_supported`。主界面：本机设置「兜底远程桌面」开关（先提示要系统账号密码，`host/SettingRow.qml`），检查器“用兜底远程桌面连接”（Win `mstsc /v:`、Mac `vnc://`、要装 Windows App 时开下载页），`DevicesModel` 的单件动作合成 `acting` / `actionFinished`。假组网：系统版本 `edition`、组网服务把防火墙规则 POST 给 `/firewall`，驱动按规则判可达。自动验收 36 条绿（新增 T-R010-1～5、T-R005-2、T-R006-9），22 待做、0 失败；补充测试 `test_fallback_firewall.py`；改坏 7 处都变红。`fake_pair.py --fallback` 看各种情况。还差：内置 VNC 查看器（D-12，Win 控制 Mac）、真机（Win 开远程桌面和规则组、Mac pf、T-R010-6、T-R005-4）。
 - K-07 守护与远程重启（2026-12-09，单机完成）：组网服务启动时拉起推流进程并守护（1 秒后重拉，5 分钟内 3 次 30 秒内退出标“推流服务异常”停下，拉不起来也算失败；Mac 没人登录时暂停）；`peer.RemoteRestart` 只认同一用户编号、同一请求编号只执行一次，`ipc.RemoteRestart` 转发；`Status.host_state` 报 STARTING / ABNORMAL，标签 `host_abnormal`、请求控制回 `HOST_ABNORMAL`。Win 以 SYSTEM 令牌改会话号拉进控制台会话；Mac `launchctl kickstart` 拉 `com.onedesk.host`（`install -host` 登记，KeepAlive 关）。开发机找不到推流程序时不守护。主界面检查器“远程重启服务”（异常时是主按钮）和异常说明。自动验收 28 条绿（新增 T-R009-1～6），29 待做、0 失败；改坏 5 处都变红。`fake_pair.py --crash` 看异常和远程重启。还差真机：Win 换用户登录后推流进程跟着换会话、Mac launchctl。
 - K-02 设备列表全貌（2026-12-09，单机完成）：`node/peer.go` 的发现改成一遍并行握手、全部结束才推列表（`Node.Discover`，测试构建在每次应用假组网状态后、回执前调一次，列表读取不再靠“安静窗口”）；同一安装编号的节点合成一行（在线优先，都离线取晚的；本机旧节点并进本机行）；离线行来自 `peercache`；分组：同用户 = 我的电脑，`Node.Shared` = 分享给我的（tsnode 里是“用户不是本人且不是 ShareeNode”，E8 待真账号确认）；版本表 `Options.VersionTable`（新的一方查表，`HelloReply.min_app_version`），不兼容不订阅状态、`ipc.Connect` 回 `VERSION_TOO_OLD`；`ipc.Recheck` 对每个在线节点 disco ping（10 秒），2 分钟内以结果为准。主界面 `DevicesModel` 加分段过滤、搜索、分组、`device(id)` 检查器数据、`recheck`；QML `base/OdSegmented`、`base/OdSearchField`、`devices/DeviceInspector`、`ConnectionPath`、`DeviceGroupHeader`。文字都在 `errors.md`（新加「检查器说明」一节，驱动的 `_detail_lines` 和 C++ 同源）。自动验收 22 条绿（新增 T-R004-1、T-R004-3、T-R008-1～2、T-R017-1～2、T-R011-3），35 待做、0 失败；改坏 4 处都变红（`evidence/k02-mutation.txt`）。`fake_pair.py --fleet` 起一整套电脑看列表各种样子，截图 `evidence/k02-ui-*.png`。还差：E8、真组网直连 / 中继、检查器渲染图和延迟曲线（随 K-07）。
 - K-05 提示条细则（2026-12-09，单机完成）：准入状态机加控制台例外（`ConsoleChanged`：锁屏 / 登录界面不等提示条放行；回到普通桌面重发提示条，`Banner.show_seq` 加一，解锁限 1 秒、刚登录限 3 秒等 `BannerShownReport{request_id, show_seq}`，没等到 `BANNER_FAILED`；补出计时 `TimerRestore` 和宽限计时分开）。`guard` 判控制台（Win WTS 每 250 毫秒；Mac `/dev/console` + `ioreg`）；Win 刚登录时组网服务用会话令牌把后台模式拉起来。本机调用方校验：`WatchHost`、`ReportBannerShown`、`AnswerRequest` 只认控制台会话里登记路径的主界面（签名校验留 K-12）。后台模式：每次 `show_banner` 画好后回报、单实例、提示条拒绝关窗、排除出屏幕采集（`src/app/host/captureguard*`）。模型加锁屏 / 注销两种故障和修复 F5，`run_all.py` 13 项全部符合预期（约 10 分钟、二十几 GB 内存）。自动验收 13 条绿（新增 T-R011-1、T-R012-2、T-C4-1～3），44 待做、0 失败；`machine.go` 故意改坏 T-C4 会变红。冒烟：`python -X utf8 tools/dev/banner_restore_smoke.py`（真后台模式补出 / 没补出）。还差真机：T-R012-1、T-R012-3（Mac 关不掉、不进画面）、T-R012-4（Win 锁屏 / UAC / 刚登录 3 秒，要装成系统服务）。
-- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 还要真机验的」、「K-05 还要真机验的」。不在时按任务清单接着做 K-08（兜底远程桌面，依赖 K-07 已完成）或 K-04。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
+- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 还要真机验的」、「K-05 还要真机验的」。不在时按任务清单接着做：内置 VNC 查看器（K-08 剩下的一块）、K-04 或 K-11。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -99,6 +100,8 @@
 - Windows 上组网服务刚把 `ipc.addr` 改名到位时，文件可能被杀毒软件短暂锁住，读到 PermissionError：驱动和 `fake_pair.py` 用 `live.read_addr` 重试。
 - Win 上组网服务在会话 0，看不到控制台会话的 UAC 安全桌面（输入桌面按会话分开）；判控制台只能分“没用户 / 锁屏 / 普通桌面”，UAC 时提示条被盖住但窗口还在，T-R012-4 真机验。读不出控制台状态一律按普通桌面（要等提示条）。
 - 测试版组网服务（假组网）设 `InsecureLocal`，不校验本机调用方；发布版取不到对端身份一律拒绝，所以开发时用发布版组网服务连主界面要主界面装在登记路径。
+- 关掉兜底远程桌面只撤我们自己的防火墙口子，不把系统远程桌面（`fDenyTSConnections`）关回去，系统“远程桌面”规则组也保持禁用：用户可能本来就在用系统远程桌面，我们分不清是谁打开的。要关系统远程桌面得用户自己在系统设置里关。
+- 兜底端口放行的“本人其他电脑”按组网用户编号判，离线的也算（地址不变）；从组网里删掉的电脑要等下一次组网发现后才撤出规则。
 - 核验台服务：`python <devflow插件>/tools/docs-build/serve.py --project .`，打开 http://127.0.0.1:8765/ 。
 `/devflow:doctor` 自检（2026-12-07）：必须项全部就绪。缺项与退路：
 - [建议] Trail of Bits 缺 `fp-check`：安装 `/plugin marketplace add trailofbits/skills` 后在 `/plugin` 里装 fp-check。退路：第 7 步安全发现的误报筛查改为人工逐条复核。
@@ -106,6 +109,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-09：K-08 兜底远程桌面：防火墙规则（只放行本人其他电脑）、矩阵 FallbackPlan、本机设置开关和检查器按钮；T-R010-1～5、T-R005-2、T-R006-9 绿。
 - 2026-12-09：K-07 守护与远程重启：daemon.Supervisor、各平台拉起推流进程、peer / ipc RemoteRestart、检查器按钮；T-R009-1～6 绿。
 - 2026-12-09：K-02 设备列表全貌：分组、过滤、合并多节点、对端缓存、离线、版本过旧、直连 / 中继和重新检测；主界面检查器、搜索、分段；单机截图。
 - 2026-12-09：K-05 提示条细则：控制台例外和补出（show_seq）、本机调用方校验、后台模式拒绝关窗和排除采集；模型加锁屏 / 注销和 F5；T-C4-1～3 并发测试。
@@ -115,4 +119,3 @@
 - 2026-12-09：K-01 推流服务端身份（pairing）、推流进程 hostctl 客户端（src/host）、Sunshine 补丁 host-authorize-hook，冒烟通过。
 - 2026-12-09：实验 E10：C++ 两端用 QtGrpc 连本机通道（命名管道 / Unix 套接字），设计不变。
 - 2026-12-09：K-01 发布构建接线：内嵌 tailscaled、命名管道 / Unix 套接字本机通道、安装编号。
-- 2026-12-09：K-01 验收驱动层：假组网服务器、组网服务测试构建（net/fakenet、clock、node）、testproxy；T-R002-1、T-R005-1 自动验收绿；加“发布构建不含假组网”检查。

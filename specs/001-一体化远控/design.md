@@ -90,7 +90,7 @@ flowchart TD
     W --> WZ["WizardPage"]:::step
     W --> SW["StreamWindow（moonlight SDL 窗口 + StreamToolbar）"]:::step
     DP --> DL["DeviceList → DeviceRow"]:::step
-    DP --> IN["DeviceInspector → DeviceHero、ConnectionPath、LinkStats、RelayHelp、FallbackDialog"]:::step
+    DP --> IN["DeviceInspector → DeviceHero、ConnectionPath、LinkStats、RelayHelp"]:::step
     BG["后台模式 Agent"]:::start --> CB["ControlBanner"]:::step
     BG --> AP["AllowPrompt"]:::step
     BG --> NT["系统通知（系统 API）"]:::step
@@ -106,11 +106,11 @@ flowchart TD
 |---|---|---|---|---|---|
 | `DeviceRow` | `devices/` | `name`、`subtitle`（系统，加谁分享的、几天前在线）、`statusText`、`statusKind`、`online`、`canConnect`、`isSelf`、`selected`、`connecting` | 悬停；离线变淡 | `DevicesModel` 的一行 | `selectRequested()`、`connectRequested()`（行上也能直接连） |
 | `DeviceGroupHeader` | `devices/` | `section: string`（mine / shared） | 无 | `ListView.section` | 无 |
-| `DeviceInspector` | `devices/` | `device: var`（`DevicesModel.device(id)` 给的一台，必填）、`rechecking`、`connecting`、`note` | 中继原因展开、更多菜单开关 | `DevicesModel.device()`（随 `revision` 重读） | `connectRequested()`、`recheckRequested()`（K-02）；`requestControlRequested()`、`remoteRestartRequested()`、`fallbackRequested()` 随 K-06、K-07、K-09 加 |
+| `DeviceInspector` | `devices/` | `device: var`（`DevicesModel.device(id)` 给的一台，必填）、`acting`（正在做的那一件事：`recheck` / `restart` / `fallback`，对应按钮转圈）、`connecting`、`note`（上一件事的结果） | 中继原因展开、更多菜单开关 | `DevicesModel.device()`（随 `revision` 重读）；`acting`、`note` 来自 `DevicesModel.actingWhat` 和 `actionFinished` | `connectRequested()`、`recheckRequested()`（K-02）；`remoteRestartRequested()`（K-07）；`fallbackRequested()`（K-08）；`requestControlRequested()` 随 K-06 加 |
 | `ConnectionPath` | `devices/` | `kind: enum{direct, relay, none}`、`relayName: string`、`idleText: string`（没有连接时写在线上，如“离线”） | 无（动画） | `DeviceItem.link` | 无 |
 | `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: real`、`samples: list<int>` | 数字递增动画 | `DeviceItem.link` | 无 |
 | `RequestWaitCard` | `devices/` | `owner: string`、`secondsLeft: int`、`queuePosition: int`、`outcome: string`（`waiting` 或 `src/protocol/errors.md` 里 RequestControl 会返回的错误码） | 无 | `SessionModel.pending` | `cancelRequested()` |
-| `FallbackDialog` | `devices/` | `result: FallbackResult`（矩阵结果：能连 / 要装 Windows App / 不支持 / 未开启 / 无权操作） | 无 | `ipc.FallbackPlan` 的返回 | `launchRequested()` |
+| ~~`FallbackDialog`~~ | — | K-08 没做成对话框：矩阵结果只有一句话，写在检查器的 `note` 里；能连时 `DevicesModel.fallbackConnect` 直接调起系统程序（Win `mstsc /v:地址`、Mac `vnc://地址`），要装 Windows App 时同时打开下载页。做内置 VNC 查看器（D-12）时再看要不要窗口 | — | — | — |
 | `StreamToolbar` | `session/` | `deviceName`、`link`、`displays: list`、`currentDisplay: int`、`quality: Quality`、`reconnecting: bool`、`secondsDown: int` | 画质面板开关 | `SessionModel` | `qualityChanged(Quality)`、`displaySwitchRequested(int)`、`disconnectRequested()` |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
 | `ShareList` | `share/` | `shares: list<ShareItem>` | 无 | `ShareModel` | `alwaysAllowToggled(id, bool)`、`revokeRequested(id)` |
@@ -299,6 +299,8 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 **iPhone（R-019）**：官方 Moonlight 走原生 PIN 配对。推流进程调 `hostctl.PinRequested(配对编号, 客户端名, 组网地址)`；组网服务先对这个地址做 WhoIs，用户编号不是本机主人就直接拒绝、不提示输 PIN（防被分享人骗到本人级信任）。是本人才让后台模式提示“在本机设置里输入 PIN”，本机主人输入后 `ipc.SubmitPairingPin` → `HostCommand.submit_pin(配对编号, PIN)`；推流进程完成或放弃配对后调 `hostctl.PairingFinished(配对编号, 成功与否, 手机证书指纹)`，组网服务成功时把指纹和用户编号记进 `trust.json` 的已配对 iPhone，再回复等着的 `SubmitPairingPin`（PIN 错回 `PIN_WRONG`，10 秒没回报回 `UNAVAILABLE`）。iPhone 不会调 `RequestControl`：它开流（`is_launch`）时 `AuthorizeStream` 没有放行码，组网服务核对指纹和 WhoIs 用户编号都对上、且准入空闲，就走“等提示条”，提示条回报后才返回允许（这条路径最长 2 秒）。
 
 **远程重启和兜底（R-009、R-010）**：`peer.RemoteRestart` 和 `peer.FallbackPlan` 只接受和被控端同一用户编号的请求，否则回 `PERMISSION_DENIED`（界面显示“无权操作”）。`FallbackPlan` 返回矩阵结果（能连 + 组网地址 + 用哪个程序 / 要装 Windows App + 链接 / 不支持 / 未开启），控制端按结果调起系统程序或内置 VNC 查看器。
+
+**防火墙规则（R-005 安全基线、R-010、单向门 U-5，K-08 实现）**：规则由 `guard.FirewallFor(版本, 设置, 本人其他电脑的组网地址)` 一处算出（`src/svc/guard/firewall.go`），组网服务启动、设置或系统状态变化（`SystemChanged`）、每次组网发现后都重算，和上次不同才下发；每 60 秒按当前规则校验一次（系统升级或用户手动改了会被改回）。设备间协议 47910 永远只放行组网网段 100.64.0.0/10；推流端口在允许被控时才放行，同样只放行组网网段；兜底端口（Win 3389、Mac 5900）只在开了兜底、系统支持时放行，来源只写本人其他电脑的组网地址（同一用户编号、离线的也算，排序去重，没有本人其他电脑时不开口子）。Win：`netsh advfirewall` 按规则名建，内容变了删掉重建；开兜底时改注册表 `fDenyTSConnections=0` 打开系统远程桌面，并禁用系统自带的“远程桌面”入站规则组（`@FirewallAPI.dll,-28752`，它默认对任何地址开放）。版本从注册表 `EditionID` 读，`Core` 开头是家庭版，家庭版不放兜底口子、设置页把开关灰掉写原因。Mac：规则写进 pf 子锚点 `com.apple/onedesk`（`pfctl -a … -f -`），先放行本人电脑的 5900、再挡掉其他来源（`lo0` 除外），pf 没开时 `pfctl -e`；屏幕共享本身要用户在系统设置里打开。关掉兜底只撤我们的口子，不把系统远程桌面关回去（用户可能本来就在用），见快照已知问题。测试构建里假组网的 `System.Firewall` 把规则报给 Python 假组网，驱动按规则判断“从哪个地址能不能到哪个端口”（`FakeNet.reachable`）。
 
 **守护推流进程（R-009，K-07 实现）**：组网服务启动时拉起推流进程，等它退出，按 `daemon.Policy` 决定 1 秒后再拉起还是标“推流服务异常”停下；拉不起来（程序不在、没有控制台会话）也算一次失败。状态随 `peer.Status.host_state` 推给别的电脑：正在拉起报 `STARTING`（列表不挡），异常报 `ABNORMAL`（标签 `host_abnormal`，请求控制回 `HOST_ABNORMAL`）。Mac 屏幕前没人登录时暂停守护（推流进程是用户 LaunchAgent，拉不起来不该算失败；那时状态是“等待本机登录”），有人登录后清零重新开始。`RemoteRestart` 结束在跑的进程（它的退出不算失败）、清零计数、马上拉起；同一请求编号只执行一次。怎么拉起：Win 复制组网服务的 SYSTEM 令牌、把会话号改成控制台会话，在 `winsta0\default` 上启动组网服务旁边的 `onedesk-host.exe`；Mac 用 `launchctl kickstart -kp gui/<uid>/com.onedesk.host` 拉起登记好的 LaunchAgent（`onedesk-svc install -host`，plist 里 `RunAtLoad`、`KeepAlive` 都关，重拉只由守护定），按进程号每秒看它还在不在。开发机上找不到推流程序或没登记 LaunchAgent 时不守护，状态照旧报正常（K-01 手动起推流进程实测）。验收测试构建拉起的是占位进程（`onedesk-svc fakehost`，标准输入关了就退出），进程号写在数据目录的 `host.pid`，驱动据此结束进程。
 
@@ -579,7 +581,7 @@ flowchart LR
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission、guard、本机通道凭据 | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 单机完成：T-R011-1、T-R012-2、T-C4-1～3 自动验收绿，补出计时单元测试绿，模型检查加锁屏 / 注销和 F5 后全部符合预期；真后台模式冒烟（`tools/dev/banner_restore_smoke.py`）。还差真机：T-R012-1“关不掉”、T-R012-3“不进画面”（Mac 为主）、T-R012-4 锁屏 / UAC、Win 刚登录 3 秒补出（要装成系统服务） |
 | K-06 | 分享与允许：分享页、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
 | K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”随 K-06 的 T-R006-9 验 |
-| K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、FallbackDialog、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 未开始 |
+| K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成（内置 VNC 查看器除外）：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。Win 控制 Mac 目前提示先用别的 VNC 客户端（D-12 内置查看器另做）。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6）、端口扫描（T-R005-4） |
 | K-09 | 断网自动重连 | 串流窗口、admission 宽限期 | R-018 | T-R018-1～3 | K-04 | 未开始 |
 | K-10 | 掉线和过期提醒 | net、后台模式通知 | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
 | K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing、hostctl、PairingPinBox | R-019 | T-R019-1～2 | K-05 | 未开始 |
