@@ -9,6 +9,9 @@
 | tailscale | `v1.106.4` | https://github.com/tailscale/tailscale |
 | sunshine | `v2026.914.233613` | https://github.com/SunshineStream/Sunshine |
 | moonlight-qt | `v6.2.0` | https://github.com/moonlight-stream/moonlight-qt |
+| libvncserver | `LibVNCServer-0.9.15` | https://github.com/LibVNC/libvncserver |
+
+libvncserver（2026-12-09 加，K-08b 内置 VNC 查看器只用其中的 libvncclient，Win 版静态链接；GPL-2.0+）没有补丁，子模块直接指官方仓库的基线标签。
 
 骨架阶段子模块直接指向官方仓库的基线标签。第一次需要改上游时，再在 GitHub 上建分叉（`onedesk` 分支），把子模块地址换成分叉，并在这里登记。
 

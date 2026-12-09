@@ -1,6 +1,8 @@
 @echo off
 rem 用 MSVC + Qt 6.11.3 编主界面 moonlight-qt（实验 E6）。产物在 build\mlq\app\release\Moonlight.exe。
 rem 第一次编之前先在 upstream\moonlight-qt 里运行 setup-deps.ps1，取官方预编译依赖。
+rem 内置 VNC 查看器用的 libvncclient 先编好（onedesk.pri 链接它；只编一次，删掉 build\libvncclient 可重编）
+if not exist "%~dp0..\..\build\libvncclient\vncclient.lib" call "%~dp0libvncclient.cmd" || exit /b 5
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 set PATH=C:\Qt\6.11.3\msvc2022_64\bin;%PATH%
 if not exist "%~dp0..\..\build\mlq" mkdir "%~dp0..\..\build\mlq"
