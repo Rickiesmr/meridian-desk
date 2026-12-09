@@ -14,12 +14,18 @@ Rectangle {
     property bool rechecking: false
     /// 正在连这台
     property bool connecting: false
-    /// 按钮下面的一句提示（重新检测失败的原因），没有时为空
+    /// 按钮下面的一句提示（重新检测、远程重启的结果），没有时为空
     property string note
+    /// note 是不是出错（红字）；否则是普通说明（“已重启”）
+    property bool noteError: true
+    /// 正在远程重启这台
+    property bool restarting: false
     /// 点了“连接”
     signal connectRequested()
     /// 点了“重新检测”
     signal recheckRequested()
+    /// 点了“远程重启服务”（R-009）
+    signal restartRequested()
 
     readonly property bool has: device && device.id !== undefined
 
@@ -115,11 +121,20 @@ Rectangle {
                 }
             }
 
+            // 只重启那台电脑的推流进程，不重启系统服务和电脑（spec.md R-009 补充说明）；推流服务异常时最需要它
+            OdButton {
+                visible: root.has && root.device.canRestart
+                text: qsTr("远程重启服务")
+                kind: root.has && root.device.hostAbnormal ? "primary" : "normal"
+                loading: root.restarting
+                onClicked: root.restartRequested()
+            }
+
             Text {
                 width: parent.width
                 visible: root.note.length > 0
                 text: root.note
-                color: Theme.red
+                color: root.noteError ? Theme.red : Theme.text2
                 wrapMode: Text.Wrap
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontFootnote

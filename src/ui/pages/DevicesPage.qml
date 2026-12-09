@@ -19,14 +19,16 @@ Item {
     property string connectingDevice
     /// 选中的设备（检查器显示它）；不在当前列表里时自动换成第一行
     property string currentId
-    /// 检查器上重新检测失败的原因
-    property string recheckNote
+    /// 检查器按钮下面的一句结果（重新检测失败、远程重启成功或失败）：{ text, error }
+    property var note: ({ text: "", error: true })
 
     DevicesModel {
         id: devices
         onRevisionChanged: if (!device(page.currentId).id) page.currentId = idAt(0)
-        onRecheckFailed: message => page.recheckNote = message
-        onRecheckingChanged: if (rechecking) page.recheckNote = ""
+        onRecheckFailed: message => page.note = { text: message, error: true }
+        onRecheckingChanged: if (rechecking) page.note = { text: "", error: true }
+        onRestartFinished: (ok, message) => page.note = { text: message, error: !ok }
+        onRestartingChanged: if (restarting) page.note = { text: "", error: true }
     }
 
     function connectTo(id, name) {
@@ -112,9 +114,12 @@ Item {
         device: devices.revision >= 0 ? devices.device(page.currentId) : ({})
         rechecking: devices.rechecking === page.currentId && page.currentId !== ""
         connecting: page.connectingId === page.currentId && page.currentId !== ""
-        note: page.recheckNote
+        note: page.note.text
+        noteError: page.note.error
+        restarting: devices.restarting === page.currentId && page.currentId !== ""
         onConnectRequested: page.connectTo(device.id, device.name)
         onRecheckRequested: devices.recheck(device.id)
+        onRestartRequested: devices.remoteRestart(device.id)
     }
 
     ListView {

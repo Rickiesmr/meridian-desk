@@ -27,6 +27,8 @@ namespace onedesk::app {
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     /// 正在“重新检测”的设备编号，没有时为空
     Q_PROPERTY(QString rechecking READ rechecking NOTIFY recheckingChanged)
+    /// 正在远程重启推流服务的设备 id（检查器上的按钮转圈），没有时为空
+    Q_PROPERTY(QString restarting READ restarting NOTIFY restartingChanged)
 
   public:
     /// 列表的加载状态（原型的加载 / 正常 / 出错三态）
@@ -72,6 +74,8 @@ namespace onedesk::app {
     int revision() const { return m_revision; }
     /// 正在重新检测的设备
     QString rechecking() const { return m_rechecking; }
+    /// 正在远程重启的设备
+    QString restarting() const { return m_restarting; }
 
     /// 检查器要的一台设备的全部字段；设备不在列表里时返回空表（QML 据此收起检查器）
     Q_INVOKABLE QVariantMap device(const QString &id) const;
@@ -79,6 +83,8 @@ namespace onedesk::app {
     Q_INVOKABLE QString idAt(int row) const;
     /// 检查器上的“重新检测”（ipc.Recheck，R-008）：组网服务 ping 一次，新的连接方式随设备列表推回来
     Q_INVOKABLE void recheck(const QString &id);
+    /// 检查器上的“远程重启服务”（ipc.RemoteRestart，R-009）：只重启那台电脑的推流进程；结果用 restartFinished 报
+    Q_INVOKABLE void remoteRestart(const QString &id);
 
   signals:
     /// 加载状态变了
@@ -91,6 +97,10 @@ namespace onedesk::app {
     void recheckingChanged();
     /// 重新检测失败，message 是给用户看的一句话
     void recheckFailed(const QString &message);
+    /// 远程重启开始或结束
+    void restartingChanged();
+    /// 远程重启有结果了：ok 为真时 message 是“已重启”，否则是错误码对应的一句话（如“无权操作”）
+    void restartFinished(bool ok, const QString &message);
 
   private:
     /// 订阅 WatchDevices；流断了 1 秒后重订
@@ -105,6 +115,7 @@ namespace onedesk::app {
     QString m_filter = "all";
     QString m_query;
     QString m_rechecking;
+    QString m_restarting;
     int m_revision = 0;
     Status m_status = Loading;
     std::unique_ptr<QGrpcServerStream> m_stream;

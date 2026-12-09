@@ -178,6 +178,9 @@ namespace onedesk::app {
         {"online", d.online()},
         {"isSelf", d.isSelf()},
         {"canConnect", d.canConnect()},
+        // 远程重启只给自己的电脑（对方按用户编号把关，别人的回“无权操作”）；离线的连不上不显示
+        {"hostAbnormal", d.label() == "host_abnormal"},
+        {"canRestart", !d.isSelf() && d.online() && d.group() == "mine" && d.label() != "version_too_old"},
         {"statusText", deviceStatusText(d)},
         {"statusKind", deviceStatusKind(d)},
         {"linkKind", d.online() && !d.isSelf() ? d.link().kind() : QString("none")},
@@ -193,6 +196,28 @@ namespace onedesk::app {
 
   QString DevicesModel::idAt(int row) const {
     return row >= 0 && row < m_devices.size() ? m_devices.at(row).id_proto() : QString();
+  }
+
+  void DevicesModel::remoteRestart(const QString &id) {
+    if (!m_restarting.isEmpty()) {
+      return;
+    }
+    m_restarting = id;
+    emit restartingChanged();
+    pb::DeviceRef ref;
+    ref.setId_proto(id);
+    whenDone(ipc().RemoteRestart(ref), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      m_restarting.clear();
+      emit restartingChanged();
+      auto r = reply->read<pb::Result>();
+      if (!status.isOk() || !r) {
+        emit restartFinished(false, codeText("UNAVAILABLE"));
+      } else if (!r->code().isEmpty()) {
+        emit restartFinished(false, codeText(r->code(), r->detail()));
+      } else {
+        emit restartFinished(true, tr("已重启"));
+      }
+    });
   }
 
   void DevicesModel::recheck(const QString &id) {
@@ -294,6 +319,9 @@ namespace onedesk::app {
       if (d.os() == "mac" && d.filevault()) {
         lines << tr("开了 FileVault 的 Mac 重启后需要本机解锁，解锁后会自动上线");
       }
+    }
+    if (label == "host_abnormal") {
+      lines << tr("那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看");
     }
     if (label == "version_too_old") {
       lines << (d.upgradeSelf() ? tr("本机需要升级：在设置里检查更新") : tr("那台电脑上的一体远控需要升级：在那台电脑的设置里检查更新"));
