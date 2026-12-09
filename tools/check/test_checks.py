@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import comments, contrast, data_dict, listen_addr, log_secrets, qml_imports, tokens, upstream_patches  # noqa: E401,E402
+import comments, contrast, data_dict, deferrals, listen_addr, log_secrets, qml_imports, tokens, upstream_patches  # noqa: E401,E402
 from commit_msg import check_message  # noqa: E402
 from _common import ROOT  # noqa: E402
 
@@ -111,6 +111,18 @@ class CheckDemos(unittest.TestCase):
         go_ok = go.replace("newField", "new_field").replace("const CurrentVersion = 2", "const CurrentVersion = 2\nvar m = map[int]int{\n\t1: 0,\n}")
         self.t.write("src/svc/config/s.go", go_ok).write(data_dict.DICT, "| `allow_control` |\n| `new_field` |\n")
         self.assertClean(data_dict)
+
+    def test_deferrals(self):
+        design = "| K-06 | 分享与允许：分享页、允许弹窗 | x |\n| K-09 | 断网自动重连 | 串流窗口 |\n"
+        self.t.write("specs/001-x/design.md", design)
+        self.t.write("src/ui/a/A.qml", "// 检查器的渲染图、延迟曲线随 K-09 补。\nItem {}\n")
+        self.assertCatches(deferrals)  # K-09 那一行没提渲染图、延迟曲线（2026-12-09 复盘的真实例子）
+        self.t.write("src/ui/a/A.qml", "// 收不到（单向门 U-10）的允许弹窗随 K-12 接。\nItem {}\n")
+        self.assertCatches(deferrals)  # 没有 K-12 这一片
+        self.t.write("src/ui/a/A.qml", "// 允许弹窗（AllowPrompt，见 3b）随 K-06 接；侧栏（分享管理随 K-06 加）。\nItem {}\n")
+        self.assertCatches(deferrals)  # “分享管理”不在 K-06 那一行
+        self.t.write("specs/001-x/design.md", design.replace("分享页", "分享页（侧栏分享管理）"))
+        self.assertClean(deferrals)
 
     def test_commit_msg(self):
         self.assertTrue(check_message("改了点东西"))

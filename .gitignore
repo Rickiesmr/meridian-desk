@@ -22,3 +22,5 @@
 experiments/E8/result-*.md
 .devflow/review-seen.json
 .devflow/auto.json
+
+__pycache__/
