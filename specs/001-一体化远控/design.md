@@ -120,11 +120,12 @@ flowchart TD
 | `PairingPinBox` | `host/` | `paired: list<PairedPhone>` | 输入内容、出错提示 | `HostModel` | `pinSubmitted(string)`、`unpairRequested(id)` |
 | `ControlBanner` | `host/`（后台模式） | `who: string`（控制者显示名）、`fromDevice: string`、`reconnecting: bool` | 计时；等第一帧画完 | `AgentModel` | `shown()`（画好后）、`disconnectRequested()`；方法 `redrawAndReport()`（再画一帧后发 `shown`）。拒绝一切关窗请求；窗口排除出屏幕采集（`src/app/host/captureguard`，K-05） |
 | `AllowPrompt` | `host/`（后台模式） | `request: Ask`（`ipc.proto`）、`queued: list<string>`、`secondsLeft: int` | “总是允许此人”勾选 | `AgentModel.asking` | `answered(requestId, allow: bool, always: bool)` |
+| `VncWindow` | `vnc/`（只在 Win 版） | `deviceName`、`address`（组网地址，开发时可带端口） | 账号、密码输入（不保存，连上即清空） | `VncSession` | 无（关窗即断开）；`DevicesModel.vncRequested` 时由 `DevicesPage` 建，K-08b |
 | `WizardSteps` | `wizard/` | `step: int`、`account: WizardModel`、`host: HostModel`；第 2 步的允许被控卡片由页面放进默认属性（业务组件不跨模块引用，K-03 实现时定） | 无 | `WizardModel`、`HostModel` | `next()`、`back()`、`skipAllowControl()`（登录、再打开浏览器直接调 `WizardModel`） |
 
 ### 视图模型（`src/app/<模块>/`，C++，只经 `src/app/ipc/` 调组网服务）
 
-`DevicesModel`（订阅 `WatchDevices`）、`SessionModel`（控制端的请求和会话）、`ShareModel`（分享名单、总是允许、记录）、`HostModel`（本机设置、权限、配对、组网账号、关于、更新）、`WizardModel`、`AgentModel`（后台模式：订阅 `WatchHost`，驱动提示条和允许弹窗）。
+`DevicesModel`（订阅 `WatchDevices`）、`SessionModel`（控制端的请求和会话）、`ShareModel`（分享名单、总是允许、记录）、`HostModel`（本机设置、权限、配对、组网账号、关于、更新）、`WizardModel`、`AgentModel`（后台模式：订阅 `WatchHost`，驱动提示条和允许弹窗）。只在 Win 版：`VncSession`（内置 VNC 查看器的一次连接，`src/app/vnc/`，不经组网服务，直接连对方组网地址的 5900）和画面控件 `VncView`（K-08b）。
 
 ### 界面状态和设计系统的对应
 
@@ -302,6 +303,8 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 
 **防火墙规则（R-005 安全基线、R-010、单向门 U-5，K-08 实现）**：规则由 `guard.FirewallFor(版本, 设置, 本人其他电脑的组网地址)` 一处算出（`src/svc/guard/firewall.go`），组网服务启动、设置或系统状态变化（`SystemChanged`）、每次组网发现后都重算，和上次不同才下发；每 60 秒按当前规则校验一次（系统升级或用户手动改了会被改回）。设备间协议 47910 永远只放行组网网段 100.64.0.0/10；推流端口在允许被控时才放行，同样只放行组网网段；兜底端口（Win 3389、Mac 5900）只在开了兜底、系统支持时放行，来源只写本人其他电脑的组网地址（同一用户编号、离线的也算，排序去重，没有本人其他电脑时不开口子）。Win：`netsh advfirewall` 按规则名建，内容变了删掉重建；开兜底时改注册表 `fDenyTSConnections=0` 打开系统远程桌面，并禁用系统自带的“远程桌面”入站规则组（`@FirewallAPI.dll,-28752`，它默认对任何地址开放）。版本从注册表 `EditionID` 读，`Core` 开头是家庭版，家庭版不放兜底口子、设置页把开关灰掉写原因。Mac：规则写进 pf 子锚点 `com.apple/onedesk`（`pfctl -a … -f -`），先放行本人电脑的 5900、再挡掉其他来源（`lo0` 除外），pf 没开时 `pfctl -e`；屏幕共享本身要用户在系统设置里打开。关掉兜底只撤我们的口子，不把系统远程桌面关回去（用户可能本来就在用），见快照已知问题。测试构建里假组网的 `System.Firewall` 把规则报给 Python 假组网，驱动按规则判断“从哪个地址能不能到哪个端口”（`FakeNet.reachable`）。
 
+**内置 VNC 查看器（R-010、D-12，K-08b 实现）**：只在 Win 版里有，给 Win 控制 Mac 的兜底用（Mac 控制 Mac 用系统屏幕共享）。协议用 libvncclient（ADR 0001），子模块 `upstream/libvncserver` 固定 `LibVNCServer-0.9.15`、不打补丁，`tools/build/libvncclient.cmd` 编成静态库（`moonlight.cmd` 没有时先编它）：OpenSSL 用 moonlight 带的预编译库，zlib 用 Qt6Core 导出的那份（Qt 的 zlib 头带 `Z_PREFIX`），所以不多带任何 DLL。认证只接受 Apple 远程桌面认证（安全类型 30）：用户输入的是 Mac 的系统账号密码，Mac 打开屏幕共享后总会提供它；只设了 VNC 密码的那种（类型 2）不接。编码按 CopyRect、ZRLE、Hextile、Raw 申请（ZRLE 靠 zlib，Retina 屏原始像素一帧约 20 MB）。`VncSession` 把 libvncclient 的收发循环放在单独线程（它不是线程安全的，连接最多阻塞 10 秒）：界面线程只投递键鼠、读画面，循环线程每 30 毫秒内把脏区域拷进共享图像再通知界面；关窗不等线程，线程自己收尾。失败原因从 libvncclient 的日志分出：连不上 / 账号或密码不对 / 不接受账号密码登录 / 连上后断开（文字在 `errors.md` 的 `vnc_*`）。键位按用户 2026-12-09 选的“Ctrl→Command”：Ctrl 发 Command（X11 `Super_L`）、Win 键发 Control、Alt 发 Option，字符按产生的字发（Shift+1 发“!”），失焦时把还按着的键全松开；鼠标三键和滚轮。没做：剪贴板、文件传输、选显示器、全屏。窗口 `VncWindow` 先填账号密码，连上后画面等比铺满。开发时主界面在已用 `ONEDESK_IPC` 连假组网的前提下认 `ONEDESK_VNC_ADDR`，改连本机的假屏幕共享 `tools/dev/fake_vnc.py`（同样的 ARD 认证）；冒烟 `tools/dev/vnc_smoke.py` 从检查器点按钮走到键鼠到达。
+
 **守护推流进程（R-009，K-07 实现）**：组网服务启动时拉起推流进程，等它退出，按 `daemon.Policy` 决定 1 秒后再拉起还是标“推流服务异常”停下；拉不起来（程序不在、没有控制台会话）也算一次失败。状态随 `peer.Status.host_state` 推给别的电脑：正在拉起报 `STARTING`（列表不挡），异常报 `ABNORMAL`（标签 `host_abnormal`，请求控制回 `HOST_ABNORMAL`）。Mac 屏幕前没人登录时暂停守护（推流进程是用户 LaunchAgent，拉不起来不该算失败；那时状态是“等待本机登录”），有人登录后清零重新开始。`RemoteRestart` 结束在跑的进程（它的退出不算失败）、清零计数、马上拉起；同一请求编号只执行一次。怎么拉起：Win 复制组网服务的 SYSTEM 令牌、把会话号改成控制台会话，在 `winsta0\default` 上启动组网服务旁边的 `onedesk-host.exe`；Mac 用 `launchctl kickstart -kp gui/<uid>/com.onedesk.host` 拉起登记好的 LaunchAgent（`onedesk-svc install -host`，plist 里 `RunAtLoad`、`KeepAlive` 都关，重拉只由守护定），按进程号每秒看它还在不在。开发机上找不到推流程序或没登记 LaunchAgent 时不守护，状态照旧报正常（K-01 手动起推流进程实测）。验收测试构建拉起的是占位进程（`onedesk-svc fakehost`，标准输入关了就退出），进程号写在数据目录的 `host.pid`，驱动据此结束进程。
 
 **剪贴板和显示器（D-13）**：会话中两端主界面监听本机剪贴板的文本变化，经各自组网服务用 `peer.PushClipboard` 发给对端（只在会话中、只文本、≤ 1 MB，截断在 UTF-8 字符边界上）。接收方只认会话的另一端：被控端只收当前控制端（WhoIs 节点）的，控制端只收自己正在控制的那台的，其余回 `NOT_IN_SESSION`。被控端把内容只发给**当前控制台会话**里的后台模式写入剪贴板；控制端经 `ipc.Connect` 流里的 `clipboard` 交给发起这次会话的主界面写入。超过 1 MB 时发送方截断、带 `truncated`，接收方照常写入，发送方界面提示“只同步了前 1 MB”。显示器：切换只有一种机制——控制端组网服务为每次切换生成自己的编号，调 `peer.SwitchDisplay(切换编号, 显示器, 会话编号)`；被控端准入状态机记下会话的“当前显示器”，再经 `hostctl` 的 `switch_display_index` 让推流进程换采集的显示器（补丁 `host-switch-display`），不重开流。之后因重连、调画质重开流时，`AuthorizeStream` 回的是记下的当前显示器，不会切回原来那块。
@@ -346,7 +349,7 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 | 总是允许名单、已配对 iPhone | 被篡改后有人免弹窗进来 |
 | 剪贴板内容、画面 | 泄露（会议号、密码常在剪贴板里） |
 | 连接记录 | 家庭成员隐私 |
-| 系统账号密码（兜底远程桌面时输入） | 不经过我们，由系统远程桌面自己保护 |
+| 系统账号密码（兜底远程桌面时输入） | mstsc、Mac 屏幕共享时不经过我们，由系统远程桌面自己保护；Win 控制 Mac 用内置 VNC 查看器（D-12）时经过主界面内存：只交给 Apple 远程桌面认证用一次（DH 交换后 AES-128 加密再发），交出后立刻抹掉，不落盘、不写日志，窗口里的密码框连上即清空 |
 
 ### 攻击者画像
 
@@ -581,7 +584,7 @@ flowchart LR
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission、guard、本机通道凭据 | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 单机完成：T-R011-1、T-R012-2、T-C4-1～3 自动验收绿，补出计时单元测试绿，模型检查加锁屏 / 注销和 F5 后全部符合预期；真后台模式冒烟（`tools/dev/banner_restore_smoke.py`）。还差真机：T-R012-1“关不掉”、T-R012-3“不进画面”（Mac 为主）、T-R012-4 锁屏 / UAC、Win 刚登录 3 秒补出（要装成系统服务） |
 | K-06 | 分享与允许：分享页、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
 | K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”随 K-06 的 T-R006-9 验 |
-| K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成（内置 VNC 查看器除外）：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。Win 控制 Mac 目前提示先用别的 VNC 客户端（D-12 内置查看器另做）。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6）、端口扫描（T-R005-4） |
+| K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。K-08b 内置 VNC 查看器（Win 控制 Mac）：真主界面 + 假屏幕共享冒烟 14 步全过，改坏 4 处都抓到。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6，含查看器连真 Mac：ARD 认证、Command 键、Retina 画面）、端口扫描（T-R005-4） |
 | K-09 | 断网自动重连 | 串流窗口、admission 宽限期 | R-018 | T-R018-1～3 | K-04 | 未开始 |
 | K-10 | 掉线和过期提醒 | net、后台模式通知 | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
 | K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing、hostctl、PairingPinBox | R-019 | T-R019-1～2 | K-05 | 未开始 |

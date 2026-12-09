@@ -1,0 +1,9 @@
+K-08b 改坏检查（2026-12-09 18:03）：在内置 VNC 查看器真代码上逐处改坏，重编主界面（tools/build/moonlight.cmd），跑 tools/dev/vnc_smoke.py，确认对应那一步变“不对”；恢复后重编。脚本见会话临时目录 mutate_k08b.py。
+
+变红（抓到了） Ctrl 当成 Control 发（不按用户选的 Ctrl→Command）  ← Ctrl+C → Command + c
+变红（抓到了） 认证失败当成连不上  ← 窗口写“账号或密码不对”
+变红（抓到了） 不申请 ZRLE  ← 申请的编码里有 ZRLE
+变红（抓到了） 左右键掩码弄反  ← 点窗口中间 → 左键
+原文件已恢复，重编： BUILD_OK
+
+结果：4/4 抓到。
