@@ -403,12 +403,13 @@ class Live:
             self.capture = display or self.primary_index()
             self.lock.notify_all()
 
-    def stream_ended(self, fp: str):
-        """控制端的串流窗口断开（调画质时 moonlight 先断开再按新画质开流），推流进程回报 StreamEnded。"""
+    def stream_ended(self, fp: str, graceful: bool = True):
+        """控制端的串流窗口断开（调画质时 moonlight 先断开再按新画质开流），推流进程回报 StreamEnded。
+        graceful 为假：断网，推流进程收不到客户端的包、自己判定断开（R-018）。"""
         with self.lock:
             self.streaming.pop(fp, None)
             self.stream_info.pop(fp, None)
-        self.proxy.call(self.hostctl, HOST + "StreamEnded", {"client_cert_sha256": fp, "graceful": True})
+        self.proxy.call(self.hostctl, HOST + "StreamEnded", {"client_cert_sha256": fp, "graceful": graceful})
 
     def streams(self) -> list[str]:
         with self.lock:

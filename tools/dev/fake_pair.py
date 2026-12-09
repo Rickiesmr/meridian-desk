@@ -17,6 +17,8 @@
   工作室 iMac 打开内置 VNC 查看器（主界面要再设 ONEDESK_VNC_ADDR=127.0.0.1:5901，K-08b），另外两台说明为什么不能连。控制端自己的本机设置里能拨「兜底远程桌面」看开启前的确认。
 运行中输入 `crash`：MacBook Pro 的推流进程连着 3 次拉起后马上退出，列表上它变成“推流服务异常”，
   在检查器里点“远程重启服务”恢复（K-07，R-009）。组网服务守护的是测试构建的占位进程（fakehost），不是真推流。
+断网重连（K-09，R-018）：连上后输入 `drop 书房电脑`（或 MacBook Pro）断网，主界面盖上“正在重连”；`restore 书房电脑`
+  恢复，工具条下方提示“已恢复画面”。`advance 61` 把假时钟拨过 60 秒，看“会话已断开”（假组网的时钟不自己走）。
 
 假组网里没有真的推流进程：放行之后的握手会失败（“连不上那台电脑的推流服务”），出画面要真机（K-01 evidence.md）；
 本脚本替推流进程订阅 hostctl 指令、收到踢人就回报 Kicked（同验收驱动），被控端的提示条才会按 F1 收起。
@@ -188,7 +190,8 @@ def main() -> int:
             print(f"工作室 iMac 的假屏幕共享：ONEDESK_VNC_ADDR=127.0.0.1:5901，账号 {VNC_USER}，密码 {VNC_PASSWORD}", flush=True)
         if args.crash:
             crash_host(net, mac_dir)
-        print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，crash，quit 结束", flush=True)
+        print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，crash，"
+              "drop / restore 电脑名、advance 秒数（断网重连），quit 结束", flush=True)
         for line in sys.stdin:
             cmd = line.split()
             if cmd[:1] == ["quit"]:
@@ -202,11 +205,26 @@ def main() -> int:
                 if node:
                     net.update(lambda: setattr(node, "direct_blocked", cmd[0] == "block"))
                     print(f"{cmd[1]} 直连{'被挡' if cmd[0] == 'block' else '放开'}，去检查器点“重新检测”", flush=True)
+            elif len(cmd) >= 2 and cmd[0] in ("drop", "restore"):
+                name = " ".join(cmd[1:])
+                node = next((n for n in net.nodes.values() if n.name == name), None)
+                if node is None:
+                    print(f"没有叫 {name} 的电脑", flush=True)
+                elif cmd[0] == "drop":
+                    net.cut(node)
+                    print(f"{name} 断网了：连接全断，别人连不上它", flush=True)
+                else:
+                    net.update(lambda: (setattr(node, "online", True), setattr(node, "down", False)))
+                    print(f"{name} 恢复上网", flush=True)
+            elif len(cmd) == 2 and cmd[0] == "advance" and cmd[1].isdigit():
+                net.advance(int(cmd[1]))
+                print(f"假时钟往前拨了 {cmd[1]} 秒", flush=True)
             elif cmd == ["crash"]:
                 crash_host(net, mac_dir)
                 print("MacBook Pro 的推流进程连着失败 3 次，去检查器点“远程重启服务”", flush=True)
             elif cmd:
-                print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、quit", flush=True)
+                print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、drop / restore 电脑名、"
+                      "advance 秒数、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑

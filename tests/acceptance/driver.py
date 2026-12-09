@@ -182,6 +182,8 @@ class Attempt:
     _host: object = None
     _launch: object = None     # 驱动用：按给定画质开一次流（放行码可为空），返回放没放行
     _by_me: bool = False       # 驱动用：是控制端自己点了断开
+    _give_up_at: float = 0.0   # 驱动用：正在重连时组网服务说的放弃时刻（假时钟秒数）
+    _stream_down: bool = False  # 驱动用：串流窗口的画面断了（断网时），等组网服务说对方又连得上就重开流
 
 
 @dataclass
@@ -604,6 +606,7 @@ class Fleet:
         self._advanced.append((time.monotonic(), seconds))
         self._net.advance(seconds)
         self._settle()
+        self._await_reconnects()
 
     def idle(self, computer: Computer, hours: float, on_power: bool = True):
         """让电脑空闲（无人操作）若干小时；驱动要核对系统的防睡眠声明（Win powercfg /requests、Mac pmset -g assertions）。
@@ -623,11 +626,42 @@ class Fleet:
         self._settle()
 
     def change_network(self, computer: Computer, outage_seconds: float = 5):
-        """模拟换网络（Wi-Fi 切手机热点或 IP 变化）：断网 outage_seconds 秒后以新 IP 恢复。"""
-        return pending("模拟切换网络")
+        """模拟换网络（Wi-Fi 切手机热点或 IP 变化）：断网 outage_seconds 秒后以新 IP 恢复。
+        组网地址（100.x）不随底下的网络变，所以恢复后还是原来的组网地址（design.md「断网重连」）。"""
+        if DRY_RUN or computer.live is None:
+            return pending("模拟切换网络")
+        self._drop(computer)
+        self._net.restore_after(computer.live.node, outage_seconds)
 
     def go_offline(self, computer: Computer):
-        return pending("让电脑离线")
+        """电脑断网且不再回来（合上盖子、拔网线）。"""
+        if DRY_RUN or computer.live is None:
+            return pending("让电脑离线")
+        self._drop(computer)
+
+    def _sessions(self):
+        """所有电脑上还活着的会话的连接尝试（控制端看到的那一份）。"""
+        return [a for c in self.computers if c.live for a in c.live.attempts if a.session and a.connected]
+
+    def _drop(self, computer: Computer):
+        """断网的那一刻：经过它的连接全断；它参与的会话，两头的推流都发现断流——被控端推流进程回报 StreamEnded（不是主动断开），
+        控制端串流窗口回报画面断了（ipc.ReportStream）。等控制端组网服务说“正在重连”再返回。"""
+        hit = [a for a in self._sessions() if computer.live in (a._mine, a._host)]
+        self._net.cut(computer.live.node)
+        for a in hit:
+            a._stream_down = True
+            a._host.stream_ended(a._mine.cert_fp, graceful=False)
+            a._mine.proxy.call(a._mine.ipc, live.IPC + "ReportStream", {"request_id": a._rid, "playing": False})
+        assert live.poll(lambda: all(a._state == "正在重连" for a in hit), 10), "断网后控制端没进“正在重连”"
+        self._settle()
+
+    def _await_reconnects(self):
+        """推进时钟后：正在重连的会话，过了放弃时刻的等它“已断开”，两头都回到网上的等它“已连接”（中间经过
+        组网服务重拨、接回、串流窗口重开流好几跳，都是异步的）。其余的不等：用例接着读到的就是“正在重连”。"""
+        for a in [a for a in self._sessions() if a._state == "正在重连"]:
+            # 两头都回到网上：接回（“已连接”），或者接回时才知道被控端已经结束了会话（“已断开：原因”）
+            if self._net.now >= a._give_up_at or (not a._mine.node.down and not a._host.node.down):
+                assert live.poll(lambda: a._state != "正在重连", 10), "过了重连期限或网络恢复后还在“正在重连”"
 
     def set_key_expiry(self, computer: Computer, days: int):
         return pending("设置组网登录剩余有效期")
@@ -751,6 +785,14 @@ def _connect(me: Computer, target: Computer) -> Attempt:
             why = live.STREAM_TEXT["ended_by_me"] if a._by_me else live.code_text(m["ended"].get("code") or "ENDED_BY_HOST")
             a.connected, a._state = False, "已断开：" + why
             decided.set()
+        elif "reconnecting" in m:
+            r = m["reconnecting"]
+            a._state = "正在重连"
+            a._give_up_at = me.fleet._net.now + r.get("seconds_left", 0)
+            if r.get("peer_reachable") and a._stream_down:
+                threading.Thread(target=relaunch, daemon=True).start()
+        elif "resumed" in m:
+            a._state = "已连接"
         elif m.get("clipboard"):  # 发起这次会话的主界面把对方复制的文字写进本机剪贴板（D-13）
             with mine.lock:
                 mine.clip = m["clipboard"].get("text", "")
@@ -775,6 +817,12 @@ def _connect(me: Computer, target: Computer) -> Attempt:
             a.seconds_to_first_frame = time.monotonic() - t0 + me.fleet._elapsed(t0)
             a.session = Session(a)
         decided.set()
+
+    def relaunch():
+        """串流窗口重开流（主界面 SessionModel 收到“对方又连得上”时做的事）：不带放行码，开成了就回报有画面。"""
+        if open_stream(live.moonlight_defaults(), None):
+            a._stream_down = False
+            mine.proxy.call(mine.ipc, live.IPC + "ReportStream", {"request_id": a._rid, "playing": True})
 
     a._launch = open_stream
     a._relaunch = lambda: open_stream(live.moonlight_defaults(), None)

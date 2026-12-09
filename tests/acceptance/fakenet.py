@@ -55,6 +55,7 @@ class Node:
     edition: str = "pro"        # Windows 的版本：pro / home（R-010 矩阵），Mac 不看
     firewall: dict = field(default_factory=dict)  # 组网服务回报的入站规则（它自己回报，驱动不设）
     asleep: bool = False
+    down: bool = False          # 断网中（Fleet.change_network、go_offline）：它连不出去，别人也连不上它
 
     def user_id(self) -> str:
         return "u-" + self.owner
@@ -73,6 +74,8 @@ class FakeNet:
         self.acks: dict[str, int] = {}
         self.links: dict[tuple[str, str], bool] = {}  # （看的电脑, 被看的电脑）→ 看到的是不是直连
         self.jitter = False  # 为真时 ping 的延迟带随机起伏（只给 tools/dev/fake_pair.py 看曲线用）
+        self.conns: list[tuple[str, str, socket.socket, socket.socket]] = []  # （拨号方令牌，目标令牌，两头的套接字）
+        self.later: list[tuple[float, object]] = []  # （假时钟时刻，到点在锁里执行的函数）：断网多久后恢复
         self.auto_login: float | None = None  # 有值时调 /login 后这么多秒自动完成登录（验收测试不用，由驱动完成）
         self._http = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
         self._router = _Router(("127.0.0.1", 0), _RouterHandler)
@@ -105,9 +108,35 @@ class FakeNet:
             self._bump()
 
     def advance(self, seconds: float):
+        """推进时钟。途中到点的事（断网恢复）按先后执行，每件事都以它那一刻的时间发一版状态。"""
         with self._cond:
-            self.now += seconds
+            end = self.now + seconds
+            for at, fn in sorted((x for x in self.later if x[0] <= end), key=lambda x: x[0]):
+                self.later.remove((at, fn))
+                self.now = max(self.now, at)
+                fn()
+                self._bump()
+            self.now = end
             self._bump()
+
+    def cut(self, n: Node):
+        """断网：这台电脑下线，经过它的连接全部剪断（两头都会读到连接被关），之后谁也连不上它、它也连不出去。"""
+        with self._cond:
+            n.online, n.down = False, True
+            mine = [c for c in self.conns if n.token in (c[0], c[1])]
+            self.conns = [c for c in self.conns if c not in mine]
+            self._bump()
+        for _, _, a, b in mine:
+            for s in (a, b):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def restore_after(self, n: Node, seconds: float):
+        """假时钟再走 seconds 秒时这台电脑重新上线（组网地址不变：换 Wi-Fi、热点只换底下的物理地址）。"""
+        with self._cond:
+            self.later.append((self.now + seconds, lambda: (setattr(n, "online", True), setattr(n, "down", False))))
 
     def idle(self, n: Node, seconds: float, on_power: bool):
         """这台电脑没人操作 seconds 秒：先切电源（等所有电脑应用完，防睡眠声明跟上），
@@ -284,7 +313,7 @@ class _RouterHandler(socketserver.StreamRequestHandler):
         _, token, addr, port = parts
         with net._cond:
             src, dst = net.nodes.get(token), net.by_addr(addr)
-            ok = src is not None and dst is not None and dst.online and net.visible(src, dst)
+            ok = src is not None and dst is not None and not src.down and dst.online and net.visible(src, dst)
             local = dst.listen.get(int(port)) if ok else None
         if local is None:
             self.wfile.write(b"ERR unreachable\n")
@@ -295,6 +324,9 @@ class _RouterHandler(socketserver.StreamRequestHandler):
             self.wfile.write(b"ERR refused\n")
             return
         out.settimeout(None)
+        with net._cond:
+            entry = (src.token, dst.token, self.connection, out)
+            net.conns.append(entry)
         try:
             out.sendall(f"FROM {src.addr}\n".encode())
             self.wfile.write(b"OK\n")
@@ -304,6 +336,9 @@ class _RouterHandler(socketserver.StreamRequestHandler):
             out.close()
             return
         _splice(self.connection, out, self.rfile)
+        with net._cond:
+            if entry in net.conns:
+                net.conns.remove(entry)
 
 
 def _splice(a: socket.socket, b: socket.socket, a_reader):
