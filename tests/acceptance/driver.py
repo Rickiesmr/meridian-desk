@@ -354,11 +354,37 @@ class Computer:
 
     def enable_fallback(self, on: bool = True) -> str:
         """切换兜底远程桌面，返回开启前弹出的确认提示文字（关闭时为空）。"""
-        return pending("切换兜底远程桌面")
+        if self.live is None:
+            return pending("切换兜底远程桌面")
+        lv = self.live
+        s = lv.proxy.call(lv.ipc, live.IPC + "GetSettings")
+        s["fallback_desktop"] = on
+        r = lv.proxy.call(lv.ipc, live.IPC + "UpdateSettings", s)  # 返回前组网服务已按新设置落实了防火墙（/firewall）
+        assert not r.get("code"), f"UpdateSettings 回了 {r}"
+        if not on:
+            return ""
+        return live.INSPECTOR_TEXT["fallback_confirm_mac" if self.os == "mac" else "fallback_confirm_win"]
 
     def fallback_connect(self, target: "Computer") -> str:
-        """点“用兜底远程桌面连接”，返回界面文字：“已连上” / “无权操作” / 不支持或未开启的原因（含下载链接时一并返回）。"""
-        return pending("兜底远程桌面连接")
+        """点“用兜底远程桌面连接”，返回界面文字：“已连上” / “无权操作” / 不支持或未开启的原因（含下载链接时一并返回）。
+        能连时主界面调起系统远程桌面、屏幕共享或内置查看器连对方组网地址；那些程序不是我们的，
+        驱动按对方组网服务回报的防火墙规则判断这一连通不通（本机组网地址能到对方的 3389 / 5900），通了就是“已连上”。"""
+        if self.live is None or target.live is None:
+            return pending("兜底远程桌面连接")
+        # 用户是在设备列表里点开对方再点按钮的：先等列表里有对方（握手是异步的，刚加进组网就点会碰上 UNAVAILABLE）。
+        self.live.settled_devices()
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "FallbackPlan", {"id": target.live.install_id})
+        kind = r.get("kind", "")
+        if r.get("code"):
+            return live.code_text(r["code"])
+        if kind in ("off", "unsupported"):
+            return live.code_text("FALLBACK_" + kind.upper())
+        if kind == "need_windows_app":
+            return live.INSPECTOR_TEXT["fallback_need_windows_app"].replace("{}", r.get("install_url", ""))
+        assert kind in ("mac_screen_sharing", "builtin_vnc", "mstsc"), f"FallbackPlan 回了 {r}"
+        port = 5900 if target.os == "mac" else 3389
+        ok = r.get("address") == target.live.node.addr and self.fleet._net.reachable(target.live.node, port, self.live.node.addr)
+        return "已连上" if ok else "连不上"
 
     # 分享（R-006）
     def share_to(self, person: str):
@@ -419,11 +445,12 @@ class Fleet:
         """加一台电脑。owner 是组网账号；edition 只对 Windows 有意义（pro / home）；
         extra_node：这台电脑同时装了官方 Tailscale 客户端，在组网里多出一个节点（R-004 补充说明）。"""
         # 还没接的特性（家庭版、多显示器）照旧待实现，不悄悄当成默认值
-        if DRY_RUN or (edition, displays) != ("pro", 1):
+        if DRY_RUN or displays != 1:
             return pending("在假组网里加一台电脑")
         self._ensure_net()
         c = Computer(self, name, owner, os, ready=ready, filevault=filevault)
-        c.live = live.Live(self._net, self._proxy, name, owner, os, ready, protocol=protocol, filevault=filevault)
+        c.live = live.Live(self._net, self._proxy, name, owner, os, ready, protocol=protocol, filevault=filevault,
+                           edition=edition)
         if extra_node:  # 官方客户端的节点：同名、同账号、在线，但上面没有一体远控，设备间协议端口没人听
             self._net.add(name, owner, os, online=True)
         self.computers.append(c)
@@ -509,8 +536,13 @@ class Fleet:
         return pending("发布一个新版本")
 
     def reachable_from(self, computer: Computer, service: str, where: str) -> bool:
-        """从非组网地址能否连上这台电脑的某个服务。service：“推流”“设备间协议”“兜底远程桌面”；where：“局域网”“公网”。"""
-        return pending("从非组网地址探测服务端口")
+        """从非组网地址能否连上这台电脑的某个服务。service：“推流”“设备间协议”“兜底远程桌面”；where：“局域网”“公网”。
+        按这台电脑的组网服务回报的防火墙规则判断（真机端口扫描是 T-R005-4）。推流看 Sunshine 的 HTTP 端口 47989。"""
+        if computer.live is None:
+            return pending("从非组网地址探测服务端口")
+        src = {"局域网": "192.168.1.23", "公网": "203.0.113.7"}[where]
+        port = {"推流": 47989, "设备间协议": 47910, "兜底远程桌面": 5900 if computer.os == "mac" else 3389}[service]
+        return self._net.reachable(computer.live.node, port, src)
 
     def installer_size_mb(self, os: str) -> float:
         """打好的安装包体积（R-001：Win、Mac 各不超过 200 MB）。"""

@@ -8,11 +8,13 @@
 只模拟用例用到的事：账号（每人一个）、电脑 / iPhone / 没装本软件的设备、分享（分享并接受后被分享人能看到那台电脑）、
 在线离线、登录、时钟，以及每台电脑的操作系统状态（控制台有没有人登录、FileVault、电源）和睡眠：
 组网服务回报防睡眠声明（/awake），空闲超过系统睡眠时间又没有声明的电脑会睡着、离线（R-016）；
+防火墙（R-005、R-010）：组网服务把它要系统落实的入站规则回报上来（/firewall），reachable 按规则判断某个地址能不能连到某个端口；
 直连 / 中继（R-008）：每台电脑看另一台的连接方式第一次看到时定下，之后只在它“重新检测”（/ping）时按此刻有没有被挡更新，
 和 tailscaled 一样旧路径不会自己马上变。过期时间等用到时再加。
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import secrets
 import socket
@@ -48,10 +50,16 @@ class Node:
     filevault: bool = False
     on_power: bool = True
     awake: bool = False         # 组网服务有没有声明防睡眠（它自己回报，驱动不设）
+    edition: str = "pro"        # Windows 的版本：pro / home（R-010 矩阵），Mac 不看
+    firewall: dict = field(default_factory=dict)  # 组网服务回报的入站规则（它自己回报，驱动不设）
     asleep: bool = False
 
     def user_id(self) -> str:
         return "u-" + self.owner
+
+    def edition_id(self) -> str:
+        """guard 的系统版本类别：mac / win_pro / win_home。"""
+        return "mac" if self.os == "mac" else "win_" + self.edition
 
 
 class FakeNet:
@@ -144,10 +152,25 @@ class FakeNet:
             return {"id": o.id, "name": o.name, "user_id": o.user_id(), "user_name": o.owner, "addr": o.addr,
                     "os": o.os, "online": o.online, "shared": n.owner in o.shared_to, "direct": direct, "relay": RELAY}
         return {"version": self.version, "now": self.now, "logged_in": n.logged_in,
-                "system": {"console_user": n.console_user, "locked": n.locked, "filevault": n.filevault, "on_power": n.on_power},
+                "system": {"console_user": n.console_user, "locked": n.locked, "filevault": n.filevault, "on_power": n.on_power,
+                           "edition": n.edition_id()},
                 "login_name": f"{n.owner}@example.com" if n.logged_in else "",
                 "self": node(n) if n.logged_in else {},
                 "peers": [node(o) for o in self.nodes.values() if self.visible(n, o)]}
+
+    def reachable(self, n: Node, port: int, src: str, proto: str = "TCP") -> bool:
+        """从地址 src 能不能连到 n 的某个端口：按 n 的组网服务回报的规则，有一条放行就能连。
+        兜底端口还要系统远程桌面服务开着（规则在、服务没开也连不上）。没回报过规则的电脑什么都连不上。"""
+        with self._cond:
+            fw = n.firewall
+            for r in fw.get("rules", []):
+                if r["proto"] != proto or port not in r["ports"]:
+                    continue
+                if r["name"] == "onedesk-fallback-tcp" and not fw.get("service"):
+                    continue
+                if any(ipaddress.ip_address(src) in ipaddress.ip_network(f, strict=False) for f in r["from"]):
+                    return True
+            return False
 
     def by_addr(self, addr: str) -> Node | None:
         return next((o for o in self.nodes.values() if o.addr == addr), None)
@@ -203,6 +226,10 @@ def _handler(net: FakeNet):
             if self.path == "/awake":  # 不 bump：只是记下，免得组网服务应用状态时回报又触发下一轮
                 with net._cond:
                     me.awake = bool(body.get("on"))
+                return self._reply(200)
+            if self.path == "/firewall":  # 不 bump，同 /awake
+                with net._cond:
+                    me.firewall = body
                 return self._reply(200)
             if self.path == "/listen":
                 with net._cond:

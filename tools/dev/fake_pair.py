@@ -11,6 +11,9 @@
 --fleet：设备列表的全部样子（K-02）——再加客厅电脑（直连被挡，走中继）、旧电脑（版本过旧）、bob 分享来的爸爸的电脑、
   开了 FileVault 后离线的办公室 iMac，以及不该显示的 iPhone 和 NAS。运行中输入 `block 客厅电脑` / `unblock 客厅电脑`
   挡住或放开直连，再在检查器里点“重新检测”。
+--fallback：兜底远程桌面（K-08，R-010）——再加开了兜底的家里台式机（Win 专业版）和妈妈的笔记本（Win 家庭版），
+  MacBook Pro 没开兜底。在检查器里点“用兜底远程桌面连接”：台式机会真的打开系统的远程桌面连接（连假地址，连不上，关掉即可），
+  另外两台说明为什么不能连。控制端自己的本机设置里能拨「兜底远程桌面」看开启前的确认。
 运行中输入 `crash`：MacBook Pro 的推流进程连着 3 次拉起后马上退出，列表上它变成“推流服务异常”，
   在检查器里点“远程重启服务”恢复（K-07，R-009）。组网服务守护的是测试构建的占位进程（fakehost），不是真推流。
 
@@ -42,13 +45,14 @@ FLEET_TABLE = "1=0.1;2=0.2"
 
 
 def start(net: FakeNet, name: str, os_name: str, ready: bool, owner: str = "alice", protocol: str = "",
-          filevault: bool = False) -> tuple[subprocess.Popen, Path]:
+          filevault: bool = False, edition: str = "pro", fallback: bool = False) -> tuple[subprocess.Popen, Path]:
     """起一台“电脑”，默认组网账号 alice。ready：已登录、允许被控已打开；否则是刚装好的。返回进程和数据目录。
-    protocol 不为空时假装说这个设备间协议版本（--fleet 的“版本过旧”，版本表 FLEET_TABLE）。"""
+    protocol 不为空时假装说这个设备间协议版本（--fleet 的“版本过旧”，版本表 FLEET_TABLE）。
+    edition：Windows 的 pro / home；fallback：兜底远程桌面开着（--fallback）。"""
     node = net.add(name, owner, os_name, logged_in=ready)
-    node.filevault = filevault
+    node.filevault, node.edition = filevault, edition
     d = Path(tempfile.mkdtemp(prefix="onedesk-dev-"))
-    (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready}))
+    (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready, "fallback_desktop": fallback}))
     env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
                ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name)
     if protocol:
@@ -131,6 +135,7 @@ def main() -> int:
     ap.add_argument("--mac-perms", choices=("none", "all"), default="all", help="Mac 推流进程回报的权限")
     ap.add_argument("--crash", action="store_true", help="起好后马上执行一次 crash（在后台跑、没法输入时用）")
     ap.add_argument("--fleet", action="store_true", help="设备列表的全部样子：中继、版本过旧、分享来的、离线（K-02）")
+    ap.add_argument("--fallback", action="store_true", help="兜底远程桌面：开了兜底的 Win 专业版、Win 家庭版（K-08）")
     args = ap.parse_args()
     build()
     net = FakeNet()
@@ -156,6 +161,11 @@ def main() -> int:
                 report()
         if args.fleet:
             procs += fleet(net)
+        if args.fallback:
+            for name, edition in (("家里台式机", "pro"), ("妈妈的笔记本", "home")):
+                p, d = start(net, name, "win", True, edition=edition, fallback=True)
+                addr(d, p)
+                procs.append(p)
         if args.crash:
             crash_host(net, mac_dir)
         print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，crash，quit 结束", flush=True)

@@ -186,10 +186,10 @@ class Live:
     """一台“电脑”的真实组件：组网服务进程 + 驱动扮演的主界面、后台模式、推流进程。"""
 
     def __init__(self, net: FakeNet, proxy: Proxy, name: str, owner: str, os_name: str, ready: bool,
-                 protocol: str = "1.0", filevault: bool = False):
+                 protocol: str = "1.0", filevault: bool = False, edition: str = "pro"):
         self.net, self.proxy, self.os = net, proxy, os_name
         self.node = net.add(name, owner, os_name, logged_in=ready)
-        self.node.filevault = filevault
+        self.node.filevault, self.node.edition = filevault, edition
         self.install_id = str(uuid.uuid4())
         self.dir = Path(tempfile.mkdtemp(prefix="onedesk-acc-"))
         (self.dir / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready}))
