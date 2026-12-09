@@ -51,7 +51,7 @@ flowchart LR
 | 模块（`src/svc/`） | 职责 | 拥有的数据（只有它能写） |
 |---|---|---|
 | `net/` | 启动内嵌 tailscaled；读组网状态：设备、在线、直连 / 中继、过期时间、WhoIs | 无（组网状态的主人是 tailscaled） |
-| `peer/` | 设备间协议的服务端和客户端；握手、版本兼容；发现哪些节点装了一体远控 | 对端缓存 `peers.json`：每个节点的握手结果、上次在线时间（重启后列表仍能显示离线的电脑） |
+| `peer/` | 设备间协议的服务端和客户端；握手、版本兼容；发现哪些节点装了一体远控（代码在 `node/peer.go`） | 对端缓存 `peers.json`：每个节点的握手结果、上次在线时间（重启后列表仍能显示离线的电脑；读写在 `peercache/`） |
 | `admission/` | 准入状态机：谁能控制、排队、60 秒超时、单会话、收回分享后清理 | 当前会话、请求队列（内存）；`trust.json` 的“总是允许”名单 |
 | `daemon/` | 拉起、监控、重启推流进程（R-009，已有 `policy.go`） | 失败计数（内存，服务重启后清零） |
 | `pairing/` | iPhone 输 PIN 配对；推流服务端证书和私钥 | `trust.json` 的已配对 iPhone；推流服务端身份（DPAPI 机器范围 / System 钥匙串） |
@@ -104,9 +104,10 @@ flowchart TD
 
 | 组件 | 目录 | 关键属性（类型，必填） | 自有状态 | 数据来源 | 事件 |
 |---|---|---|---|---|---|
-| `DeviceRow` | `devices/` | `device: DeviceItem`（必填）、`selected: bool` | 悬停 | `DevicesModel` 的一行 | `selectRequested()` |
-| `DeviceInspector` | `devices/` | `device: DeviceItem`（必填） | 中继原因展开、更多菜单开关 | `DevicesModel.current` | `connectRequested()`、`requestControlRequested()`、`remoteRestartRequested()`、`fallbackRequested()`、`recheckRequested()` |
-| `ConnectionPath` | `devices/` | `kind: enum{direct, relay, none}`、`relayName: string`、`reason: string` | 无（动画） | `DeviceItem.link` | 无 |
+| `DeviceRow` | `devices/` | `name`、`subtitle`（系统，加谁分享的、几天前在线）、`statusText`、`statusKind`、`online`、`canConnect`、`isSelf`、`selected`、`connecting` | 悬停；离线变淡 | `DevicesModel` 的一行 | `selectRequested()`、`connectRequested()`（行上也能直接连） |
+| `DeviceGroupHeader` | `devices/` | `section: string`（mine / shared） | 无 | `ListView.section` | 无 |
+| `DeviceInspector` | `devices/` | `device: var`（`DevicesModel.device(id)` 给的一台，必填）、`rechecking`、`connecting`、`note` | 中继原因展开、更多菜单开关 | `DevicesModel.device()`（随 `revision` 重读） | `connectRequested()`、`recheckRequested()`（K-02）；`requestControlRequested()`、`remoteRestartRequested()`、`fallbackRequested()` 随 K-06、K-07、K-09 加 |
+| `ConnectionPath` | `devices/` | `kind: enum{direct, relay, none}`、`relayName: string`、`idleText: string`（没有连接时写在线上，如“离线”） | 无（动画） | `DeviceItem.link` | 无 |
 | `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: real`、`samples: list<int>` | 数字递增动画 | `DeviceItem.link` | 无 |
 | `RequestWaitCard` | `devices/` | `owner: string`、`secondsLeft: int`、`queuePosition: int`、`outcome: string`（`waiting` 或 `src/protocol/errors.md` 里 RequestControl 会返回的错误码） | 无 | `SessionModel.pending` | `cancelRequested()` |
 | `FallbackDialog` | `devices/` | `result: FallbackResult`（矩阵结果：能连 / 要装 Windows App / 不支持 / 未开启 / 无权操作） | 无 | `ipc.FallbackPlan` 的返回 | `launchRequested()` |
@@ -282,7 +283,7 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 
 ### 关键流程
 
-**发现与设备列表（R-004、R-008、R-013、R-017）**：组网服务从 tailscaled 拿到节点列表，对每个在线节点的 47910 端口发 `Hello`（3 秒超时），成功后订阅对方的 `WatchStatus`：订阅时先推一条，之后对方状态一变就推（关允许被控、被占用、推流异常、等待登录要马上反映到列表，T-R004-2、T-R009-2/5/6、T-R011-2）。回应了的才算“装了一体远控”，iPhone、没装的设备、官方客户端的节点都不会回应，自然不显示；同一个 `install_id` 的多个节点合成一行。离线的节点用 `peers.json` 里上次握手的结果显示“离线”，第二行“N 天前在线”；缓存只补充组网状态里还在的节点。分组：节点的用户编号等于本机的为“我的电脑”（本机那行另标 `is_self`）；节点是别人分享进本组网的（tailcfg 节点的分享标记，实验 E8 确认字段）为“分享给我的”；其余（例如我分享出去后、对方能被我看到的节点）不显示。版本：`Hello` 交换 `protocol_version`，大版本不同时，那台电脑的行显示“版本过旧，需升级到 ≥ x.y”：x.y 由较新的一方查自己的表得到（D-14，表在 `peer.proto` 注释；验收测试的假组网注入自己的表）：较新的是发起方时自己就知道，较新的是应答方时放在 `HelloReply.min_app_version` 里告诉较旧的一方；较旧的一方不查表。如果需要升级的是本机，检查器里写“本机需要升级”，并提示检查更新。直连 / 中继读 tailscaled 的对端状态；“重新检测”触发一次组网 ping（10 秒超时）后重读。离线超过 10 分钟：每台电脑自己从组网状态判断“我的电脑”里谁离线了，只在本人的电脑上弹通知（被分享人看不到主人的其他电脑，自然不会收到）。过期：读 tailscaled 给出的本机节点密钥过期时间，剩 ≤ 14 天时提示。
+**发现与设备列表（R-004、R-008、R-013、R-017）**：组网服务从 tailscaled 拿到节点列表，对每个在线节点的 47910 端口发 `Hello`（3 秒超时），成功后订阅对方的 `WatchStatus`：订阅时先推一条，之后对方状态一变就推（关允许被控、被占用、推流异常、等待登录要马上反映到列表，T-R004-2、T-R009-2/5/6、T-R011-2）。回应了的才算“装了一体远控”，iPhone、没装的设备、官方客户端的节点都不会回应，自然不显示；同一个 `install_id` 的多个节点合成一行（在线的优先，都离线时取上次在线晚的；本机自己的旧节点并进本机那一行）。一遍发现里的握手并行、都结束（含拿到对方第一条状态）才推列表（`Node.Discover`），列表第一次出现一台电脑时开放与否就是对的。离线的节点（以及在线但一体远控没回应的，比如组网服务正在重启）用 `peers.json` 里上次握手的结果显示“离线”，第二行“N 天前在线”，FileVault 记的是对方最近一次推来的状态；缓存只补充组网状态里还在的节点。分组：节点的用户编号等于本机的为“我的电脑”（本机那行另标 `is_self`）；节点是别人分享进本组网的为“分享给我的”（tailscaled 对端状态里用户不是本人、且不是 `ShareeNode`；`ShareeNode` 是反方向——我把本机分享给别人后，对方的节点为了能连进来也出现在我的网络图里，这些不显示；字段在实验 E8 用两个账号确认）。版本：`Hello` 交换 `protocol_version`，大版本不同时，那台电脑的行显示“版本过旧，需升级到 ≥ x.y”：x.y 由较新的一方查自己的表得到（D-14，表在 `peer.proto` 注释；验收测试的假组网注入自己的表）：较新的是发起方时自己就知道，较新的是应答方时放在 `HelloReply.min_app_version` 里告诉较旧的一方；较旧的一方不查表。如果需要升级的是本机，检查器里写“本机需要升级”，并提示检查更新。直连 / 中继读 tailscaled 的对端状态（`CurAddr` 不为空即直连，`Relay` 是中继区域）；“重新检测”（`ipc.Recheck`）对那台电脑每个在线节点发一次 disco ping（10 秒超时），2 分钟内以检测结果为准（tailscaled 的旧直连路径要过一阵才作废），之后回到对端状态。中继时检查器列出原因和处理步骤（`src/protocol/errors.md`「检查器说明」）。版本不兼容的电脑不订阅状态，`ipc.Connect` 对它直接回 `VERSION_TOO_OLD`。离线超过 10 分钟：每台电脑自己从组网状态判断“我的电脑”里谁离线了，只在本人的电脑上弹通知（被分享人看不到主人的其他电脑，自然不会收到）。过期：读 tailscaled 给出的本机节点密钥过期时间，剩 ≤ 14 天时提示。
 
 **请求控制和放行（R-005、R-006、R-012）**：
 
@@ -570,7 +571,7 @@ flowchart LR
 | 编号 | 切片（用户能做成什么） | 涉及的层 | 对应需求 | 要变绿的测试 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
 | K-01 | 曳光弹：同账号的 Win 电脑在列表里看到 Mac 并点连接出画面（不输 PIN），被控端先显示最薄的提示条（后台模式 + `ReportBannerShown`），从第一片起就不存在没有提示条的推流路径 | 组网服务 net/peer/admission/ipc、推流授权挂钩、主界面设备页和串流窗口、后台模式；验收驱动层支架（假组网 `fakenet`、假时钟、`fakehost`、驱动扮演主界面，见「验收驱动层架构」） | R-002、R-004、R-005、R-012 | T-R002-1、T-R005-1 | E5 | 进行中：组网服务测试构建 + 假组网 + 驱动层已打通，T-R002-1、T-R005-1 自动验收绿；发布构建已接内嵌 tailscaled 和本机通道，推流服务端身份和 Sunshine 补丁 host-authorize-hook 已做（单机冒烟通过）；moonlight 补丁 client-skip-pin、ui-home 和主界面设备页、连接流程、后台模式提示条已做，单机假组网走通到放行（evidence.md）；还差 Win 控制 Mac 真机出画面 |
-| K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017、R-011 | T-R004-1～3、T-R008-1～2、T-R017-1～2、T-R011-3（FileVault 重启后显示离线，从 K-03 移来） | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 未开始 |
+| K-02 | 列表全貌：分组、过滤、合并多节点、对端缓存、直连 / 中继和重新检测、离线、版本过旧 | peer、net、DevicesModel、检查器 | R-004、R-008、R-017、R-011 | T-R004-1～3、T-R008-1～2、T-R017-1～2、T-R011-3（FileVault 重启后显示离线，从 K-03 移来） | K-03（T-R004-2 要关允许被控）、E8（“分享给我的”分组字段） | 单机完成：8 条自动验收绿，改坏 4 处都变红；主界面分组、搜索、分段、检查器（连接路径、状态说明、中继步骤、重新检测）。还差：E8 在两个账号上确认分组字段；检查器的渲染图和延迟曲线（设计系统招牌元素）、真机看直连 / 中继 |
 | K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、hostctl、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2、T-R016-1（T-R011-1 随 K-05、T-R011-3 随 K-02） | K-01、E9（T-R003-2“授权后不用手动重启”的真机部分） | 单机完成：自动验收 T-R003-1～3、T-R011-2、T-R016-1 绿；Win、Mac 系统实现和系统服务注册已写（Win 已编译，Mac 交叉编译通过）；首次向导、本机设置、权限清单单机实测（evidence.md）。还差：推流进程（Mac）调用 `ReportPermissions`、真机验 E9 和开机自启 |
 | K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 未开始 |
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission、guard、本机通道凭据 | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 单机完成：T-R011-1、T-R012-2、T-C4-1～3 自动验收绿，补出计时单元测试绿，模型检查加锁屏 / 注销和 F5 后全部符合预期；真后台模式冒烟（`tools/dev/banner_restore_smoke.py`）。还差真机：T-R012-1“关不掉”、T-R012-3“不进画面”（Mac 为主）、T-R012-4 锁屏 / UAC、Win 刚登录 3 秒补出（要装成系统服务） |

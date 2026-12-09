@@ -1,0 +1,5 @@
+变红（抓到了） 本机较新时不查表（对方版本过旧不标）  ← test_T_R017_1_incompatible_shows_upgrade_and_blocks
+变红（抓到了） 不用对端缓存（离线的电脑不显示）  ← test_T_R011_3_filevault_mac_offline_with_hint
+变红（抓到了） 不分“分享给我的”  ← test_T_R004_1_groups_and_filters
+变红（抓到了） 重新检测不真的 ping  ← test_T_R008_2_recheck_updates_within_10s
+原文件已恢复
