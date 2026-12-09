@@ -47,6 +47,8 @@ namespace onedesk::app {
       {"BANNER_FAILED", QT_TRANSLATE_NOOP("codes", "被控端提示条没能显示，为安全起见没有连接")},
       {"HOST_ABNORMAL", QT_TRANSLATE_NOOP("codes", "推流服务异常")},
       {"RECONNECT_TIMEOUT", QT_TRANSLATE_NOOP("codes", "60 秒内没能重新连上")},
+      {"FALLBACK_OFF", QT_TRANSLATE_NOOP("codes", "那台电脑未开启兜底远程桌面：要先在那台电脑的「本机设置」里开启")},
+      {"FALLBACK_UNSUPPORTED", QT_TRANSLATE_NOOP("codes", "不支持：系统没有远程桌面服务")},
       {"PIN_WRONG", QT_TRANSLATE_NOOP("codes", "PIN 不正确")},
       {"ENDED_BY_HOST", QT_TRANSLATE_NOOP("codes", "对方断开了控制")},
       {"SHARE_REVOKED", QT_TRANSLATE_NOOP("codes", "分享已收回")},

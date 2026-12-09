@@ -1,6 +1,7 @@
 // 设备检查器（design.md 3b DeviceInspector；R-004、R-008、R-011、R-017，K-02）：点开列表里的一台电脑，右侧显示
 // 名字和系统、状态、连接路径、状态说明（离线多久、FileVault、要升级），中继时列出处理步骤，下面是“连接”和“重新检测”。
-// 渲染图、延迟曲线、远程重启和兜底随后续切片（K-07、K-09）补。数据都来自 DevicesModel.device()，这里不拼文字。
+// 本人的电脑另有“远程重启服务”（R-009，K-07）和“用兜底远程桌面连接”（R-010，K-08）。渲染图、延迟曲线随 K-09 补。
+// 数据都来自 DevicesModel.device()，这里不拼文字。
 import QtQuick
 import onedesk.theme
 import "../base"
@@ -10,22 +11,22 @@ Rectangle {
 
     /// DevicesModel.device() 给的一台设备；空表时不显示内容
     property var device: ({})
-    /// 正在重新检测这台
-    property bool rechecking: false
+    /// 对这台正在进行的操作：recheck / restart / fallback（那个按钮转圈），没有时为空
+    property string acting
     /// 正在连这台
     property bool connecting: false
-    /// 按钮下面的一句提示（重新检测、远程重启的结果），没有时为空
+    /// 按钮下面的一句提示（重新检测、远程重启、兜底远程桌面的结果），没有时为空
     property string note
     /// note 是不是出错（红字）；否则是普通说明（“已重启”）
     property bool noteError: true
-    /// 正在远程重启这台
-    property bool restarting: false
     /// 点了“连接”
     signal connectRequested()
     /// 点了“重新检测”
     signal recheckRequested()
     /// 点了“远程重启服务”（R-009）
     signal restartRequested()
+    /// 点了“用兜底远程桌面连接”（R-010）
+    signal fallbackRequested()
 
     readonly property bool has: device && device.id !== undefined
 
@@ -116,18 +117,27 @@ Rectangle {
                 OdButton {
                     text: qsTr("重新检测")
                     enabled: root.has && root.device.online
-                    loading: root.rechecking
+                    loading: root.acting === "recheck"
                     onClicked: root.recheckRequested()
                 }
             }
 
-            // 只重启那台电脑的推流进程，不重启系统服务和电脑（spec.md R-009 补充说明）；推流服务异常时最需要它
-            OdButton {
+            // 只有本人的电脑有这两个（R-006 第 6 条）。远程重启只重启那台电脑的推流进程，不重启系统服务和电脑
+            // （spec.md R-009 补充说明），推流服务异常时最需要它；推流整个用不了时再用兜底远程桌面（D-04）
+            Row {
                 visible: root.has && root.device.canRestart
-                text: qsTr("远程重启服务")
-                kind: root.has && root.device.hostAbnormal ? "primary" : "normal"
-                loading: root.restarting
-                onClicked: root.restartRequested()
+                spacing: Theme.space3
+                OdButton {
+                    text: qsTr("远程重启服务")
+                    kind: root.has && root.device.hostAbnormal ? "primary" : "normal"
+                    loading: root.acting === "restart"
+                    onClicked: root.restartRequested()
+                }
+                OdButton {
+                    text: qsTr("用兜底远程桌面连接")
+                    loading: root.acting === "fallback"
+                    onClicked: root.fallbackRequested()
+                }
             }
 
             Text {

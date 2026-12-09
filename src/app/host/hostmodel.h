@@ -21,6 +21,12 @@ namespace onedesk::app {
     Q_PROPERTY(bool allowControl READ allowControl NOTIFY changed)
     /// 「接着电源时不睡眠」
     Q_PROPERTY(bool noSleepOnPower READ noSleepOnPower NOTIFY changed)
+    /// 「兜底远程桌面」（R-010）
+    Q_PROPERTY(bool fallbackDesktop READ fallbackDesktop NOTIFY changed)
+    /// 本机能不能开兜底（Win 家庭版没有远程桌面服务）
+    Q_PROPERTY(bool fallbackSupported READ fallbackSupported NOTIFY changed)
+    /// 打开兜底前要用户确认的一句话（R-010 安全基线：要有系统账号密码；Mac 还要打开屏幕共享）
+    Q_PROPERTY(QString fallbackConfirmText READ fallbackConfirmText CONSTANT)
     /// 权限清单：每项 {name, granted}；name 就是界面上的字（屏幕录制 / 辅助功能 / 防火墙）
     Q_PROPERTY(QVariantList permissions READ permissions NOTIFY changed)
     /// 清单里每项都已授权
@@ -37,6 +43,10 @@ namespace onedesk::app {
     bool loaded() const { return m_loaded; }
     bool allowControl() const { return m_settings.allowControl(); }
     bool noSleepOnPower() const { return m_settings.noSleepOnPower(); }
+    bool fallbackDesktop() const { return m_settings.fallbackDesktop(); }
+    bool fallbackSupported() const { return m_settings.fallbackSupported(); }
+    /// 打开兜底前的确认文字（按平台，见 hostmodel.cpp）
+    QString fallbackConfirmText() const;
     /// 权限清单，给 PermissionList 用：[{name, granted}]
     QVariantList permissions() const;
     /// 清单里每项都已授权（清单为空也算）
@@ -50,6 +60,8 @@ namespace onedesk::app {
     Q_INVOKABLE void setAllowControl(bool on);
     /// 拨「接着电源时不睡眠」
     Q_INVOKABLE void setNoSleepOnPower(bool on);
+    /// 拨「兜底远程桌面」：打开前页面先给 fallbackConfirmText 让用户确认；组网服务随即开系统远程桌面、改防火墙
+    Q_INVOKABLE void setFallbackDesktop(bool on);
     /// 点某项权限的“去授权”：Mac 打开系统设置对应的隐私页；Win 防火墙让组网服务重建规则
     Q_INVOKABLE void grant(const QString &name);
     /// 重读设置

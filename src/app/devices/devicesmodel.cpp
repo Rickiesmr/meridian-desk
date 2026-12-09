@@ -3,7 +3,10 @@
 #include "devicesmodel.h"
 
 #include <QCoreApplication>
+#include <QDesktopServices>
+#include <QProcess>
 #include <QTimer>
+#include <QUrl>
 
 namespace onedesk::app {
 
@@ -198,46 +201,107 @@ namespace onedesk::app {
     return row >= 0 && row < m_devices.size() ? m_devices.at(row).id_proto() : QString();
   }
 
+  bool DevicesModel::begin(const QString &id, const QString &what) {
+    if (!m_acting.isEmpty()) {
+      return false;
+    }
+    m_acting = id;
+    m_actingWhat = what;
+    emit actingChanged();
+    return true;
+  }
+
+  void DevicesModel::finish(bool ok, const QString &message) {
+    m_acting.clear();
+    m_actingWhat.clear();
+    emit actingChanged();
+    emit actionFinished(ok, message);
+  }
+
   void DevicesModel::remoteRestart(const QString &id) {
-    if (!m_restarting.isEmpty()) {
+    if (!begin(id, "restart")) {
       return;
     }
-    m_restarting = id;
-    emit restartingChanged();
     pb::DeviceRef ref;
     ref.setId_proto(id);
     whenDone(ipc().RemoteRestart(ref), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
-      m_restarting.clear();
-      emit restartingChanged();
       auto r = reply->read<pb::Result>();
       if (!status.isOk() || !r) {
-        emit restartFinished(false, codeText("UNAVAILABLE"));
+        finish(false, codeText("UNAVAILABLE"));
       } else if (!r->code().isEmpty()) {
-        emit restartFinished(false, codeText(r->code(), r->detail()));
+        finish(false, codeText(r->code(), r->detail()));
       } else {
-        emit restartFinished(true, tr("已重启"));
+        finish(true, tr("已重启"));
       }
     });
   }
 
   void DevicesModel::recheck(const QString &id) {
-    if (!m_rechecking.isEmpty()) {
-      return;  // 一次只测一台：组网服务那边每次最多等 10 秒
+    if (!begin(id, "recheck")) {
+      return;
     }
-    m_rechecking = id;
-    emit recheckingChanged();
     pb::DeviceRef ref;
     ref.setId_proto(id);
     whenDone(ipc().Recheck(ref), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
-      m_rechecking.clear();
-      emit recheckingChanged();
       auto r = reply->read<pb::Result>();
       if (!status.isOk() || !r) {
-        emit recheckFailed(codeText("UNAVAILABLE"));
+        finish(false, codeText("UNAVAILABLE"));
       } else if (!r->code().isEmpty()) {
-        emit recheckFailed(codeText(r->code(), r->detail()));
+        finish(false, codeText(r->code(), r->detail()));
+      } else {
+        finish(true, {});  // 新的连接方式随设备列表推回来，不另写一句
       }
     });
+  }
+
+  void DevicesModel::fallbackConnect(const QString &id) {
+    if (!begin(id, "fallback")) {
+      return;
+    }
+    pb::DeviceRef ref;
+    ref.setId_proto(id);
+    whenDone(ipc().FallbackPlan(ref), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = reply->read<pb::FallbackPlanReply>();
+      if (!status.isOk() || !r) {
+        finish(false, codeText("UNAVAILABLE"));
+      } else if (!r->code().isEmpty()) {
+        finish(false, codeText(r->code()));
+      } else {
+        bool ok = false;
+        const QString message = openFallback(*r, ok);
+        finish(ok, message);
+      }
+    });
+  }
+
+  // 文字和 src/protocol/errors.md「检查器说明」表的 fallback_* 几行对应；改文字先改那张表
+  QString DevicesModel::openFallback(const pb::FallbackPlanReply &plan, bool &ok) {
+    const QString kind = plan.kind();
+    const QString addr = plan.address();
+    const QString opened = tr("已打开远程桌面：登录时输入那台电脑的系统账号密码");
+    ok = true;
+    if (kind == "mstsc") {
+      // 系统自带的“远程桌面连接”；/v 指定组网地址，用户名密码在它自己的窗口里输，不经过我们（design.md 安全）
+      if (QProcess::startDetached("mstsc", {"/v:" + addr})) {
+        return opened;
+      }
+    } else if (kind == "mac_screen_sharing") {
+      // vnc:// 链接由系统的“屏幕共享”打开，用 Mac 账号登录
+      if (QDesktopServices::openUrl(QUrl("vnc://" + addr))) {
+        return opened;
+      }
+    } else if (kind == "need_windows_app") {
+      QDesktopServices::openUrl(QUrl(plan.installUrl()));  // 顺手打开 App Store 页面
+      return tr("要先在这台 Mac 上装微软 Windows App，装好后再点一次：%1").arg(plan.installUrl());
+    } else if (kind == "builtin_vnc") {
+      // 内置查看器（D-12）还没做，先说清楚怎么用别的 VNC 客户端连
+      return tr("内置查看器还没做好：先用支持 Mac 登录的 VNC 客户端连 %1:5900，输入那台 Mac 的账号密码").arg(addr);
+    } else if (kind == "off" || kind == "unsupported") {
+      ok = false;
+      return codeText(kind == "off" ? "FALLBACK_OFF" : "FALLBACK_UNSUPPORTED");
+    }
+    ok = false;
+    return tr("没能打开远程桌面程序");
   }
 
   QString deviceStatusText(const pb::Device &d) {

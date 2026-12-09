@@ -103,6 +103,23 @@ namespace onedesk::app {
     update(next);
   }
 
+  void HostModel::setFallbackDesktop(bool on) {
+    pb::Settings next = m_settings;
+    next.setFallbackDesktop(on);
+    update(next);
+  }
+
+  // 文字和 src/protocol/errors.md「检查器说明」的 fallback_confirm_win / fallback_confirm_mac 对应；改文字先改那张表
+  QString HostModel::fallbackConfirmText() const {
+#ifdef Q_OS_MACOS
+    return tr("开启后，你自己的其他电脑能用屏幕共享连到这台电脑，连的时候要输入这台电脑的系统账号密码。分享给别人的不能用。"
+              "还要在“系统设置 → 通用 → 共享”里打开“屏幕共享”");
+#else
+    return tr("开启后，你自己的其他电脑能用系统远程桌面连到这台电脑，连的时候要输入这台电脑的系统账号密码，账号没设密码就连不上。"
+              "分享给别人的不能用");
+#endif
+  }
+
   void HostModel::grant(const QString &name) {
     QUrl pane = macPrivacyPane(name);
     if (!pane.isEmpty()) {

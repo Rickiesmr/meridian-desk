@@ -21,5 +21,6 @@
         <file>host/PermissionList.qml</file>
         <file>wizard/WizardSteps.qml</file>
         <file>host/AllowControlCard.qml</file>
+        <file>host/SettingRow.qml</file>
     </qresource>
 </RCC>

@@ -1,6 +1,7 @@
-// 本机设置页（design.md 3b HostSettingsPage；R-003 允许被控与权限引导、R-016 防睡眠）。从设备页右上角“本机设置”进来。
+// 本机设置页（design.md 3b HostSettingsPage；R-003 允许被控与权限引导、R-016 防睡眠、R-010 兜底远程桌面）。从设备页右上角“本机设置”进来。
 // 文案照原型「本机设置」：状态写“可被控 / 缺少权限 / 关着”，缺权限时告诉用户授权后自动生效、不用重启软件。
-// 画质默认值、兜底远程桌面、iPhone 配对、关于和更新随 K-04、K-08、K-11、K-12 加进来。
+// 兜底远程桌面打开前先在下面展开确认（要有系统账号密码，R-010 安全基线），点“确认开启”才真的打开。
+// 画质默认值、iPhone 配对、关于和更新随 K-04、K-11、K-12 加进来。
 import QtQuick
 import QtQuick.Controls
 import onedesk.theme
@@ -121,6 +122,50 @@ Item {
                 font.pixelSize: Theme.fontFootnote
             }
 
+            Rectangle {
+                width: parent.width
+                height: fallbackGroup.implicitHeight + Theme.space4 * 2
+                radius: Theme.radiusGroup
+                color: Theme.card
+                border.width: 1
+                border.color: Theme.hairline
+
+                Column {
+                    id: fallbackGroup
+                    anchors.fill: parent
+                    anchors.margins: Theme.space4
+                    spacing: Theme.space3
+
+                    SettingRow {
+                        width: parent.width
+                        title: qsTr("兜底远程桌面")
+                        detail: !host.fallbackSupported ? qsTr("不支持：系统没有远程桌面服务")
+                              : qsTr("推流用不了时，你自己的其他电脑还能用系统远程桌面连进来。只放行你自己的电脑，分享来的人连不了。")
+                        detailColor: host.fallbackSupported ? Theme.text2 : Theme.orange
+                        checked: host.fallbackDesktop || confirm.visible
+                        enabled: host.loaded && host.fallbackSupported
+                        onToggled: (on) => {
+                            confirm.visible = on && !host.fallbackDesktop
+                            if (!on)
+                                host.setFallbackDesktop(false)
+                        }
+                    }
+
+                    OdCallout {
+                        id: confirm
+                        visible: false
+                        tone: Theme.orange
+                        title: qsTr("确认开启兜底远程桌面")
+                        body: host.fallbackConfirmText
+                        linkText: qsTr("确认开启")
+                        onLinkActivated: {
+                            confirm.visible = false
+                            host.setFallbackDesktop(true)
+                        }
+                    }
+                }
+            }
+
             Text {
                 width: parent.width
                 visible: host.error !== ""
@@ -130,57 +175,6 @@ Item {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
             }
-        }
-    }
-
-    /// 设置页里“标题 + 说明 + 开关”的一行
-    component SettingRow: Item {
-        id: settingRow
-        /// 这一项的名字
-        property string title
-        /// 下面的说明
-        property string detail
-        /// 说明的颜色（状态用绿 / 橙）
-        property color detailColor: Theme.text2
-        /// 开关是否打开
-        property bool checked
-        /// 用户拨了开关
-        signal toggled(bool on)
-
-        implicitHeight: Math.max(texts.implicitHeight, sw.implicitHeight)
-
-        Column {
-            id: texts
-            anchors.left: parent.left
-            anchors.right: sw.left
-            anchors.rightMargin: Theme.space4
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.space1 / 2
-            Text {
-                text: settingRow.title
-                color: Theme.text1
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontBody
-                font.weight: Theme.weightMedium
-            }
-            Text {
-                width: parent.width
-                text: settingRow.detail
-                color: settingRow.detailColor
-                wrapMode: Text.Wrap
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontFootnote
-            }
-        }
-
-        OdSwitch {
-            id: sw
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            checked: settingRow.checked
-            enabled: settingRow.enabled
-            accessibleName: settingRow.title
-            onToggled: (on) => settingRow.toggled(on)
         }
     }
 }

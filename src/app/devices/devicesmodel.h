@@ -25,10 +25,10 @@ namespace onedesk::app {
     Q_PROPERTY(int totalCount READ totalCount NOTIFY revisionChanged)
     /// 列表每变一次加一；检查器绑定它，随列表刷新（device() 不是属性，QML 不会自己重算）
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
-    /// 正在“重新检测”的设备编号，没有时为空
-    Q_PROPERTY(QString rechecking READ rechecking NOTIFY recheckingChanged)
-    /// 正在远程重启推流服务的设备 id（检查器上的按钮转圈），没有时为空
-    Q_PROPERTY(QString restarting READ restarting NOTIFY restartingChanged)
+    /// 检查器上正在进行的操作针对哪台设备（那个按钮转圈），没有时为空。一次只做一件：重新检测最多等 10 秒，别的按钮这时不响应
+    Q_PROPERTY(QString acting READ acting NOTIFY actingChanged)
+    /// 正在进行的是哪个操作：recheck（重新检测）/ restart（远程重启服务）/ fallback（用兜底远程桌面连接）
+    Q_PROPERTY(QString actingWhat READ actingWhat NOTIFY actingChanged)
 
   public:
     /// 列表的加载状态（原型的加载 / 正常 / 出错三态）
@@ -73,9 +73,9 @@ namespace onedesk::app {
     /// 列表版本
     int revision() const { return m_revision; }
     /// 正在重新检测的设备
-    QString rechecking() const { return m_rechecking; }
     /// 正在远程重启的设备
-    QString restarting() const { return m_restarting; }
+    QString acting() const { return m_acting; }
+    QString actingWhat() const { return m_actingWhat; }
 
     /// 检查器要的一台设备的全部字段；设备不在列表里时返回空表（QML 据此收起检查器）
     Q_INVOKABLE QVariantMap device(const QString &id) const;
@@ -83,8 +83,10 @@ namespace onedesk::app {
     Q_INVOKABLE QString idAt(int row) const;
     /// 检查器上的“重新检测”（ipc.Recheck，R-008）：组网服务 ping 一次，新的连接方式随设备列表推回来
     Q_INVOKABLE void recheck(const QString &id);
-    /// 检查器上的“远程重启服务”（ipc.RemoteRestart，R-009）：只重启那台电脑的推流进程；结果用 restartFinished 报
+    /// 检查器上的“远程重启服务”（ipc.RemoteRestart，R-009）：只重启那台电脑的推流进程；结果用 actionFinished 报
     Q_INVOKABLE void remoteRestart(const QString &id);
+    /// 检查器上的“用兜底远程桌面连接”（ipc.FallbackPlan，R-010）：按矩阵调起系统远程桌面、屏幕共享，或说明为什么不能连
+    Q_INVOKABLE void fallbackConnect(const QString &id);
 
   signals:
     /// 加载状态变了
@@ -93,14 +95,10 @@ namespace onedesk::app {
     void filterChanged();
     /// 列表内容变了
     void revisionChanged();
-    /// 重新检测开始或结束
-    void recheckingChanged();
-    /// 重新检测失败，message 是给用户看的一句话
-    void recheckFailed(const QString &message);
-    /// 远程重启开始或结束
-    void restartingChanged();
-    /// 远程重启有结果了：ok 为真时 message 是“已重启”，否则是错误码对应的一句话（如“无权操作”）
-    void restartFinished(bool ok, const QString &message);
+    /// 检查器上的操作开始或结束
+    void actingChanged();
+    /// 操作有结果了：ok 为假时 message 是错误码对应的一句话（红字，如“无权操作”），为真时是说明（“已重启”，可为空）
+    void actionFinished(bool ok, const QString &message);
 
   private:
     /// 订阅 WatchDevices；流断了 1 秒后重订
@@ -109,13 +107,19 @@ namespace onedesk::app {
     void setStatus(Status s);
     /// 按分段和搜索字从全表挑出要显示的行
     void refilter();
+    /// 开始一个检查器操作；已有操作在做时返回假（不叠着发）
+    bool begin(const QString &id, const QString &what);
+    /// 结束当前操作并报结果
+    void finish(bool ok, const QString &message);
+    /// 按 FallbackPlan 的回复调起程序，返回给用户看的一句话；ok 置为能不能连
+    QString openFallback(const pb::FallbackPlanReply &plan, bool &ok);
 
     QList<pb::Device> m_all;
     QList<pb::Device> m_devices;
     QString m_filter = "all";
     QString m_query;
-    QString m_rechecking;
-    QString m_restarting;
+    QString m_acting;
+    QString m_actingWhat;
     int m_revision = 0;
     Status m_status = Loading;
     std::unique_ptr<QGrpcServerStream> m_stream;
