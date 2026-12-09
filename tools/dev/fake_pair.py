@@ -123,13 +123,20 @@ def crash_host(net: FakeNet, d: Path):
         poll(lambda: pid() != old, 5)
 
 
-def act_as_stream_process(proxy: Proxy, hostctl: str):
-    """扮演推流进程那一端：照做踢人并回报（hostctl 契约，src/protocol/hostctl.proto）。"""
+def act_as_stream_process(proxy: Proxy, hostctl: str, name: str, displays: int = 1):
+    """扮演推流进程那一端：回报能采集的显示器，照做踢人并回报，切显示器时打印一行（hostctl 契约，src/protocol/hostctl.proto）。
+    多块显示器时主显示器是第 2 块（和验收驱动一样，默认推的是主显示器，不是第一块）。"""
     def on_command(m):
         fp = m.get("kick_client_cert_sha256")
         if fp:
             proxy.watch(hostctl, HOST + "Kicked", {"client_cert_sha256": fp}, lambda _: None)
+        if m.get("switch_display_index"):
+            print(json.dumps({"stream_process": name, "switch_display": m["switch_display_index"]}, ensure_ascii=False), flush=True)
     proxy.watch(hostctl, HOST + "Commands", {}, on_command)
+    primary = 1 if displays == 1 else 2
+    proxy.call(hostctl, HOST + "ReportDisplays", {"displays": [
+        {"index": i, "primary": i == primary, "width": 2560 if i == primary else 1920, "height": 1440 if i == primary else 1080}
+        for i in range(1, displays + 1)]})
 
 
 def main() -> int:
@@ -158,7 +165,7 @@ def main() -> int:
             procs.append(p)
             print(f"{role}「{name}」ONEDESK_IPC={addr(d, p)}  日志 {d / 'stdout.txt'}", flush=True)
             hostctl = read_addr(d / "hostctl.addr")
-            act_as_stream_process(proxy, hostctl)
+            act_as_stream_process(proxy, hostctl, name, displays=2 if os_name == "mac" else 1)
             if os_name == "mac":
                 mac_hostctl, mac_dir = hostctl, d
                 report()

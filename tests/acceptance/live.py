@@ -73,7 +73,7 @@ def _start(args, **kw) -> subprocess.Popen:
 
 def _texts():
     md = (ROOT / "src" / "protocol" / "errors.md").read_text(encoding="utf-8")
-    codes, labels, inspector = {}, {}, {}
+    codes, labels, inspector, stream = {}, {}, {}, {}
     section = None
     for line in md.splitlines():
         if line.startswith("## "):
@@ -85,10 +85,41 @@ def _texts():
             labels[m[1]] = re.sub(r"（.*?）", "", m[2]).strip()
         elif m and section == "检查器说明":
             inspector[m[1]] = m[2]
-    return codes, labels, inspector
+        elif m and section == "串流窗口":
+            stream[m[1]] = m[2]
+    return codes, labels, inspector, stream
 
 
-CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT = _texts()
+CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT, STREAM_TEXT = _texts()
+
+
+def moonlight_defaults() -> dict:
+    """主界面串流的默认画质：就是 moonlight 的 StreamingPreferences 在没存过设置时的值（主界面不另设，design.md K-04）。
+    从 moonlight 源码读，不在驱动里另抄一份：有人改了默认值（比如改成 720p），T-R007-1 跟着变红。"""
+    src = (ROOT / "upstream/moonlight-qt/app/settings/streamingpreferences.cpp").read_text(encoding="utf-8")
+
+    def default(key: str) -> str:
+        return re.search(r"settings\.value\(" + key + r",\s*([^)]+?)\)", src)[1].strip()
+
+    w, h, fps = int(default("SER_WIDTH")), int(default("SER_HEIGHT")), int(default("SER_FPS"))
+    return {"width": w, "height": h, "fps": fps, "bitrate_kbps": _default_bitrate(w, h, fps),
+            "audio_to_client": default("SER_HOSTAUDIO") == "false"}  # 不在被控端放声音 = 声音推给控制端
+
+
+def _default_bitrate(width: int, height: int, fps: int) -> int:
+    """moonlight StreamingPreferences::getDefaultBitrate（不开 YUV444）的同一算法。"""
+    rate = (fps if fps <= 60 else (fps / 60) ** 0.5 * 60) / 30
+    table = [(640 * 360, 1), (854 * 480, 2), (1280 * 720, 5), (1920 * 1080, 10), (2560 * 1440, 20), (3840 * 2160, 40)]
+    px = width * height
+    factor = table[-1][1]
+    for i, (pixels, f) in enumerate(table):
+        if px <= pixels:
+            if px == pixels or i == 0:
+                factor = f
+            else:  # 落在两档之间：线性插值
+                factor = (px - table[i - 1][0]) / (pixels - table[i - 1][0]) * (f - table[i - 1][1]) + table[i - 1][1]
+            break
+    return round(factor * rate) * 1000
 
 # 设备间协议大版本 → 第一个支持它的一体远控版本（假组网注入的表，peer.proto 文件头，D-14）
 VERSION_TABLE = "1=0.1;2=2.0"
@@ -186,7 +217,7 @@ class Live:
     """一台“电脑”的真实组件：组网服务进程 + 驱动扮演的主界面、后台模式、推流进程。"""
 
     def __init__(self, net: FakeNet, proxy: Proxy, name: str, owner: str, os_name: str, ready: bool,
-                 protocol: str = "1.0", filevault: bool = False, edition: str = "pro"):
+                 protocol: str = "1.0", filevault: bool = False, edition: str = "pro", displays: int = 1):
         self.net, self.proxy, self.os = net, proxy, os_name
         self.node = net.add(name, owner, os_name, logged_in=ready)
         self.node.filevault, self.node.edition = filevault, edition
@@ -210,6 +241,11 @@ class Live:
         self.kicked: list[str] = []
         self.attempts: list = []  # 连到这台电脑的控制端连接尝试（driver.Attempt），断开时核对控制端看到的结果
         self.streaming: dict[str, str] = {}  # 推流进程正在推的画面：证书指纹 → 控制端电脑名
+        self.stream_info: dict[str, dict] = {}  # 同上：证书指纹 → 开流时控制端要的画质（width、height、fps、bitrate_kbps）
+        self.displays = displays  # 这台电脑接了几块显示器（推流进程回报，hostctl.ReportDisplays）
+        self.capture = 0  # 推流进程正在采集的显示器编号（Sunshine 同一时间只采一块）
+        self.clip = ""  # 这台电脑的系统剪贴板（主界面、后台模式写入；用户复制）
+        self.clip_seq = 0  # 本机发出的剪贴板序号（主界面、后台模式各自单调递增，这里合用一个）
         self.held_kicks: list[str] | None = None  # 不为 None 时踢人指令攒着不执行（T-C4-1）
         self.held_reports: list[dict] | None = None  # 不为 None 时提示条回报攒着不发（T-C4-3）
         self.host_rid = None  # 推流进程订阅 Commands 的那条流
@@ -233,9 +269,20 @@ class Live:
         self.proxy.watch(self.ipc, IPC + "WatchDevices", {}, self._on_devices)
 
     def start_host(self):
-        """推流进程起来：订阅指令，Mac 上回报权限。Win 推流进程开机就在（登录界面也在），Mac 的是用户 LaunchAgent，登录后才起。"""
+        """推流进程起来：订阅指令，Mac 上回报权限，回报能采集的显示器。
+        Win 推流进程开机就在（登录界面也在），Mac 的是用户 LaunchAgent，登录后才起。"""
         self.host_rid = self.proxy.watch(self.hostctl, HOST + "Commands", {}, self._on_command, self._on_commands_end)
         self.report_permissions()
+        self.proxy.call(self.hostctl, HOST + "ReportDisplays", {"displays": self.display_list()})
+
+    def display_list(self) -> list[dict]:
+        """推流进程能采集的显示器。多块时故意把主显示器放在第 2 块：默认推的是主显示器，不是第一块。"""
+        primary = 1 if self.displays == 1 else 2
+        return [{"index": i, "primary": i == primary, "width": 2560 if i == primary else 1920,
+                 "height": 1440 if i == primary else 1080} for i in range(1, self.displays + 1)]
+
+    def primary_index(self) -> int:
+        return next(d["index"] for d in self.display_list() if d["primary"])
 
     def start_session(self):
         """有人登录到屏幕前：后台模式起来（开机登录后常驻）；Mac 推流进程也随登录起来。"""
@@ -313,6 +360,10 @@ class Live:
                 if self.banner and self.banner["request_id"] == m["hide_banner_reason"]:
                     self.banner = None
                 self.lock.notify_all()
+        if m.get("clipboard"):  # 后台模式把控制端复制的文字写进本机剪贴板（D-13）
+            with self.lock:
+                self.clip = m["clipboard"].get("text", "")
+                self.lock.notify_all()
         if m.get("ask_queue") is not None:
             with self.lock:
                 self.asks = (m["ask_queue"] or {}).get("asks") or []
@@ -320,6 +371,11 @@ class Live:
 
     # 推流进程：踢人指令照做（画面停）并回报 Kicked；指令流断了就断开全部客户端（F2，真代码在 src/host，冒烟 src/host/test/smoke.py）
     def _on_command(self, m):
+        if m.get("switch_display_index"):  # 换采集的显示器，不断流（补丁 host-switch-display）
+            with self.lock:
+                self.capture = m["switch_display_index"]
+                self.lock.notify_all()
+            return
         fp = m.get("kick_client_cert_sha256")
         if fp:
             with self.lock:
@@ -329,17 +385,30 @@ class Live:
                     self.lock.notify_all()
                     return
                 self.streaming.pop(fp, None)
+                self.stream_info.pop(fp, None)
                 self.lock.notify_all()
             self.proxy.watch(self.hostctl, HOST + "Kicked", {"client_cert_sha256": fp}, lambda _: None)
 
     def _on_commands_end(self, _err):
         with self.lock:
             self.streaming.clear()
+            self.stream_info.clear()
             self.lock.notify_all()
 
-    def stream_started(self, fp: str, who: str):
+    def stream_started(self, fp: str, who: str, quality: dict, display: int):
+        """推流进程放行了一次开流：按控制端要的画质推，采集 AuthorizeStream 回的显示器（0 是主显示器）。"""
         with self.lock:
             self.streaming[fp] = who
+            self.stream_info[fp] = dict(quality)
+            self.capture = display or self.primary_index()
+            self.lock.notify_all()
+
+    def stream_ended(self, fp: str):
+        """控制端的串流窗口断开（调画质时 moonlight 先断开再按新画质开流），推流进程回报 StreamEnded。"""
+        with self.lock:
+            self.streaming.pop(fp, None)
+            self.stream_info.pop(fp, None)
+        self.proxy.call(self.hostctl, HOST + "StreamEnded", {"client_cert_sha256": fp, "graceful": True})
 
     def streams(self) -> list[str]:
         with self.lock:

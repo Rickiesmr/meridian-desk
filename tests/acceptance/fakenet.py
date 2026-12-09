@@ -19,6 +19,7 @@ import json
 import secrets
 import socket
 import socketserver
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -260,6 +261,12 @@ class _Router(socketserver.ThreadingTCPServer):
     daemon_threads = True
     allow_reuse_address = True
     net: FakeNet
+
+    def handle_error(self, request, client_address):
+        # 连接被对端（被测试杀掉的组网服务、退出中的测试进程）断掉是常事，不打印：解释器退出时守护线程
+        # 往 stderr 打堆栈会让整个测试进程崩在收尾（满载跑全套时见过一次 Fatal Python error）。其他异常照常打印
+        if not isinstance(sys.exc_info()[1], OSError):
+            super().handle_error(request, client_address)
 
 
 class _RouterHandler(socketserver.StreamRequestHandler):

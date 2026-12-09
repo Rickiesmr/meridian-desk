@@ -63,17 +63,48 @@ class Permission:
 
 
 class Session:
-    """一个远程控制会话，从控制端看（R-007、R-012、R-018）。"""
+    """一个远程控制会话，从控制端看（R-007、R-012、R-018）。
+    串流窗口（主界面）和被控端推流进程由驱动扮演：画质是串流窗口开流时要的，显示器是推流进程按组网服务的回复采集的；
+    显示器名字、切换、重开流放不放行、剪贴板都走真实组网服务。"""
 
     def __init__(self, attempt: "Attempt | None" = None):
         self._attempt = attempt
 
+    def _ends(self):
+        a = self._attempt
+        if a is None or a._mine is None:
+            return None
+        return a._mine, a._host
+
     def frame(self) -> dict:
         """最近一帧：{"width", "height", "fps", "bitrate_kbps", "display"}；没有画面时返回空字典。"""
-        return pending("读会话画面")
+        ends = self._ends()
+        if ends is None:
+            return pending("读会话画面")
+        mine, host = ends
+        with host.lock:
+            q = host.stream_info.get(mine.cert_fp)
+            capture = host.capture
+        if not q:
+            return {}
+        names = {d["index"]: d["name"] for d in self._device().get("displays") or []}
+        return {"width": q["width"], "height": q["height"], "fps": q["fps"], "bitrate_kbps": q["bitrate_kbps"],
+                "display": names.get(capture, "")}
 
     def has_audio(self) -> bool:
-        return pending("读会话声音")
+        """声音推给了控制端（串流窗口开流时没选“在被控端放声音”）。真机上听不听得到见 T-R007-7。"""
+        ends = self._ends()
+        if ends is None:
+            return pending("读会话声音")
+        mine, host = ends
+        with host.lock:
+            q = host.stream_info.get(mine.cert_fp)
+        return bool(q and q.get("audio_to_client"))
+
+    def _device(self) -> dict:
+        """控制端设备列表里的被控端那一行（显示器名字由被控端组网服务统一取）。"""
+        a = self._attempt
+        return next(d for d in a._mine.settled_devices() if d.get("id") == a._device_id)
 
     def state(self) -> str:
         """“已连接” / “正在重连” / “已断开：原因”（原因非空）。"""
@@ -82,21 +113,50 @@ class Session:
         return self._attempt._state
 
     def set_quality(self, width: int, height: int, fps: int, bitrate_kbps: int):
-        return pending("调整会话画质")
+        """串流工具条的“画质”：moonlight 按新画质断开再开流（不带放行码，靠会话绑定放行，design.md 第 5 条）。"""
+        ends = self._ends()
+        if ends is None:
+            return pending("调整会话画质")
+        mine, host = ends
+        host.stream_ended(mine.cert_fp)
+        q = dict(live.moonlight_defaults(), width=width, height=height, fps=fps, bitrate_kbps=bitrate_kbps)
+        assert self._attempt._launch(q, None), "调画质后重开流被拒"
 
     def displays(self) -> list[str]:
         """被控端的显示器名称，顺序不代表主次。"""
-        return pending("列出被控端显示器")
+        if self._ends() is None:
+            return pending("列出被控端显示器")
+        return [d["name"] for d in self._device().get("displays") or []]
 
     def main_display(self) -> str:
         """被控端系统设定的主显示器名称。"""
-        return pending("读被控端主显示器")
+        if self._ends() is None:
+            return pending("读被控端主显示器")
+        return next(d["name"] for d in self._device().get("displays") or [] if d.get("primary"))
 
     def switch_display(self, name: str):
-        return pending("切换被控端显示器")
+        """串流工具条的“显示器”菜单：ipc.SwitchDisplay，等被控端推流进程换好采集的显示器。"""
+        ends = self._ends()
+        if ends is None:
+            return pending("切换被控端显示器")
+        mine, host = ends
+        index = next(d["index"] for d in self._device().get("displays") or [] if d["name"] == name)
+        r = mine.proxy.call(mine.ipc, live.IPC + "SwitchDisplay",
+                            {"request_id": self._attempt._rid, "display_index": index})
+        assert not r.get("code"), f"切换显示器失败：{r}"
+        assert host.wait(lambda: host.capture == index), "被控端推流进程没换显示器"
 
     def disconnect(self):
-        return pending("控制端断开会话")
+        """串流工具条的“断开”：ipc.Disconnect，串流窗口关掉，等控制端看到会话结束。"""
+        ends = self._ends()
+        if ends is None:
+            return pending("控制端断开会话")
+        a = self._attempt
+        a._by_me = True
+        a._decided.clear()
+        r = a._mine.proxy.call(a._mine.ipc, live.IPC + "Disconnect", {"request_id": a._rid})
+        assert not r.get("code"), f"断开失败：{r}"
+        assert a._decided.wait(10), "断开后没收到会话结束"
 
     def reconnect(self) -> bool:
         """串流窗口断线后不带放行码重新开流（同一证书、同一组网地址），返回被控端推流进程放没放行。"""
@@ -116,6 +176,12 @@ class Attempt:
     _state: str = ""
     _relaunch: object = None   # 驱动用：不带放行码再开一次流
     _decided: object = None    # 驱动用：threading.Event，有了结果（放行并开流、被拒、结束）时置位
+    _rid: str = ""             # 驱动用：这次请求的编号（ConnectUpdate.request_id）
+    _device_id: str = ""       # 驱动用：被控端在控制端列表里的编号
+    _mine: object = None       # 驱动用：控制端、被控端的 live.Live
+    _host: object = None
+    _launch: object = None     # 驱动用：按给定画质开一次流（放行码可为空），返回放没放行
+    _by_me: bool = False       # 驱动用：是控制端自己点了断开
 
 
 @dataclass
@@ -192,7 +258,20 @@ class Computer:
         # FileVault 的 Mac 停在解锁界面：整机离线，别人的列表按对端缓存显示离线行（K-02，live.reboot）。
         if self.live is None:
             return pending("重启电脑")
+        if self.traits.get("filevault"):
+            self._wait_peers_know_filevault()
         self.live.reboot()
+
+    def _wait_peers_know_filevault(self, timeout: float = 10):
+        """别的电脑要先从状态订阅里知道这台开了 FileVault（存进对端缓存），离线后检查器才写得出“需要本机解锁”。
+        真实使用中电脑在线时间远长于这一下；测试里刚建好就重启，整套跑、机器忙时状态推送会晚于重启（偶发失败）。"""
+        others = [c for c in self.fleet.computers if c is not self and c.live]
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if all(any(d.get("id") == self.live.install_id and d.get("filevault") for d in c.live.settled_devices(quiet=0.1))
+                   for c in others):
+                return
+            time.sleep(0.1)
 
     def log_in(self):
         """电脑前的人在登录界面登录（Mac 开了 FileVault 时含解锁）。"""
@@ -325,10 +404,31 @@ class Computer:
         self.live.restart_agent()
 
     def clipboard(self) -> str:
-        return pending("读本机剪贴板")
+        if self.live is None:
+            return pending("读本机剪贴板")
+        with self.live.lock:
+            return self.live.clip
 
     def copy(self, text: str):
-        return pending("在本机复制文字")
+        """在本机复制文字。会话中两端的主界面（控制端）、后台模式（被控端）监听剪贴板，经本机组网服务推给另一端（D-13）。"""
+        if self.live is None:
+            return pending("在本机复制文字")
+        lv = self.live
+        with lv.lock:
+            lv.clip = text
+            hosted = lv.banner["request_id"] if lv.banner else ""
+        # 本机发起过的请求都试一遍，会话结束了的由组网服务回 NOT_IN_SESSION（“只在会话中”由它把关，不靠驱动挑）
+        ends = [(a._rid, a._host) for c in self.fleet.computers if c.live for a in c.live.attempts
+                if a._mine is lv and a._rid]
+        if hosted:
+            ends += [(hosted, next((a._mine for a in lv.attempts if a._rid == hosted), None))]
+        for rid, other in ends:
+            lv.clip_seq += 1
+            r = lv.proxy.call(lv.ipc, live.IPC + "PushClipboard", {"request_id": rid, "text": text, "seq": lv.clip_seq})
+            assert r.get("code", "") in ("", "TOO_LARGE", "NOT_IN_SESSION"), f"同步剪贴板失败：{r}"
+            if r.get("code", "") in ("", "TOO_LARGE") and other is not None:
+                # 对方已经收下（推给了它的后台模式或主界面）；等它写进剪贴板，最多等 R-007 的 2 秒
+                other.wait(lambda: other.clip and text.startswith(other.clip), timeout=2)
 
     # 守护和兜底（R-009、R-010）
     def kill_streaming_process(self):
@@ -445,12 +545,12 @@ class Fleet:
         """加一台电脑。owner 是组网账号；edition 只对 Windows 有意义（pro / home）；
         extra_node：这台电脑同时装了官方 Tailscale 客户端，在组网里多出一个节点（R-004 补充说明）。"""
         # 还没接的特性（家庭版、多显示器）照旧待实现，不悄悄当成默认值
-        if DRY_RUN or displays != 1:
+        if DRY_RUN:
             return pending("在假组网里加一台电脑")
         self._ensure_net()
         c = Computer(self, name, owner, os, ready=ready, filevault=filevault)
         c.live = live.Live(self._net, self._proxy, name, owner, os, ready, protocol=protocol, filevault=filevault,
-                           edition=edition)
+                           edition=edition, displays=displays)
         if extra_node:  # 官方客户端的节点：同名、同账号、在线，但上面没有一体远控，设备间协议端口没人听
             self._net.add(name, owner, os, online=True)
         self.computers.append(c)
@@ -624,16 +724,20 @@ def _connect(me: Computer, target: Computer) -> Attempt:
     """控制端主界面点连接：ipc.Connect；拿到放行码后由“串流窗口”带放行码向被控端推流进程开流
     （被控端推流进程由驱动扮演，调被控端的 hostctl.AuthorizeStream，和推流补丁 host-authorize-hook 走同一个接口）。"""
     a, mine, lv = Attempt(connected=False), me.live, target.live
+    a._mine, a._host = mine, lv
     with lv.lock:
         lv.attempts.append(a)  # 被控端点“断开”时，驱动要等到控制端这边也看到会话结束
     device = next((d["id"] for d in mine.settled_devices() if d["name"] == target.name and not d.get("is_self")), None)
     if device is None:
         a.message = "列表里没有这台电脑"
         return a
+    a._device_id = device
     t0, decided = time.monotonic(), threading.Event()
     a._decided = decided
 
     def on_msg(m):
+        if m.get("request_id"):
+            a._rid = m["request_id"]
         if "waiting_seconds_left" in m:
             a.message = "等待对方允许"
             decided.set()
@@ -644,30 +748,36 @@ def _connect(me: Computer, target: Computer) -> Attempt:
             a.message = live.code_text(m["refused"]["code"], m["refused"].get("detail", ""))
             decided.set()
         elif m.get("ended"):
-            a.connected, a._state = False, "已断开：" + live.code_text(m["ended"]["code"] or "ENDED_BY_HOST")
+            why = live.STREAM_TEXT["ended_by_me"] if a._by_me else live.code_text(m["ended"].get("code") or "ENDED_BY_HOST")
+            a.connected, a._state = False, "已断开：" + why
             decided.set()
+        elif m.get("clipboard"):  # 发起这次会话的主界面把对方复制的文字写进本机剪贴板（D-13）
+            with mine.lock:
+                mine.clip = m["clipboard"].get("text", "")
+                mine.lock.notify_all()
+
+    def open_stream(quality: dict, grant: str | None) -> bool:
+        """串流窗口按画质开流；被控端推流进程问组网服务放不放行，放行就按回复里的显示器采集。"""
+        body = {"client_cert_sha256": mine.cert_fp, "client_address": mine.node.addr, "is_launch": True}
+        if grant:
+            body["grant_token"] = grant
+        r = lv.proxy.call(lv.hostctl, live.HOST + "AuthorizeStream", body)
+        if r.get("allowed"):
+            lv.stream_started(mine.cert_fp, me.name, quality, r.get("display_index", 0))
+        else:
+            a.message = live.code_text(r.get("code", ""))
+        return bool(r.get("allowed"))
 
     def launch(grant):
-        r = lv.proxy.call(lv.hostctl, live.HOST + "AuthorizeStream", {
-            "client_cert_sha256": mine.cert_fp, "client_address": mine.node.addr,
-            "grant_token": grant, "is_launch": True})
-        if r.get("allowed"):
+        # 主界面串流的画质就是 moonlight 的默认值（本机设置没改过时）
+        if open_stream(live.moonlight_defaults(), grant):
             a.connected, a.message, a._state = True, "", "已连接"
             a.seconds_to_first_frame = time.monotonic() - t0 + me.fleet._elapsed(t0)
             a.session = Session(a)
-            lv.stream_started(mine.cert_fp, me.name)
-        else:
-            a.message = live.code_text(r.get("code", ""))
         decided.set()
 
-    def relaunch() -> bool:
-        r = lv.proxy.call(lv.hostctl, live.HOST + "AuthorizeStream", {
-            "client_cert_sha256": mine.cert_fp, "client_address": mine.node.addr, "is_launch": True})
-        if r.get("allowed"):
-            lv.stream_started(mine.cert_fp, me.name)
-        return bool(r.get("allowed"))
-
-    a._relaunch = relaunch
+    a._launch = open_stream
+    a._relaunch = lambda: open_stream(live.moonlight_defaults(), None)
     mine.proxy.watch(mine.ipc, live.IPC + "Connect", {"device_id": device, "stream_client_cert_sha256": mine.cert_fp}, on_msg)
     # 被控端的提示条回报被攒着（并发测试）时不会马上有结果：提示条一显示就把活的 Attempt 交给用例
     deadline = time.monotonic() + 15
