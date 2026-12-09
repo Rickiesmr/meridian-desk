@@ -1,0 +1,6 @@
+变红（抓到了） 不看重启规则：退出后总是重启  ← test_T_R009_2_third_quick_failure_marks_abnormal
+变红（抓到了） 推流服务异常不报给别的电脑  ← test_T_R009_2_third_quick_failure_marks_abnormal
+变红（抓到了） 远程重启不清零失败计数  ← test_T_R009_6_remote_restart_by_owner
+变红（抓到了） 远程重启不真的拉起  ← test_T_R009_6_remote_restart_by_owner
+变红（抓到了） 跑满 30 秒也算失败  ← test_T_R009_3_exit_after_31s_is_not_failure
+原文件已恢复

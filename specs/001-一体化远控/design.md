@@ -53,7 +53,7 @@ flowchart LR
 | `net/` | 启动内嵌 tailscaled；读组网状态：设备、在线、直连 / 中继、过期时间、WhoIs | 无（组网状态的主人是 tailscaled） |
 | `peer/` | 设备间协议的服务端和客户端；握手、版本兼容；发现哪些节点装了一体远控（代码在 `node/peer.go`） | 对端缓存 `peers.json`：每个节点的握手结果、上次在线时间（重启后列表仍能显示离线的电脑；读写在 `peercache/`） |
 | `admission/` | 准入状态机：谁能控制、排队、60 秒超时、单会话、收回分享后清理 | 当前会话、请求队列（内存）；`trust.json` 的“总是允许”名单 |
-| `daemon/` | 拉起、监控、重启推流进程（R-009，已有 `policy.go`） | 失败计数（内存，服务重启后清零） |
+| `daemon/` | 拉起、监控、重启推流进程（R-009）：`policy.go` 重启决策，`supervisor.go` 执行（拉起函数由各平台给，`cmd/onedesk-svc/host_*.go`） | 失败计数（内存，服务重启后清零） |
 | `pairing/` | iPhone 输 PIN 配对；推流服务端证书和私钥 | `trust.json` 的已配对 iPhone；推流服务端身份（DPAPI 机器范围 / System 钥匙串） |
 | `ipc/` | 给主界面和推流进程用的本机接口（K-01 先写在 `node/ipc.go`、`node/hostctl.go`，模块多了再拆出来） | 无 |
 | `node/` | 把各模块接成一台电脑上的组网服务：执行准入动作、设备间协议服务端和客户端、发现其他电脑、拼设备列表 | 无（只接线） |
@@ -299,6 +299,8 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 **iPhone（R-019）**：官方 Moonlight 走原生 PIN 配对。推流进程调 `hostctl.PinRequested(配对编号, 客户端名, 组网地址)`；组网服务先对这个地址做 WhoIs，用户编号不是本机主人就直接拒绝、不提示输 PIN（防被分享人骗到本人级信任）。是本人才让后台模式提示“在本机设置里输入 PIN”，本机主人输入后 `ipc.SubmitPairingPin` → `HostCommand.submit_pin(配对编号, PIN)`；推流进程完成或放弃配对后调 `hostctl.PairingFinished(配对编号, 成功与否, 手机证书指纹)`，组网服务成功时把指纹和用户编号记进 `trust.json` 的已配对 iPhone，再回复等着的 `SubmitPairingPin`（PIN 错回 `PIN_WRONG`，10 秒没回报回 `UNAVAILABLE`）。iPhone 不会调 `RequestControl`：它开流（`is_launch`）时 `AuthorizeStream` 没有放行码，组网服务核对指纹和 WhoIs 用户编号都对上、且准入空闲，就走“等提示条”，提示条回报后才返回允许（这条路径最长 2 秒）。
 
 **远程重启和兜底（R-009、R-010）**：`peer.RemoteRestart` 和 `peer.FallbackPlan` 只接受和被控端同一用户编号的请求，否则回 `PERMISSION_DENIED`（界面显示“无权操作”）。`FallbackPlan` 返回矩阵结果（能连 + 组网地址 + 用哪个程序 / 要装 Windows App + 链接 / 不支持 / 未开启），控制端按结果调起系统程序或内置 VNC 查看器。
+
+**守护推流进程（R-009，K-07 实现）**：组网服务启动时拉起推流进程，等它退出，按 `daemon.Policy` 决定 1 秒后再拉起还是标“推流服务异常”停下；拉不起来（程序不在、没有控制台会话）也算一次失败。状态随 `peer.Status.host_state` 推给别的电脑：正在拉起报 `STARTING`（列表不挡），异常报 `ABNORMAL`（标签 `host_abnormal`，请求控制回 `HOST_ABNORMAL`）。Mac 屏幕前没人登录时暂停守护（推流进程是用户 LaunchAgent，拉不起来不该算失败；那时状态是“等待本机登录”），有人登录后清零重新开始。`RemoteRestart` 结束在跑的进程（它的退出不算失败）、清零计数、马上拉起；同一请求编号只执行一次。怎么拉起：Win 复制组网服务的 SYSTEM 令牌、把会话号改成控制台会话，在 `winsta0\default` 上启动组网服务旁边的 `onedesk-host.exe`；Mac 用 `launchctl kickstart -kp gui/<uid>/com.onedesk.host` 拉起登记好的 LaunchAgent（`onedesk-svc install -host`，plist 里 `RunAtLoad`、`KeepAlive` 都关，重拉只由守护定），按进程号每秒看它还在不在。开发机上找不到推流程序或没登记 LaunchAgent 时不守护，状态照旧报正常（K-01 手动起推流进程实测）。验收测试构建拉起的是占位进程（`onedesk-svc fakehost`，标准输入关了就退出），进程号写在数据目录的 `host.pid`，驱动据此结束进程。
 
 **剪贴板和显示器（D-13）**：会话中两端主界面监听本机剪贴板的文本变化，经各自组网服务用 `peer.PushClipboard` 发给对端（只在会话中、只文本、≤ 1 MB，截断在 UTF-8 字符边界上）。接收方只认会话的另一端：被控端只收当前控制端（WhoIs 节点）的，控制端只收自己正在控制的那台的，其余回 `NOT_IN_SESSION`。被控端把内容只发给**当前控制台会话**里的后台模式写入剪贴板；控制端经 `ipc.Connect` 流里的 `clipboard` 交给发起这次会话的主界面写入。超过 1 MB 时发送方截断、带 `truncated`，接收方照常写入，发送方界面提示“只同步了前 1 MB”。显示器：切换只有一种机制——控制端组网服务为每次切换生成自己的编号，调 `peer.SwitchDisplay(切换编号, 显示器, 会话编号)`；被控端准入状态机记下会话的“当前显示器”，再经 `hostctl` 的 `switch_display_index` 让推流进程换采集的显示器（补丁 `host-switch-display`），不重开流。之后因重连、调画质重开流时，`AuthorizeStream` 回的是记下的当前显示器，不会切回原来那块。
 
@@ -576,7 +578,7 @@ flowchart LR
 | K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 未开始 |
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission、guard、本机通道凭据 | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 单机完成：T-R011-1、T-R012-2、T-C4-1～3 自动验收绿，补出计时单元测试绿，模型检查加锁屏 / 注销和 F5 后全部符合预期；真后台模式冒烟（`tools/dev/banner_restore_smoke.py`）。还差真机：T-R012-1“关不掉”、T-R012-3“不进画面”（Mac 为主）、T-R012-4 锁屏 / UAC、Win 刚登录 3 秒补出（要装成系统服务） |
 | K-06 | 分享与允许：分享页、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
-| K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 未开始 |
+| K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”随 K-06 的 T-R006-9 验 |
 | K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、FallbackDialog、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 未开始 |
 | K-09 | 断网自动重连 | 串流窗口、admission 宽限期 | R-018 | T-R018-1～3 | K-04 | 未开始 |
 | K-10 | 掉线和过期提醒 | net、后台模式通知 | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
