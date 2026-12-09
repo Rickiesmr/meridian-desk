@@ -1,0 +1,6 @@
+变红：被控端不接回会话（resume 一律回 Ended） —— AssertionError: '已断开：60 秒内没能重新连上' != '已连接'；Ran 1 test in 5.605s；FAILED (failures=1)
+变红：控制端到 60 秒不放弃 —— AssertionError: 过了重连期限或网络恢复后还在“正在重连”；Ran 1 test in 15.555s；FAILED (failures=1)
+变红：被控端不记结束原因（接回时一律说重连超时） —— AssertionError: '已断开：60 秒内没能重新连上' != '已断开：对方断开了控制'；Ran 1 test in 5.596s；FAILED (failures=1)
+变红：正在重连时点断开不结束 —— AssertionError: 断开后没收到会话结束；Ran 1 test in 15.581s；FAILED (failures=1)
+恢复后：全绿 —— Ran 4 tests in 8.478s；OK
+变红：网络变化时不清退避（真界面实测发现后补的测试）—— test_reconnect_extra.test_resumes_as_soon_as_network_returns：过了重连期限或网络恢复后还在“正在重连”

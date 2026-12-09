@@ -115,13 +115,14 @@ flowchart TD
 | `DeviceHero` | `devices/` | `formFactor`、`glow`（按状态的光）、`tiltX`、`tiltY` | 无（倾斜动画） | `Device.form_factor` | 无。渲染图形状在 `devices/art.js`（原型 `hero()` 换算），K-13 |
 | `InspectorActions`、`DeviceNotes` | `devices/` | `device`、`acting`、`connecting` / `whyShown` | “查看原因”展开、“···”菜单 | `DevicesModel.device()` | 同 `DeviceInspector`。按原型 `.cta`：本机“打开本机设置”；推流服务异常“远程重启服务 + 兜底远程桌面”；其他“连接 / 请求控制”，中继加“查看原因”，“···”里是重新检测、远程重启服务、用兜底远程桌面连接，K-13 |
 | `ConnectionPath` | `devices/` | `kind: enum{direct, relay, none}`、`relayName: string`、`idleText: string`（没有连接时写在线上，如“离线”） | 无（动画） | `DeviceItem.link` | 无 |
-| `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: int`、`samples: list<int>` | 数字递增、曲线描出 | 延迟和曲线来自 `Link.latency_samples`（组网服务每 5 秒 ping）；帧每秒、兆比特每秒是画质默认值（连上后按它开流；串流中的实测值随 K-09 看要不要接） | 无。K-13 |
+| `LinkStats` | `devices/` | `latencyMs: int`、`fps: int`、`mbps: int`、`samples: list<int>` | 数字递增、曲线描出 | 延迟和曲线来自 `Link.latency_samples`（组网服务每 5 秒 ping）；帧每秒、兆比特每秒是画质默认值（连上后按它开流；串流中的实测值等真机时看 moonlight 的统计再定，K-09 没接：R-018 只管重连） | 无。K-13 |
 | `RequestWaitCard` | `devices/` | `owner: string`、`secondsLeft: int`、`queuePosition: int`、`outcome: string`（`waiting` 或 `src/protocol/errors.md` 里 RequestControl 会返回的错误码） | 无 | `SessionModel.pending` | `cancelRequested()` |
 | ~~`FallbackDialog`~~ | — | K-08 没做成对话框：矩阵结果只有一句话，写在检查器的 `note` 里；能连时 `DevicesModel.fallbackConnect` 直接调起系统程序（Win `mstsc /v:地址`、Mac `vnc://地址`），要装 Windows App 时同时打开下载页。做内置 VNC 查看器（D-12）时再看要不要窗口 | — | — | — |
-| `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块时不显示菜单）、`currentDisplay: int`、`quality: Quality`；`reconnecting`、`secondsDown` 随 K-09 加 | 展开着的面板（画质 / 显示器）、提示文字 | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`disconnectRequested()`；方法 `showNotice(text)`。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04 |
+| `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块时不显示菜单）、`currentDisplay: int`、`quality: Quality`、`reconnecting`（K-09：状态写“正在重连”，橙） | 展开着的面板（画质 / 显示器）、提示文字 | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`disconnectRequested()`；方法 `showNotice(text)`。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04 |
 | `QualityPanel` | `session/` | `quality: Quality` | 面板里正在选的分辨率、帧率、码率 | `StreamToolbar` | `applied(w, h, fps, kbps)`（点“按新画质重新连接”才生效：每改一次都要断开再开流） |
 | `SessionLayer` | `session/` | `stack`（设备页所在的页面栈） | 无 | `SessionModel` | 无。放行后把 moonlight 的 `StreamSegue` 推上页面栈、串流中显示 `StreamToolbar`、开发时显示 `FakeStreamWindow`；从 `DevicesPage` 拆出（页面 200 行上限），K-04 |
 | `QualityDefaults` | `session/` | 无 | 无 | `SessionModel.defaultQuality` | 无（直接调 `setDefaultQuality`，改了立即存盘）。本机设置「画质默认值（控制别的电脑时）」，K-04 |
+| `ReconnectOverlay` | `session/` | `reconnecting`、`secondsDown`、`ended`、`deviceName`、`reason` | 进场淡入、转圈 | `SessionModel.reconnecting`、`secondsDown`、`dropped`、`message` | `giveUpRequested()`（“不等了，断开”）、`dismissRequested()`（“回到设备列表”）。原型 `netDrop` 的 `.over`：盖住整个主窗口的弹出层（重开流时 moonlight 的“正在连接”页推在页面栈里，被它盖住、不闪），K-09 |
 | `FakeStreamWindow` | `session/`（开发用） | `deviceName`、`displayName`、`quality` | 无 | `SessionModel` | `closeRequested()`。假组网里没有推流进程，`ONEDESK_IPC` + `ONEDESK_FAKE_STREAM=1` 时代替串流窗口，验工具条，K-04 |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
 | `ShareList` | `share/` | `shares: list<ShareItem>` | 无 | `ShareModel` | `alwaysAllowToggled(id, bool)`、`revokeRequested(id)` |
@@ -330,6 +331,15 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 **允许被控、权限和等待登录（R-003、R-011、R-016；K-03 实现时补）**：`guard/` 把系统相关的部分藏在 `guard.System` 接口后面（控制台用户、FileVault、是否接着电源、防睡眠、防火墙规则、系统变化通知），规则是纯函数：要防睡眠 = 允许被控 且 「接着电源时不睡眠」开着 且 接着电源；权限清单 Mac 是屏幕录制、辅助功能，Win 是防火墙；Mac 没有控制台用户时状态是“等待本机登录”。Mac 的屏幕录制、辅助功能是按进程授权的（TCC），组网服务以 root 运行查不到推流进程的授权，所以由推流进程用新增的 `hostctl.ReportPermissions` 回报，组网服务记下后推给主界面和其他电脑；Win 的防火墙由组网服务自己加三条只放行 `100.64.0.0/10` 的规则（设备间协议 TCP 47910、推流 TCP 47984/47989/48010、推流 UDP 47998/47999/48000/48002），每 60 秒复查，失败时显示“去授权”，点了就重新提交设置再加一次。系统变化（登录、拔电源、授权）到了就重算一遍并推送状态和设备列表，所以授权后不用重启软件（T-R003-2；真机上推流进程授权后要不要重启看实验 E9）。请求控制时先看本机是否就绪：等待登录回 `WAITING_LOGIN`、缺权限回 `MISSING_PERMISSION`，这一步在准入状态机之外，不改第 4 步的模型。设备列表的状态标签优先级：等待本机登录 > 未开放控制 > 缺少权限 > 被控中；本机一行：未开放控制 > 缺少权限 > 可被控。开机自启：Win 注册成系统服务（失败后 5 秒重启，最多 3 次），后台模式写进 HKLM Run；Mac 是 LaunchDaemon `com.onedesk.svc` 加 Aqua LaunchAgent `com.onedesk.agent`；由 `onedesk-svc install / uninstall` 做，安装包（K-12）调用。
 
 **断网重连（R-018）**：串流窗口检测到画面中断就进入“正在重连”，最多 60 秒内反复重连推流。组网地址（100.x）不随 Wi-Fi、热点变化，所以（证书指纹，组网地址）不变，宽限期内或推流进程还没发现断线时重连都直接放行（第 5 条），不重新弹窗、不让别人插进来；超过 60 秒结束会话，控制端显示原因。
+
+**K-09 设计补充（2026-12-09，实现时定的，自动化模式按推荐先做，记在 spec.md「待复核」）**：
+
+1. **谁判“正在重连”**：控制端组网服务（`node/reconnect.go`）。两个来源：到对方的 `RequestControl` 流断了（设备间连接加了 gRPC 心跳，10 秒一次、5 秒没回算断，`timing.PeerKeepalive`；换网络时 TCP 自己要几分钟才报错），或者串流窗口回报画面断了（新接口 `ipc.ReportStream{request_id, playing}`）。任一个断就进“正在重连”，用 `ConnectUpdate.reconnecting{seconds_left, peer_reachable}` 告诉主界面；两样都好了发 `ConnectUpdate.resumed`；从断开起 60 秒（`timing.ReconnectGrace`，和被控端宽限同一个数）恢复不了发 `ended{RECONNECT_TIMEOUT}`。
+2. **断了的流怎么接回**：控制端每 2 秒（`timing.ReconnectRetry`）、组网状态一变就用**同一个请求编号**重开 `RequestControl`，带新字段 `resume: true`。被控端只在会话还在（会话中、宽限、收尾中）、请求编号和控制端组网地址都对得上时接回，先回 `ControlUpdate.resumed`，之后照常推 `Ended`；否则回 `Ended`（结束原因）。被控端记最近 16 次会话的结束原因（`endedLog`）：控制端断网期间被控端点了提示条上的断开，控制端回来后看到的是“对方断开了控制”，不是“重连超时”。没走准入状态机，`admission` 只加了只读的 `Attached()`，第 4 步的模型不变。
+3. **串流窗口怎么重开**：主界面（`SessionModel`）认出 moonlight 的意外断流（出过画面以后再报 `displayLaunchError`，用户关窗口不报），不结束会话，回报 `playing=false`；组网服务说对方连得上（`peer_reachable`）就不带放行码重开流（会话绑定放行，第 5 条），重开没成 3 秒后再试；开成了回报 `playing=true`。网络断着时不重开，免得主窗口上“正在连接”的页面一闪一闪。
+4. **界面**：照原型 `netDrop`。正在重连时盖住整个主窗口的深色遮罩：转圈、“正在重连”、“网络断了，一体远控在自动重连，不用做什么。已等 N 秒；超过 60 秒还连不上会断开并说明原因。”、“不等了，断开”；工具条状态写“正在重连”（橙）。恢复后工具条下方提示“已恢复画面（重连用了 N 秒）”。重连中结束的会话，遮罩换成“会话已断开”、原因和“回到设备列表”，设备页底部的请求卡片不再重复。moonlight 断流时自己要弹的错误框，正在重连时不弹（`MainWindow.qml`）。
+5. **正在重连时点断开**：不再重连，马上“已断开：你断开了连接”；连得上对方就照常 `EndSession`，连不上就算了（被控端的宽限到点自己收起提示条），`ipc.Disconnect` 这时回成功。
+6. **顺带修的 K-04 漏洞**：`SessionModel.takeSession()` 把自己的 Session 指针清空了，结果关串流窗口（应结束会话）、调画质（应重开流）的处理永远不会触发。K-04 只用替身画面验过，没发现；现在保留指针。
 
 **收回分享（R-006 第 5 条）**：Tailscale 收回分享后，被分享人的节点从被控端的组网状态里消失（tailscaled 推送，通常 1～2 秒）。`admission/` 订阅组网状态变化：对应的人不再有节点可见 → 立即结束会话（`RequestControl` 流里发 `Ended{SHARE_REVOKED}`，再 `HostCommand.kick_client_cert_sha256` 断推流，等 `Kicked` 回来才收起提示条，见状态图“收尾中”）。删“总是允许”更谨慎：只在本机组网处于 Running、网络图已完整收到时比对，“此人不可见”要间隔 5 秒连续两次确认才删，并写日志——防止服务刚启动、网络图还没到齐时误删（T-R014-1）。最长约 7 秒，满足 10 秒内生效。控制端那边目标节点同时从组网状态消失，按控制端规则直接“已断开”。
 
@@ -623,7 +633,7 @@ flowchart LR
 | K-06 | 分享与允许：分享页（侧栏加“分享管理”导航项，K-13 时先不显示）、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
 | K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”随 K-06 的 T-R006-9 验 |
 | K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。K-08b 内置 VNC 查看器（Win 控制 Mac）：真主界面 + 假屏幕共享冒烟 14 步全过，改坏 4 处都抓到。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6，含查看器连真 Mac：ARD 认证、Command 键、Retina 画面）、端口扫描（T-R005-4） |
-| K-09 | 断网自动重连 | 串流窗口、admission 宽限期 | R-018 | T-R018-1～3 | K-04 | 未开始 |
+| K-09 | 断网自动重连 | 控制端组网服务判“正在重连”并用同一请求编号接回（`node/reconnect.go`）、被控端接回和结束原因、设备间心跳、`ipc.ReportStream`、串流窗口重开流、重连遮罩和工具条状态（design.md「K-09 设计补充」） | R-018 | T-R018-1～3，补充 `test_reconnect_extra.py` 5 条 | K-04 | 单机完成（2026-12-09）。还差：真 moonlight 断流、换 Wi-Fi 的真机实测 |
 | K-13 | 主界面对齐原型：窗口外壳（标题、Mica、侧栏和本机卡片）、分组卡片列表（形态图标、箭头、滑动选中）、检查器（渲染图、连接路径动画、数据卡、延迟曲线、按钮和“···”菜单）、本机设置和向导的样式；组网服务报电脑形态、每 5 秒测延迟 | 主界面 `src/ui`（MainWindow、Shell、shell/、devices/）、moonlight 补丁 ui-home（载入自己的主窗口）、`onedeskui.cpp`（Mica）、guard（形态）、node（延迟采样）、peer/ipc 契约 | R-002、R-004、R-008 | 现有验收测试保持全绿；evidence.md 并排截图 | K-02、K-04 | 单机完成（见 evidence.md「K-13」）。每个状态和原型同尺寸并排截图（evidence/k13-*-vs-prototype.png）。还差：Mac 的窗口材质和统一标题栏（要在 Mac 上做）、深色模式截图；串流中的实测帧率码率；分享管理导航项随 K-06 |
 | K-10 | 掉线和过期提醒 | net、后台模式通知 | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
 | K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing、hostctl、PairingPinBox | R-019 | T-R019-1～2 | K-05 | 未开始 |

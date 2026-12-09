@@ -41,6 +41,8 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 准入 | `admission` | 组网服务判断一次控制请求能不能进来的那套规则：开放与否、单会话、排队、总是允许 | 鉴权、认证 | design.md 3d |
 | 总是允许 | `always_allow` | 电脑前的人对某个被分享人勾选后，此人以后请求不再弹窗；收回分享时清除 | 白名单、信任 | R-006 第 3、5 条 |
 | 放行码 | `grant_token` | 准入通过后发给控制端的一次性凭据，60 秒内、用一次、绑定证书指纹和组网地址，放进开流请求；用掉后会话期间认这一对指纹和地址 | 令牌、密码 | design.md 3d |
+| 正在重连 | `reconnecting` | 控制端会话里画面或到对方的连接断了、组网服务在自动接回的状态，最多 60 秒（`ConnectUpdate.reconnecting`、`SessionModel.reconnecting`） | 重新连接中 | R-018 |
+| 接回会话 | `resume` | 断网后控制端用同一请求编号重开 `RequestControl`，被控端把它接到还在的会话上（`ControlRequest.resume`） | 恢复会话 | R-018 |
 | 重连宽限 | `reconnect_grace` | 推流断开（断网、调画质、切显示器）后被控端保留会话 60 秒，同一控制端再开流直接放行 | 断线保持 | R-018 |
 | 重新检测 | `ipc.Recheck`、`DevicesModel.recheck` | 检查器上的按钮：马上对那台电脑测一次连接，看现在是直连还是中继、延迟多少；2 分钟内列表以这次结果为准 | 刷新、重测 | R-008 |
 | 电脑形态 | `form_factor`（`peer.HelloReply`、`ipc.Device`） | 台式机、笔记本、Mac mini、iMac 四种，决定列表图标和检查器的渲染图；Win 有电池算笔记本，Mac 看机型标识 | 设备类型、机型 | 主界面对齐原型 |
