@@ -2,7 +2,7 @@
 // R-007 画质默认值）。侧栏点“本机设置”切过来；内容居中、最宽 680，按节分成圆角卡片，每行左边一个彩色图标块。
 // 状态写“可被控 / 缺少权限 / 关着”，缺权限时告诉用户授权后自动生效、不用重启软件。
 // 兜底远程桌面打开前先在下面展开确认（要有系统账号密码，R-010 安全基线），点“确认开启”才真的打开。
-// iPhone 配对、关于和更新随 K-11、K-12 加进来。
+// iPhone 配对（R-019，K-11）在 host/PairingPinBox；关于和更新随 K-12 加进来。
 import QtQuick
 import onedesk.theme
 import "../base"
@@ -125,6 +125,12 @@ Rectangle {
                         page.host.setFallbackDesktop(true)
                     }
                 }
+            }
+
+            Item { width: 1; height: Theme.space2 }
+            SectionTitle { text: qsTr("iPhone 配对") }
+            GroupCard {
+                PairingPinBox { host: page.host }
             }
 
             Text {

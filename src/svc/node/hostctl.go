@@ -11,7 +11,7 @@ import (
 	"onedesk/svc/protocol/hostctlpb"
 )
 
-// hostServer 是给推流进程的控制通道（hostctl.proto）。iPhone 配对在 K-11 接。
+// hostServer 是给推流进程的控制通道（hostctl.proto）。iPhone 配对（PinRequested、PairingFinished）在 node/pairing.go。
 type hostServer struct {
 	hostctlpb.UnimplementedHostCtlServer
 	n *Node
@@ -21,12 +21,19 @@ type hostServer struct {
 func (s *hostServer) AuthorizeStream(_ context.Context, r *hostctlpb.AuthorizeStreamRequest) (*hostctlpb.AuthorizeStreamReply, error) {
 	es := s.n.handle(admission.Authorize{FP: admission.CertFP(r.ClientCertSha256), Addr: admission.Addr(r.ClientAddress),
 		Grant: admission.GrantToken(r.GrantToken), Launch: r.IsLaunch, Now: s.n.o.Clock.Now()})
+	reply := &hostctlpb.AuthorizeStreamReply{Code: "GRANT_INVALID"}
 	for _, e := range es {
 		if a, ok := e.(admission.AuthorizeReply); ok {
-			return &hostctlpb.AuthorizeStreamReply{Allowed: a.Allowed, Code: a.Code, DisplayIndex: a.Display}, nil
+			reply = &hostctlpb.AuthorizeStreamReply{Allowed: a.Allowed, Code: a.Code, DisplayIndex: a.Display}
 		}
 	}
-	return &hostctlpb.AuthorizeStreamReply{Code: "GRANT_INVALID"}, nil
+	if !reply.Allowed {
+		// 已配对 iPhone 没有放行码（它不调 RequestControl），另走一条：node/pairing.go（R-019）
+		if p, ok := s.n.phoneAuthorize(r); ok {
+			return p, nil
+		}
+	}
+	return reply, nil
 }
 
 func (s *hostServer) StreamEnded(_ context.Context, r *hostctlpb.StreamEndedRequest) (*hostctlpb.Empty, error) {

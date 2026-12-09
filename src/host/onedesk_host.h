@@ -39,6 +39,9 @@ namespace onedesk::host {
     /// 切换采集的显示器（D-13，K-04）。position 已从组网服务的显示器编号换算成 list_displays 列表里的位置（从 0 起），
     /// 正是 Sunshine 切显示器（mail::switch_display）用的值。
     std::function<void(int position)> switch_display;
+    /// 本机主人在设置页输入了 iPhone 上的 PIN（HostCommand.submit_pin，R-019，K-11）：完成 pairing_id 那次配对，
+    /// 完成或放弃后调用 pairing_finished。Sunshine 的 nvhttp::pin 会阻塞到 iPhone 回应（最长约 10 秒），所以要另开线程，不能堵在这里。
+    std::function<void(const std::string &pairing_id, const std::string &pin)> submit_pin;
     /// 列出能采集的显示器，顺序就是 Sunshine 采集用的位置。有客户端在推时返回 nullopt：采集中再枚举会和正在用的
     /// 桌面复制冲突（Win 枚举时要试一次桌面复制），等会话结束再问。在内部线程里调用，组网服务订阅上时和之后每 10 秒一次。
     std::function<std::optional<std::vector<display_t>>()> list_displays;
@@ -74,6 +77,13 @@ namespace onedesk::host {
 
   /// 客户端断开（hostctl.StreamEnded），不等回复。
   void stream_ended(const std::string &fp, bool graceful);
+
+  /// 官方 Moonlight（iPhone）发起了一次 PIN 配对（hostctl.PinRequested，R-019）。组网服务对 addr 做 WhoIs，
+  /// 不是本机主人就拒绝（PERMISSION_DENIED），这时调用方应当取消这次配对。最长等 2 秒；出错、超时也算拒绝。
+  bool pin_requested(const std::string &pairing_id, const std::string &name, const std::string &addr);
+
+  /// 一次 PIN 配对完成或放弃（hostctl.PairingFinished），不等回复。ok 时 fp 是 iPhone 客户端证书指纹；失败时 code 如 PIN_WRONG。
+  void pairing_finished(const std::string &pairing_id, bool ok, const std::string &fp, const std::string &code);
 
   /// kick 指令执行完（hostctl.Kicked），不等回复。
   void kicked(const std::string &fp);

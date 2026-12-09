@@ -7,7 +7,7 @@
 //
 // 这套规则经第 4 步穷举验证（specs/001-一体化远控/verification/admission_model.py），
 // 这里每个事件对应模型里的一步；改规则先改模型并重跑 run_all.py（项目 skill admission-model-check）。
-// 还没接进来的：iPhone 不经 RequestControl 直接开流的路径（K-11）。
+// iPhone 不经 RequestControl 直接开流（K-11）：组网服务代它发起一次本人请求（Requester.Phone），状态机里和本人电脑同一条路。
 //
 // 提示条例外（R-012、D-16，design.md「提示条判定规则」，模型里的锁屏 / 注销故障和修复 F5）：控制台在锁屏、
 // 安全桌面、登录界面时画不出提示条，等提示条时直接进会话中，后台模式断开也不结束会话；回到普通桌面后重发提示条，
@@ -42,6 +42,7 @@ const (
 	HowOwn    How = "own"    // 本人账号
 	HowAlways How = "always" // 总是允许此人
 	HowAsked  How = "asked"  // 电脑前的人点了允许
+	HowPhone  How = "phone"  // 本机主人用 PIN 配对过的 iPhone（R-019，K-11）
 )
 
 // Mode 是状态图里的状态。
@@ -62,6 +63,9 @@ type Requester struct {
 	Name   string // 显示名，只用于显示（BUSY 的“正在被 X 控制”、提示条）
 	Device string // 控制端电脑名
 	Owner  bool   // 和这台电脑是同一个组网账号
+	// Phone：已配对的 iPhone 开流（R-019）。它不调 RequestControl，由组网服务代它发起一次本人请求（node/pairing.go），
+	// 规则和本人电脑完全一样（不问、先等提示条），只有连接记录里写“phone”。Phone 为真时 Owner 一定为真。
+	Phone bool
 }
 
 // Request 是一次请求控制。
@@ -304,7 +308,10 @@ func (m *Machine) startNext(o *out, now time.Time) {
 	}
 	m.queue = m.queue[1:]
 	m.cur, m.how = head, HowAlways
-	if head.From.Owner {
+	switch {
+	case head.From.Phone:
+		m.how = HowPhone
+	case head.From.Owner:
 		m.how = HowOwn
 	}
 	m.showBanner(o, now)

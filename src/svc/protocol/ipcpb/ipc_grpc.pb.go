@@ -107,7 +107,8 @@ type OnedeskClient interface {
 	// UpdateSettings 改本机设置。打开「允许被控」「兜底远程桌面」是危险操作；关闭不是。
 	UpdateSettings(ctx context.Context, in *Settings, opts ...grpc.CallOption) (*Result, error)
 	// SubmitPairingPin 输入 iPhone 显示的 PIN（R-019）。危险操作。等推流进程回报 hostctl.PairingFinished 再回复
-	// （PIN 错回 PIN_WRONG，10 秒没回报回 UNAVAILABLE）。
+	// （PIN 错回 PIN_WRONG，没有等着的配对回 PAIRING_NOT_FOUND，15 秒没回报回 UNAVAILABLE：
+	// Sunshine 校验 PIN 错时要等到它自己的超时（ping_timeout，默认 10 秒）才回报，所以这里比它长）。
 	SubmitPairingPin(ctx context.Context, in *PinMessage, opts ...grpc.CallOption) (*Result, error)
 	// Unpair 取消一部 iPhone 的配对。
 	Unpair(ctx context.Context, in *PairedRef, opts ...grpc.CallOption) (*Result, error)
@@ -480,7 +481,8 @@ type OnedeskServer interface {
 	// UpdateSettings 改本机设置。打开「允许被控」「兜底远程桌面」是危险操作；关闭不是。
 	UpdateSettings(context.Context, *Settings) (*Result, error)
 	// SubmitPairingPin 输入 iPhone 显示的 PIN（R-019）。危险操作。等推流进程回报 hostctl.PairingFinished 再回复
-	// （PIN 错回 PIN_WRONG，10 秒没回报回 UNAVAILABLE）。
+	// （PIN 错回 PIN_WRONG，没有等着的配对回 PAIRING_NOT_FOUND，15 秒没回报回 UNAVAILABLE：
+	// Sunshine 校验 PIN 错时要等到它自己的超时（ping_timeout，默认 10 秒）才回报，所以这里比它长）。
 	SubmitPairingPin(context.Context, *PinMessage) (*Result, error)
 	// Unpair 取消一部 iPhone 的配对。
 	Unpair(context.Context, *PairedRef) (*Result, error)

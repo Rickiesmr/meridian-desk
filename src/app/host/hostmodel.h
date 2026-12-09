@@ -1,7 +1,8 @@
 // 本机设置的视图模型（design.md 3b「视图模型」HostModel；R-003 允许被控与权限引导、R-016 防睡眠）。
 // 读改组网服务的设置（ipc.GetSettings / UpdateSettings）。页面开着时每 2 秒重读一次：用户在系统设置里授了权，
 // 推流进程回报给组网服务（hostctl.ReportPermissions），这里不用重启软件就能看到“已授权”（R-003）。
-// 配对 iPhone、账号、关于、更新随 K-11、K-12 加进来。
+// iPhone 配对（R-019，K-11）：已配对名单和“在等你输入 PIN”的那次配对随设置一起读，输 PIN、取消配对各一个调用。
+// 账号、关于、更新随 K-12 加进来。
 #pragma once
 
 #include <QObject>
@@ -31,6 +32,16 @@ namespace onedesk::app {
     Q_PROPERTY(QVariantList permissions READ permissions NOTIFY changed)
     /// 清单里每项都已授权
     Q_PROPERTY(bool permissionsOk READ permissionsOk NOTIFY changed)
+    /// 已配对的 iPhone：每项 {id, name, pairedAt}（pairedAt 是本地日期，如 2026-12-09）
+    Q_PROPERTY(QVariantList paired READ paired NOTIFY changed)
+    /// 在等本机主人输 PIN 的 iPhone 名字（最近的那次；没有时为空）
+    Q_PROPERTY(QString pinAskName READ pinAskName NOTIFY changed)
+    /// 正在提交 PIN、等推流进程回报
+    Q_PROPERTY(bool pinBusy READ pinBusy NOTIFY pinChanged)
+    /// 上次提交 PIN 的结果：成功时“配对成功：名字”，失败时是错误码对应的话；还没提交过为空
+    Q_PROPERTY(QString pinMessage READ pinMessage NOTIFY pinChanged)
+    /// 上次提交 PIN 成功了
+    Q_PROPERTY(bool pinOk READ pinOk NOTIFY pinChanged)
     /// 最近一次读或改出错时给用户看的话，正常时为空
     Q_PROPERTY(QString error READ error NOTIFY changed)
     /// 页面可见时置真：开始每 2 秒重读
@@ -52,6 +63,13 @@ namespace onedesk::app {
     /// 清单里每项都已授权（清单为空也算）
     bool permissionsOk() const;
     QString error() const { return m_error; }
+    /// 已配对的 iPhone，给 PairingPinBox 用
+    QVariantList paired() const;
+    /// 在等输 PIN 的 iPhone 名字
+    QString pinAskName() const;
+    bool pinBusy() const { return m_pinBusy; }
+    QString pinMessage() const { return m_pinMessage; }
+    bool pinOk() const { return m_pinOk; }
     bool active() const { return m_poll.isActive(); }
     /// 开始或停止每 2 秒重读；开始时先读一次
     void setActive(bool on);
@@ -66,12 +84,20 @@ namespace onedesk::app {
     Q_INVOKABLE void grant(const QString &name);
     /// 重读设置
     Q_INVOKABLE void refresh();
+    /// 提交 iPhone 上显示的 4 位 PIN（危险操作，组网服务只接受控制台会话里的主界面）。结果在 pinMessage
+    Q_INVOKABLE void submitPin(const QString &pin);
+    /// 取消一部 iPhone 的配对（页面先让用户确认）
+    Q_INVOKABLE void unpair(const QString &id);
+    /// 清掉上次提交 PIN 的结果（用户改了输入框）
+    Q_INVOKABLE void clearPinMessage();
 
   signals:
     /// 设置、权限或出错信息变了
     void changed();
     /// active 变了
     void activeChanged();
+    /// PIN 提交状态或结果变了
+    void pinChanged();
 
   private:
     /// 换上组网服务回来的设置，有变化才发 changed
@@ -81,6 +107,9 @@ namespace onedesk::app {
     bool m_loaded = false;
     QString m_error;
     QTimer m_poll;
+    bool m_pinBusy = false;
+    bool m_pinOk = false;
+    QString m_pinMessage;
   };
 
 }  // namespace onedesk::app

@@ -136,6 +136,7 @@ QtObject {
     readonly property int sizeReconnectBox: 380
     readonly property int sizeSpinner: 34
     readonly property int sizeSpinnerStroke: 3
+    readonly property int sizePinField: 120
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakCompact: 760

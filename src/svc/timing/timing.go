@@ -43,6 +43,17 @@ const (
 	PeerKeepalive        = 10 * time.Second
 	PeerKeepaliveTimeout = 5 * time.Second
 
+	// PhoneBannerWait：已配对 iPhone 开流时等提示条回报的最长时间（R-019，design.md「iPhone」：这条路径最长 2 秒）。
+	// 推流进程那边最多等 3 秒（src/host/onedesk_host.h authorize），这里要比它短，超时撤回请求、收起提示条。
+	PhoneBannerWait = 2 * time.Second
+
+	// PairingReply 是 ipc.SubmitPairingPin 等推流进程回报配对结果的最长时间。Sunshine 判断 PIN 错要等到它自己的
+	// ping_timeout（默认 10 秒），所以取 15 秒；原设计写的 10 秒会和它同时到点，常把“PIN 不正确”报成连不上。
+	PairingReply = 15 * time.Second
+
+	// PairingPending：一次 iPhone 配对请求在设置页上等多久（Sunshine 的 PAIRING_SESSION_TIMEOUT 是 5 分钟，过了它那边就作废了）。
+	PairingPending = 5 * time.Minute
+
 	// KickAckTimeout 内推流进程没回报“已断开”，就重启推流进程（design.md「状态机验证」F1）。
 	KickAckTimeout = 5 * time.Second
 

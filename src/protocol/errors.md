@@ -39,6 +39,7 @@ flowchart LR
 | `FALLBACK_OFF` | 那台电脑未开启兜底远程桌面：要先在那台电脑的「本机设置」里开启 | 否 | 不是错误码：FallbackPlanReply.kind = off 时界面显示这句 | R-010 |
 | `FALLBACK_UNSUPPORTED` | 不支持：系统没有远程桌面服务 | 否 | 不是错误码：FallbackPlanReply.kind = unsupported 时界面显示这句 | R-010 |
 | `PIN_WRONG` | PIN 不正确 | 是 | SubmitPairingPin | R-019 |
+| `PAIRING_NOT_FOUND` | iPhone 没在等配对：先在 iPhone 的 Moonlight 里添加这台电脑，它显示 PIN 后再输入 | 是 | SubmitPairingPin | R-019 |
 | `ENDED_BY_HOST` | 对方断开了控制 | 是 | RequestControl 的 Ended | R-012 |
 | `SHARE_REVOKED` | 分享已收回 | 否 | RequestControl 的 Ended | R-006 第 5 条 |
 | `RATE_LIMITED` | 请求太频繁，稍后再试 | 稍后 | RequestControl | 安全设计 |

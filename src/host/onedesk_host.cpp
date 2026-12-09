@@ -152,8 +152,13 @@ namespace onedesk::host {
           if (cb.switch_display && pos) {
             cb.switch_display(*pos);
           }
+        } else if (m->hasSubmitPin()) {
+          if (cb.submit_pin) {
+            cb.submit_pin(m->submitPin().pairingId().toStdString(), m->submitPin().pin().toStdString());
+          } else {
+            pairing_finished(m->submitPin().pairingId().toStdString(), false, "", "UNAVAILABLE");
+          }
         }
-        // submit_pin 在 K-11 接
       });
       QObject::connect(stream, &QGrpcServerStream::finished, s.ctx, [](const QGrpcStatus &status) {
         log("hostctl 指令流断开：" + status.message().toStdString());
@@ -293,6 +298,39 @@ namespace onedesk::host {
       return static_cast<int>(display_index - 1);
     }
     return std::nullopt;
+  }
+
+  bool pin_requested(const std::string &pairing_id, const std::string &name, const std::string &addr) {
+    if (!st().ctx || !subscribed()) {
+      return false;  // 组网服务不在就没人能核对是不是本机主人，也没人能输 PIN
+    }
+    pb::PinRequest req;
+    req.setPairingId(QString::fromStdString(pairing_id));
+    req.setClientName(QString::fromStdString(name));
+    req.setClientAddress(QString::fromStdString(addr));
+    auto r = run_sync<bool>([req](auto p) {
+      QGrpcCallOptions opt;
+      opt.setDeadlineTimeout(2000ms);
+      when_done(st().client->PinRequested(req, opt), [p](QGrpcCallReply *reply, const QGrpcStatus &status) {
+        auto v = reply->read<pb::Result>();
+        p->set_value(status.isOk() && v && v->code().isEmpty());
+      });
+    }, 2500ms);
+    return r.value_or(false);
+  }
+
+  void pairing_finished(const std::string &pairing_id, bool ok, const std::string &fp, const std::string &code) {
+    if (!st().ctx) {
+      return;
+    }
+    pb::PairingResult req;
+    req.setPairingId(QString::fromStdString(pairing_id));
+    req.setOk(ok);
+    req.setClientCertSha256(QString::fromStdString(fp));
+    req.setCode(QString::fromStdString(code));
+    QMetaObject::invokeMethod(st().ctx, [req] {
+      when_done(st().client->PairingFinished(req), [](QGrpcCallReply *, const QGrpcStatus &) {});
+    }, Qt::QueuedConnection);
   }
 
   void kicked(const std::string &fp) {

@@ -72,7 +72,10 @@ func (s *ipcServer) GetSettings(context.Context, *ipcpb.Empty) (*ipcpb.Settings,
 	n.mu.Unlock()
 	sys := n.guard.Snapshot()
 	out := &ipcpb.Settings{AllowControl: cur.AllowControl, FallbackDesktop: cur.FallbackDesktop, NoSleepOnPower: cur.NoSleepOnPower,
-		FallbackSupported: guard.FallbackSupported(sys.Edition)}
+		FallbackSupported: guard.FallbackSupported(sys.Edition), Paired: n.pairedList()}
+	n.mu.Lock()
+	out.PinAsks = n.pinAsksLocked()
+	n.mu.Unlock()
 	for _, p := range sys.Permissions(n.o.OS) {
 		out.Permissions = append(out.Permissions, &ipcpb.Permission{Name: p.Name, Granted: p.Granted})
 	}
@@ -222,6 +225,9 @@ func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[
 	}
 	if n.banner != nil {
 		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_ShowBanner{ShowBanner: n.banner}}
+	}
+	for _, a := range n.pinAsksLocked() { // 后台模式重启了也还要提示主人去输 PIN
+		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_PinRequested{PinRequested: a}}
 	}
 	n.mu.Unlock()
 	defer func() {

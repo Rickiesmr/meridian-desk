@@ -68,6 +68,7 @@ type Options struct {
 	// 验收测试构建默认不测：测延迟会刷新连接方式，用例要靠“重新检测”控制它（T-R008）。
 	LatencyEvery time.Duration
 	Identity     pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
+	Phones       *pairing.Phones  // 已配对的 iPhone（trust.json，R-019）；为空时新建一个只在内存的
 	System       guard.System     // 防睡眠、防火墙、登录状态（guard/）
 	Peers        *peercache.Cache // 对端缓存 peers.json；为空时新建一个只在内存的
 	// Protocol、VersionTable 为零值时用 ProtocolMajor / ProtocolMinor 和 DefaultVersionTable。
@@ -120,6 +121,9 @@ type Node struct {
 	ended    endedLog                         // 被控端：最近结束的会话的原因，控制端断网后来接回时告诉它（R-018）
 	clipFrom admission.RequestID              // 被控端：clipSeq 属于哪次会话
 	clipSeq  uint64                           // 被控端：收到的控制端剪贴板最大序号，乱序的旧内容丢掉
+	phones   *pairing.Phones                  // 已配对的 iPhone（自带锁）
+	pins     []*pinAsk                        // 等主人输 PIN 的 iPhone 配对，旧的在前（node/pairing.go）
+	pinWait  map[string]chan string           // 按配对编号：等着推流进程回报结果的 SubmitPairingPin
 }
 
 // control 是被控端一条 RequestControl 流。
@@ -133,6 +137,9 @@ func New(o Options) *Node {
 	if o.Peers == nil {
 		o.Peers, _ = peercache.Load("")
 	}
+	if o.Phones == nil {
+		o.Phones, _ = pairing.LoadPhones("")
+	}
 	if o.Protocol == (Version{}) {
 		o.Protocol = Version{ProtocolMajor, ProtocolMinor}
 	}
@@ -140,7 +147,8 @@ func New(o Options) *Node {
 		o.VersionTable = DefaultVersionTable
 	}
 	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]*outgoing{},
-		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, samples: map[string][]uint32{}, restarts: map[string]bool{}, switches: map[string]bool{}}
+		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, samples: map[string][]uint32{}, restarts: map[string]bool{}, switches: map[string]bool{},
+		phones: o.Phones, pinWait: map[string]chan string{}}
 	n.adm = admission.New(admission.Options{AllowControl: o.Settings.AllowControl, NewToken: newToken})
 	n.guard = guard.New(o.System)
 	if o.LaunchHost != nil {

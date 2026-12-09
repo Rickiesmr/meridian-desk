@@ -1,0 +1,124 @@
+From 6fba6f01ee0ce404f3a4f2dd1557a09da207c30b Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 23:54:20 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20host-pin-hook=20iPhone=20PIN=20?=
+ =?UTF-8?q?=E9=85=8D=E5=AF=B9=E5=85=88=E9=97=AE=E7=BB=84=E7=BD=91=E6=9C=8D?=
+ =?UTF-8?q?=E5=8A=A1=E3=80=81=E4=B8=BB=E4=BA=BA=E8=BE=93=E7=9A=84=20PIN=20?=
+ =?UTF-8?q?=E8=BD=AC=E7=BB=99=20nvhttp::pin?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+配对请求登记好后调 onedesk::host::pin_requested：组网服务 WhoIs 不是本机主人就 cancel_pairing，不提示输 PIN；
+onedesk_pairing_client 在 pin 之前取这次配对的客户端证书指纹和设备名（配对完成后会话就删了）；
+main.cpp 的 submit_pin 另开线程调 nvhttp::pin（它会等 iPhone 走完配对），完成或放弃后 pairing_finished（K-11，R-019）。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/main.cpp   | 14 ++++++++++++++
+ src/nvhttp.cpp | 27 +++++++++++++++++++++++++++
+ src/nvhttp.h   | 11 +++++++++++
+ 3 files changed, 52 insertions(+)
+
+diff --git a/src/main.cpp b/src/main.cpp
+index c2593447..8e12686a 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -480,6 +480,20 @@ int main(int argc, char *argv[]) {
+     .switch_display = [](int position) {
+       mail::man->event<int>(mail::switch_display)->raise(position);
+     },
++    // onedesk（K-11，R-019）：主人在本机设置里输入了 iPhone 上的 PIN。nvhttp::pin 会等 iPhone 走完配对（最长约 10 秒），
++    // 另开线程，不堵 hostctl 的指令流；指纹在 pin 之前取，配对完成后会话就删了
++    .submit_pin = [](const std::string &id, const std::string &pin) {
++      std::thread([id, pin] {
++        const auto client = nvhttp::onedesk_pairing_client(id);
++        if (!client) {
++          onedesk::host::pairing_finished(id, false, "", "PAIRING_NOT_FOUND");
++          return;
++        }
++        const auto &[fp, name] = *client;
++        const bool ok = !fp.empty() && nvhttp::pin(id, pin, name.empty() ? "iPhone" : name);
++        onedesk::host::pairing_finished(id, ok, ok ? fp : "", ok ? "" : "PIN_WRONG");
++      }).detach();
++    },
+     // 采集列表（platf::display_names，切显示器用的就是它的位置）配上 libdisplaydevice 的分辨率和“主显示器”。
+     // 有会话时不列：Win 列的时候要试一次桌面复制，会和正在采集的冲突
+     .list_displays = []() -> std::optional<std::vector<onedesk::host::display_t>> {
+diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
+index 6be78afc..de49f22e 100644
+--- a/src/nvhttp.cpp
++++ b/src/nvhttp.cpp
+@@ -697,6 +697,19 @@ namespace nvhttp {
+     return result;
+   }
+ 
++#ifdef ONEDESK_HOST
++  std::optional<std::pair<std::string, std::string>> onedesk_pairing_client(const std::string_view pairing_id) {
++    std::scoped_lock lock {map_id_sess_mutex()};
++    const auto sess_it = std::ranges::find_if(map_id_sess, [&](const auto &entry) {
++      return entry.second.last_phase == PAIR_PHASE::NONE && entry.second.async_insert_pin.id == pairing_id;
++    });
++    if (sess_it == map_id_sess.end()) {
++      return std::nullopt;
++    }
++    return std::pair {onedesk::host::fingerprint_pem(sess_it->second.client.cert), sess_it->second.async_insert_pin.device_name};
++  }
++#endif
++
+   bool cancel_pairing(const std::string_view pairing_id) {
+     if (!is_valid_pairing_id(pairing_id)) {
+       return false;
+@@ -1017,6 +1030,10 @@ namespace nvhttp {
+       sess.async_insert_pin.response = response;
+     }
+ 
++#ifdef ONEDESK_HOST
++    const std::string onedesk_name = sess.async_insert_pin.device_name;
++    const std::string onedesk_address = sess.async_insert_pin.address;
++#endif
+     std::string pairing_id;
+     switch (insert_pair_session(std::move(sess), pairing_id)) {
+       using enum pair_session_insert_e;
+@@ -1035,6 +1052,16 @@ namespace nvhttp {
+         break;
+     }
+ 
++#ifdef ONEDESK_HOST
++    // onedesk（K-11，R-019）：组网服务先 WhoIs 这个地址，不是本机主人就取消这次配对、不提示输 PIN（防被分享人拿到本人级信任）；
++    // 是本人时主人在一体远控的本机设置里输入，组网服务发 submit_pin 回来，main.cpp 里接到 nvhttp::pin
++    if (!pin_stdin && !onedesk::host::pin_requested(pairing_id, onedesk_name, onedesk_address)) {
++      BOOST_LOG(info) << "onedesk: 不是本机主人的设备发起配对，已取消"sv;
++      cancel_pairing(pairing_id);  // 给还挂着的配对请求写失败回应
++      return true;
++    }
++#endif
++
+     if (!pin_stdin) {
+ #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+       system_tray::update_tray_require_pin();
+diff --git a/src/nvhttp.h b/src/nvhttp.h
+index fe7e2c67..e7abac99 100644
+--- a/src/nvhttp.h
++++ b/src/nvhttp.h
+@@ -237,6 +237,17 @@ namespace nvhttp {
+    */
+   bool cancel_pairing(std::string_view pairing_id);
+ 
++#ifdef ONEDESK_HOST
++  /**
++   * @brief onedesk（K-11，R-019）：还在等 PIN 的那次配对的客户端证书指纹（SHA-256，小写十六进制）和设备名。
++   *
++   * 要在 pin() 之前取：配对完成后会话就删了。组网服务按这个指纹记已配对 iPhone，之后开流时核对。
++   * @param pairing_id 配对编号。
++   * @return 没有这次配对时为空。
++   */
++  std::optional<std::pair<std::string, std::string>> onedesk_pairing_client(std::string_view pairing_id);
++#endif
++
+   /**
+    * @brief removes the temporary pairing session
+    * @param sess
+-- 
+2.52.0.windows.1
+

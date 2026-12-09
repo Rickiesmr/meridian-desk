@@ -36,6 +36,11 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	if err != nil {
 		return err
 	}
+	// 已配对 iPhone（R-019）：读不出来就不启动——当成空名单会让主人的 iPhone 悄悄连不上，也看不出为什么
+	phones, err := pairing.LoadPhones(filepath.Join(dir, "trust.json"))
+	if err != nil {
+		return err
+	}
 	ts, err := tsnode.Start(ctx, tsnode.Options{StateDir: filepath.Join(dir, "tailscale"),
 		Logf: func(f string, a ...any) { log.Debug(fmt.Sprintf(f, a...), "from", "tailscaled") }})
 	if err != nil {
@@ -53,7 +58,7 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings, Peers: peers,
 		OSDisplay: hw.OSDisplay, FormFactor: hw.FormFactor, LatencyEvery: 5 * time.Second,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
-		AppVersion:   version, InstallID: settings.InstallID, Identity: id, System: guard.NewSystem(), OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS],
+		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, System: guard.NewSystem(), OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS],
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log)})
 	go servePeerWhenOnline(ctx, ts, n, log)
 	return n.ServeLocal(ctx, ipcLn, hostLn)

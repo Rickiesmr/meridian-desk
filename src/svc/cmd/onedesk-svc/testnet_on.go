@@ -76,13 +76,17 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	if err != nil {
 		return true, err
 	}
+	phones, err := pairing.LoadPhones(filepath.Join(dir, "trust.json"))
+	if err != nil {
+		return true, err
+	}
 	proto, table, err := fakeProtocol()
 	if err != nil {
 		return true, err
 	}
 	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings, Peers: peers, Protocol: proto, VersionTable: table,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
-		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, FormFactor: form, LatencyEvery: every, Identity: id,
+		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, FormFactor: form, LatencyEvery: every, Identity: id, Phones: phones,
 		System: fn.System(), InsecureLocal: true, // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
 		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log)})
 	nd.Store(n)
