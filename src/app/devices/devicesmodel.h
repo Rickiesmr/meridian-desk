@@ -1,18 +1,32 @@
-// 设备列表的视图模型（design.md 3b「视图模型」DevicesModel；R-002 看到设备、R-004 状态标签）。
+// 设备列表的视图模型（design.md 3b「视图模型」DevicesModel；R-002 看到设备、R-004 分组和状态标签、R-008 连接方式、
+// R-011 FileVault 说明、R-017 版本过旧；K-02 加分组过滤、检查器文字和“重新检测”）。
 // 订阅 ipc.WatchDevices：组网服务每次有变化就推整张列表，这里整表替换；流断了 1 秒后重订，期间保留旧列表并标“连不上组网服务”。
 #pragma once
 
 #include <QAbstractListModel>
+#include <QDateTime>
+#include <QStringList>
+#include <QVariantMap>
 
 #include "../ipc/ipcclient.h"
 
 namespace onedesk::app {
 
-  /// 给 QML DevicesPage 用的设备列表，一行一台设备（ipc.Device）。
+  /// 给 QML DevicesPage 用的设备列表，一行一台设备（ipc.Device），按分段控件和搜索框过滤后的结果。
   class DevicesModel: public QAbstractListModel {
     Q_OBJECT
     /// 加载状态：还没收到第一张列表、已有列表、连不上组网服务
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
+    /// 分段控件：all 全部 / mine 我的电脑 / shared 分享给我的
+    Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    /// 搜索框里的字：电脑名包含它的才显示（不分大小写）
+    Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY filterChanged)
+    /// 过滤前一共几台（不算本机），空状态据此区分“还没有别的电脑”和“没搜到”
+    Q_PROPERTY(int totalCount READ totalCount NOTIFY revisionChanged)
+    /// 列表每变一次加一；检查器绑定它，随列表刷新（device() 不是属性，QML 不会自己重算）
+    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
+    /// 正在“重新检测”的设备编号，没有时为空
+    Q_PROPERTY(QString rechecking READ rechecking NOTIFY recheckingChanged)
 
   public:
     /// 列表的加载状态（原型的加载 / 正常 / 出错三态）
@@ -31,6 +45,8 @@ namespace onedesk::app {
       StatusKindRole,
       CanConnectRole,
       IsSelfRole,
+      GroupRole,
+      SubtitleRole,
     };
 
     /// 建好就开始订阅
@@ -42,18 +58,54 @@ namespace onedesk::app {
 
     /// 当前加载状态
     Status status() const { return m_status; }
+    /// 当前分段
+    QString filter() const { return m_filter; }
+    /// 改分段，重新过滤
+    void setFilter(const QString &f);
+    /// 当前搜索字
+    QString query() const { return m_query; }
+    /// 改搜索字，重新过滤
+    void setQuery(const QString &q);
+    /// 过滤前别的电脑台数
+    int totalCount() const;
+    /// 列表版本
+    int revision() const { return m_revision; }
+    /// 正在重新检测的设备
+    QString rechecking() const { return m_rechecking; }
+
+    /// 检查器要的一台设备的全部字段；设备不在列表里时返回空表（QML 据此收起检查器）
+    Q_INVOKABLE QVariantMap device(const QString &id) const;
+    /// 当前列表第 row 行的设备 id，越界时为空（选中的设备不在列表里时，页面改选第一行）
+    Q_INVOKABLE QString idAt(int row) const;
+    /// 检查器上的“重新检测”（ipc.Recheck，R-008）：组网服务 ping 一次，新的连接方式随设备列表推回来
+    Q_INVOKABLE void recheck(const QString &id);
 
   signals:
     /// 加载状态变了
     void statusChanged();
+    /// 分段或搜索字变了
+    void filterChanged();
+    /// 列表内容变了
+    void revisionChanged();
+    /// 重新检测开始或结束
+    void recheckingChanged();
+    /// 重新检测失败，message 是给用户看的一句话
+    void recheckFailed(const QString &message);
 
   private:
     /// 订阅 WatchDevices；流断了 1 秒后重订
     void subscribe();
     /// 改加载状态，变了才发信号
     void setStatus(Status s);
+    /// 按分段和搜索字从全表挑出要显示的行
+    void refilter();
 
+    QList<pb::Device> m_all;
     QList<pb::Device> m_devices;
+    QString m_filter = "all";
+    QString m_query;
+    QString m_rechecking;
+    int m_revision = 0;
     Status m_status = Loading;
     std::unique_ptr<QGrpcServerStream> m_stream;
   };
@@ -63,5 +115,14 @@ namespace onedesk::app {
 
   /// 一行状态的颜色类别：direct 绿、relay 橙、busy 蓝、error 红、neutral 灰（design-system「颜色只表示状态」）
   QString deviceStatusKind(const pb::Device &d);
+
+  /// 列表第二行：系统，加上“谁分享的”或“几天前在线”
+  QString deviceSubtitle(const pb::Device &d, const QDateTime &now);
+
+  /// 检查器状态区标签下面的几行（errors.md「检查器说明」：离线多久、FileVault、本机要升级），不含中继步骤
+  QStringList deviceDetailLines(const pb::Device &d, const QDateTime &now);
+
+  /// 中继时的原因和处理步骤（errors.md「检查器说明」relay_step_*）；不是中继时为空
+  QStringList relayHelpLines(const pb::Device &d);
 
 }  // namespace onedesk::app
