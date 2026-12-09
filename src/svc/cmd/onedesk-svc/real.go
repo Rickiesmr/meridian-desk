@@ -18,6 +18,7 @@ import (
 	"onedesk/svc/net/tsnode"
 	"onedesk/svc/node"
 	"onedesk/svc/pairing"
+	"onedesk/svc/peercache"
 )
 
 // runReal 是发布构建的组网服务：内嵌 tailscaled、本机通道、登录后在组网地址上开设备间协议（K-01）。
@@ -43,7 +44,11 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	if err != nil {
 		return err
 	}
-	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings,
+	peers, err := peercache.Load(filepath.Join(dir, "peers.json"))
+	if err != nil {
+		log.Warn("对端缓存读不出来，离线的电脑先不显示", "err", err) // 缓存丢了不影响连接，照常启动
+	}
+	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings, Peers: peers,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
 		AppVersion:   version, InstallID: settings.InstallID, Identity: id, System: guard.NewSystem(), OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS],
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log)})

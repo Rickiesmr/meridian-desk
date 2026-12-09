@@ -5,10 +5,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	stdnet "net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"onedesk/svc/config"
@@ -16,12 +19,14 @@ import (
 	"onedesk/svc/net/fakenet"
 	"onedesk/svc/node"
 	"onedesk/svc/pairing"
+	"onedesk/svc/peercache"
 )
 
 // runTestNet 用假组网跑完整的组网服务（design.md「验收驱动层架构」）。只在 build tag fakenet 的测试构建里存在。
 //
 // 环境变量由驱动层设：ONEDESK_FAKENET（假组网服务器地址）、ONEDESK_FAKENET_TOKEN（这台电脑的令牌）、
-// ONEDESK_INSTALL_ID、ONEDESK_FAKE_OS（win / mac）。本机接口不用命名管道，监听回环地址的随机端口，
+// ONEDESK_INSTALL_ID、ONEDESK_FAKE_OS（win / mac），可选 ONEDESK_FAKE_PROTOCOL（如 2.0）、ONEDESK_FAKE_VERSION_TABLE
+// （如 1=0.1;2=2.0）：假装是别的设备间协议版本，测“版本过旧”（T-R017）。本机接口不用命名管道，监听回环地址的随机端口，
 // 把地址写进数据目录的 ipc.addr、hostctl.addr，一台机器上能跑好几台“电脑”。
 func runTestNet(ctx context.Context, dir string, settings config.Settings, log *slog.Logger) (bool, error) {
 	base := os.Getenv("ONEDESK_FAKENET")
@@ -37,6 +42,7 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	go fn.Run(ctx, func() {
 		if n := nd.Load(); n != nil {
 			n.SystemChanged()
+			n.Discover(ctx) // 和新出现的电脑握完手再回报：驱动读列表时不会差一台（Node.Discover）
 		}
 	})
 	select {
@@ -51,7 +57,15 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	if err != nil {
 		return true, err
 	}
-	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings,
+	peers, err := peercache.Load(filepath.Join(dir, "peers.json"))
+	if err != nil {
+		return true, err
+	}
+	proto, table, err := fakeProtocol()
+	if err != nil {
+		return true, err
+	}
+	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings, Peers: peers, Protocol: proto, VersionTable: table,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
 		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, Identity: id,
 		System: fn.System(), InsecureLocal: true}) // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
@@ -94,4 +108,31 @@ func localListen(file string) (stdnet.Listener, error) {
 // runReal 在测试构建里不存在：测试构建只跑假组网，没设 ONEDESK_FAKENET 就直接报错，免得误当成正式服务用。
 func runReal(context.Context, string, config.Settings, *slog.Logger) error {
 	return errors.New("这是验收测试构建，只能在 ONEDESK_FAKENET 下运行")
+}
+
+// fakeProtocol 读驱动设的协议版本和版本表；没设时返回零值，node 用本版本的。
+func fakeProtocol() (node.Version, map[uint32]string, error) {
+	var v node.Version
+	if s := os.Getenv("ONEDESK_FAKE_PROTOCOL"); s != "" {
+		maj, min, _ := strings.Cut(s, ".")
+		a, err1 := strconv.ParseUint(maj, 10, 32)
+		b, err2 := strconv.ParseUint(min, 10, 32)
+		if err := errors.Join(err1, err2); err != nil {
+			return v, nil, fmt.Errorf("ONEDESK_FAKE_PROTOCOL=%q: %w", s, err)
+		}
+		v = node.Version{Major: uint32(a), Minor: uint32(b)}
+	}
+	var table map[uint32]string
+	if s := os.Getenv("ONEDESK_FAKE_VERSION_TABLE"); s != "" {
+		table = map[uint32]string{}
+		for _, kv := range strings.Split(s, ";") {
+			k, val, _ := strings.Cut(kv, "=")
+			m, err := strconv.ParseUint(k, 10, 32)
+			if err != nil {
+				return v, nil, fmt.Errorf("ONEDESK_FAKE_VERSION_TABLE=%q: %w", s, err)
+			}
+			table[uint32(m)] = val
+		}
+	}
+	return v, table, nil
 }

@@ -4,6 +4,7 @@ package node
 import (
 	"context"
 	"sort"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -13,6 +14,7 @@ import (
 
 	"onedesk/svc/admission"
 	onet "onedesk/svc/net"
+	"onedesk/svc/peercache"
 	"onedesk/svc/protocol/ipcpb"
 	"onedesk/svc/protocol/peerpb"
 )
@@ -37,13 +39,18 @@ func (s *peerServer) caller(ctx context.Context) (string, onet.Who, error) {
 	return addr, who, nil
 }
 
-func (s *peerServer) Hello(ctx context.Context, _ *peerpb.HelloRequest) (*peerpb.HelloReply, error) {
+// Hello 回本机的版本和安装编号。发起方的大版本比本机旧时，查本机的表告诉它要升级到哪个版本（D-14，较旧的一方不查表）。
+func (s *peerServer) Hello(ctx context.Context, req *peerpb.HelloRequest) (*peerpb.HelloReply, error) {
 	if _, _, err := s.caller(ctx); err != nil {
 		return nil, err
 	}
 	o := s.n.o
-	return &peerpb.HelloReply{ProtocolVersion: &peerpb.ProtocolVersion{Major: ProtocolMajor, Minor: ProtocolMinor},
-		AppVersion: o.AppVersion, InstallId: o.InstallID, Os: o.OS, OsDisplay: o.OSDisplay}, nil
+	r := &peerpb.HelloReply{ProtocolVersion: &peerpb.ProtocolVersion{Major: o.Protocol.Major, Minor: o.Protocol.Minor},
+		AppVersion: o.AppVersion, InstallId: o.InstallID, Os: o.OS, OsDisplay: o.OSDisplay}
+	if req.GetProtocolVersion().GetMajor() < o.Protocol.Major {
+		r.MinAppVersion = o.VersionTable[o.Protocol.Major]
+	}
+	return r, nil
 }
 
 func (s *peerServer) GetStatus(ctx context.Context, _ *peerpb.GetStatusRequest) (*peerpb.Status, error) {
@@ -158,40 +165,89 @@ type peerInfo struct {
 	hello  *peerpb.HelloReply
 	status *peerpb.Status
 	cancel context.CancelFunc // 停掉它的 WatchStatus
+	// 两边设备间协议大版本不同时（R-017、D-14）：minApp 是“需升级到 ≥ x.y”的 x.y，upgradeSelf 为真表示要升级的是本机。
+	// 不兼容时不订阅对方状态（状态消息的含义可能变了），列表只显示版本过旧。
+	minApp      string
+	upgradeSelf bool
 }
 
+// pingResult 是一次“重新检测”的结果（R-008）。
+type pingResult struct {
+	onet.PingResult
+	at time.Time
+}
+
+// pingFresh 是“重新检测”结果盖过组网状态的时长：tailscaled 的直连路径要过一阵才因为不通而作废，
+// 刚测过的结果比它准；过了这段时间以组网状态为准。
+const pingFresh = 2 * time.Minute
+
 // discover 每当组网状态变化，对新出现的在线节点握手（3 秒超时），成功后订阅它的状态（design.md「发现与设备列表」）。
-// 没回应的（iPhone、没装本软件的设备）不进列表。
+// 没回应的（iPhone、没装本软件的设备、同一台电脑上官方客户端的节点）不进列表。
 func (n *Node) discover(ctx context.Context) {
 	for {
 		ch := n.o.Net.Changed()
-		st := n.o.Net.State()
-		n.mu.Lock()
-		for id, p := range n.peers {
-			if !online(st, id) {
-				p.cancel()
-				delete(n.peers, id)
-			}
-		}
-		var todo []onet.Node
-		if st.LoggedIn {
-			for _, p := range st.Peers {
-				if _, ok := n.peers[p.ID]; !ok && p.Online {
-					todo = append(todo, p)
-				}
-			}
-		}
-		n.mu.Unlock()
-		for _, p := range todo {
-			go n.hello(ctx, p)
-		}
-		n.pushDevices()
-		n.pushAccount()
+		n.Discover(ctx)
 		select {
 		case <-ctx.Done():
+			n.forgetAll()
 			return
 		case <-ch:
 		}
+	}
+}
+
+// Discover 按此刻的组网状态发现一遍：去掉离线的，和新上线的握手、拿到第一条状态（都并行，各 3 秒超时），
+// 全部结束后推设备列表。一次只跑一遍（discMu），后来的等前一遍完再按最新状态跑。
+// 组网状态变化时 discover 自动调；验收测试构建在应用完假组网下发的状态后也同步调一次再回报，
+// 驱动读列表时握手已经结束，不靠“列表安静一会儿”去猜（fakenet）。ctx 要活到服务结束：订阅对方状态的流挂在它上面。
+func (n *Node) Discover(ctx context.Context) {
+	n.discMu.Lock()
+	defer n.discMu.Unlock()
+	st := n.o.Net.State()
+	now := n.o.Clock.Now()
+	n.mu.Lock()
+	for id, p := range n.peers {
+		if !online(st, id) {
+			p.cancel()
+			delete(n.peers, id)
+			n.cacheErr(n.o.Peers.Seen(id, now)) // 离线那一刻就是“上次在线”
+		}
+	}
+	var todo []onet.Node
+	if st.LoggedIn {
+		for _, p := range st.Peers {
+			if _, ok := n.peers[p.ID]; !ok && p.Online {
+				todo = append(todo, p)
+			}
+		}
+	}
+	n.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, p := range todo {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			n.hello(ctx, p)
+		}()
+	}
+	wg.Wait()
+	n.pushDevices()
+	n.pushAccount()
+}
+
+// forgetAll 在组网服务退出时把还在线的电脑的上次在线时间记成现在：下次启动它们要是离线了，“N 天前在线”才对。
+func (n *Node) forgetAll() {
+	now := n.o.Clock.Now()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for id := range n.peers {
+		n.cacheErr(n.o.Peers.Seen(id, now))
+	}
+}
+
+func (n *Node) cacheErr(err error) {
+	if err != nil {
+		n.o.Log.Warn("写对端缓存出错，离线的电脑重启后可能不显示", "err", err)
 	}
 }
 
@@ -212,13 +268,23 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 	c := peerpb.NewPeerClient(conn)
 	hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	h, err := c.Hello(hctx, &peerpb.HelloRequest{ProtocolVersion: &peerpb.ProtocolVersion{Major: ProtocolMajor, Minor: ProtocolMinor},
+	mine := n.o.Protocol
+	h, err := c.Hello(hctx, &peerpb.HelloRequest{ProtocolVersion: &peerpb.ProtocolVersion{Major: mine.Major, Minor: mine.Minor},
 		AppVersion: n.o.AppVersion, InstallId: n.o.InstallID})
 	if err != nil {
 		conn.Close()
 		return // 没装本软件，或者暂时连不上：下次组网状态变化再试
 	}
+	info := &peerInfo{node: p, hello: h}
+	// 版本兼容（D-14）：较新的一方查表。对方较新时表在对方，它放在 min_app_version 里；本机较新时查自己的表
+	switch their := h.GetProtocolVersion().GetMajor(); {
+	case their > mine.Major:
+		info.minApp, info.upgradeSelf = h.MinAppVersion, true
+	case their < mine.Major:
+		info.minApp = n.o.VersionTable[mine.Major]
+	}
 	wctx, wcancel := context.WithCancel(ctx)
+	info.cancel = wcancel
 	n.mu.Lock()
 	if _, dup := n.peers[p.ID]; dup {
 		n.mu.Unlock()
@@ -226,17 +292,31 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 		conn.Close()
 		return
 	}
-	n.peers[p.ID] = &peerInfo{node: p, hello: h, cancel: wcancel}
+	n.peers[p.ID] = info
+	old, _ := n.o.Peers.Get(p.ID)
+	n.cacheErr(n.o.Peers.Put(peercache.Entry{NodeID: p.ID, InstallID: h.InstallId, Name: p.Name, OS: h.Os, OSDisplay: h.OsDisplay,
+		AppVersion: h.AppVersion, FileVault: old.FileVault, LastSeen: n.o.Clock.Now()}))
 	n.mu.Unlock()
-	go func() {
-		defer conn.Close()
-		n.watchStatus(wctx, p.ID, c)
-	}()
+	if info.minApp != "" || info.upgradeSelf {
+		conn.Close()
+	} else {
+		first := make(chan struct{})
+		go func() {
+			defer conn.Close()
+			n.watchStatus(wctx, p.ID, c, first)
+		}()
+		select { // 等第一条状态（订阅时对方先推一条）：列表第一次出现这台电脑时开放与否、占用与否就是对的
+		case <-first:
+		case <-time.After(3 * time.Second):
+		case <-ctx.Done():
+		}
+	}
 	n.pushDevices()
 }
 
-// watchStatus 订阅对方状态直到 ctx 结束；流断了 5 秒后重订（peer.proto WatchStatus）。
-func (n *Node) watchStatus(ctx context.Context, id string, c peerpb.PeerClient) {
+// watchStatus 订阅对方状态直到 ctx 结束；流断了 5 秒后重订（peer.proto WatchStatus）。收到第一条状态时关闭 first。
+func (n *Node) watchStatus(ctx context.Context, id string, c peerpb.PeerClient, first chan struct{}) {
+	var once sync.Once
 	for ctx.Err() == nil {
 		stream, err := c.WatchStatus(ctx, &peerpb.GetStatusRequest{})
 		for err == nil {
@@ -245,9 +325,15 @@ func (n *Node) watchStatus(ctx context.Context, id string, c peerpb.PeerClient) 
 				n.mu.Lock()
 				if p, ok := n.peers[id]; ok {
 					p.status = s
+					// 记下 FileVault：那台 Mac 重启后停在 FileVault 解锁界面时已经离线，只能靠上次知道的（R-011）
+					if e, ok := n.o.Peers.Get(id); ok && e.FileVault != s.Filevault {
+						e.FileVault = s.Filevault
+						n.cacheErr(n.o.Peers.Put(e))
+					}
 				}
 				n.mu.Unlock()
 				n.pushDevices()
+				once.Do(func() { close(first) })
 			}
 		}
 		select {
@@ -258,8 +344,13 @@ func (n *Node) watchStatus(ctx context.Context, id string, c peerpb.PeerClient) 
 }
 
 // deviceList 是此刻的设备列表（ipc.DeviceList），按分组、名字排序。
+//
+// 从组网状态里本机能看到的节点出发：握手过的按实时状态显示，没握手上的（离线、组网服务没在跑）按对端缓存显示“离线”，
+// 都没有的不显示（iPhone、没装本软件的设备）。同一个安装编号的几个节点合成一行，在线的优先（R-004）；
+// 本机自己别的节点（重新登录后留下的旧节点）并进本机那一行。缓存只补充组网状态里还在的节点。
 func (n *Node) deviceList() *ipcpb.DeviceList {
 	st := n.o.Net.State()
+	now := n.o.Clock.Now()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	l := &ipcpb.DeviceList{}
@@ -269,32 +360,43 @@ func (n *Node) deviceList() *ipcpb.DeviceList {
 	l.Devices = append(l.Devices, &ipcpb.Device{Id: n.o.InstallID, Name: st.Self.Name, Group: "mine", IsSelf: true,
 		Os: n.o.OS, OsDisplay: n.o.OSDisplay, AppVersion: n.o.AppVersion, Online: true, OpenForControl: n.settings.AllowControl,
 		Label: selfLabel(n.statusLocked())})
-	for _, p := range n.peers {
+	rows := map[string]*ipcpb.Device{}
+	var order []string
+	for _, nd := range st.Peers {
 		group := "mine"
 		switch {
-		case p.node.UserID == st.Self.UserID:
-		case p.node.Shared:
+		case nd.UserID == st.Self.UserID:
+		case nd.Shared:
 			group = "shared"
 		default:
 			continue // 我分享出去后对方能被我看到的节点，不显示（design.md「发现与设备列表」）
 		}
-		d := &ipcpb.Device{Id: p.hello.InstallId, Name: p.node.Name, Group: group, Os: p.hello.Os, OsDisplay: p.hello.OsDisplay,
-			AppVersion: p.hello.AppVersion, Online: true, CanConnect: true, Link: &ipcpb.Link{Kind: "direct"}}
+		var d *ipcpb.Device
+		if p, ok := n.peers[nd.ID]; ok {
+			d = n.liveRow(p, nd, now)
+		} else if e, ok := n.o.Peers.Get(nd.ID); ok {
+			d = offlineRow(e)
+		} else {
+			continue
+		}
+		if d.Id == n.o.InstallID {
+			continue
+		}
+		d.Group = group
 		if group == "shared" {
-			d.OwnerName = p.node.UserName
+			d.OwnerName = nd.UserName
 		}
-		if s := p.status; s != nil {
-			d.OpenForControl = s.AllowControl
-			d.ControlledBy = s.ControlledBy
-			d.DisplayCount = uint32(len(s.Displays))
-			for _, x := range s.Displays {
-				d.Displays = append(d.Displays, &ipcpb.Display{Index: x.Index, Primary: x.Primary, Name: x.Name, Width: x.Width, Height: x.Height})
+		if old, ok := rows[d.Id]; ok {
+			if !better(d, old) {
+				continue
 			}
-			d.Filevault = s.Filevault
-			d.Label = peerLabel(s)
+		} else {
+			order = append(order, d.Id)
 		}
-		d.CanConnect = d.Label == ""
-		l.Devices = append(l.Devices, d)
+		rows[d.Id] = d
+	}
+	for _, id := range order {
+		l.Devices = append(l.Devices, rows[id])
 	}
 	sort.SliceStable(l.Devices[1:], func(i, j int) bool {
 		a, b := l.Devices[1+i], l.Devices[1+j]
@@ -304,6 +406,90 @@ func (n *Node) deviceList() *ipcpb.DeviceList {
 		return a.Name < b.Name
 	})
 	return l
+}
+
+// better：同一台电脑的两个节点留哪个。在线的优先；都离线时留上次在线晚的。
+func better(d, old *ipcpb.Device) bool {
+	if d.Online != old.Online {
+		return d.Online
+	}
+	return !d.Online && d.LastSeen > old.LastSeen // RFC 3339 同一时区，字符串比较即时间先后
+}
+
+// liveRow 是握手过、此刻在线的一台电脑。
+func (n *Node) liveRow(p *peerInfo, nd onet.Node, now time.Time) *ipcpb.Device {
+	d := &ipcpb.Device{Id: p.hello.InstallId, Name: nd.Name, Os: p.hello.Os, OsDisplay: p.hello.OsDisplay,
+		AppVersion: p.hello.AppVersion, Online: true, Link: n.linkLocked(nd, now)}
+	if p.minApp != "" || p.upgradeSelf {
+		d.Label, d.MinAppVersion, d.UpgradeSelf = "version_too_old", p.minApp, p.upgradeSelf
+		return d
+	}
+	if s := p.status; s != nil {
+		d.OpenForControl = s.AllowControl
+		d.ControlledBy = s.ControlledBy
+		d.DisplayCount = uint32(len(s.Displays))
+		for _, x := range s.Displays {
+			d.Displays = append(d.Displays, &ipcpb.Display{Index: x.Index, Primary: x.Primary, Name: x.Name, Width: x.Width, Height: x.Height})
+		}
+		d.Filevault = s.Filevault
+		d.Label = peerLabel(s)
+	}
+	d.CanConnect = d.Label == ""
+	return d
+}
+
+// offlineRow 是按对端缓存显示的离线电脑（R-004；FileVault 的 Mac 检查器另有说明，R-011）。
+func offlineRow(e peercache.Entry) *ipcpb.Device {
+	return &ipcpb.Device{Id: e.InstallID, Name: e.Name, Os: e.OS, OsDisplay: e.OSDisplay, AppVersion: e.AppVersion,
+		LastSeen: e.LastSeen.UTC().Format(time.RFC3339), Filevault: e.FileVault, Label: "offline", Link: &ipcpb.Link{Kind: "none"}}
+}
+
+// linkLocked 是到那台电脑的连接方式（R-008）：刚“重新检测”过用检测结果，否则用组网状态。
+func (n *Node) linkLocked(nd onet.Node, now time.Time) *ipcpb.Link {
+	direct, relay := nd.Direct, nd.Relay
+	var latency time.Duration
+	if r, ok := n.pings[nd.ID]; ok {
+		latency = r.Latency
+		if now.Sub(r.at) < pingFresh {
+			direct, relay = r.Direct, r.Relay
+		}
+	}
+	l := &ipcpb.Link{Kind: "relay", RelayName: relay, LatencyMs: uint32(latency / time.Millisecond)}
+	if direct {
+		l.Kind, l.RelayName = "direct", ""
+	}
+	return l
+}
+
+// recheck 对设备的每个在线节点做一次组网 ping（10 秒超时，R-008），记下结果后推新的设备列表。
+func (n *Node) recheck(ctx context.Context, deviceID string) string {
+	n.mu.Lock()
+	var nodes []onet.Node
+	for _, p := range n.peers {
+		if p.hello.InstallId == deviceID {
+			nodes = append(nodes, p.node)
+		}
+	}
+	n.mu.Unlock()
+	if len(nodes) == 0 {
+		return "UNAVAILABLE"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	code := "UNAVAILABLE"
+	for _, nd := range nodes {
+		r, err := n.o.Net.Ping(ctx, nd.Addr)
+		if err != nil {
+			n.o.Log.Info("重新检测没 ping 通", "node", nd.ID, "err", err)
+			continue
+		}
+		n.mu.Lock()
+		n.pings[nd.ID] = pingResult{PingResult: r, at: n.o.Clock.Now()}
+		n.mu.Unlock()
+		code = ""
+	}
+	n.pushDevices()
+	return code
 }
 
 // peerLabel 是别的电脑那一行的状态标签（src/protocol/errors.md「状态标签」）。一台电脑同时有几种情况时，

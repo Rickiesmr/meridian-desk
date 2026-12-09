@@ -357,8 +357,10 @@ type Device struct {
 	Displays []*Display `protobuf:"bytes,19,rep,name=displays,proto3" json:"displays,omitempty"`
 	// 「允许被控」是否打开（来自对方 Status.allow_control）。label 是 busy、host_abnormal 时也照实给，不从 label 推断。
 	OpenForControl bool `protobuf:"varint,20,opt,name=open_for_control,json=openForControl,proto3" json:"open_for_control,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// label 为 version_too_old 时：要升级到的最低一体远控版本，填进“需升级到 ≥ {}”（D-14）。
+	MinAppVersion string `protobuf:"bytes,21,opt,name=min_app_version,json=minAppVersion,proto3" json:"min_app_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -529,6 +531,13 @@ func (x *Device) GetOpenForControl() bool {
 		return x.OpenForControl
 	}
 	return false
+}
+
+func (x *Device) GetMinAppVersion() string {
+	if x != nil {
+		return x.MinAppVersion
+	}
+	return ""
 }
 
 // 被控端的一个显示器（同 peer.Display）。
@@ -2598,7 +2607,7 @@ const file_ipc_proto_rawDesc = "" +
 	"\bauth_url\x18\x01 \x01(\tR\aauthUrl\">\n" +
 	"\n" +
 	"DeviceList\x120\n" +
-	"\adevices\x18\x01 \x03(\v2\x16.onedesk.ipc.v1.DeviceR\adevices\"\xef\x04\n" +
+	"\adevices\x18\x01 \x03(\v2\x16.onedesk.ipc.v1.DeviceR\adevices\"\x97\x05\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -2624,7 +2633,8 @@ const file_ipc_proto_rawDesc = "" +
 	"\rcontrolled_by\x18\x11 \x01(\tR\fcontrolledBy\x12!\n" +
 	"\fupgrade_self\x18\x12 \x01(\bR\vupgradeSelf\x123\n" +
 	"\bdisplays\x18\x13 \x03(\v2\x17.onedesk.ipc.v1.DisplayR\bdisplays\x12(\n" +
-	"\x10open_for_control\x18\x14 \x01(\bR\x0eopenForControl\"{\n" +
+	"\x10open_for_control\x18\x14 \x01(\bR\x0eopenForControl\x12&\n" +
+	"\x0fmin_app_version\x18\x15 \x01(\tR\rminAppVersion\"{\n" +
 	"\aDisplay\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x12\n" +

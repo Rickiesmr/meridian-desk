@@ -163,6 +163,8 @@ message Device {
   repeated Display displays = 19;
   // 「允许被控」是否打开（来自对方 Status.allow_control）。label 是 busy、host_abnormal 时也照实给，不从 label 推断。
   bool open_for_control = 20;
+  // label 为 version_too_old 时：要升级到的最低一体远控版本，填进“需升级到 ≥ {}”（D-14）。
+  string min_app_version = 21;
 }
 
 // 被控端的一个显示器（同 peer.Display）。

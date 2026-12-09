@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"time"
 
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnlocal"
@@ -27,6 +28,7 @@ import (
 	"tailscale.com/net/netmon"
 	"tailscale.com/net/tsdial"
 	"tailscale.com/net/tstun"
+	"tailscale.com/tailcfg"
 	"tailscale.com/tsd"
 	"tailscale.com/types/logger"
 	"tailscale.com/types/logid"
@@ -187,8 +189,10 @@ func (n *Node) State() onet.State {
 		pn, _ := user(uid)
 		st.Peers = append(st.Peers, onet.Node{ID: string(p.ID), Name: p.HostName, UserID: strconv.FormatInt(uid, 10), UserName: pn,
 			Addr: v4(p.TailscaleIPs), OS: p.OS, Online: p.Online,
-			// “分享给我的”：别人账号的节点出现在我的组网里。到底用 UserID 还是 AltSharerUserID 判断等实验 E8
-			Shared: uid != selfID})
+			// “分享给我的”：别人账号的节点出现在我的组网里。ShareeNode 是反方向——我把本机分享给别人后，
+			// 对方的节点为了能连进来也出现在我的网络图里，那些不算。字段选择等实验 E8 在两个账号上确认
+			Shared: uid != selfID && !p.ShareeNode,
+			Direct: p.CurAddr != "", Relay: p.Relay})
 	}
 	return st
 }
@@ -200,6 +204,23 @@ func v4(ips []netip.Addr) string {
 		}
 	}
 	return ""
+}
+
+// Ping 见 net.Tailnet：disco ping 只在组网层走，不需要对方开任何端口，顺带触发一次直连探测（R-008“重新检测”）。
+func (n *Node) Ping(ctx context.Context, addr string) (onet.PingResult, error) {
+	ip, err := netip.ParseAddr(addr)
+	if err != nil {
+		return onet.PingResult{}, err
+	}
+	r, err := n.lb.Ping(ctx, ip, tailcfg.PingDisco, 0)
+	if err != nil {
+		return onet.PingResult{}, err
+	}
+	if r.Err != "" {
+		return onet.PingResult{}, errors.New(r.Err)
+	}
+	return onet.PingResult{Direct: r.Endpoint != "", Relay: r.DERPRegionCode,
+		Latency: time.Duration(r.LatencySeconds * float64(time.Second))}, nil
 }
 
 // Changed 见 net.Tailnet。

@@ -29,7 +29,7 @@ flowchart LR
 | `NOT_OPEN` | 未开放控制 | 否 | RequestControl | R-004 |
 | `MISSING_PERMISSION` | 那台电脑缺少系统权限 | 否 | RequestControl | R-003 |
 | `WAITING_LOGIN` | 等待本机登录 | 登录后 | RequestControl | R-011 |
-| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，只作状态标签 | R-017、D-14 |
+| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御） | R-017、D-14 |
 | `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay | R-006 第 6 条 |
 | `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作 | 单向门 U-7 |
 | `IN_SESSION` | 正在被控制，结束后再改 | 稍后 | 本机 IPC 危险操作；本机被非本人控制时的 Connect、RemoteRestart、FallbackPlan | 单向门 U-7、U-10 |
@@ -54,12 +54,26 @@ flowchart LR
 
 | 取值 | 界面文字 | 能连接 |
 |---|---|---|
-| （空） | 正常，列表上显示连接方式：`Link.kind` 为 direct 时“直连 {延迟} 毫秒”，relay 时“中继 {延迟} 毫秒” | 是 |
+| （空） | 正常，列表上显示连接方式：`Link.kind` 为 direct 时“直连 {延迟} 毫秒”，relay 时“中继 {延迟} 毫秒”；还不知道延迟（`latency_ms` 为 0，没“重新检测”过）时只写“直连”“中继” | 是 |
 | `offline` | 离线（“几天前在线”放在第二行和检查器里；FileVault 的 Mac 在检查器加“需要本机解锁”说明） | 否 |
 | `not_open` | 未开放控制 | 否 |
 | `busy` | 正在被 {} 控制（{} 取 `Device.controlled_by`） | 否 |
 | `waiting_login` | 等待本机登录 | 否 |
 | `host_abnormal` | 推流服务异常 | 否（可远程重启） |
-| `version_too_old` | 版本过旧，需升级到 ≥ {}（`Device.upgrade_self` 为真时检查器写“本机需要升级”） | 否 |
+| `version_too_old` | 版本过旧，需升级到 ≥ {}（{} 取 `Device.min_app_version`；`Device.upgrade_self` 为真时检查器另写“本机需要升级”） | 否 |
 | `missing_permission` | 缺少权限 | 否 |
 | （本机行） | 不用标签，`Device.is_self` 为真，列表标“本机”，状态写可被控 / 缺少权限 / 未开放控制 | 否 |
+
+## 检查器说明
+
+点开列表里一台电脑，检查器状态区在状态标签下面按情况加这几行（K-02；主界面 `DevicesModel`、验收驱动层 `_detail_lines` 都按这张表）。中继的几条处理步骤只在 `Link.kind` 为 relay 时按顺序列出，前面先放 `Link.reason`（tailscaled 说得出原因时）。
+
+| 取值 | 界面文字 | 什么时候显示 |
+|---|---|---|
+| `last_seen` | {}前在线 | 离线：{} 是“3 天”“2 小时”“几分钟” |
+| `filevault_offline` | 开了 FileVault 的 Mac 重启后需要本机解锁，解锁后会自动上线 | 离线、是 Mac、上次知道它开了 FileVault（R-011） |
+| `upgrade_self` | 本机需要升级：在设置里检查更新 | 版本过旧且要升级的是本机（D-14） |
+| `upgrade_peer` | 那台电脑上的一体远控需要升级：在那台电脑的设置里检查更新 | 版本过旧且要升级的是对方（D-14） |
+| `relay_step_firewall` | 两边的防火墙都要放行 UDP 41641：一体远控已在本机加了规则，路由器或公司防火墙可能还挡着 | 中继（R-008） |
+| `relay_step_nat` | 路由器打开 UPnP 或 NAT-PMP，或者让两边都用上 IPv6，直连更容易打通 | 中继 |
+| `relay_step_network` | 公司、学校、酒店的网络常常只能走中继：换个网络（比如手机热点）后点“重新检测” | 中继 |

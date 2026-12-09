@@ -107,8 +107,15 @@ func (s *ipcServer) UpdateSettings(_ context.Context, r *ipcpb.Settings) (*ipcpb
 func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreamingServer[ipcpb.ConnectUpdate]) error {
 	n := s.n
 	p, ok := n.peerByDevice(req.DeviceId)
+	refuse := func(code, detail string) error {
+		return stream.Send(&ipcpb.ConnectUpdate{Update: &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: code, Detail: detail}}})
+	}
 	if !ok {
-		return stream.Send(&ipcpb.ConnectUpdate{Update: &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: "UNAVAILABLE"}}})
+		return refuse("UNAVAILABLE", "")
+	}
+	// 版本过旧时界面上的连接按钮本来就灰着（R-017）；这里再挡一次，两边协议不兼容就不发请求
+	if p.minApp != "" || p.upgradeSelf {
+		return refuse("VERSION_TOO_OLD", p.minApp)
 	}
 	conn, err := n.dialPeer(p.node.Addr)
 	if err != nil {
@@ -156,6 +163,11 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 			return err
 		}
 	}
+}
+
+// Recheck 是设备检查器里的“重新检测”（R-008）：对那台电脑做一次组网 ping，10 秒内把新的连接方式推到设备列表。
+func (s *ipcServer) Recheck(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Result, error) {
+	return &ipcpb.Result{Code: s.n.recheck(ctx, r.Id)}, nil
 }
 
 // Cancel 取消还在等对方允许的请求：转给对端的 CancelRequest（对端只认发起这次请求的那台，peer.go sameCaller）。

@@ -71,17 +71,22 @@ func Load(path string) (Settings, error) {
 	return s, newer
 }
 
-// Save 写入设置：先写同目录临时文件再改名，断电不会留下写了一半的文件。
+// Save 写入设置（WriteFileAtomic）。
 func Save(path string, s Settings) error {
 	s.SchemaVersion = CurrentVersion
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
+	return WriteFileAtomic(path, b)
+}
+
+// WriteFileAtomic 先写同目录临时文件再改名：断电不会留下写了一半的文件。本机数据文件都用它写（docs/standards/database.md）。
+func WriteFileAtomic(path string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".settings-*.tmp")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
 	if err != nil {
 		return err
 	}

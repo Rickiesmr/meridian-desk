@@ -20,7 +20,16 @@ type Node struct {
 	Addr     string // 组网地址 100.x
 	OS       string // win / mac / ios / linux……
 	Online   bool
-	Shared   bool // 别人分享进本组网的节点（“分享给我的”，字段待实验 E8 确认）
+	Shared   bool   // 别人分享进本组网的节点（“分享给我的”，字段待实验 E8 确认）
+	Direct   bool   // 和本机之间有直连路径（tailscaled 对端状态的 CurAddr 不为空，R-008）
+	Relay    string // 中继区域名（tailscaled 的 DERP 区域）；直连时也照给，界面只在中继时显示
+}
+
+// PingResult 是一次组网 ping 的结果（R-008 的“重新检测”）。
+type PingResult struct {
+	Direct  bool          // 这次走的是直连
+	Relay   string        // 走中继时的区域名
+	Latency time.Duration // 往返时间
 }
 
 // Who 是 WhoIs 的结果：一个组网地址背后的人和设备。
@@ -51,6 +60,9 @@ type Tailnet interface {
 	Listen(port int) (stdnet.Listener, error)
 	// Dial 连另一个节点组网地址上的 port。
 	Dial(ctx context.Context, addr string, port int) (stdnet.Conn, error)
+	// Ping 对另一个节点的组网地址发一次组网层的 ping（tailscaled 的 disco ping），顺带让它重新探一次直连路径。
+	// 调用方负责超时（R-008：10 秒）。
+	Ping(ctx context.Context, addr string) (PingResult, error)
 	// Login 开始登录，返回要在浏览器里打开的地址。
 	Login(ctx context.Context) (string, error)
 }

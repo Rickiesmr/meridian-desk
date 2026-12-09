@@ -27,6 +27,7 @@ import (
 	"onedesk/svc/guard"
 	onet "onedesk/svc/net"
 	"onedesk/svc/pairing"
+	"onedesk/svc/peercache"
 	"onedesk/svc/protocol/hostctlpb"
 	"onedesk/svc/protocol/ipcpb"
 	"onedesk/svc/protocol/peerpb"
@@ -37,6 +38,13 @@ const (
 	ProtocolMajor = 1
 	ProtocolMinor = 0
 )
+
+// DefaultVersionTable 是设备间协议大版本 → 第一个支持它的一体远控版本（peer.proto 文件开头的表，D-14）。
+// 改大版本时在这里和 peer.proto 各加一行。
+var DefaultVersionTable = map[uint32]string{1: "0.1"}
+
+// Version 是设备间协议版本。
+type Version struct{ Major, Minor uint32 }
 
 // StreamPort 是推流进程在组网地址上监听的端口（Sunshine 默认 47989，design.md「推流授权」）。
 const StreamPort = 47989
@@ -54,6 +62,11 @@ type Options struct {
 	OSDisplay    string           // 列表第二行的系统版本文字
 	Identity     pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
 	System       guard.System     // 防睡眠、防火墙、登录状态（guard/）
+	Peers        *peercache.Cache // 对端缓存 peers.json；为空时新建一个只在内存的
+	// Protocol、VersionTable 为零值时用 ProtocolMajor / ProtocolMinor 和 DefaultVersionTable。
+	// 只有验收测试构建设：假装是别的版本，测“版本过旧”（T-R017）。
+	Protocol     Version
+	VersionTable map[uint32]string
 
 	// LocalCreds 是本机通道（ipc、hostctl）的传输凭据：发布构建由它从对端进程取身份放进 AuthInfo（node/local.go）。
 	LocalCreds credentials.TransportCredentials
@@ -84,6 +97,8 @@ type Node struct {
 	asks     *ipcpb.AskQueue                  // 当前允许弹窗队列，同上
 	console  guard.Console                    // 上次交给准入状态机的控制台状态
 	agents   int                              // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
+	pings    map[string]pingResult            // 按节点编号：最近一次“重新检测”的结果
+	discMu   sync.Mutex                       // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
 }
 
 // control 是被控端一条 RequestControl 流。
@@ -94,7 +109,17 @@ type control struct {
 
 // New 返回一台还没开始服务的 Node。
 func New(o Options) *Node {
-	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]string{}, peers: map[string]*peerInfo{}}
+	if o.Peers == nil {
+		o.Peers, _ = peercache.Load("")
+	}
+	if o.Protocol == (Version{}) {
+		o.Protocol = Version{ProtocolMajor, ProtocolMinor}
+	}
+	if o.VersionTable == nil {
+		o.VersionTable = DefaultVersionTable
+	}
+	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]string{},
+		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}}
 	n.adm = admission.New(admission.Options{AllowControl: o.Settings.AllowControl, NewToken: newToken})
 	n.guard = guard.New(o.System)
 	n.SystemChanged() // 开服务前先按设置防睡眠、建防火墙规则，别人一连上来状态就是对的
