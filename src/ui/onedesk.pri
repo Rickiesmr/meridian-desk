@@ -60,4 +60,16 @@ macx: OBJECTIVE_SOURCES += $$ONEDESK_ROOT/src/app/host/captureguard_mac.mm
 macx: LIBS += -framework AppKit
 win32: LIBS += -luser32
 
+# 内置 VNC 查看器（R-010、D-12，K-08b）：只在 Win 版里有，Win 控制 Mac 的兜底远程桌面用；Mac 控制 Mac 用系统屏幕共享。
+# libvncclient 静态库由 tools/build/libvncclient.cmd 先编好；它用 moonlight 带的 OpenSSL（libcrypto / libssl）和 Qt6Core 导出的 zlib。
+win32 {
+    DEFINES += ONEDESK_VNC
+    # rfbproto.h 要 zlib.h：用 Qt 自带的那份头（和编静态库时一致，函数由 Qt6Core 导出）
+    INCLUDEPATH += $$ONEDESK_ROOT/upstream/libvncserver/include $$ONEDESK_ROOT/build/libvncclient/include $$[QT_INSTALL_HEADERS]/QtZlib
+    HEADERS +=         $$ONEDESK_ROOT/src/app/vnc/vncsession.h         $$ONEDESK_ROOT/src/app/vnc/vncview.h         $$ONEDESK_ROOT/src/app/vnc/vnckeys.h
+    SOURCES +=         $$ONEDESK_ROOT/src/app/vnc/vncsession.cpp         $$ONEDESK_ROOT/src/app/vnc/vncview.cpp         $$ONEDESK_ROOT/src/app/vnc/vnckeys.cpp
+    LIBS += $$ONEDESK_ROOT/build/libvncclient/vncclient.lib -lws2_32
+    # libcrypto / libssl 由 moonlight 的 app.pro 按架构加进 LIBS（它本来就链 OpenSSL）
+}
+
 RESOURCES += $$PWD/onedesk.qrc

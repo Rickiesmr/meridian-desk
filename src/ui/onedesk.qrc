@@ -22,5 +22,7 @@
         <file>wizard/WizardSteps.qml</file>
         <file>host/AllowControlCard.qml</file>
         <file>host/SettingRow.qml</file>
+        <file>base/OdTextField.qml</file>
+        <file>vnc/VncWindow.qml</file>
     </qresource>
 </RCC>

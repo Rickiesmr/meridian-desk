@@ -99,6 +99,8 @@ namespace onedesk::app {
     void actingChanged();
     /// 操作有结果了：ok 为假时 message 是错误码对应的一句话（红字，如“无权操作”），为真时是说明（“已重启”，可为空）
     void actionFinished(bool ok, const QString &message);
+    /// 要打开内置 VNC 查看器（Win 控制 Mac 的兜底，D-12）：name 是那台 Mac 的名字，address 是它的组网地址（开发时可带端口）
+    void vncRequested(const QString &name, const QString &address);
 
   private:
     /// 订阅 WatchDevices；流断了 1 秒后重订

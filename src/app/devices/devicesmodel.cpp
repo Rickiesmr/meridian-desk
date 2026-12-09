@@ -294,8 +294,19 @@ namespace onedesk::app {
       QDesktopServices::openUrl(QUrl(plan.installUrl()));  // 顺手打开 App Store 页面
       return tr("要先在这台 Mac 上装微软 Windows App，装好后再点一次：%1").arg(plan.installUrl());
     } else if (kind == "builtin_vnc") {
-      // 内置查看器（D-12）还没做，先说清楚怎么用别的 VNC 客户端连
+#ifdef ONEDESK_VNC
+      // 内置查看器（D-12）：账号密码在它自己的窗口里输
+      QString target = addr;
+      // 开发时连本机的假屏幕共享（tools/dev/fake_vnc.py）：只在已用 ONEDESK_IPC 连假组网时认 ONEDESK_VNC_ADDR，假组网的 100.64 地址在本机连不到
+      if (!qEnvironmentVariableIsEmpty("ONEDESK_IPC") && !qEnvironmentVariableIsEmpty("ONEDESK_VNC_ADDR")) {
+        target = qEnvironmentVariable("ONEDESK_VNC_ADDR");
+      }
+      emit vncRequested(device(m_acting).value("name").toString(), target);
+      return tr("已打开屏幕共享窗口：输入那台 Mac 的账号密码登录");
+#else
+      // 只有 Win 控制 Mac 才会走到这里，Mac 版没编查看器
       return tr("内置查看器还没做好：先用支持 Mac 登录的 VNC 客户端连 %1:5900，输入那台 Mac 的账号密码").arg(addr);
+#endif
     } else if (kind == "off" || kind == "unsupported") {
       ok = false;
       return codeText(kind == "off" ? "FALLBACK_OFF" : "FALLBACK_UNSUPPORTED");

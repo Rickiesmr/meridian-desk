@@ -15,6 +15,10 @@
 #include "host/hostmodel.h"
 #include "session/sessionmodel.h"
 #include "wizard/wizardmodel.h"
+#ifdef ONEDESK_VNC
+#include "vnc/vncsession.h"
+#include "vnc/vncview.h"
+#endif
 
 namespace onedesk::ui {
 
@@ -24,6 +28,11 @@ namespace onedesk::ui {
     qmlRegisterType<app::AgentModel>("onedesk.app", 1, 0, "AgentModel");
     qmlRegisterType<app::HostModel>("onedesk.app", 1, 0, "HostModel");
     qmlRegisterType<app::WizardModel>("onedesk.app", 1, 0, "WizardModel");
+#ifdef ONEDESK_VNC
+    // 内置 VNC 查看器只在 Win 版里有（onedesk.pri）；Mac 版不会走到 builtin_vnc
+    qmlRegisterType<app::VncSession>("onedesk.vnc", 1, 0, "VncSession");
+    qmlRegisterType<app::VncView>("onedesk.vnc", 1, 0, "VncView");
+#endif
     // 一个进程只有一次连接、一个串流窗口，所以连接状态是单例
     qmlRegisterSingletonInstance("onedesk.app", 1, 0, "SessionModel", new app::SessionModel(QCoreApplication::instance()));
   }

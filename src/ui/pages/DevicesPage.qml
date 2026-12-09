@@ -27,6 +27,7 @@ Item {
         onRevisionChanged: if (!device(page.currentId).id) page.currentId = idAt(0)
         onActionFinished: (ok, message) => page.note = { text: message, error: !ok }
         onActingChanged: if (acting) page.note = { text: "", error: true }
+        onVncRequested: (name, address) => Qt.createComponent("qrc:/onedesk/vnc/VncWindow.qml").createObject(page, { deviceName: name, address: address })
     }
 
     function connectTo(id, name) {
