@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import json
 import secrets
 import sys
 import threading
@@ -160,6 +161,10 @@ class Session:
         r = a._mine.proxy.call(a._mine.ipc, live.IPC + "Disconnect", {"request_id": a._rid})
         assert not r.get("code"), f"断开失败：{r}"
         assert a._decided.wait(10), "断开后没收到会话结束"
+        # 控制端先收到结束；被控端还要等推流进程回报“已踢掉”才收提示条、回到空闲（第 4 步 F1）。等它收完，
+        # 用例接着在被控端上看列表、设置才是会话结束后的样子。推流进程回报被扣着时（并发测试）不等。
+        host = a._host
+        host.wait(lambda: host.banner is None or host.held_kicks is not None, 5)
 
     def reconnect(self) -> bool:
         """串流窗口断线后不带放行码重新开流（同一证书、同一组网地址），返回被控端推流进程放没放行。"""
@@ -356,8 +361,25 @@ class Computer:
             return [f"{a['who']} 想控制这台电脑" for a in self.live.asks]
 
     def answer_prompt(self, requester: str, choice: str, always: bool = False):
-        """choice：“允许” / “拒绝”。always：勾选“总是允许此人”。屏幕上没有这个人的弹窗时报错（测试写错）。"""
-        return pending("回答允许连接弹窗")
+        """choice：“允许” / “拒绝”。always：勾选“总是允许此人”。屏幕上没有这个人的弹窗时报错（测试写错）。
+        后台模式的允许弹窗点了按钮就是 ipc.AnswerRequest（AllowPrompt.qml）。返回前等到：这个人的控制端有了结果
+        （允许的已开流、拒绝的看到“对方拒绝”），排在后面、因此被结束的请求（T-R006-7）控制端也看到了原因。"""
+        if self.live is None:
+            return pending("回答允许连接弹窗")
+        assert choice in ("允许", "拒绝"), f"弹窗上只有允许、拒绝：{choice}"
+        lv = self.live
+        with lv.lock:
+            ask = next((x for x in lv.asks if x.get("who") == requester), None)
+            assert ask, f"{self.name} 屏幕上没有 {requester} 的弹窗：{[x.get('who') for x in lv.asks]}"
+            rid = ask["request_id"]
+            theirs = next((a for a in lv.attempts if a._rid == rid), None)
+        if theirs is not None:
+            theirs._decided.clear()
+        r = lv.proxy.call(lv.ipc, live.IPC + "AnswerRequest", {"request_id": rid, "allow": choice == "允许", "always": always})
+        assert not r.get("code"), f"AnswerRequest 回了 {r}"
+        if theirs is not None:
+            assert theirs._decided.wait(15), f"{requester} 的控制端没等到结果"
+        _wait_asks_told(lv)
 
     def banner(self) -> str | None:
         """被控提示条上的文字（格式见术语表「控制者显示名」）；没有提示条时为 None。"""
@@ -513,10 +535,70 @@ class Computer:
         self.fleet._net.update(lambda: node.offered.add(person))
 
     def revoke_share(self, person: str):
-        return pending("收回分享")
+        """在 Tailscale 后台收回给某人的分享（D-S2-6：分享管理页只打开那一页）。对方的节点随即从本机组网状态里消失，
+        本机也从对方的组网状态里消失；组网服务看到后隔 5 秒确认（design.md「收回分享」），用例自己推进时钟。"""
+        if self.live is None:
+            return pending("收回分享")
+        node = self.live.node
+        self.fleet._net.update(lambda: (node.offered.discard(person), node.shared_to.discard(person)))
+        self.fleet._settle()
 
     def always_allowed(self) -> list[str]:
-        return pending("读“总是允许”名单")
+        """“总是允许”名单上的人（显示名）。读组网服务存的 trust.json：分享管理页只列看得到的被分享人，
+        收回分享后那个人本来就不在页面上了，要验“记录一并清除”（R-006 第 5 条）、更新后还在（R-014）得看存下来的名单。"""
+        if self.live is None:
+            return pending("读“总是允许”名单")
+        self.fleet._settle()
+        f = self.live.dir / "trust.json"
+        if not f.exists():
+            return []
+        return [p["display_name"] for p in json.loads(f.read_text(encoding="utf-8")).get("always_allow", [])]
+
+    def shares(self) -> list[dict]:
+        """分享管理页“已分享给”：每人 {"who": 显示名, "always": 总是允许开没开}（ipc.GetShares）。只有对方接受了的分享。"""
+        if self.live is None:
+            return pending("读分享管理页")
+        self.fleet._settle()
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "GetShares")
+        return [{"who": s["display_name"], "always": bool(s.get("always_allow"))} for s in r.get("shares", [])]
+
+    def set_always_allow(self, person: str, on: bool) -> str:
+        """分享管理页上某人的“总是允许”开关（ipc.SetAlwaysAllow），返回出错时的界面文字，成功为空。
+        页面上没有这个人时按他的组网用户编号照样发（界面不会这样做，用来验组网服务自己也挡）。"""
+        if self.live is None:
+            return pending("改“总是允许”")
+        lv = self.live
+        r = lv.proxy.call(lv.ipc, live.IPC + "GetShares")
+        pid = next((s["person_id"] for s in r.get("shares", []) if s["display_name"] == person), None)
+        if pid is None:
+            pid = next(n.user_id() for n in self.fleet._net.nodes.values() if n.owner == person)
+        with lv.lock:
+            asking = [x["request_id"] for x in lv.asks if x.get("who") == person]
+        r = lv.proxy.call(lv.ipc, live.IPC + "SetAlwaysAllow", {"person_id": pid, "on": on})
+        if on and asking and not r.get("code"):
+            # 正弹着他的窗口时打开，等于点了允许：先等弹窗队列更新（另一条流推来），再等他的控制端开上流
+            lv.wait(lambda: not any(x.get("request_id") in asking for x in lv.asks), 5)
+        _wait_asks_told(lv)
+        return live.code_text(r["code"]) if r.get("code") else ""
+
+    def connection_history(self) -> list[dict]:
+        """分享管理页“最近谁连过”，新的在前：{"who", "from", "seconds", "how"}，how 是界面上的字（errors.md「分享管理」）。"""
+        if self.live is None:
+            return pending("读连接记录")
+        self.fleet._settle()
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "GetShares")
+        return [{"who": h.get("who", ""), "from": h.get("from_device", ""), "seconds": h.get("seconds", 0),
+                 "how": live.SHARE_TEXT["how_" + h.get("how", "")]} for h in r.get("history", [])]
+
+    def try_enable_fallback(self) -> str:
+        """在本机设置打开兜底远程桌面，返回出错时的界面文字（被控期间不行，U-7），成功为空。"""
+        if self.live is None:
+            return pending("打开兜底远程桌面")
+        lv = self.live
+        s = lv.proxy.call(lv.ipc, live.IPC + "GetSettings")
+        s["fallback_desktop"] = True
+        r = lv.proxy.call(lv.ipc, live.IPC + "UpdateSettings", s)
+        return live.code_text(r["code"]) if r.get("code") else ""
 
     # 设置、更新、关于（R-014、R-015、R-019）
     def settings(self) -> dict:
@@ -896,6 +978,18 @@ def _placeholder(frame):
 # ---- 接真实组件的动作 ----
 
 import live  # noqa: E402  放在最后：只有接上真实组件的动作才用到它
+
+
+def _wait_asks_told(lv, timeout: float = 5):
+    """等被控端 lv 上“等待对方允许”的控制端都知道了结果：还在弹窗队列里的不算。被允许的要等它开上流，
+    因此被结束的（T-R006-7 回“正在被 X 控制”）要等那条消息到——它们走各自控制端的流，比被控端的弹窗队列晚到。"""
+    def told() -> bool:
+        with lv.lock:
+            asked = {x.get("request_id") for x in lv.asks}
+            return not [a for a in lv.attempts if a.message == "等待对方允许" and a._rid not in asked]
+    deadline = time.monotonic() + timeout
+    while not told() and time.monotonic() < deadline:
+        time.sleep(0.05)
 
 
 def _connect(me: Computer, target: Computer) -> Attempt:

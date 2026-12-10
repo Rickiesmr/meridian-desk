@@ -183,7 +183,8 @@ class FakeNet:
         def node(o: Node) -> dict:
             direct = self.links.setdefault((n.id, o.id), self.can_direct(n, o)) if o is not n else True
             return {"id": o.id, "name": o.name, "user_id": o.user_id(), "user_name": o.owner, "addr": o.addr,
-                    "os": o.os, "online": o.online, "shared": n.owner in o.shared_to, "direct": direct, "relay": RELAY}
+                    "os": o.os, "online": o.online, "shared": n.owner in o.shared_to,
+                    "sharee": o.owner != n.owner and o.owner in n.shared_to, "direct": direct, "relay": RELAY}
         return {"version": self.version, "now": self.now, "logged_in": n.logged_in,
                 "system": {"console_user": n.console_user, "locked": n.locked, "filevault": n.filevault, "on_power": n.on_power,
                            "edition": n.edition_id()},
@@ -251,7 +252,8 @@ def _handler(net: FakeNet):
                     o = net.by_addr(q.get("addr", [""])[0])
                     if o is None or not (o is me or net.visible(me, o)):
                         return self._reply(404, {"error": "不认识"})
-                    return self._reply(200, {"user_id": o.user_id(), "user_name": o.owner, "node_id": o.id, "node_name": o.name})
+                    return self._reply(200, {"user_id": o.user_id(), "user_name": o.owner, "user_login": f"{o.owner}@example.com",
+                                             "node_id": o.id, "node_name": o.name})
             self._reply(404)
 
         def do_POST(self):

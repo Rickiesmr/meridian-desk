@@ -80,7 +80,7 @@ def _start(args, **kw) -> subprocess.Popen:
 
 def _texts():
     md = (ROOT / "src" / "protocol" / "errors.md").read_text(encoding="utf-8")
-    codes, labels, inspector, stream = {}, {}, {}, {}
+    codes, labels, inspector, stream, share = {}, {}, {}, {}, {}
     section = None
     for line in md.splitlines():
         if line.startswith("## "):
@@ -94,10 +94,12 @@ def _texts():
             inspector[m[1]] = m[2]
         elif m and section == "串流窗口":
             stream[m[1]] = m[2]
-    return codes, labels, inspector, stream
+        elif m and section == "分享管理":
+            share[m[1]] = m[2]
+    return codes, labels, inspector, stream, share
 
 
-CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT, STREAM_TEXT = _texts()
+CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT, STREAM_TEXT, SHARE_TEXT = _texts()
 
 
 def moonlight_defaults() -> dict:
