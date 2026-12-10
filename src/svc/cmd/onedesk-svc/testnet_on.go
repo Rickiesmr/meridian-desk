@@ -107,7 +107,9 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 		Always: always, History: history.Open(filepath.Join(dir, "history.jsonl")),
 		System: fn.System(), InsecureLocal: true, // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
 		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log),
-		About: about.New(appVersion, commit, sourceURL, osName), Updater: upd})
+		About: about.New(appVersion, commit, sourceURL, osName), Updater: upd,
+		// 本机网卡由驱动写进 fake-adapters.txt（driver.py set_adapters，R-030），不看开发机自己的网卡；问得勤些，用例不用干等
+		ProxyTun: func() string { return guard.MatchProxyTun(fakeAdapters(dir)) }, LocalEvery: 300 * time.Millisecond})
 	nd.Store(n)
 	// 节点建好（防睡眠已按设置声明）再开端口、写地址文件：驱动看到地址时这台电脑的状态已经是对的
 	peerLn, err := fn.Listen(onet.PeerPort)
@@ -249,4 +251,19 @@ func fakeInstall(dir string, log *slog.Logger) func(string, *os.File, string) er
 		}()
 		return nil
 	}
+}
+
+// fakeAdapters 读驱动写的本机网卡列表（一行一块，都当作开着）；没有文件就是没有网卡。
+func fakeAdapters(dir string) []string {
+	b, err := os.ReadFile(filepath.Join(dir, "fake-adapters.txt"))
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			names = append(names, l)
+		}
+	}
+	return names
 }

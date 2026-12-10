@@ -26,6 +26,8 @@ namespace onedesk::app {
     Q_PROPERTY(QString address READ address NOTIFY changed)
     /// 检测到 Tailscale 官方客户端在运行（D-11：要先退出）
     Q_PROPERTY(bool officialClientRunning READ officialClientRunning NOTIFY changed)
+    /// 本机开着的代理软件虚拟网卡名（R-030：设备页顶上提醒绕开），没有时为空
+    Q_PROPERTY(QString proxyTun READ proxyTun NOTIFY changed)
     /// 登录这一步的状态
     Q_PROPERTY(LoginState loginState READ loginState NOTIFY changed)
     /// 登录出错时给用户看的话
@@ -44,6 +46,7 @@ namespace onedesk::app {
     QString displayName() const { return m_account.displayName(); }
     QString address() const { return m_account.address(); }
     bool officialClientRunning() const { return m_account.officialClientRunning(); }
+    QString proxyTun() const { return m_account.proxyTun(); }
     /// 登录进行到哪一态：已登录为 Ok，等浏览器时为 Waiting，超时或出错为 Failed
     LoginState loginState() const;
     QString loginError() const { return m_loginError; }

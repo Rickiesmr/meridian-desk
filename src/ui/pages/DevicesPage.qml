@@ -21,6 +21,8 @@ Item {
     property string currentId
     /// 检查器按钮上面的一句结果（重新检测失败、远程重启、兜底远程桌面）：{ text, error }
     property var note: ({ text: "", error: true })
+    /// 本机开着的代理软件虚拟网卡名（Shell 从账号状态给，R-030）；不空时列表顶上提醒
+    property string proxyTun
     /// 检查器里点了“打开本机设置”
     signal settingsRequested()
 
@@ -75,13 +77,24 @@ Item {
         anchors.topMargin: Theme.space3 - 2
     }
 
+    ProxyTunNotice {
+        id: tunNotice
+        adapter: page.proxyTun
+        anchors.top: seg.bottom
+        anchors.topMargin: Theme.space3
+        anchors.left: mid.left
+        anchors.right: mid.right
+        anchors.leftMargin: Theme.space4
+        anchors.rightMargin: Theme.space4
+    }
+
     DeviceList {
         id: list
         model: devices
         currentId: page.currentId
         onSelected: id => page.currentId = id
-        anchors.top: seg.bottom
-        anchors.topMargin: Theme.space1 / 2
+        anchors.top: tunNotice.visible ? tunNotice.bottom : seg.bottom
+        anchors.topMargin: tunNotice.visible ? Theme.space2 : Theme.space1 / 2
         anchors.left: mid.left
         anchors.right: mid.right
         anchors.bottom: card.visible ? card.top : parent.bottom

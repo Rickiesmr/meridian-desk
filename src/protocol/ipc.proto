@@ -116,6 +116,8 @@ message Account {
   bool official_client_running = 6;
   // 登录出错时的错误码。
   string login_error = 7;
+  // 本机开着的代理软件虚拟网卡名（Clash 的 Mihomo 等，R-030），设备页顶上提醒绕开；没有时为空。Mac 上暂不检测，总是空。
+  string proxy_tun = 8;
 }
 
 // Login 的回复。

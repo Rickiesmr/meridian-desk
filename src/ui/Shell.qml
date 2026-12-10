@@ -93,6 +93,7 @@ Item {
 
         DevicesPage {
             id: devicesPage
+            proxyTun: account.proxyTun
             onSettingsRequested: shell.view = "settings"
         }
         HostSettingsPage {

@@ -26,11 +26,12 @@ type ipcServer struct {
 func (s *ipcServer) account() *ipcpb.Account {
 	st := s.n.o.Net.State()
 	official := s.n.official.Load()
+	tun, _ := s.n.proxyTun.Load().(string)
 	if !st.LoggedIn {
-		return &ipcpb.Account{OfficialClientRunning: official}
+		return &ipcpb.Account{OfficialClientRunning: official, ProxyTun: tun}
 	}
 	a := &ipcpb.Account{LoggedIn: true, DisplayName: st.Self.UserName, LoginName: st.LoginName, Address: st.Self.Addr,
-		OfficialClientRunning: official}
+		OfficialClientRunning: official, ProxyTun: tun}
 	if !st.KeyExpiry.IsZero() {
 		a.KeyExpiry = st.KeyExpiry.UTC().Format(time.RFC3339)
 	}

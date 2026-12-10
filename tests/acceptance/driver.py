@@ -32,6 +32,7 @@ from pathlib import Path
 # 干跑模式：运行器在 --expect-red 卡口里打开，让 pending() 返回占位值而不是抛错，
 # 这样能把用例从头执行到尾，查出测试代码自己的错（拼错动作名、对 None 调方法）。
 DRY_RUN = False
+PROXY_TUN_EVERY = 0.3  # 验收构建里组网服务检测虚拟网卡的间隔（秒，src/svc/cmd/onedesk-svc/testnet_on.go LocalEvery；真机 3 秒）
 
 
 class Pending(NotImplementedError):
@@ -491,6 +492,26 @@ class Computer:
         live.poll(lambda: target.live.host_pid() != 0, 5)
         self.live.settled_devices()  # 对方推来的新状态（标记消失）到了列表再返回
         return live.INSPECTOR_TEXT["remote_restarted"]
+
+    def set_adapters(self, names: list[str]):
+        """这台电脑现在开着哪些网卡（R-030）。写进数据目录的 fake-adapters.txt，组网服务每轮检测时读它
+        （真机读系统网卡列表）。"""
+        if self.live is None:
+            return pending("设本机网卡")
+        (self.live.dir / "fake-adapters.txt").write_text("\n".join(names), encoding="utf-8")
+        self.live.adapters_at = time.monotonic()
+
+    def proxy_tun_notice(self) -> str:
+        """设备页顶上“开着代理软件的虚拟网卡”提醒里的网卡名，没提醒时为空（R-030，账号状态的 proxy_tun）。
+        等组网服务读过最近一次 set_adapters 再读：它每 PROXY_TUN_EVERY 秒检测一次，结果变了才推。"""
+        if self.live is None:
+            return pending("读虚拟网卡提醒")
+        lv = self.live
+        before = lv.account.get("proxy_tun", "")
+        left = getattr(lv, "adapters_at", 0) + PROXY_TUN_EVERY + 1 - time.monotonic()
+        if left > 0:
+            lv.wait(lambda: lv.account.get("proxy_tun", "") != before, left)
+        return lv.account.get("proxy_tun", "")
 
     def rename(self, target: "Computer", name: str) -> str:
         """在检查器里给 target 改名（R-027），返回界面文字：“已改名”或错误码对应的文字。"""

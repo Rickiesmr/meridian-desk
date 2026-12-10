@@ -75,12 +75,17 @@ type Options struct {
 	// OfficialClient 回答本机是不是开着 Tailscale 官方客户端（D-11，guard.OfficialClientRunning），每 3 秒问一次，
 	// 变了推给主界面的账号订阅（向导第 1 步提示先退出）。为空时当作没有：验收测试构建不看开发机上装没装官方客户端。
 	OfficialClient func() bool
-	Identity       pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
-	Phones         *pairing.Phones  // 已配对的 iPhone（trust.json，R-019）；为空时新建一个只在内存的
-	Always         *trust.Always    // 总是允许名单（trust.json，R-006 第 3 条）；为空时新建一个只在内存的
-	History        *history.Log     // 连接记录 history.jsonl（R-006 分享管理页）；为空时只在内存
-	System         guard.System     // 防睡眠、防火墙、登录状态（guard/）
-	Peers          *peercache.Cache // 对端缓存 peers.json；为空时新建一个只在内存的
+	// ProxyTun 回答本机开着的代理软件虚拟网卡名（R-030，guard.ProxyTun），和 OfficialClient 同一轮问，变了推给账号订阅
+	// （设备页顶上提醒）。为空时当作没有：验收测试构建用驱动写的网卡列表（testnet_on.go）。
+	ProxyTun func() string
+	// LocalEvery 是问 OfficialClient、ProxyTun 的间隔；0 时 3 秒（用户在托盘点了退出、关了虚拟网卡，界面三秒内跟上）。
+	LocalEvery time.Duration
+	Identity   pairing.Identity // 推流服务端身份：经 hostctl.GetServerIdentity 给推流进程，证书随 Allowed 给控制端
+	Phones     *pairing.Phones  // 已配对的 iPhone（trust.json，R-019）；为空时新建一个只在内存的
+	Always     *trust.Always    // 总是允许名单（trust.json，R-006 第 3 条）；为空时新建一个只在内存的
+	History    *history.Log     // 连接记录 history.jsonl（R-006 分享管理页）；为空时只在内存
+	System     guard.System     // 防睡眠、防火墙、登录状态（guard/）
+	Peers      *peercache.Cache // 对端缓存 peers.json；为空时新建一个只在内存的
 	// Protocol、VersionTable 为零值时用 ProtocolMajor / ProtocolMinor 和 DefaultVersionTable。
 	// 只有验收测试构建设：假装是别的版本，测“版本过旧”（T-R017）。
 	Protocol     Version
@@ -109,7 +114,8 @@ type Options struct {
 type Node struct {
 	o Options
 
-	official atomic.Bool // 上次问到的“官方客户端在跑”（node/official.go）
+	official atomic.Bool  // 上次问到的“官方客户端在跑”（node/official.go）
+	proxyTun atomic.Value // 上次问到的代理软件虚拟网卡名（string，node/official.go）
 
 	mu       sync.Mutex
 	adm      *admission.Machine

@@ -138,7 +138,9 @@ type Account struct {
 	// 检测到 Tailscale 官方客户端在运行（D-11）。
 	OfficialClientRunning bool `protobuf:"varint,6,opt,name=official_client_running,json=officialClientRunning,proto3" json:"official_client_running,omitempty"`
 	// 登录出错时的错误码。
-	LoginError    string `protobuf:"bytes,7,opt,name=login_error,json=loginError,proto3" json:"login_error,omitempty"`
+	LoginError string `protobuf:"bytes,7,opt,name=login_error,json=loginError,proto3" json:"login_error,omitempty"`
+	// 本机开着的代理软件虚拟网卡名（Clash 的 Mihomo 等，R-030），设备页顶上提醒绕开；没有时为空。Mac 上暂不检测，总是空。
+	ProxyTun      string `protobuf:"bytes,8,opt,name=proxy_tun,json=proxyTun,proto3" json:"proxy_tun,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -218,6 +220,13 @@ func (x *Account) GetOfficialClientRunning() bool {
 func (x *Account) GetLoginError() string {
 	if x != nil {
 		return x.LoginError
+	}
+	return ""
+}
+
+func (x *Account) GetProxyTun() string {
+	if x != nil {
+		return x.ProxyTun
 	}
 	return ""
 }
@@ -2962,7 +2971,7 @@ const file_ipc_proto_rawDesc = "" +
 	"\x05Empty\"4\n" +
 	"\x06Result\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xfa\x01\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"\x97\x02\n" +
 	"\aAccount\x12\x1b\n" +
 	"\tlogged_in\x18\x01 \x01(\bR\bloggedIn\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x1d\n" +
@@ -2973,7 +2982,8 @@ const file_ipc_proto_rawDesc = "" +
 	"key_expiry\x18\x05 \x01(\tR\tkeyExpiry\x126\n" +
 	"\x17official_client_running\x18\x06 \x01(\bR\x15officialClientRunning\x12\x1f\n" +
 	"\vlogin_error\x18\a \x01(\tR\n" +
-	"loginError\"'\n" +
+	"loginError\x12\x1b\n" +
+	"\tproxy_tun\x18\b \x01(\tR\bproxyTun\"'\n" +
 	"\n" +
 	"LoginReply\x12\x19\n" +
 	"\bauth_url\x18\x01 \x01(\tR\aauthUrl\">\n" +
