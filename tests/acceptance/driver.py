@@ -206,7 +206,7 @@ class Computer:
     # 安装与组网（R-001、R-002、R-013）
     def installed_components(self) -> set[str]:
         """这台电脑的安装包会装上的组件（R-001）：读打好的安装包本身，不在开发机上真装（会注册系统服务）。
-        Win：MSI 的文件表里有三个程序，组网服务登记成自动启动的系统服务、主界面登记成登录后以 --agent 起后台模式，才算装上。"""
+        Win：MSI 的文件表里有三个程序，组网服务登记成自动启动的系统服务且带着 wintun.dll、主界面登记成登录后以 --agent 起后台模式，才算装上。"""
         msi = _installer(self.os)
         return _msi_components(msi)
 
@@ -817,7 +817,8 @@ def _msi_components(msi: Path) -> set[str]:
     run = [val for key, val in rows("SELECT `Key`, `Value` FROM `Registry`")  # Key 是 MSI SQL 的保留字
            if key.lower().replace(chr(92), "/") == "software/microsoft/windows/currentversion/run"]
     got = set()
-    if services.get(files.get("onedesk-svc.exe")) == "2":  # SERVICE_AUTO_START
+    # SERVICE_AUTO_START；没有 wintun.dll 组网起不来（虚拟网卡驱动，原样分发），不算装上
+    if services.get(files.get("onedesk-svc.exe")) == "2" and "wintun.dll" in files:
         got.add("组网服务")
     if "onedesk-host.exe" in files:
         got.add("推流")

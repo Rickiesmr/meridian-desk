@@ -489,8 +489,8 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 
 ### 自动验收
 
-- T-R001-1（一个安装包里组网服务、推流、主界面都在）通过：驱动读 `dist/onedesk-0.1.0-win-x64.msi` 的文件表、服务表、注册表——`onedesk-svc.exe` 登记成自动启动的服务、`onedesk-host.exe` 在、`onedesk.exe` 在且 HKLM Run 里有 `--agent`。
-- T-R001-2（体积 ≤ 200 MB）：Win 64.1 MB 通过（不带 wintun；wintun.dll 约 0.4 MB）；Mac 一半待实现（要在 macOS 上打包）。
+- T-R001-1（一个安装包里组网服务、推流、主界面都在）通过：驱动读 `dist/onedesk-0.1.0-win-x64.msi` 的文件表、服务表、注册表——`onedesk-svc.exe` 登记成自动启动的服务且 `wintun.dll` 在、`onedesk-host.exe` 在、`onedesk.exe` 在且 HKLM Run 里有 `--agent`。
+- T-R001-2（体积 ≤ 200 MB）：Win 64.3 MB 通过（含 wintun）；Mac 一半待实现（要在 macOS 上打包）。
 - T-R015-1（关于里有版本、提交、许可证、源码地址、第三方组件）通过。
 - T-R014-1（更新后总是允许、兜底、iPhone 都保留）待实现：要“总是允许”，随 K-06。
 - 补充测试 `test_update_extra.py` 6 条通过：有新版本只通知一次、更新后版本变了而开关 / 配对 / 被控 / iPhone 照旧；装好一天后才发布的版本第二天能查到；同版本不算新；别人私钥签的不通知也装不上；换过的安装包装不上；更新后发布页的旧版本不会被装回去。
@@ -528,4 +528,4 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 - 在一台干净的 Win 电脑上真装 MSI：服务自启、登录后后台模式起来、开始菜单、卸载干净、装上一版能回退（要带 wintun 的包）。
 - Mac 安装包（要 macOS，CI 的 macOS 任务）和 Mac 上的更新。
 - 发布证书由你本人生成（`docs/system/runbook.md`「发布证书和更新清单」）；生成前打出的包是开发构建、不自动更新。
-- 同意下载 wintun 0.14.1（wintun.net 官方包）后才能打能发布的 Win 包。
+- wintun 0.14.1 已在用户同意后（2026-12-10）从 wintun.net 下载：压缩包 SHA-256 `07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51` 和官网公布的一致，`bin/amd64/wintun.dll` 的数字签名有效（WireGuard LLC），原样放进 `build/wintun/`（不进仓库）。打出的包 64.3 MB。

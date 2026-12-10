@@ -21,11 +21,11 @@ flowchart LR
 
 1. 编主界面：`tools\build\moonlight.cmd`（输出 `build\mlq\app\release\Moonlight.exe`，日志最后一行 `BUILD_OK`）。
 2. 编推流程序：`tools/build/sunshine.sh`（MSYS2 UCRT64，从 PowerShell 启动；输出 `build\sunshine\sunshine.exe`）。
-3. wintun：从 https://www.wintun.net 下载官方发布包，把 `bin\amd64\wintun.dll` 和 `LICENSE.txt` 放进 `build\wintun\`（原样分发，不改名、不改内容）。
+3. wintun：从 https://www.wintun.net 下载官方发布包（0.14.1，压缩包 SHA-256 `07c25618…ef51`，和官网公布的核对；`wintun.dll` 的数字签名应是 WireGuard LLC），把 `bin\amd64\wintun.dll` 和 `LICENSE.txt` 放进 `build\wintun\`（原样分发，不改名、不改内容）。
 4. 打包：`python tools/build/package_win.py`。它按发布构建编组网服务（版本号取仓库根目录 `VERSION`、提交哈希取 git、发布证书公钥取 `packaging/release-key.pub`，都由 `tools/build/stamp.py` 写进去），组装 `build\package\win\OneDesk\`，生成 WiX 源文件并打出 `dist\onedesk-<版本>-win-x64.msi`。只想看体积和安装流程、手头没有 wintun 时加 `--allow-missing-wintun`（这样的包装好后组网起不来，不能发布）。
 5. 签名：设环境变量 `ONEDESK_SIGN_THUMBPRINT` 为发布证书在本机证书库里的指纹，打包脚本会用 Windows SDK 的 signtool 签三个 exe 和 MSI。没设时打出未签名的包并提示。
 
-体积上限 Win、Mac 各 200 MB（R-001）；0.1.0 的 Win 包不带 wintun 是 64 MB。
+体积上限 Win、Mac 各 200 MB（R-001）；0.1.0 的 Win 包（含 wintun）是 64.3 MB。
 
 ## 发布证书和更新清单（开发者本人做，私钥不进仓库）
 
