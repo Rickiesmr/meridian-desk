@@ -25,3 +25,6 @@ experiments/E8/result-*.md
 .devflow/auto.json
 
 __pycache__/
+# 发布证书私钥（D-09）不进仓库，见 docs/system/runbook.md
+*.pfx
+*.p12

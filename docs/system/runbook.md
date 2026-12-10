@@ -29,9 +29,13 @@ flowchart LR
 
 ## 发布证书和更新清单（开发者本人做，私钥不进仓库）
 
-1. 生成一把 ECDSA P-256 私钥，放在自己电脑的密钥库或加密文件里；CI 要用时放 GitHub Actions 的加密机密。
-2. 把公钥（PKIX DER 的 base64，一行）写进 `packaging/release-key.pub` 并提交——只有公钥进仓库。没有这个文件时编出来的是“开发构建”：能用，但不自动更新（`UPDATE_DISABLED`）。
-3. 每次发布写 `update.json`：`{"version": "0.2.0", "notes": "一句话更新说明。", "files": {"win": {"url": "https://…/onedesk-0.2.0-win-x64.msi", "size": 字节数, "sha256": "小写十六进制"}, "mac": {…}}}`，用私钥对它的 SHA-256 做 ECDSA 签名（ASN.1 DER），存成 `update.json.sig`，和安装包一起传到发布页（`https://github.com/Rickiesmr/onedesk/releases/latest/download/`，仓库要公开）。
+脚本 `tools/release/release_key.py`（要 Python 的 `cryptography` 包）。私钥只在你自己电脑上、用你设的密码加密，不经过仓库，也不经过 AI。
+
+1. **生成（只做一次）**：`python tools/release/release_key.py new`。按提示设密码（至少 12 位）。它写出：
+   - `%USERPROFILE%\onedesk-release\onedesk-release.pfx`：ECDSA P-256 私钥 + 10 年自签名代码签名证书（主题 `CN=OneDesk Release`），**立刻另存一份备份**（U 盘、密码管理器）；丢了以后已装的电脑都收不到自动更新，Mac 的授权也要重新给；
+   - `packaging/release-key.pub`：公钥（PKIX DER 的 base64，一行），**提交进仓库**。没有这个文件时编出来的是“开发构建”：能用，但不自动更新（`UPDATE_DISABLED`）。已有这个文件时脚本拒绝重新生成。
+2. **导入 Windows 证书库**（signtool 用）：`certutil -user -p "<密码>" -importPFX "%USERPROFILE%\onedesk-release\onedesk-release.pfx" NoRoot`；打包前设 `$env:ONEDESK_SIGN_THUMBPRINT = "<new 打印的指纹>"`。自签名证书签出来，Windows 显示“发布者未知 / 根证书不受信任”，这是 D-09 接受的（首次打开的绕过办法写在发布说明里）。Mac 上把同一个 `.pfx` 导入钥匙串给 `codesign` 用，随 Mac 安装包做。CI 要用时 `.pfx` 和密码放 GitHub Actions 的加密机密。
+3. **每次发布写 `update.json`**：`{"version": "0.2.0", "notes": "一句话更新说明。", "files": {"win": {"url": "https://…/onedesk-0.2.0-win-x64.msi", "size": 字节数, "sha256": "小写十六进制"}, "mac": {…}}}`，然后 `python tools/release/release_key.py sign update.json`：用私钥对它的 SHA-256 做 ECDSA 签名（ASN.1 DER）写出 `update.json.sig`，并用 `packaging/release-key.pub` 验一遍（验不过不写）。两个文件和安装包一起传到发布页（`https://github.com/Rickiesmr/onedesk/releases/latest/download/`，仓库要公开）。
 4. 签好以后不要再改 `update.json` 的任何一个字节（空格也不行），否则签名对不上，所有电脑都会拒绝这次更新（`UPDATE_SIGNATURE`）。
 
 ## 安装、升级、回滚

@@ -77,7 +77,7 @@
 - K-10 掉线和过期提醒（2026-12-10，单机完成）：`node/notice.go` 每遍发现（`Discover`）用这一遍的组网状态判：我的电脑（同用户、非分享、在对端缓存里）这次运行里见过在线、之后离线满 10 分钟（`timing.OfflineNotice`，`Clock.At` 计时器）提醒一次；本机 `net.State.KeyExpiry`（tsnode 读 `Self.KeyExpiry`，假组网 `key_expiry`）剩 ≤ 14 天提醒一次、链接 Tailscale 后台；经 `HostEvent.notice` 推给后台模式，不重放。后台模式 `AgentModel.noticeArrived` → `host/NoticeStack.qml`（右上角独立顶层窗口、排除采集、12 秒消失、最多 3 张）→ `NoticeCard.qml`；`pin_requested` 也弹“「iPhone」在请求配对”。新令牌 `color.link`、`radius.notice`、`size.notice*`、`motion.noticeLife`、`color.logoTop/Bottom`。`fake_pair.py` 加 `expire 电脑名 天数`。T-R013-1～2 绿、补充 `test_reminders_extra.py` 7 条、Go `node/notice_test.go` 4 条，全套验收 80 条通过 68、待做 12、失败 0，改坏 9 处都变红。
 - K-12 安装包、关于、自动更新（2026-12-10，Win 部分完成）：`tools/build/package_win.py` 打 WiX 4.0.4 MSI（`dist/onedesk-<版本>-win-x64.msi`，三个 exe 改名 onedesk.exe / onedesk-host.exe / onedesk-svc.exe，服务由 MSI 注册，允许降级回滚，含 wintun 0.14.1 共 64.3 MB；wintun 放 `build/wintun/`，不进仓库）；`tools/build/stamp.py` 把 `VERSION`、git 提交、`packaging/release-key.pub` 写进组网服务；`src/svc/update/` 验签过名的 `update.json`（ECDSA P-256，公钥写死）、防降级、同句柄校验后 msiexec；`node/update.go` 启动 1 分钟后、之后每天查，通知“一体远控 X 可以更新”只弹一次；`ipc.GetAbout` + `src/svc/about/third_party.json`；主界面 `AboutModel`、`UpdateCard`、`AboutSection`、侧栏角标。验收 86 条通过 76、待实现 10。剩：Mac 安装包、发布证书（用户本人）。T-R014-1 随 K-06 已通过。运维手册 `docs/system/runbook.md`。
 - K-06 分享与允许（2026-12-10，单机完成）：`src/svc/trust/`（trust.json 读写，一把按路径的锁；`always.go` 总是允许名单，先写盘再改内存）、`src/svc/history/`（history.jsonl，只记连上的会话，500 条 / 180 天）；`node/share.go`：`danger()`（不是控制台回 CONSOLE_ONLY、有人控制回 IN_SESSION，接到所有危险操作）、跳板限制 `hijackedLocked()`（被非本人控制时本机列表只剩自己，Connect / RemoteRestart / FallbackPlan 回 IN_SESSION）、收回分享 `checkShares`（节点不见隔 5 秒再确认才 ShareRevoked）、`GetShares` / `SetAlwaysAllow`（打开要对方是被分享人 `net.Node.Sharee`，否则 NOT_SHARED）/ `SharePageUrl`；状态机新事件 `AlwaysSet`（正弹窗时打开等于允许，模型加 `toggle` 故障）；`net.Who.UserLogin` 进允许弹窗；设计第 0 步“再连同一台复用会话”（`sessionTo` / `rejoin`）。主界面：`AgentModel` 的允许请求队列 + `host/AllowPrompt.qml`；`src/app/share/ShareModel` + `pages/SharePage.qml`、`share/ShareRow`、`ShareEmpty`；侧栏“分享管理”；基础组件 `OdCheckbox`、`OdTable`、`OdGroupCard`、`OdSectionTitle`。`fake_pair.py --share` 起被分享人 bob、carol。真 Tailscale 分享待实验 E8。
-- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 / K-12 还要真机验的」（K-11 要真 iPhone；K-12 要干净的 Win 电脑真装 MSI）；用户生成发布证书。K-06 的真分享等用户的第二个 Tailscale 账号（实验 E8）。还没做的切片看 design.md「任务清单」。
+- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 / K-12 还要真机验的」（K-11 要真 iPhone；K-12 要干净的 Win 电脑真装 MSI）；用户生成发布证书（`python tools/release/release_key.py new`，步骤见 `docs/system/runbook.md`「发布证书和更新清单」；签更新清单用同一脚本的 `sign`；AI 不替用户生成）。K-06 的真分享等用户的第二个 Tailscale 账号（实验 E8）。还没做的切片看 design.md「任务清单」。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、发布证书、检测官方 Tailscale）。
 
 ## 6. 关键决策与约定
@@ -124,6 +124,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-10：发布证书脚本 tools/release/release_key.py（new 生成 ECDSA P-256 自签名代码签名证书 + release-key.pub；sign 签 update.json 并自验），一次性测试钥匙验过 Go 验签、certutil 读取、signtool 签名；运维手册改写
 - 2026-12-10：K-06 分享与允许：trust / history 包、收回分享 5 秒确认、危险操作 IN_SESSION、跳板限制、AlwaysSet、NOT_SHARED、复用会话；允许弹窗、分享管理页；补充测试 9 条，T-R006-1～9 和 T-R014-1 绿。
 - 2026-12-10：K-12 安装包、关于、自动更新（Win）：package_win.py + WiX MSI、stamp.py、update 包（签名清单、防降级、同句柄校验）、node/update.go 每日检查和通知、ipc.GetAbout、关于和更新卡片、侧栏角标、runbook；补充测试 6 条，改坏检查 15 处全抓到。
 - 2026-12-10：K-10 掉线和过期提醒：node/notice.go、net.State.KeyExpiry、后台模式 NoticeStack / NoticeCard（含 iPhone 配对提醒）、color.link 令牌；补充测试 7 条 + Go 单测 4 条，修掉发现时读到新状态导致的偶发漏提醒。
@@ -133,4 +134,3 @@
 - 2026-12-09：K-04 会话功能：串流工具条（画质、切显示器、断开）、剪贴板同步、画质默认值、ReportDisplays、Sunshine 补丁 host-switch-display、moonlight 补丁 own-settings；T-R007-1～3 绿。
 - 2026-12-09：K-08b 内置 VNC 查看器：libvncclient 子模块和构建、VncSession / VncView / VncWindow、Ctrl→Command 键位、假屏幕共享和冒烟。
 - 2026-12-09：K-08 兜底远程桌面：防火墙规则（只放行本人其他电脑）、矩阵 FallbackPlan、本机设置开关和检查器按钮；T-R010-1～5、T-R005-2、T-R006-9 绿。
-- 2026-12-09：K-07 守护与远程重启：daemon.Supervisor、各平台拉起推流进程、peer / ipc RemoteRestart、检查器按钮；T-R009-1～6 绿。
