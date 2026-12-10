@@ -248,7 +248,9 @@ def wxs(version: str) -> str:
           <ServiceControl Id="StartAutoService" Name="{SERVICE}" Start="install" Wait="yes" />
         </Component>
         <Component Id="installSettings" Bitness="always64">
-          <CreateFolder />
+          <!-- 安装文件夹不继承上级权限（R-020/R-022）：第二块硬盘根目录给已验证用户的“修改”是可继承的，继承下来
+               普通用户就能替换 SYSTEM 服务的程序。只给 SYSTEM、管理员完全控制，Users 读和运行；子文件夹和文件照此继承。 -->
+          <CreateFolder><PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)" /></CreateFolder>
           <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
           <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="AgentPath" Type="string" Value="[INSTALLFOLDER]{COMPONENTS["主界面"]}" />
           <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="AutoStart" Type="string" Value="[AUTOSTART]" />

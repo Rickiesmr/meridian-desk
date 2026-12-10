@@ -35,17 +35,19 @@ bool trustedPrincipal(PSID sid) {
     return isInstaller;
 }
 
-bool secureEntry(const fs::path& path, bool volumeRoot) {
-    PSID owner = nullptr;
-    PACL acl = nullptr;
-    PSECURITY_DESCRIPTOR descriptor = nullptr;
-    auto name = path.native();
-    if (GetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-                              &owner, nullptr, &acl, nullptr, &descriptor) != ERROR_SUCCESS) return false;
+}  // namespace
+
+bool secureDescriptor(PSID owner, PACL acl, bool volumeRoot) {
     bool secure = trustedPrincipal(owner) && acl && IsValidAcl(acl);
-    // At a volume root, permission to create a sibling is fine. Permission to alter or replace an existing child is not.
-    const DWORD immutable = FILE_WRITE_ATTRIBUTES | FILE_WRITE_EA | DELETE | FILE_DELETE_CHILD | WRITE_DAC | WRITE_OWNER;
-    const DWORD restricted = immutable | (volumeRoot ? 0 : (FILE_WRITE_DATA | FILE_APPEND_DATA));
+    // What an untrusted user must not hold on an ancestor of the install folder: anything that lets them delete, rename
+    // or re-permission an entry in the chain, so they could swap in a folder of their own for the SYSTEM service.
+    // A volume root cannot be renamed or deleted, and its attributes do not reach the install folder, so on a root only
+    // deleting children and changing permissions or owner count. Secondary NTFS drives give Authenticated Users Modify
+    // on the root itself (0.1.3 field test: every D:, E:, F: location was refused because of that); the install folder
+    // gets its own protected permissions from package_win.py, so the inheritable Modify never reaches it.
+    const DWORD rewrite = FILE_DELETE_CHILD | WRITE_DAC | WRITE_OWNER;
+    const DWORD restricted = volumeRoot ? rewrite
+                                        : rewrite | DELETE | FILE_WRITE_ATTRIBUTES | FILE_WRITE_EA | FILE_WRITE_DATA | FILE_APPEND_DATA;
     GENERIC_MAPPING fileAccess{FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_GENERIC_EXECUTE, FILE_ALL_ACCESS};
     for (DWORD i = 0; secure && i < acl->AceCount; ++i) {
         void* data = nullptr;
@@ -60,6 +62,18 @@ bool secureEntry(const fs::path& path, bool volumeRoot) {
         MapGenericMask(&access, &fileAccess);
         if ((access & restricted) && !trustedPrincipal(&ace->SidStart)) secure = false;
     }
+    return secure;
+}
+
+namespace {
+bool secureEntry(const fs::path& path, bool volumeRoot) {
+    PSID owner = nullptr;
+    PACL acl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    auto name = path.native();
+    if (GetNamedSecurityInfoW(name.data(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                              &owner, nullptr, &acl, nullptr, &descriptor) != ERROR_SUCCESS) return false;
+    const bool secure = secureDescriptor(owner, acl, volumeRoot);
     LocalFree(descriptor);
     return secure;
 }
@@ -126,6 +140,17 @@ bool safeLocation(const std::wstring& raw, bool requireExisting) {
         if (!normalEntry(entries->path(), false) || !secureEntry(entries->path(), false)) return false;
     }
     return !error;
+}
+
+std::wstring unsafeReason(const std::wstring& raw) {
+    if (safeLocation(raw, false)) return {};
+    const auto root = fs::path(raw).root_path().native();
+    if (root.size() != 3 || root[1] != L':' || GetDriveTypeW(root.c_str()) != DRIVE_FIXED)
+        return L"只能装在这台电脑的硬盘上，不能装在 U 盘、移动硬盘或网络位置。";
+    DWORD flags = 0;
+    if (!GetVolumeInformationW(root.c_str(), nullptr, 0, nullptr, nullptr, &flags, nullptr, 0) || !(flags & FILE_PERSISTENT_ACLS))
+        return L"这块盘是 FAT 或 exFAT 格式，没有文件权限，后台服务不能装在这里。";
+    return L"这个文件夹普通用户也能改动或替换，后台服务以系统身份运行，装在这里不安全。";
 }
 
 extern "C" __declspec(dllexport) UINT __stdcall ResolveOptions(MSIHANDLE session) {

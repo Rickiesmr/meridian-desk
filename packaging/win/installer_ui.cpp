@@ -29,17 +29,18 @@ constexpr int clientW = 760, clientH = 470, railW = 236, contentX = 276, content
 constexpr int cardY = 100, cardH = 86;  // the autostart card; clicking anywhere on it toggles the switch
 
 struct Palette {
-    gp::Color text, muted, line, panel, sidebar, glass, accent, accentInk, selected;
+    gp::Color text, muted, line, panel, sidebar, glass, accent, accentInk, selected, warn;
 };
 gp::Color rgb(UINT hex) { return gp::Color(255, (hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff); }
 // Same values as the prototype's :root and [data-theme="dark"].
 const Palette lightPalette{rgb(0x1d1d1f), rgb(0x4d5666), rgb(0xd5ddec), rgb(0xffffff), rgb(0xf1f4fa), rgb(0xf7f9ff),
-                           rgb(0x0066d6), rgb(0xffffff), rgb(0xdceaff)};
+                           rgb(0x0066d6), rgb(0xffffff), rgb(0xdceaff), rgb(0x9f5300)};
 const Palette darkPalette{rgb(0xf5f5f7), rgb(0xc3cde0), rgb(0x43516a), rgb(0x253047), rgb(0x222c40), rgb(0x1e283b),
-                          rgb(0x98bcff), rgb(0x13223c), rgb(0x2b4164)};
+                          rgb(0x98bcff), rgb(0x13223c), rgb(0x2b4164), rgb(0xff9f0a)};
 
 struct Wizard {
     std::wstring folder;
+    std::wstring note;     // why the last folder picked was not used, shown under 更改位置… (replaces a message box)
     std::wstring productCode;
     std::wstring error;
     bool autostart = true;
@@ -175,6 +176,7 @@ void paintPage(const Wizard& w, gp::Graphics& g) {
         label(w, g, L"最终安装位置", box(w, x + 16, 170 + rise, contentW - 32, 20), 12.5f, false, fade(c.muted, a));
         label(w, g, w.folder.c_str(), box(w, x + 16, 194 + rise, contentW - 32, 28), 15, true, fade(c.text, a),
               gp::StringAlignmentNear, gp::StringAlignmentNear, true);
+        if (!w.note.empty()) label(w, g, w.note.c_str(), box(w, x, 302 + rise, contentW, 64), 13, false, fade(c.warn, a));
     } else if (w.step == 1) {
         const gp::Color line = fade(c.line, a);
         roundedRect(g, box(w, x, cardY + rise, contentW, cardH), pf(w, 16), fade(c.sidebar, a), &line);
@@ -354,18 +356,30 @@ void selectFolder(Wizard& w) {
     CoTaskMemFree(selection);
     if (!picked) return;
     const auto folder = appendFolder(parent);
-    if (!safeLocation(folder, false)) {
-        MessageBoxW(w.window, L"此位置不可作为安装目录。请选择权限受保护的本地固定磁盘目录。", L"Meridian Desk", MB_OK | MB_ICONWARNING);
-        return;
+    const auto reason = unsafeReason(folder);
+    w.note.clear();
+    if (reason.empty()) {
+        w.folder = folder;
+    } else {
+        // Say why, and if the same disk's root works (the usual case for a sub-folder of D:), switch to it rather than
+        // leaving the user to guess which folder would pass.
+        const auto fallback = appendFolder(std::filesystem::path(parent).root_path().native());
+        if (fallback != folder && unsafeReason(fallback).empty()) {
+            w.folder = fallback;
+            w.note = reason + L"已改成装到这块盘的根目录。";
+        } else {
+            w.note = reason + L"位置没有改，请换一个。";
+        }
     }
-    w.folder = folder;
     InvalidateRect(w.window, nullptr, FALSE);
 }
 
 void primaryAction(Wizard& w) {
     if (w.step == 0) {
-        if (safeLocation(w.folder, false)) updatePage(w, 1);
-        else MessageBoxW(w.window, L"请选择权限受保护的本地固定磁盘目录。", L"Meridian Desk", MB_OK | MB_ICONWARNING);
+        // The default and every accepted pick were checked already; this only catches a disk that changed since.
+        const auto reason = unsafeReason(w.folder);
+        if (reason.empty()) updatePage(w, 1);
+        else { w.note = reason + L"请点「更改位置…」换一个。"; InvalidateRect(w.window, nullptr, FALSE); }
     } else if (w.step == 1) {
         w.approved = true;
         updatePage(w, 2);
