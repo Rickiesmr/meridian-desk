@@ -1,0 +1,150 @@
+K-12 改坏检查（每次只改坏一处，update 包跑 go test ./update；node/update.go 跑验收 test_update_extra 和 go test ./node；跑完还原）
+
+## 不验签名
+src/svc/update/update.go: `if !ecdsa.VerifyASN1(u.key, sum[:], sig) {` → `if false && !ecdsa.VerifyASN1(u.key, sum[:], sig) {`
+go test ./update：失败
+--- FAIL: TestForgedManifestRejected (0.00s)
+--- FAIL: TestTamperedManifestBodyRejected (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.306s
+FAIL
+
+## 同版本也算新版本
+src/svc/update/update.go: `if Compare(m.Version, u.o.Current) <= 0 {` → `if Compare(m.Version, u.o.Current) < 0 {`
+go test ./update：失败
+--- FAIL: TestCheckSameOrOlderIsNoUpdate (0.01s)
+FAIL
+FAIL	onedesk/svc/update	1.284s
+FAIL
+
+## 不校验下载的安装包
+src/svc/update/update.go: `if n != f.Size || !strings.EqualFold(hex.EncodeToString(s.Sum(nil)), f.SHA256) {` → `if false && (n != f.Size || !strings.EqualFold(hex.EncodeToString(s.Sum(nil)), f.SHA256)) {`
+go test ./update：失败
+--- FAIL: TestApplySwappedPackageRejected (0.00s)
+--- FAIL: TestDownloadStopsAtManifestSize (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.307s
+FAIL
+
+## 只校验大小不校验哈希
+src/svc/update/update.go: `if n != f.Size || !strings.EqualFold(hex.EncodeToString(s.Sum(nil)), f.SHA256) {` → `if n != f.Size || (false && !strings.EqualFold(hex.EncodeToString(s.Sum(nil)), f.SHA256)) {`
+go test ./update：失败
+--- FAIL: TestApplySwappedPackageRejected (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.275s
+FAIL
+
+## 装之前不校验（跳过 verify）
+src/svc/update/update.go: `if err := verify(h, f); err != nil {` → `if err := error(nil); err != nil {`
+go test ./update：失败
+--- FAIL: TestApplySwappedPackageRejected (0.00s)
+--- FAIL: TestDownloadStopsAtManifestSize (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.256s
+FAIL
+
+## http 也放行
+src/svc/update/update.go: `if p.Scheme == "https" {` → `if true {`
+go test ./update：失败
+--- FAIL: TestOnlyHTTPS (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.254s
+FAIL
+
+## 没有公钥时不报“不能自动更新”
+src/svc/update/update.go: `return nil, ErrDisabled` → `return nil, ErrNoUpdate`
+go test ./update：失败
+--- FAIL: TestDisabledWithoutKey (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.278s
+FAIL
+
+## 没有新版本时点更新不报“已是最新”
+src/svc/update/update.go: `return ErrDowngrade` → `return err`
+go test ./update：失败
+--- FAIL: TestNoPackageForThisOS (0.00s)
+--- FAIL: TestApplyRefusesDowngrade (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.290s
+FAIL
+
+## 版本比较反了
+src/svc/update/update.go: `if pa[i] < pb[i] {` → `if pa[i] > pb[i] {`
+go test ./update：失败
+--- FAIL: TestCheckFindsNewerVersion (0.01s)
+--- FAIL: TestCheckSameOrOlderIsNoUpdate (0.01s)
+--- FAIL: TestApplyInstallsVerifiedPackage (0.00s)
+--- FAIL: TestApplySwappedPackageRejected (0.00s)
+--- FAIL: TestDownloadStopsAtManifestSize (0.00s)
+--- FAIL: TestApplyRefusesDowngrade (0.00s)
+--- FAIL: TestCompare (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.303s
+FAIL
+
+## 清单里没有本平台的包也当新版本
+src/svc/update/update.go: `if _, ok := m.Files[u.o.OS]; !ok {` → `if false {`
+go test ./update：失败
+--- FAIL: TestNoPackageForThisOS (0.00s)
+FAIL
+FAIL	onedesk/svc/update	1.306s
+FAIL
+
+## 下载不限大小
+src/svc/update/update.go: `io.LimitReader(resp.Body, f.Size+1)` → `resp.Body`
+go test ./update：失败
+--- FAIL: TestDownloadStopsAtManifestSize (0.01s)
+FAIL
+FAIL	onedesk/svc/update	1.295s
+FAIL
+
+## 同一个版本每次检查都通知
+src/svc/node/update.go: `if n.updateNotified != m.Version {` → `if true {`
+FAIL: test_update_keeps_settings_pairing_and_control (test_update_extra.UpdateFlow.test_update_keeps_settings_pairing_and_control)
+Ran 5 tests in 8.553s
+FAILED (failures=1)
+go test ./node：通过
+
+## 查过一次后不再排下一次检查
+src/svc/node/update.go: `n.o.Clock.At(n.o.Clock.Now().Add(timing.UpdateCheckEvery), n.updateTimer)` → `_ = n`
+Ran 5 tests in 8.468s
+OK
+go test ./node：通过
+
+## 更新失败的错误码一律回 INTERNAL
+src/svc/node/update.go: `return &ipcpb.Result{Code: code.Error()}, nil` → `return &ipcpb.Result{Code: "INTERNAL"}, nil`
+FAIL: test_forged_release_not_offered_nor_installed (test_update_extra.UpdateRefused.test_forged_release_not_offered_nor_installed)
+FAIL: test_no_downgrade_after_update (test_update_extra.UpdateRefused.test_no_downgrade_after_update)
+FAIL: test_swapped_package_not_installed (test_update_extra.UpdateRefused.test_swapped_package_not_installed)
+Ran 5 tests in 8.157s
+FAILED (failures=3)
+go test ./node：通过
+
+## 不查是不是控制台会话的主界面
+src/svc/node/update.go: `if !n.consoleAgent(ctx) {
+		return &ipcpb.Result{Code: "CONSOLE_ONLY"}, nil
+	}
+	if n.o.Updater == nil {` → `if n.o.Updater == nil {`
+Ran 5 tests in 8.094s
+OK
+go test ./node：通过
+
+## 补测试后重跑（漏网的 2 处：补了 test_update_extra.test_release_after_first_check_found_next_day、node/update_test.go TestApplyUpdateConsoleOnly；update 包另补 TestNoPackageForThisOS、TestDownloadStopsAtManifestSize，上面那轮已经变红）
+## 查过一次后不再排下一次检查
+src/svc/node/update.go: `n.o.Clock.At(n.o.Clock.Now().Add(timing.UpdateCheckEvery), n.updateTimer)` → `_ = n`
+FAIL: test_release_after_first_check_found_next_day (test_update_extra.UpdateFlow.test_release_after_first_check_found_next_day)
+Ran 6 tests in 8.310s
+FAILED (failures=1)
+go test ./node：通过
+
+## 不查是不是控制台会话的主界面
+src/svc/node/update.go: `if !n.consoleAgent(ctx) {
+		return &ipcpb.Result{Code: "CONSOLE_ONLY"}, nil
+	}
+	if n.o.Updater == nil {` → `if n.o.Updater == nil {`
+Ran 6 tests in 8.857s
+OK
+go test ./node：失败
+--- FAIL: TestApplyUpdateConsoleOnly (0.00s)
+FAIL	onedesk/svc/node	1.797s
+FAIL

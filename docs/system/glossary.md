@@ -60,6 +60,11 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 已配对 iPhone | `pairing.Phone`、`ipc.PairedPhone`、`trust.json` 的 `paired_phones` | 输过 PIN、记下证书指纹和配对时用户编号的 iPhone；连进来时提示条照常显示，取消配对后要重新输 PIN | 信任设备 | R-019、K-11 |
 | 通知 | `Notice`（`ipc.HostEvent.notice`）、`NoticeStack`、`NoticeCard`（`src/ui/host/`） | 后台模式在屏幕右上角弹的卡片：我的电脑掉线、本机组网登录快过期、本人 iPhone 在请求配对；12 秒后自己消失 | 系统通知、推送、弹窗 | R-013、R-019 |
 | 组网登录过期 | `KeyExpiry`（`net.State`、`ipc.Account.key_expiry`） | Tailscale 给每台电脑的登录（节点密钥）设的到期时间，到期后这台电脑掉出组网；剩 14 天以内提醒，可在 Tailscale 后台关闭过期 | 密钥过期、证书过期 | R-013 |
+| 自动更新 | `update`（`src/svc/update/`）、`ipc.CheckUpdate`、`ipc.ApplyUpdate` | 组网服务每天查一次发布页，有比本机新的版本就通知；本机主人在本机设置点“更新”后下载、验签、安装，设置和配对都保留 | 升级、热更新 | R-014、U-8 |
+| 更新清单 | `update.json`、`update.json.sig`（`update.Manifest`） | 发布页上说明最新版本的文件：版本号、更新说明、各平台安装包的网址、大小和 SHA-256，附发布证书私钥的签名 | 版本文件、配置 | R-014、U-8 |
+| 发布证书 | `releaseKey`（`packaging/release-key.pub`，私钥不进仓库） | 开发者本人生成的一把签名密钥：签安装包和更新清单；程序里写死它的公钥 | 证书文件、开发者账号 | D-09 |
+| 安装包 | `onedesk-<版本>-win-x64.msi`、`onedesk-<版本>-mac.pkg`（`tools/build/package_*.py`） | 一个文件装上组网服务、推流、主界面三个组件 | 安装程序、setup | R-001 |
+| 关于 | `ipc.GetAbout`、`about`（`src/svc/about/`）、`AboutModel`、`AboutSection` | 本机设置最下面一节：版本号、提交哈希、许可证、源码地址、第三方组件和许可证原文 | 版本信息、帮助 | R-015 |
 | 远程重启服务 | `RemoteRestart` | 本人在控制端让被控端的推流进程重新拉起、清零失败计数 | 重启电脑 | R-009 |
 | 推流服务异常 | `HOST_STATE_ABNORMAL` / `host_abnormal` | 5 分钟内 3 次启动后 30 秒内退出，停止自动重启 | 崩溃、宕机 | R-009 |
 

@@ -388,6 +388,10 @@ flowchart TD
 
 ## 待复核
 
+- **【单向门 U-8，2026-12-10 自动化模式按推荐先做】自动更新验“签过名的清单”**（K-12，design.md「K-12 设计补充」第 1、2 条）：发布页放 `update.json` 和 `update.json.sig`（发布证书私钥的 ECDSA P-256 签名），程序里写死公钥，按清单里的 SHA-256 验安装包；不直接验 MSI / pkg 自带的签名。发布证书（含这把私钥）要你本人生成，私钥不进仓库；没生成前打出的包不能自动更新（`UPDATE_DISABLED`）。
+- **【接口，2026-12-10 自动化模式按推荐先做】“关于”和更新的接口**（K-12）：新增 `ipc.GetAbout`、`About`、`Component`；新错误码 `UPDATE_DISABLED`、`UPDATE_SIGNATURE`、`UPDATE_DOWNGRADE`、`UPDATE_HASH`、`UPDATE_FETCH`；“有新版本”通知用已有的 `HostEvent.notice`（`kind = update`，标题照原型“一体远控 0.2.0 可以更新”）。
+- **【安装包，2026-12-10 自动化模式按推荐先做】Win 安装包的做法**（K-12 第 5 条）：WiX 4.0.4 的 MSI、固定升级码（发布后不能改）、服务由 MSI 注册、VC 运行库放程序旁边；可执行文件改名成 `onedesk.exe`、`onedesk-host.exe`、`onedesk-svc.exe`。发布前要你做：生成发布证书；同意下载 wintun 0.14.1（wintun.net 官方包）；把仓库 `Rickiesmr/onedesk` 设成公开（“关于”里的源码地址、更新的发布页都指向它）。
+
 - **【接口，2026-12-10 自动化模式按推荐先做】掉线和过期提醒**（K-10，design.md「K-10 设计补充」）：`net.State` 加 `KeyExpiry`（假组网状态加 `key_expiry`，验收驱动 `Fleet.set_key_expiry`）；`ipc.Account.key_expiry` 开始填；通知用协议里已有的 `HostEvent.notice`。通知改成后台模式自己画的卡片（原写系统通知 API），只提醒这次运行里看着掉线的我的电脑，通知不重放。
 - **【接口，2026-12-09 自动化模式按推荐先做】iPhone 配对的接口**（K-11，design.md「K-11 设计补充」）：`ipc.Settings.pin_asks`（设置页读等输 PIN 的配对，只读）；新错误码 `PAIRING_NOT_FOUND`；`ipc.SubmitPairingPin` 最长等 15 秒（原设计 10 秒，Sunshine 判 PIN 错要等 10 秒）；`trust.json` 写 `paired_phones{id, name, sha256, person_id, paired_at}`（保留 `always_allow` 等其他键）；Sunshine 补丁 `0003-host-pin-hook`（非本机主人的配对请求直接取消）。iPhone 开流复用“本人自己的电脑发起请求”的准入路径，状态机只加连接方式标记 `HowPhone`（模型检查重跑通过）。
 - **【接口，2026-12-09 自动化模式按推荐先做】断网重连的接口**（K-09，design.md「K-09 设计补充」）：`peer.ControlRequest.resume`、`peer.ControlUpdate.resumed`（同一请求编号接回会话），`ipc.ReportStream`（串流窗口回报画面断了 / 又有了），`ipc.ConnectUpdate.reconnecting{seconds_left, peer_reachable}`、`resumed`；设备间连接加 gRPC 心跳（10 秒，5 秒没回算断）。都是新增，旧版本的被控端不认 `resume`（当新请求，回“正在被控制”）：控制端重连不上，60 秒后按超时结束，和没这功能一样。能撤回。代价：会话中每 10 秒一个心跳包。

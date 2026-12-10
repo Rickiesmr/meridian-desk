@@ -5,13 +5,14 @@
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
 
 ## 1. 项目是什么
-“一体远控”（工作名，代码命名待 Q10 定）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目**源码级合并**成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，家人朋友小圈子使用，不需要 RustDesk。参考资料：用户的搭建手册（下载文件夹里的 remote-control-setup(1).html）。当前阶段：**实现中（devflow 第 5 步）**：K-01～K-05、K-07～K-09、K-13 单机完成，真机项和 K-06、K-10～K-12 没做（见第 5 节）。
+“一体远控”（工作名，代码命名待 Q10 定）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目**源码级合并**成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，家人朋友小圈子使用，不需要 RustDesk。参考资料：用户的搭建手册（下载文件夹里的 remote-control-setup(1).html）。当前阶段：**实现中（devflow 第 5 步）**：K-01～K-05、K-07～K-11、K-13 单机完成，K-12 的 Win 部分完成，真机项和 K-06 没做（见第 5 节）。
 
 ## 2. 技术栈与运行
 - 技术栈已确认（2026-12-08 系统层卡口）（`docs/adr/0001-技术栈.md`）：单仓多组件，`upstream/` 放三个上游分叉（git 子模块），`src/` 放自写代码，各用原生工具链从源码构建、打成一个安装包。
   - 组网服务 onedesk-svc：Go，tailscaled v1.106.4 源码 + 守护 + 设备间协议；Win 系统服务（wintun.dll），Mac LaunchDaemon（utun）。
   - 推流进程 onedesk-host：Sunshine 分叉 v2026.914.233613，C++23，CMake；Windows 只能用 MSYS2 MinGW。
   - 主界面 onedesk：moonlight-qt 分叉 v6.2.0，Qt 6.11 QML，qmake；Windows 只能用 MSVC。
+- 打 Win 安装包：`python tools/build/package_win.py [--allow-missing-wintun]`（先编主界面和推流程序；步骤、发布证书、更新清单见 `docs/system/runbook.md`）。
 - 测试命令：`python tools/test.py`（检查脚本违规演示 → 全部检查 → 协议契约 `tools/proto.py` → gofmt/vet/go test → 验收测试）；需 `PYTHONIOENCODING=utf-8`。`--strict` 时验收“待实现”也算失败（第 5 步完成标准）。
 - 验收测试：`python tests/acceptance/run.py`（默认“待实现”不算失败）；`--expect-red` 是第 2 步卡口：每条红在“还没实现”+ 干跑（动作返回占位值、断言不中断）查测试代码自己的错。
 - 组网服务：`cd src/svc && go build -o ../../build/ ./cmd/onedesk-svc`；tailscaled：`cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled`。
@@ -26,7 +27,7 @@
 - `docs/system/roadmap.md`：演进路线和单向门；`docs/system/glossary.md`：术语表。
 - `docs/adr/0001-技术栈.md`：技术栈、上游合并方式、实验 E1～E7。
 - `docs/standards/`：12 份工程规范（注释、上游分叉、测试、UI、前端、后端、接口与协议、本机数据与配置、组件、功能设计、提交与发布、打包安装更新），各规范里的检查脚本在 `tools/check/`（`all.py` 跑全部，`test_checks.py` 是违规演示，`commit_msg.py` 作 commit-msg 钩子）。
-- `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/` R-009 守护（`policy.go` 重启决策、`supervisor.go` 拉起 / 等退出 / 远程重启；各平台怎么拉起在 `cmd/onedesk-svc/host_*.go`，测试构建拉占位进程 `onedesk-svc fakehost`），`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数，`admission/` 准入状态机（纯函数式 `Machine.Handle(事件) []动作`，不碰网络和时钟；`events.go` 事件和动作，`machine_test.go` 单元测试）。`clock/` 时钟（真 / 假），`net/` 组网接口（`net/fakenet` 只在 build tag fakenet 的测试构建里），`node/` 把各模块接成一台电脑上的组网服务（peer、ipc、hostctl 服务端，发现设备，执行准入动作），`guard/` 防睡眠、防火墙、Mac 等待登录、权限清单和控制台状态（普通桌面 / 锁屏 / 登录界面；规则是纯函数，系统相关的藏在 `guard.System` 接口后，`system_windows.go` / `system_darwin.go` 各一份），`plistx/` 读 XML plist，`peercache/` 对端缓存 `peers.json`（离线的电脑、FileVault、上次在线），`node/local.go` 本机调用方校验（只认控制台会话里登记的主界面程序；对端身份由 `cmd/onedesk-svc/localcreds_*.go` 从命名管道 / Unix 套接字取），`cmd/onedesk-svc/service_*.go` 系统服务注册（`onedesk-svc install / uninstall`），`cmd/testproxy` 测试用 JSON↔gRPC 转发。
+- `src/svc/`：组网服务 Go 模块 `onedesk/svc`——`cmd/onedesk-svc/main.go` 入口，`daemon/` R-009 守护（`policy.go` 重启决策、`supervisor.go` 拉起 / 等退出 / 远程重启；各平台怎么拉起在 `cmd/onedesk-svc/host_*.go`，测试构建拉占位进程 `onedesk-svc fakehost`），`config/store.go` 带 schema_version 的设置文件，`logx/` JSON 日志 10 MB 轮转，`timing/` 时间常数，`admission/` 准入状态机（纯函数式 `Machine.Handle(事件) []动作`，不碰网络和时钟；`events.go` 事件和动作，`machine_test.go` 单元测试）。`clock/` 时钟（真 / 假），`net/` 组网接口（`net/fakenet` 只在 build tag fakenet 的测试构建里），`node/` 把各模块接成一台电脑上的组网服务（peer、ipc、hostctl 服务端，发现设备，执行准入动作），`guard/` 防睡眠、防火墙、Mac 等待登录、权限清单和控制台状态（普通桌面 / 锁屏 / 登录界面；规则是纯函数，系统相关的藏在 `guard.System` 接口后，`system_windows.go` / `system_darwin.go` 各一份），`plistx/` 读 XML plist，`peercache/` 对端缓存 `peers.json`（离线的电脑、FileVault、上次在线），`node/local.go` 本机调用方校验（只认控制台会话里登记的主界面程序；对端身份由 `cmd/onedesk-svc/localcreds_*.go` 从命名管道 / Unix 套接字取），`cmd/onedesk-svc/service_*.go` 系统服务注册（`onedesk-svc install / uninstall`），`cmd/testproxy` 测试用 JSON↔gRPC 转发。`update/` 自动更新（验签过名的清单、防降级、同句柄校验后安装），`about/` 关于和第三方组件表 `third_party.json`（打包脚本也用它拷许可证原文）。
 - `tests/acceptance/`：验收测试 54 条（unittest，已锁定）+ 第 5 步补的并发测试 `test_concurrency.py`（T-C4-1～3）。`driver.py` 是业务动作层，已接的动作走 `live.py`（真组网服务 + 假组网 `fakenet.py`），没接的 `return pending(...)`；文件头写了给驱动层的约定（新电脑默认状态、假时钟测时长、Attempt 是活的、用例不许 try/except）。`run.py` 是运行器。
 - `experiments/E5/`：实验 E5（免 PIN 推流授权）的补丁（`patches/`，已从子模块撤下）、假授权桩 `onedesk_e5.h`、脚本 `run_e5.py`（起实验版 Sunshine 端口 49989，Moonlight 用便携目录）、结果 `result.md`。
 - `upstream/`：tailscale、sunshine、moonlight-qt 子模块（浅克隆，固定在基线标签），`upstream/PATCHES.md` 基线和补丁登记。
@@ -74,7 +75,8 @@
 - K-09 断网重连（2026-12-09，单机完成）：控制端组网服务判“正在重连”（`node/reconnect.go` 的 `follower`：到对方的 RequestControl 流断了或串流窗口回报 `ipc.ReportStream{playing:false}`），每 2 秒 / 组网一变就用同一请求编号 `ControlRequest.resume` 重拨，被控端会话还在就回 `Resumed`、否则回 `Ended`（`endedLog` 记最近 16 次结束原因）；60 秒（`timing.ReconnectGrace`，假时钟）放弃发 `RECONNECT_TIMEOUT`。设备间 gRPC 心跳 10 秒 / 5 秒超时。主界面 `SessionModel` 认 moonlight 意外断流（出过画面后的 `displayLaunchError`）、不带放行码重开流；`session/ReconnectOverlay.qml` 盖住主窗口（原型 netDrop）；工具条橙色“正在重连”。顺带修了 K-04 的 `takeSession()` 清空指针（关窗口、调画质的处理从不触发）。`fake_pair.py` 加 `drop` / `restore` / `advance`。T-R018-1～3 绿、补充 5 条，全套 66 条通过 50、待做 16、失败 0，改坏 4 处都变红。还差真机：真 moonlight 断流重开、换 Wi-Fi、心跳在 WireGuard 上。
 - K-11 iPhone PIN 配对（2026-12-09，单机完成）：Sunshine 补丁 0003 在配对请求进来时问 `hostctl.PinRequested`，组网服务 WhoIs 不是本机主人就拒绝（Sunshine `cancel_pairing`）；是本人就记一条等输 PIN 的配对（`ipc.Settings.pin_asks`，5 分钟过期），本机设置「iPhone 配对」（`host/PairingPinBox.qml`）输 PIN → `ipc.SubmitPairingPin` → `HostCommand.submit_pin` → Sunshine `nvhttp::pin` → `PairingFinished`，成功写 `trust.json` 的 `paired_phones`（`svc/pairing/phones.go`）。iPhone 开流没有放行码：`node/pairing.go` 的 `phoneAuthorize` 核对指纹 + WhoIs 用户编号，开流时替它走“本人自己的电脑发起请求”的准入路径（等提示条，2 秒），状态机只加 `HowPhone`。取消配对 `ipc.Unpair`。`fake_pair.py` 加 `iphone add / connect [bob]`。T-R019-1～2 绿、补充 `test_pairing_extra.py` 7 条，全套 73 条通过 59、待做 14、失败 0，改坏 4 处都变红，模型检查重跑通过，Sunshine 冒烟 6 步通过。还差：真 iPhone（T-R019-3）。
 - K-10 掉线和过期提醒（2026-12-10，单机完成）：`node/notice.go` 每遍发现（`Discover`）用这一遍的组网状态判：我的电脑（同用户、非分享、在对端缓存里）这次运行里见过在线、之后离线满 10 分钟（`timing.OfflineNotice`，`Clock.At` 计时器）提醒一次；本机 `net.State.KeyExpiry`（tsnode 读 `Self.KeyExpiry`，假组网 `key_expiry`）剩 ≤ 14 天提醒一次、链接 Tailscale 后台；经 `HostEvent.notice` 推给后台模式，不重放。后台模式 `AgentModel.noticeArrived` → `host/NoticeStack.qml`（右上角独立顶层窗口、排除采集、12 秒消失、最多 3 张）→ `NoticeCard.qml`；`pin_requested` 也弹“「iPhone」在请求配对”。新令牌 `color.link`、`radius.notice`、`size.notice*`、`motion.noticeLife`、`color.logoTop/Bottom`。`fake_pair.py` 加 `expire 电脑名 天数`。T-R013-1～2 绿、补充 `test_reminders_extra.py` 7 条、Go `node/notice_test.go` 4 条，全套验收 80 条通过 68、待做 12、失败 0，改坏 9 处都变红。
-- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 还要真机验的」（K-11 要真 iPhone）。不在时接着做 K-12（安装包、关于、自动更新），K-06 要第二个账号做 E8。K-04、K-09、K-10、K-11 的设计补充按自动化模式先做，记在 spec.md「待复核」。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
+- K-12 安装包、关于、自动更新（2026-12-10，Win 部分完成）：`tools/build/package_win.py` 打 WiX 4.0.4 MSI（`dist/onedesk-<版本>-win-x64.msi`，三个 exe 改名 onedesk.exe / onedesk-host.exe / onedesk-svc.exe，服务由 MSI 注册，允许降级回滚，不带 wintun 64 MB）；`tools/build/stamp.py` 把 `VERSION`、git 提交、`packaging/release-key.pub` 写进组网服务；`src/svc/update/` 验签过名的 `update.json`（ECDSA P-256，公钥写死）、防降级、同句柄校验后 msiexec；`node/update.go` 启动 1 分钟后、之后每天查，通知“一体远控 X 可以更新”只弹一次；`ipc.GetAbout` + `src/svc/about/third_party.json`；主界面 `AboutModel`、`UpdateCard`、`AboutSection`、侧栏角标。验收 86 条通过 76、待实现 10。剩：Mac 安装包、发布证书（用户本人）、wintun 下载（等用户同意）、T-R014-1（K-06）。运维手册 `docs/system/runbook.md`。
+- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 / K-12 还要真机验的」（K-11 要真 iPhone；K-12 要干净的 Win 电脑真装 MSI）；用户定发布证书和 wintun 下载。K-06 等用户的第二个 Tailscale 账号（实验 E8）。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -121,6 +123,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-10：K-12 安装包、关于、自动更新（Win）：package_win.py + WiX MSI、stamp.py、update 包（签名清单、防降级、同句柄校验）、node/update.go 每日检查和通知、ipc.GetAbout、关于和更新卡片、侧栏角标、runbook；补充测试 6 条，改坏检查 15 处全抓到。
 - 2026-12-10：K-10 掉线和过期提醒：node/notice.go、net.State.KeyExpiry、后台模式 NoticeStack / NoticeCard（含 iPhone 配对提醒）、color.link 令牌；补充测试 7 条 + Go 单测 4 条，修掉发现时读到新状态导致的偶发漏提醒。
 - 2026-12-09：K-11 iPhone PIN 配对：trust.json 已配对 iPhone、PinRequested / SubmitPairingPin / PairingFinished / Unpair、iPhone 开流走本人请求路径、本机设置「iPhone 配对」、Sunshine 补丁 0003-host-pin-hook；补充测试 7 条、改坏检查、真界面截图和原型并排
 - 2026-12-09：K-09 断网重连：控制端判正在重连并用同一请求编号接回、被控端接回和结束原因、设备间心跳、ipc.ReportStream、重连遮罩；修 K-04 takeSession 漏洞；T-R018-1～3 绿。
@@ -130,4 +133,3 @@
 - 2026-12-09：K-08 兜底远程桌面：防火墙规则（只放行本人其他电脑）、矩阵 FallbackPlan、本机设置开关和检查器按钮；T-R010-1～5、T-R005-2、T-R006-9 绿。
 - 2026-12-09：K-07 守护与远程重启：daemon.Supervisor、各平台拉起推流进程、peer / ipc RemoteRestart、检查器按钮；T-R009-1～6 绿。
 - 2026-12-09：K-02 设备列表全貌：分组、过滤、合并多节点、对端缓存、离线、版本过旧、直连 / 中继和重新检测；主界面检查器、搜索、分段；单机截图。
-- 2026-12-09：K-05 提示条细则：控制台例外和补出（show_seq）、本机调用方校验、后台模式拒绝关窗和排除采集；模型加锁屏 / 注销和 F5；T-C4-1～3 并发测试。
