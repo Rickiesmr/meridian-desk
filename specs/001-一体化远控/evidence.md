@@ -615,3 +615,15 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 - 0.1.1 打包后运行 `python tools/test.py`，脚本退出码为 0。验收共 95 条，92 条通过、3 条待实现、0 条失败；待实现项和 0.1.0 记录一致。
 - 已生成 64.8 MB 的 `dist/onedesk-0.1.1-win-x64.msi`，签名人 `OneDesk Release`；SHA-256 `ea59da8fdabfb513471f41ed9b8f9a4db0ef23eaf44491197fcfa219f82531d4`。MSI 元数据确认版本从 0.1.0 升为 0.1.1，产品代码不同，升级代码相同。已运行打包目录中的 `onedesk-svc.exe -version`，输出 0.1.1。
 - 覆盖安装待验收。原测试机须确认服务保持 `Running`，主界面出现登录向导或设备列表。开发机保留在用的官方 Tailscale，未在上面安装修复包。
+
+## 2026-12-11 串流工具条、侧栏改版、新图标（0.1.7 候选）
+
+真程序（`build/mlq` 开发版）+ `tools/dev/fake_pair.py` 假组网 + `ONEDESK_FAKE_STREAM=1` 替身画面，UIA 驱动，只截我们自己的窗口（PrintWindow）。
+
+- 工具条平时收起：连上后先露出整条（1008×78），约 3 秒后小窗缩成 330×18 的顶部热区，只画把手（`evidence/ui17-toolbar-hidden.png`）。
+- 画质面板：点“画质”后小窗 1008×419（`evidence/ui17-toolbar-quality.png`）。
+- 点别处收回：外部脚本抢不到前台（Windows 不让后台进程改前台窗口），改在同一进程里验——工具条 + 另一个窗口，打开面板后工具条 active=true，激活另一个窗口后 active=false、面板收回。第一次验到挂在别的窗口下时一直算激活、收不回，加 `transientParent: null` 后通过。
+- 窗口 / 全屏、最小化：点“窗口”后按钮变“全屏”；点“最小化”替身画面收进任务栏（237×39 在屏幕外）；再点“全屏”只还原、按钮仍是“全屏”。替身画面没有 moonlight 会话，SDL 那一半（补丁 0008）只编译通过，要接真推流的电脑验。
+- 侧栏：张开、收起两种样子见 `evidence/ui17-sidebar-open.png`、`evidence/ui17-sidebar-folded.png`；收起状态重开程序后保持。
+- 新旧图标对比：`evidence/ui17-logo-old-new.png`（浅底、深底，160 / 72 / 38 / 16 像素）。
+- `python tools/check/all.py` 退出码 0；`python tools/test.py` 全部通过（验收 99 条：通过 96、待实现 3、失败 0）。
