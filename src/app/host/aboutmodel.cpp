@@ -1,0 +1,88 @@
+// “关于”和自动更新视图模型的实现（aboutmodel.h）。
+#include "aboutmodel.h"
+
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QDir>
+#include <QStringList>
+#include <QUrl>
+
+#include "../ipc/ipcclient.h"
+
+namespace onedesk::app {
+
+  namespace {
+    QString tr(const char *s) {
+      return QCoreApplication::translate("about", s);
+    }
+  }  // namespace
+
+  AboutModel::AboutModel(QObject *parent):
+      QObject(parent) {
+    refresh();
+  }
+
+  void AboutModel::refresh() {
+    whenDone(ipc().GetAbout(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto a = status.isOk() ? reply->read<pb::About>() : std::nullopt;
+      if (!a) {
+        return;  // 连不上服务时设置页上方已经有 HostModel 的出错提示，这里不重复
+      }
+      QStringList parts;
+      for (const pb::Component &c : a->thirdParty()) {
+        parts << tr("%1（%2）").arg(c.name(), c.license());
+      }
+      m_version = a->version();
+      m_commit = a->commit();
+      m_license = a->license();
+      m_sourceUrl = a->sourceUrl();
+      m_thirdParty = parts.join(tr("、"));
+      m_loaded = true;
+      emit changed();
+    });
+    checkUpdate();
+  }
+
+  void AboutModel::checkUpdate() {
+    if (m_updateBusy) {
+      return;
+    }
+    whenDone(ipc().CheckUpdate(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto u = status.isOk() ? reply->read<pb::UpdateInfo>() : std::nullopt;
+      const QString next = u && u->available() ? u->version() : QString();
+      if (next != m_updateVersion) {
+        m_updateVersion = next;
+        m_updateNotes = u ? u->notes() : QString();
+        m_updateMessage.clear();
+        emit updateChanged();
+      }
+    });
+  }
+
+  void AboutModel::applyUpdate() {
+    if (m_updateBusy) {
+      return;
+    }
+    m_updateBusy = true;
+    m_updateOk = false;
+    m_updateMessage.clear();
+    emit updateChanged();
+    // 下载上百兆的安装包要一阵子；组网服务做完下载、校验、启动安装程序才回复
+    whenDone(ipc().ApplyUpdate(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
+      m_updateBusy = false;
+      m_updateOk = r && r->code().isEmpty();
+      // 连接断了多半是安装程序已经在停服务换版本（Win），不算失败
+      m_updateMessage = !r || m_updateOk
+        ? tr("正在安装 %1。装好后一体远控会自己重新启动；这个窗口要是关了，重新打开就是新版本。").arg(m_updateVersion)
+        : codeText(r->code(), r->detail());
+      emit updateChanged();
+    });
+  }
+
+  void AboutModel::openLicenses() {
+    // 打包脚本把每个组件的许可证原文放在程序旁边的 licenses 文件夹（tools/build/package_win.py）
+    QDesktopServices::openUrl(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath("licenses")));
+  }
+
+}  // namespace onedesk::app

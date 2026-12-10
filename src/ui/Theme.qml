@@ -81,6 +81,8 @@ QtObject {
 
     // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）
     readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"
+    // 等宽：提交哈希、组网地址这类要逐字核对的（原型 .mono：SF Mono / Consolas）
+    readonly property string fontMono: Qt.platform.os === "osx" ? "Menlo" : "Consolas"
     readonly property real fontCaption: 11.5
     readonly property real fontFootnote: 12
     readonly property real fontBody: 13
@@ -143,6 +145,7 @@ QtObject {
     readonly property int sizePinField: 120
     readonly property int sizeNotice: 340
     readonly property int sizeNoticeLogo: 30
+    readonly property int sizeKvKey: 110
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakCompact: 760

@@ -14,7 +14,7 @@ Item {
     property bool compact: false
     /// 当前页（选中滑块停在这一项）
     property bool current: false
-    /// 右侧红色数字角标（原型 .badge：本机设置上是缺几项权限），0 不显示
+    /// 右侧红色数字角标（原型 .badge：本机设置上是缺几项权限加有没有新版本），0 不显示
     property int badge: 0
     /// 被点了（鼠标、空格、回车、读屏）
     signal clicked()

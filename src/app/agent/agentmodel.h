@@ -4,7 +4,8 @@
 // 组网服务重发提示条，限 1 秒 / 3 秒等这次回报（R-012 例外，K-05）。会话中同步剪贴板文本：控制端复制的写进本机剪贴板，
 // 本机复制的推给控制端（K-04，D-13；只发给控制台会话里的后台模式，所以由它来做）。
 // 通知（K-10，R-013）：我的电脑掉线、本机组网登录快过期（HostEvent.notice），以及本人 iPhone 在请求配对（HostEvent.pin_requested，
-// R-019）都交给 NoticeStack 在屏幕右上角弹卡片。允许弹窗随 K-06 接。
+// R-019）都交给 NoticeStack 在屏幕右上角弹卡片；有新版本（K-12，R-014）也是。“去更新”“去输入 PIN”拉起主窗口停在本机设置。
+// 允许弹窗随 K-06 接。
 #pragma once
 
 #include <QObject>
@@ -39,6 +40,9 @@ namespace onedesk::app {
     /// 提示条上点了“断开”：结束本机被控的会话（不会扩大任何权限，design.md 风险表）
     Q_INVOKABLE void endSession();
 
+    /// 通知上点了“去更新”“去输入 PIN”：拉起主窗口，直接显示本机设置（环境变量 ONEDESK_START_VIEW，见 onedeskui.cpp）
+    Q_INVOKABLE void openSettings();
+
     bool bannerVisible() const { return !m_requestId.isEmpty(); }
     QString who() const { return m_who; }
     QString fromDevice() const { return m_fromDevice; }
@@ -50,7 +54,8 @@ namespace onedesk::app {
     void changed();
     /// 收到一条要回报的 show_banner：提示条要再画一帧，画好后调 bannerShown（提示条可能本来就显示着，不会有显示变化）
     void drawRequested();
-    /// 要弹一条通知。kind：offline / key_expiry / pin；link 是卡片上按钮打开的网址（只有快过期时有：Tailscale 后台），可为空
+    /// 要弹一条通知。kind：offline / key_expiry / update / pin；link 是卡片上按钮打开的网址（只有快过期时有：Tailscale 后台），可为空。
+    /// update、pin 的按钮由 NoticeStack 接到 openSettings
     void noticeArrived(const QString &kind, const QString &title, const QString &text, const QString &link);
 
   private:

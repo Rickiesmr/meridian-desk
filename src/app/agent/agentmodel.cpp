@@ -1,7 +1,9 @@
 // 后台模式视图模型的实现（agentmodel.h）。
 #include "agentmodel.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QProcess>
 #include <QTimer>
 
 namespace onedesk::app {
@@ -84,6 +86,19 @@ namespace onedesk::app {
 
   void AgentModel::endSession() {
     whenDone(ipc().EndHostedSession(pb::Empty()), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
+  }
+
+  void AgentModel::openSettings() {
+    // 主窗口和后台模式是同一个程序，不带 --agent 启动就是主窗口。主窗口已经开着时会再开一个（moonlight 没有单实例），
+    // 用户关掉多的那个即可；为这个少见情况加进程间通信不值得
+    QProcess p;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("ONEDESK_START_VIEW"), QStringLiteral("settings"));
+    p.setProcessEnvironment(env);
+    p.setProgram(QCoreApplication::applicationFilePath());
+    if (!p.startDetached()) {
+      qWarning() << "onedesk: 拉不起主窗口" << p.errorString();
+    }
   }
 
 }  // namespace onedesk::app

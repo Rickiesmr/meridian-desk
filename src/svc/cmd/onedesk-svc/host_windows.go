@@ -58,9 +58,15 @@ func launchInConsole(path string) (daemon.Process, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 工作目录设成程序所在目录：推流进程按相对路径 assets 找着色器和配置模板（Sunshine 的 SUNSHINE_ASSETS_DIR），
+	// 不设的话继承本服务的工作目录 System32，装好后开流就找不到（K-12 打包时发现）
+	dir, err := windows.UTF16PtrFromString(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
 	si := windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfo{})), Desktop: desktop}
 	var pi windows.ProcessInformation
-	if err := windows.CreateProcessAsUser(tok, nil, cmd, nil, nil, false, windows.CREATE_NO_WINDOW, nil, nil, &si, &pi); err != nil {
+	if err := windows.CreateProcessAsUser(tok, nil, cmd, nil, nil, false, windows.CREATE_NO_WINDOW, nil, dir, &si, &pi); err != nil {
 		return nil, fmt.Errorf("启动推流进程：%w", err)
 	}
 	windows.CloseHandle(pi.Thread)

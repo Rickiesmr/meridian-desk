@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"onedesk/svc/about"
 	"onedesk/svc/config"
 	"onedesk/svc/daemon"
 	"onedesk/svc/guard"
@@ -25,6 +26,7 @@ import (
 	"onedesk/svc/node"
 	"onedesk/svc/pairing"
 	"onedesk/svc/peercache"
+	"onedesk/svc/update"
 )
 
 // runTestNet 用假组网跑完整的组网服务（design.md「验收驱动层架构」）。只在 build tag fakenet 的测试构建里存在。
@@ -33,6 +35,8 @@ import (
 // ONEDESK_INSTALL_ID、ONEDESK_FAKE_OS（win / mac），可选 ONEDESK_FAKE_PROTOCOL（如 2.0）、ONEDESK_FAKE_VERSION_TABLE
 // （如 1=0.1;2=2.0）：假装是别的设备间协议版本，测“版本过旧”（T-R017）。本机接口不用命名管道，监听回环地址的随机端口，
 // 把地址写进数据目录的 ipc.addr、hostctl.addr，一台机器上能跑好几台“电脑”。
+// 自动更新（R-014）：ONEDESK_UPDATE_URL、ONEDESK_UPDATE_KEY 是驱动扮演的发布页（回环地址上的 http）和它的公钥；
+// 装新版本由 fakeInstall 扮演。
 func runTestNet(ctx context.Context, dir string, settings config.Settings, log *slog.Logger) (bool, error) {
 	base := os.Getenv("ONEDESK_FAKENET")
 	if base == "" {
@@ -84,11 +88,19 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	if err != nil {
 		return true, err
 	}
+	appVersion := installedVersion(dir, version)
+	upd, err := update.New(update.Options{ManifestURL: os.Getenv("ONEDESK_UPDATE_URL"), PublicKey: os.Getenv("ONEDESK_UPDATE_KEY"),
+		Current: appVersion, OS: osName, Dir: filepath.Join(dir, "update"), AllowHTTP: true,
+		PrepareDir: func(d string) error { _ = os.RemoveAll(d); return os.Mkdir(d, 0o700) }, Install: fakeInstall(dir, log)})
+	if err != nil {
+		return true, err
+	}
 	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings, Peers: peers, Protocol: proto, VersionTable: table,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
-		AppVersion:   version, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, FormFactor: form, LatencyEvery: every, Identity: id, Phones: phones,
+		AppVersion:   appVersion, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, FormFactor: form, LatencyEvery: every, Identity: id, Phones: phones,
 		System: fn.System(), InsecureLocal: true, // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
-		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log)})
+		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log),
+		About: about.New(appVersion, commit, sourceURL, osName), Updater: upd})
 	nd.Store(n)
 	// 节点建好（防睡眠已按设置声明）再开端口、写地址文件：驱动看到地址时这台电脑的状态已经是对的
 	peerLn, err := fn.Listen(onet.PeerPort)
@@ -205,4 +217,29 @@ func hostPIDFile(file string, log *slog.Logger) func(int) {
 func fakeHost() error {
 	_, _ = io.Copy(io.Discard, os.Stdin)
 	return nil
+}
+
+// installedVersion 是这台“电脑”装着的版本：假安装程序装过新版本时用它写下的版本号（fakeInstall），否则是编进来的版本。
+func installedVersion(dir, built string) string {
+	if b, err := os.ReadFile(filepath.Join(dir, "installed-version")); err == nil {
+		return strings.TrimSpace(string(b))
+	}
+	return built
+}
+
+// fakeInstall 扮演安装程序：真的安装程序（msiexec / installer）会停掉组网服务、换上新程序、再启动它。
+// 这里记下新版本号，等 ApplyUpdate 回复发出去后退出；驱动看到进程退出，用同一个数据目录重新启动它
+// （live.Live.finish_update），新进程按 installedVersion 报新版本。设置、配对、分享记录都在数据目录里，原样留着。
+func fakeInstall(dir string, log *slog.Logger) func(string, *os.File, string) error {
+	return func(_ string, _ *os.File, v string) error {
+		if err := config.WriteFileAtomic(filepath.Join(dir, "installed-version"), []byte(v)); err != nil {
+			return err
+		}
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			log.Info("假安装程序：停掉组网服务换新版本", "version", v)
+			os.Exit(0)
+		}()
+		return nil
+	}
 }

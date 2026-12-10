@@ -31,7 +31,7 @@ flowchart LR
 | `WAITING_LOGIN` | 等待本机登录 | 登录后 | RequestControl | R-011 |
 | `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御） | R-017、D-14 |
 | `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay | R-006 第 6 条 |
-| `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作 | 单向门 U-7 |
+| `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作（ApplyUpdate 等） | 单向门 U-7 |
 | `IN_SESSION` | 正在被控制，结束后再改 | 稍后 | 本机 IPC 危险操作；本机被非本人控制时的 Connect、RemoteRestart、FallbackPlan | 单向门 U-7、U-10 |
 | `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl、RequestControl 的 Ended | R-012、单向门 U-4 |
 | `HOST_ABNORMAL` | 推流服务异常 | 远程重启后 | RequestControl | R-009 |
@@ -47,6 +47,11 @@ flowchart LR
 | `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | ipc.PushClipboard：截断后照常同步了前 1 MB，回它让发送方界面显示这句（不算失败）；peer.PushClipboard：收到超过 1 MB 的（对方没截断），不写入 | 单向门 U-9 |
 | `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard（含不是会话另一端发来的）、SwitchDisplay | D-13 |
 | `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
+| `UPDATE_DISABLED` | 这个版本是自己编的，不能自动更新：到发布页下载安装包 | 否 | ApplyUpdate（没有发布证书公钥的开发构建） | R-014 |
+| `UPDATE_SIGNATURE` | 更新包的签名不对，为安全起见没有安装 | 否 | ApplyUpdate | R-014、单向门 U-8 |
+| `UPDATE_DOWNGRADE` | 已经是最新版本 | 否 | ApplyUpdate（发布页上的版本不比本机新，含旧版本回放） | R-014、单向门 U-8 |
+| `UPDATE_HASH` | 下载的安装包和发布的不一致，为安全起见没有安装；再试一次 | 是 | ApplyUpdate | R-014、单向门 U-8 |
+| `UPDATE_FETCH` | 连不上发布页或下载中断，检查网络后再试 | 是 | ApplyUpdate | R-014 |
 | `UNAVAILABLE` | 连不上那台电脑的一体远控 | 是 | 所有设备间请求 | — |
 | `INTERNAL` | 出了点问题，日志已记下；重试或重启一体远控 | 是 | 所有 | — |
 

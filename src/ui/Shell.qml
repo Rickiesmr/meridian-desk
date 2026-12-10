@@ -13,8 +13,8 @@ import "session"
 Item {
     id: shell
 
-    /// 当前页：devices / settings
-    property string view: "devices"
+    /// 当前页：devices / settings。后台模式通知上点“去更新”拉起的主窗口一开始就是 settings（onedeskui.cpp startView）
+    property string view: startView === "settings" ? "settings" : "devices"
     /// 根页面栈（MainWindow 的 stackView）：向导、串流页推到这里
     readonly property var stack: StackView.view
     readonly property bool active: StackView.status === StackView.Active
@@ -51,6 +51,7 @@ Item {
         selfName: devicesPage.model.selfName
         address: account.address
         host: host
+        updateAvailable: settingsPage.about.updateVersion !== ""
         onNavigated: v => shell.view = v
     }
 
@@ -66,6 +67,7 @@ Item {
             onSettingsRequested: shell.view = "settings"
         }
         HostSettingsPage {
+            id: settingsPage
             host: host
         }
     }

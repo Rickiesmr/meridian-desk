@@ -17,6 +17,8 @@ Rectangle {
     property string address
     /// HostModel：允许被控开关和权限状态
     property var host
+    /// 有新版本（AboutModel.updateVersion 不为空）：“本机设置”角标多算 1（原型 setbadge）
+    property bool updateAvailable: false
     /// 点了导航项或本机卡片里的“去本机设置授权”
     signal navigated(string view)
 
@@ -85,8 +87,8 @@ Rectangle {
                 width: parent.width
                 text: qsTr("本机设置")
                 icon: Icons.navSettings
-                badge: root.host && root.host.loaded && root.host.allowControl
-                       ? root.host.permissions.filter(p => !p.granted).length : 0
+                badge: (root.host && root.host.loaded && root.host.allowControl
+                        ? root.host.permissions.filter(p => !p.granted).length : 0) + (root.updateAvailable ? 1 : 0)
                 compact: root.compact
                 current: root.current === "settings"
                 onClicked: root.navigated("settings")

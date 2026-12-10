@@ -48,6 +48,11 @@ const (
 	// KeyExpiryNotice 本机组网登录剩多少天以内开始提醒（R-013：14 天内）。
 	KeyExpiryNotice = 14 * 24 * time.Hour
 
+	// UpdateCheckFirst、UpdateCheckEvery：组网服务启动后多久第一次检查更新、之后每隔多久查一次（R-014）。
+	// 启动时不马上查：开机时网络常常还没通，查不到也只是白记一条日志。一天一次够了：更新不急，发布页也不该被频繁请求。
+	UpdateCheckFirst = 1 * time.Minute
+	UpdateCheckEvery = 24 * time.Hour
+
 	// PhoneBannerWait：已配对 iPhone 开流时等提示条回报的最长时间（R-019，design.md「iPhone」：这条路径最长 2 秒）。
 	// 推流进程那边最多等 3 秒（src/host/onedesk_host.h authorize），这里要比它短，超时撤回请求、收起提示条。
 	PhoneBannerWait = 2 * time.Second

@@ -16,6 +16,7 @@
 #include "agent/agentmodel.h"
 #include "host/captureguard.h"
 #include "devices/devicesmodel.h"
+#include "host/aboutmodel.h"
 #include "host/hostmodel.h"
 #include "session/sessionmodel.h"
 #include "wizard/wizardmodel.h"
@@ -34,6 +35,7 @@ namespace onedesk::ui {
     qmlRegisterType<app::DevicesModel>("onedesk.app", 1, 0, "DevicesModel");
     qmlRegisterType<app::AgentModel>("onedesk.app", 1, 0, "AgentModel");
     qmlRegisterType<app::HostModel>("onedesk.app", 1, 0, "HostModel");
+    qmlRegisterType<app::AboutModel>("onedesk.app", 1, 0, "AboutModel");
     qmlRegisterType<app::WizardModel>("onedesk.app", 1, 0, "WizardModel");
 #ifdef ONEDESK_VNC
     // 内置 VNC 查看器只在 Win 版里有（onedesk.pri）；Mac 版不会走到 builtin_vnc
@@ -104,6 +106,9 @@ namespace onedesk::ui {
   void prepareMainWindow(QQmlApplicationEngine &engine) {
     const bool material = materialSupported() && qEnvironmentVariableIsEmpty("ONEDESK_NO_MATERIAL");
     engine.rootContext()->setContextProperty("windowMaterial", material);
+    // 后台模式的通知上点“去更新”“去输入 PIN”时，用这个环境变量拉起主窗口、直接停在本机设置（AgentModel::openSettings）。
+    // 不用命令行参数：moonlight 的命令行解析器不认识的参数会当成错误弹框
+    engine.rootContext()->setContextProperty("startView", qEnvironmentVariable("ONEDESK_START_VIEW", QStringLiteral("devices")));
     if (material) {
       QQuickWindow::setDefaultAlphaBuffer(true);  // 窗口底透明的地方才透出系统材质
     }

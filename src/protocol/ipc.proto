@@ -81,6 +81,10 @@ service Onedesk {
   rpc CheckUpdate(Empty) returns (UpdateInfo);
   // ApplyUpdate 下载到只有 SYSTEM / root 能写的目录，用同一个文件句柄校验签名、哈希和版本号（必须高于当前版本）后安装。危险操作。
   rpc ApplyUpdate(Empty) returns (Result);
+
+  // ---- 关于（R-015） ----
+  // GetAbout 读版本号、提交哈希、许可证、源码地址和第三方组件清单（构建时写进组网服务，主界面的“关于”照这个显示）。
+  rpc GetAbout(Empty) returns (About);
 }
 
 // 无参数、无返回内容。
@@ -507,4 +511,28 @@ message UpdateInfo {
   string version = 2;
   // 更新说明。
   string notes = 3;
+}
+
+// “关于”页的内容（R-015）。
+message About {
+  // 一体远控版本号（主.次.修订），构建时从仓库根目录的 VERSION 写入。
+  string version = 1;
+  // 构建所用提交的哈希（12 位），按仓库 README 从源码编出来的程序应当一致（T-R015-2）。
+  string commit = 2;
+  // 本软件的许可证（SPDX 标识，如 GPL-3.0-only）。
+  string license = 3;
+  // 源码地址（https）。
+  string source_url = 4;
+  // 第三方组件，按界面显示顺序。
+  repeated Component third_party = 5;
+}
+
+// 一个第三方组件（安装目录 licenses 文件夹里有它的许可证原文）。
+message Component {
+  // 组件名，如 Sunshine。
+  string name = 1;
+  // 许可证（SPDX 标识或一句说明）。
+  string license = 2;
+  // 用的版本。
+  string version = 3;
 }

@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"time"
 
+	"onedesk/svc/about"
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
 	"onedesk/svc/guard"
@@ -20,10 +21,11 @@ import (
 	"onedesk/svc/node"
 	"onedesk/svc/pairing"
 	"onedesk/svc/peercache"
+	"onedesk/svc/update"
 )
 
 // runReal 是发布构建的组网服务：内嵌 tailscaled、本机通道、登录后在组网地址上开设备间协议（K-01）。
-// 注册成 Windows 服务 / LaunchDaemon 在安装包里做（K-12）；现在要以管理员 / root 身份手动启动。
+// 注册成 Windows 服务在 Win 安装包里做（packaging/win/onedesk.wxs，K-12）；Mac 的 LaunchDaemon 随 Mac 安装包做。
 func runReal(ctx context.Context, dir string, settings config.Settings, log *slog.Logger) error {
 	settingsPath := filepath.Join(dir, "settings.json")
 	if settings.InstallID == "" {
@@ -55,11 +57,18 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		log.Warn("对端缓存读不出来，离线的电脑先不显示", "err", err) // 缓存丢了不影响连接，照常启动
 	}
 	hw := guard.ReadHardware()
+	osName := map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS]
+	upd, err := update.New(update.Options{ManifestURL: updateURL, PublicKey: releaseKey, Current: version, OS: osName,
+		Dir: filepath.Join(dir, "update"), Install: update.RunInstaller})
+	if err != nil {
+		return err
+	}
 	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings, Peers: peers,
 		OSDisplay: hw.OSDisplay, FormFactor: hw.FormFactor, LatencyEvery: 5 * time.Second,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
-		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, System: guard.NewSystem(), OS: map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS],
-		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log)})
+		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, System: guard.NewSystem(), OS: osName,
+		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log),
+		About: about.New(version, commit, sourceURL, osName), Updater: upd})
 	go servePeerWhenOnline(ctx, ts, n, log)
 	return n.ServeLocal(ctx, ipcLn, hostLn)
 }

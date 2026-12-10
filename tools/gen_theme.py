@@ -60,6 +60,8 @@ def render(t: dict) -> str:
         lines.append(f'    readonly property color {qml_name(k)}: dark ? "{qml_color(dark[k])}" : "{qml_color(light[k])}"')
     lines += ["", "    // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）"]
     lines.append('    readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"')
+    lines.append("    // 等宽：提交哈希、组网地址这类要逐字核对的（原型 .mono：SF Mono / Consolas）")
+    lines.append('    readonly property string fontMono: Qt.platform.os === "osx" ? "Menlo" : "Consolas"')
     for k, v in t["fontSize"].items():
         lines.append(f"    readonly property real font{cap(k)}: {v}")
     for k, v in t["fontWeight"].items():

@@ -2753,6 +2753,152 @@ func (x *UpdateInfo) GetNotes() string {
 	return ""
 }
 
+// “关于”页的内容（R-015）。
+type About struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 一体远控版本号（主.次.修订），构建时从仓库根目录的 VERSION 写入。
+	Version string `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	// 构建所用提交的哈希（12 位），按仓库 README 从源码编出来的程序应当一致（T-R015-2）。
+	Commit string `protobuf:"bytes,2,opt,name=commit,proto3" json:"commit,omitempty"`
+	// 本软件的许可证（SPDX 标识，如 GPL-3.0-only）。
+	License string `protobuf:"bytes,3,opt,name=license,proto3" json:"license,omitempty"`
+	// 源码地址（https）。
+	SourceUrl string `protobuf:"bytes,4,opt,name=source_url,json=sourceUrl,proto3" json:"source_url,omitempty"`
+	// 第三方组件，按界面显示顺序。
+	ThirdParty    []*Component `protobuf:"bytes,5,rep,name=third_party,json=thirdParty,proto3" json:"third_party,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *About) Reset() {
+	*x = About{}
+	mi := &file_ipc_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *About) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*About) ProtoMessage() {}
+
+func (x *About) ProtoReflect() protoreflect.Message {
+	mi := &file_ipc_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use About.ProtoReflect.Descriptor instead.
+func (*About) Descriptor() ([]byte, []int) {
+	return file_ipc_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *About) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *About) GetCommit() string {
+	if x != nil {
+		return x.Commit
+	}
+	return ""
+}
+
+func (x *About) GetLicense() string {
+	if x != nil {
+		return x.License
+	}
+	return ""
+}
+
+func (x *About) GetSourceUrl() string {
+	if x != nil {
+		return x.SourceUrl
+	}
+	return ""
+}
+
+func (x *About) GetThirdParty() []*Component {
+	if x != nil {
+		return x.ThirdParty
+	}
+	return nil
+}
+
+// 一个第三方组件（安装目录 licenses 文件夹里有它的许可证原文）。
+type Component struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 组件名，如 Sunshine。
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// 许可证（SPDX 标识或一句说明）。
+	License string `protobuf:"bytes,2,opt,name=license,proto3" json:"license,omitempty"`
+	// 用的版本。
+	Version       string `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Component) Reset() {
+	*x = Component{}
+	mi := &file_ipc_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Component) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Component) ProtoMessage() {}
+
+func (x *Component) ProtoReflect() protoreflect.Message {
+	mi := &file_ipc_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Component.ProtoReflect.Descriptor instead.
+func (*Component) Descriptor() ([]byte, []int) {
+	return file_ipc_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *Component) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Component) GetLicense() string {
+	if x != nil {
+		return x.License
+	}
+	return ""
+}
+
+func (x *Component) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
 var File_ipc_proto protoreflect.FileDescriptor
 
 const file_ipc_proto_rawDesc = "" +
@@ -2966,7 +3112,19 @@ const file_ipc_proto_rawDesc = "" +
 	"UpdateInfo\x12\x1c\n" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
-	"\x05notes\x18\x03 \x01(\tR\x05notes2\xf5\r\n" +
+	"\x05notes\x18\x03 \x01(\tR\x05notes\"\xae\x01\n" +
+	"\x05About\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
+	"\x06commit\x18\x02 \x01(\tR\x06commit\x12\x18\n" +
+	"\alicense\x18\x03 \x01(\tR\alicense\x12\x1d\n" +
+	"\n" +
+	"source_url\x18\x04 \x01(\tR\tsourceUrl\x12:\n" +
+	"\vthird_party\x18\x05 \x03(\v2\x19.onedesk.ipc.v1.ComponentR\n" +
+	"thirdParty\"S\n" +
+	"\tComponent\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\alicense\x18\x02 \x01(\tR\alicense\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion2\xaf\x0e\n" +
 	"\aOnedesk\x12@\n" +
 	"\fWatchAccount\x12\x15.onedesk.ipc.v1.Empty\x1a\x17.onedesk.ipc.v1.Account0\x01\x12:\n" +
 	"\x05Login\x12\x15.onedesk.ipc.v1.Empty\x1a\x1a.onedesk.ipc.v1.LoginReply\x127\n" +
@@ -2994,7 +3152,8 @@ const file_ipc_proto_rawDesc = "" +
 	"\x0eSetAlwaysAllow\x12\".onedesk.ipc.v1.AlwaysAllowMessage\x1a\x16.onedesk.ipc.v1.Result\x12?\n" +
 	"\fSharePageUrl\x12\x15.onedesk.ipc.v1.Empty\x1a\x18.onedesk.ipc.v1.UrlReply\x12@\n" +
 	"\vCheckUpdate\x12\x15.onedesk.ipc.v1.Empty\x1a\x1a.onedesk.ipc.v1.UpdateInfo\x12<\n" +
-	"\vApplyUpdate\x12\x15.onedesk.ipc.v1.Empty\x1a\x16.onedesk.ipc.v1.ResultB\x1cZ\x1aonedesk/svc/protocol/ipcpbb\x06proto3"
+	"\vApplyUpdate\x12\x15.onedesk.ipc.v1.Empty\x1a\x16.onedesk.ipc.v1.Result\x128\n" +
+	"\bGetAbout\x12\x15.onedesk.ipc.v1.Empty\x1a\x15.onedesk.ipc.v1.AboutB\x1cZ\x1aonedesk/svc/protocol/ipcpbb\x06proto3"
 
 var (
 	file_ipc_proto_rawDescOnce sync.Once
@@ -3008,7 +3167,7 @@ func file_ipc_proto_rawDescGZIP() []byte {
 	return file_ipc_proto_rawDescData
 }
 
-var file_ipc_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_ipc_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_ipc_proto_goTypes = []any{
 	(*Empty)(nil),                // 0: onedesk.ipc.v1.Empty
 	(*Result)(nil),               // 1: onedesk.ipc.v1.Result
@@ -3047,6 +3206,8 @@ var file_ipc_proto_goTypes = []any{
 	(*AlwaysAllowMessage)(nil),   // 34: onedesk.ipc.v1.AlwaysAllowMessage
 	(*UrlReply)(nil),             // 35: onedesk.ipc.v1.UrlReply
 	(*UpdateInfo)(nil),           // 36: onedesk.ipc.v1.UpdateInfo
+	(*About)(nil),                // 37: onedesk.ipc.v1.About
+	(*Component)(nil),            // 38: onedesk.ipc.v1.Component
 }
 var file_ipc_proto_depIdxs = []int32{
 	5,  // 0: onedesk.ipc.v1.DeviceList.devices:type_name -> onedesk.ipc.v1.Device
@@ -3069,63 +3230,66 @@ var file_ipc_proto_depIdxs = []int32{
 	23, // 17: onedesk.ipc.v1.Settings.pin_asks:type_name -> onedesk.ipc.v1.PinAsk
 	32, // 18: onedesk.ipc.v1.Shares.shares:type_name -> onedesk.ipc.v1.Share
 	33, // 19: onedesk.ipc.v1.Shares.history:type_name -> onedesk.ipc.v1.HistoryEntry
-	0,  // 20: onedesk.ipc.v1.Onedesk.WatchAccount:input_type -> onedesk.ipc.v1.Empty
-	0,  // 21: onedesk.ipc.v1.Onedesk.Login:input_type -> onedesk.ipc.v1.Empty
-	0,  // 22: onedesk.ipc.v1.Onedesk.Logout:input_type -> onedesk.ipc.v1.Empty
-	0,  // 23: onedesk.ipc.v1.Onedesk.WatchDevices:input_type -> onedesk.ipc.v1.Empty
-	8,  // 24: onedesk.ipc.v1.Onedesk.Recheck:input_type -> onedesk.ipc.v1.DeviceRef
-	9,  // 25: onedesk.ipc.v1.Onedesk.Connect:input_type -> onedesk.ipc.v1.ConnectRequest
-	14, // 26: onedesk.ipc.v1.Onedesk.Cancel:input_type -> onedesk.ipc.v1.RequestRef
-	14, // 27: onedesk.ipc.v1.Onedesk.Disconnect:input_type -> onedesk.ipc.v1.RequestRef
-	12, // 28: onedesk.ipc.v1.Onedesk.ReportStream:input_type -> onedesk.ipc.v1.StreamReport
-	15, // 29: onedesk.ipc.v1.Onedesk.SwitchDisplay:input_type -> onedesk.ipc.v1.SwitchDisplayRequest
-	16, // 30: onedesk.ipc.v1.Onedesk.PushClipboard:input_type -> onedesk.ipc.v1.ClipboardText
-	8,  // 31: onedesk.ipc.v1.Onedesk.RemoteRestart:input_type -> onedesk.ipc.v1.DeviceRef
-	8,  // 32: onedesk.ipc.v1.Onedesk.FallbackPlan:input_type -> onedesk.ipc.v1.DeviceRef
-	0,  // 33: onedesk.ipc.v1.Onedesk.WatchHost:input_type -> onedesk.ipc.v1.Empty
-	22, // 34: onedesk.ipc.v1.Onedesk.ReportBannerShown:input_type -> onedesk.ipc.v1.BannerShownReport
-	25, // 35: onedesk.ipc.v1.Onedesk.AnswerRequest:input_type -> onedesk.ipc.v1.AnswerRequestMessage
-	0,  // 36: onedesk.ipc.v1.Onedesk.EndHostedSession:input_type -> onedesk.ipc.v1.Empty
-	0,  // 37: onedesk.ipc.v1.Onedesk.GetSettings:input_type -> onedesk.ipc.v1.Empty
-	26, // 38: onedesk.ipc.v1.Onedesk.UpdateSettings:input_type -> onedesk.ipc.v1.Settings
-	30, // 39: onedesk.ipc.v1.Onedesk.SubmitPairingPin:input_type -> onedesk.ipc.v1.PinMessage
-	29, // 40: onedesk.ipc.v1.Onedesk.Unpair:input_type -> onedesk.ipc.v1.PairedRef
-	0,  // 41: onedesk.ipc.v1.Onedesk.GetShares:input_type -> onedesk.ipc.v1.Empty
-	34, // 42: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:input_type -> onedesk.ipc.v1.AlwaysAllowMessage
-	0,  // 43: onedesk.ipc.v1.Onedesk.SharePageUrl:input_type -> onedesk.ipc.v1.Empty
-	0,  // 44: onedesk.ipc.v1.Onedesk.CheckUpdate:input_type -> onedesk.ipc.v1.Empty
-	0,  // 45: onedesk.ipc.v1.Onedesk.ApplyUpdate:input_type -> onedesk.ipc.v1.Empty
-	2,  // 46: onedesk.ipc.v1.Onedesk.WatchAccount:output_type -> onedesk.ipc.v1.Account
-	3,  // 47: onedesk.ipc.v1.Onedesk.Login:output_type -> onedesk.ipc.v1.LoginReply
-	1,  // 48: onedesk.ipc.v1.Onedesk.Logout:output_type -> onedesk.ipc.v1.Result
-	4,  // 49: onedesk.ipc.v1.Onedesk.WatchDevices:output_type -> onedesk.ipc.v1.DeviceList
-	1,  // 50: onedesk.ipc.v1.Onedesk.Recheck:output_type -> onedesk.ipc.v1.Result
-	10, // 51: onedesk.ipc.v1.Onedesk.Connect:output_type -> onedesk.ipc.v1.ConnectUpdate
-	1,  // 52: onedesk.ipc.v1.Onedesk.Cancel:output_type -> onedesk.ipc.v1.Result
-	1,  // 53: onedesk.ipc.v1.Onedesk.Disconnect:output_type -> onedesk.ipc.v1.Result
-	1,  // 54: onedesk.ipc.v1.Onedesk.ReportStream:output_type -> onedesk.ipc.v1.Result
-	1,  // 55: onedesk.ipc.v1.Onedesk.SwitchDisplay:output_type -> onedesk.ipc.v1.Result
-	1,  // 56: onedesk.ipc.v1.Onedesk.PushClipboard:output_type -> onedesk.ipc.v1.Result
-	1,  // 57: onedesk.ipc.v1.Onedesk.RemoteRestart:output_type -> onedesk.ipc.v1.Result
-	17, // 58: onedesk.ipc.v1.Onedesk.FallbackPlan:output_type -> onedesk.ipc.v1.FallbackPlanReply
-	18, // 59: onedesk.ipc.v1.Onedesk.WatchHost:output_type -> onedesk.ipc.v1.HostEvent
-	1,  // 60: onedesk.ipc.v1.Onedesk.ReportBannerShown:output_type -> onedesk.ipc.v1.Result
-	1,  // 61: onedesk.ipc.v1.Onedesk.AnswerRequest:output_type -> onedesk.ipc.v1.Result
-	1,  // 62: onedesk.ipc.v1.Onedesk.EndHostedSession:output_type -> onedesk.ipc.v1.Result
-	26, // 63: onedesk.ipc.v1.Onedesk.GetSettings:output_type -> onedesk.ipc.v1.Settings
-	1,  // 64: onedesk.ipc.v1.Onedesk.UpdateSettings:output_type -> onedesk.ipc.v1.Result
-	1,  // 65: onedesk.ipc.v1.Onedesk.SubmitPairingPin:output_type -> onedesk.ipc.v1.Result
-	1,  // 66: onedesk.ipc.v1.Onedesk.Unpair:output_type -> onedesk.ipc.v1.Result
-	31, // 67: onedesk.ipc.v1.Onedesk.GetShares:output_type -> onedesk.ipc.v1.Shares
-	1,  // 68: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:output_type -> onedesk.ipc.v1.Result
-	35, // 69: onedesk.ipc.v1.Onedesk.SharePageUrl:output_type -> onedesk.ipc.v1.UrlReply
-	36, // 70: onedesk.ipc.v1.Onedesk.CheckUpdate:output_type -> onedesk.ipc.v1.UpdateInfo
-	1,  // 71: onedesk.ipc.v1.Onedesk.ApplyUpdate:output_type -> onedesk.ipc.v1.Result
-	46, // [46:72] is the sub-list for method output_type
-	20, // [20:46] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	38, // 20: onedesk.ipc.v1.About.third_party:type_name -> onedesk.ipc.v1.Component
+	0,  // 21: onedesk.ipc.v1.Onedesk.WatchAccount:input_type -> onedesk.ipc.v1.Empty
+	0,  // 22: onedesk.ipc.v1.Onedesk.Login:input_type -> onedesk.ipc.v1.Empty
+	0,  // 23: onedesk.ipc.v1.Onedesk.Logout:input_type -> onedesk.ipc.v1.Empty
+	0,  // 24: onedesk.ipc.v1.Onedesk.WatchDevices:input_type -> onedesk.ipc.v1.Empty
+	8,  // 25: onedesk.ipc.v1.Onedesk.Recheck:input_type -> onedesk.ipc.v1.DeviceRef
+	9,  // 26: onedesk.ipc.v1.Onedesk.Connect:input_type -> onedesk.ipc.v1.ConnectRequest
+	14, // 27: onedesk.ipc.v1.Onedesk.Cancel:input_type -> onedesk.ipc.v1.RequestRef
+	14, // 28: onedesk.ipc.v1.Onedesk.Disconnect:input_type -> onedesk.ipc.v1.RequestRef
+	12, // 29: onedesk.ipc.v1.Onedesk.ReportStream:input_type -> onedesk.ipc.v1.StreamReport
+	15, // 30: onedesk.ipc.v1.Onedesk.SwitchDisplay:input_type -> onedesk.ipc.v1.SwitchDisplayRequest
+	16, // 31: onedesk.ipc.v1.Onedesk.PushClipboard:input_type -> onedesk.ipc.v1.ClipboardText
+	8,  // 32: onedesk.ipc.v1.Onedesk.RemoteRestart:input_type -> onedesk.ipc.v1.DeviceRef
+	8,  // 33: onedesk.ipc.v1.Onedesk.FallbackPlan:input_type -> onedesk.ipc.v1.DeviceRef
+	0,  // 34: onedesk.ipc.v1.Onedesk.WatchHost:input_type -> onedesk.ipc.v1.Empty
+	22, // 35: onedesk.ipc.v1.Onedesk.ReportBannerShown:input_type -> onedesk.ipc.v1.BannerShownReport
+	25, // 36: onedesk.ipc.v1.Onedesk.AnswerRequest:input_type -> onedesk.ipc.v1.AnswerRequestMessage
+	0,  // 37: onedesk.ipc.v1.Onedesk.EndHostedSession:input_type -> onedesk.ipc.v1.Empty
+	0,  // 38: onedesk.ipc.v1.Onedesk.GetSettings:input_type -> onedesk.ipc.v1.Empty
+	26, // 39: onedesk.ipc.v1.Onedesk.UpdateSettings:input_type -> onedesk.ipc.v1.Settings
+	30, // 40: onedesk.ipc.v1.Onedesk.SubmitPairingPin:input_type -> onedesk.ipc.v1.PinMessage
+	29, // 41: onedesk.ipc.v1.Onedesk.Unpair:input_type -> onedesk.ipc.v1.PairedRef
+	0,  // 42: onedesk.ipc.v1.Onedesk.GetShares:input_type -> onedesk.ipc.v1.Empty
+	34, // 43: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:input_type -> onedesk.ipc.v1.AlwaysAllowMessage
+	0,  // 44: onedesk.ipc.v1.Onedesk.SharePageUrl:input_type -> onedesk.ipc.v1.Empty
+	0,  // 45: onedesk.ipc.v1.Onedesk.CheckUpdate:input_type -> onedesk.ipc.v1.Empty
+	0,  // 46: onedesk.ipc.v1.Onedesk.ApplyUpdate:input_type -> onedesk.ipc.v1.Empty
+	0,  // 47: onedesk.ipc.v1.Onedesk.GetAbout:input_type -> onedesk.ipc.v1.Empty
+	2,  // 48: onedesk.ipc.v1.Onedesk.WatchAccount:output_type -> onedesk.ipc.v1.Account
+	3,  // 49: onedesk.ipc.v1.Onedesk.Login:output_type -> onedesk.ipc.v1.LoginReply
+	1,  // 50: onedesk.ipc.v1.Onedesk.Logout:output_type -> onedesk.ipc.v1.Result
+	4,  // 51: onedesk.ipc.v1.Onedesk.WatchDevices:output_type -> onedesk.ipc.v1.DeviceList
+	1,  // 52: onedesk.ipc.v1.Onedesk.Recheck:output_type -> onedesk.ipc.v1.Result
+	10, // 53: onedesk.ipc.v1.Onedesk.Connect:output_type -> onedesk.ipc.v1.ConnectUpdate
+	1,  // 54: onedesk.ipc.v1.Onedesk.Cancel:output_type -> onedesk.ipc.v1.Result
+	1,  // 55: onedesk.ipc.v1.Onedesk.Disconnect:output_type -> onedesk.ipc.v1.Result
+	1,  // 56: onedesk.ipc.v1.Onedesk.ReportStream:output_type -> onedesk.ipc.v1.Result
+	1,  // 57: onedesk.ipc.v1.Onedesk.SwitchDisplay:output_type -> onedesk.ipc.v1.Result
+	1,  // 58: onedesk.ipc.v1.Onedesk.PushClipboard:output_type -> onedesk.ipc.v1.Result
+	1,  // 59: onedesk.ipc.v1.Onedesk.RemoteRestart:output_type -> onedesk.ipc.v1.Result
+	17, // 60: onedesk.ipc.v1.Onedesk.FallbackPlan:output_type -> onedesk.ipc.v1.FallbackPlanReply
+	18, // 61: onedesk.ipc.v1.Onedesk.WatchHost:output_type -> onedesk.ipc.v1.HostEvent
+	1,  // 62: onedesk.ipc.v1.Onedesk.ReportBannerShown:output_type -> onedesk.ipc.v1.Result
+	1,  // 63: onedesk.ipc.v1.Onedesk.AnswerRequest:output_type -> onedesk.ipc.v1.Result
+	1,  // 64: onedesk.ipc.v1.Onedesk.EndHostedSession:output_type -> onedesk.ipc.v1.Result
+	26, // 65: onedesk.ipc.v1.Onedesk.GetSettings:output_type -> onedesk.ipc.v1.Settings
+	1,  // 66: onedesk.ipc.v1.Onedesk.UpdateSettings:output_type -> onedesk.ipc.v1.Result
+	1,  // 67: onedesk.ipc.v1.Onedesk.SubmitPairingPin:output_type -> onedesk.ipc.v1.Result
+	1,  // 68: onedesk.ipc.v1.Onedesk.Unpair:output_type -> onedesk.ipc.v1.Result
+	31, // 69: onedesk.ipc.v1.Onedesk.GetShares:output_type -> onedesk.ipc.v1.Shares
+	1,  // 70: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:output_type -> onedesk.ipc.v1.Result
+	35, // 71: onedesk.ipc.v1.Onedesk.SharePageUrl:output_type -> onedesk.ipc.v1.UrlReply
+	36, // 72: onedesk.ipc.v1.Onedesk.CheckUpdate:output_type -> onedesk.ipc.v1.UpdateInfo
+	1,  // 73: onedesk.ipc.v1.Onedesk.ApplyUpdate:output_type -> onedesk.ipc.v1.Result
+	37, // 74: onedesk.ipc.v1.Onedesk.GetAbout:output_type -> onedesk.ipc.v1.About
+	48, // [48:75] is the sub-list for method output_type
+	21, // [21:48] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_ipc_proto_init() }
@@ -3156,7 +3320,7 @@ func file_ipc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ipc_proto_rawDesc), len(file_ipc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   37,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

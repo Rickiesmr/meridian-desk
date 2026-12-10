@@ -1,0 +1,9 @@
+[
+  {"name": "Tailscale", "license": "BSD-3-Clause", "version": "1.106.4", "license_file": "upstream/tailscale/LICENSE"},
+  {"name": "Sunshine", "license": "GPL-3.0-only", "version": "2026.914.233613", "license_file": "upstream/Sunshine/LICENSE"},
+  {"name": "Moonlight", "license": "GPL-3.0-only", "version": "6.2.0", "license_file": "upstream/moonlight-qt/LICENSE"},
+  {"name": "FFmpeg", "license": "LGPL-2.1-or-later / GPL-2.0-or-later", "version": "随 Sunshine、Moonlight 预编译", "license_file": "packaging/licenses/LGPL-2.1-or-later.txt"},
+  {"name": "Qt", "license": "LGPL-3.0-only", "version": "6.11.3", "license_file": "packaging/licenses/LGPL-3.0-only.txt"},
+  {"name": "libvncclient", "license": "GPL-2.0-or-later", "version": "0.9.15", "license_file": "upstream/libvncserver/COPYING", "os": "win"},
+  {"name": "wintun", "license": "仅原样分发的预编译驱动许可", "version": "0.14.1", "license_file": "build/wintun/LICENSE.txt", "os": "win"}
+]

@@ -18,10 +18,17 @@ import (
 	"onedesk/svc/logx"
 )
 
-// version 和 commit 由构建脚本用 -ldflags 写入，“关于”页显示，满足 R-015 可复现核对。
+// 下面几个由构建脚本 tools/build/stamp.py 用 -ldflags 写入（K-12）：
+//   - version、commit：“关于”页显示，按 README 从源码编出来的要和发布包一致（R-015）；
+//   - sourceURL：“关于”页的源码地址；
+//   - updateURL、releaseKey：发布页上更新清单的地址、发布证书公钥（PKIX DER 的 base64，来自 packaging/release-key.pub）。
+//     releaseKey 为空的构建（开发构建、还没生成发布证书时）不检查更新（update.ErrDisabled）。
 var (
-	version = "0.0.0-dev"
-	commit  = "unknown"
+	version    = "0.0.0-dev"
+	commit     = "unknown"
+	sourceURL  = "https://github.com/Rickiesmr/onedesk"
+	updateURL  = "https://github.com/Rickiesmr/onedesk/releases/latest/download/update.json"
+	releaseKey = ""
 )
 
 // dataDir 返回服务的数据目录（docs/standards/database.md「存放位置」）。

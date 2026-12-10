@@ -22,6 +22,8 @@
         <file>host/PairingPinBox.qml</file>
         <file>host/NoticeCard.qml</file>
         <file>host/NoticeStack.qml</file>
+        <file>host/UpdateCard.qml</file>
+        <file>host/AboutSection.qml</file>
         <file>wizard/WizardSteps.qml</file>
         <file>host/AllowControlCard.qml</file>
         <file>host/SettingRow.qml</file>

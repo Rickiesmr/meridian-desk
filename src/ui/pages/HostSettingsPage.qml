@@ -2,9 +2,11 @@
 // R-007 画质默认值）。侧栏点“本机设置”切过来；内容居中、最宽 680，按节分成圆角卡片，每行左边一个彩色图标块。
 // 状态写“可被控 / 缺少权限 / 关着”，缺权限时告诉用户授权后自动生效、不用重启软件。
 // 兜底远程桌面打开前先在下面展开确认（要有系统账号密码，R-010 安全基线），点“确认开启”才真的打开。
-// iPhone 配对（R-019，K-11）在 host/PairingPinBox；关于和更新随 K-12 加进来。
+// iPhone 配对（R-019，K-11）在 host/PairingPinBox。有新版本时顶上多一张 host/UpdateCard，最下面是 host/AboutSection
+// （R-014、R-015，K-12，数据在 AboutModel：建好时读一次、之后页面每次显示时重读；侧栏角标也看它有没有新版本）。
 import QtQuick
 import onedesk.theme
+import onedesk.app
 import "../base"
 import "../base/icons.js" as Icons
 import "../host"
@@ -15,8 +17,16 @@ Rectangle {
 
     /// HostModel（Shell 建的，和侧栏本机卡片的开关是同一个）
     property var host
+    /// AboutModel：Shell 拿它的 updateVersion 给侧栏“本机设置”算角标（原型 setbadge）
+    readonly property alias about: aboutModel
 
     color: Theme.content
+    onVisibleChanged: if (visible) aboutModel.refresh()
+
+    AboutModel {
+        id: aboutModel
+        Component.onCompleted: refresh()  // 设置页没打开时侧栏角标也要知道有没有新版本
+    }
 
     Text {
         id: title
@@ -47,6 +57,11 @@ Rectangle {
             width: Math.min(Theme.sizeSettings, parent.width - Theme.space6 * 2)
             x: (parent.width - width) / 2
             spacing: Theme.space2
+
+            GroupCard {
+                visible: aboutModel.updateVersion !== ""
+                UpdateCard { width: parent.width; about: aboutModel }
+            }
 
             SectionTitle { text: qsTr("被控") }
             GroupCard {
@@ -131,6 +146,12 @@ Rectangle {
             SectionTitle { text: qsTr("iPhone 配对") }
             GroupCard {
                 PairingPinBox { host: page.host }
+            }
+
+            Item { width: 1; height: Theme.space2 }
+            SectionTitle { text: qsTr("关于") }
+            GroupCard {
+                AboutSection { about: aboutModel }
             }
 
             Text {

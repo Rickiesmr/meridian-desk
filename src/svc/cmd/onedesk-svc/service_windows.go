@@ -28,7 +28,26 @@ func runAsService(run func(context.Context) error) (bool, error) {
 	if err != nil || !isSvc {
 		return false, err
 	}
+	_ = setRecovery() // 设不上不影响运行，只是崩溃后不会自动拉起；下次启动再试
 	return true, svc.Run(serviceName, &handler{run: run})
+}
+
+// setRecovery 把本服务设成崩溃后 5 秒重启（一天内前三次都重启）。install 子命令注册时设一次；从安装包装的（Win 安装包的
+// ServiceInstall）由服务每次启动时自己补上：MSI 自带的失败操作表 Windows Installer SDK 自己都说不可靠（WiX 警告 WIX1149），
+// 用 WiX 扩展又要多带一个依赖。SYSTEM 身份改自己的服务配置不用额外权限。
+func setRecovery() error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(serviceName)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	restart := mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: 5 * time.Second}
+	return s.SetRecoveryActions([]mgr.RecoveryAction{restart, restart, restart}, uint32((24 * time.Hour).Seconds()))
 }
 
 type handler struct{ run func(context.Context) error }
@@ -89,11 +108,14 @@ func install(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer s.Close()
-	restart := mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: 5 * time.Second}
-	if err := s.SetRecoveryActions([]mgr.RecoveryAction{restart, restart, restart}, uint32((24 * time.Hour).Seconds())); err != nil {
+	s.Close()
+	if err := setRecovery(); err != nil {
 		return err
 	}
+	if s, err = m.OpenService(serviceName); err != nil {
+		return err
+	}
+	defer s.Close()
 	if *agent != "" {
 		if err := registerAgent(*agent); err != nil {
 			return err

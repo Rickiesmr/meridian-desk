@@ -1,0 +1,276 @@
+"""打 Win 安装包（R-001，K-12；docs/standards/deploy.md「打包、安装与更新」）：python tools/build/package_win.py
+
+一个 MSI 装全部三个组件：组网服务 onedesk-svc.exe（注册成自动启动的系统服务，崩溃后 5 秒重启）、推流程序 onedesk-host.exe
+（Sunshine 分叉，组网服务守护它）、主界面 onedesk.exe（moonlight-qt 分叉；任何用户登录后以 --agent 起后台模式），
+加上 wintun.dll（原样分发，不改名）和 licenses 文件夹（每个第三方组件的许可证原文）。产物：dist/onedesk-<版本>-win-x64.msi。
+
+先编好三个组件：主界面 tools/build/moonlight.cmd、推流 tools/build/sunshine.sh；组网服务由本脚本按发布构建编
+（版本号、提交哈希、发布证书公钥用 tools/build/stamp.py 写进去）。wintun 放在 build/wintun/（wintun.net 官方发布包里的
+bin/amd64/wintun.dll 和 LICENSE.txt）。
+
+为什么这样打：
+- 用 WiX 4.0.4（MS-RL）：Sunshine 上游打包用的同一版，本机构建 Sunshine 时已经装过；更新的 WiX 6 起要接受额外的维护费条款。
+- 服务注册写在 MSI 里（ServiceInstall），不调 onedesk-svc install：卸载、升级时 MSI 自己停服务、删服务，不留残余。
+  崩溃后 5 秒重启由服务启动时自己设（service_windows.go setRecovery）：MSI 的失败操作表不可靠（WiX 警告 WIX1149）。
+- 后台模式的登录自启写 HKLM Run（和 install 子命令同一个值名 onedesk-agent）：组网服务据此认主界面程序（node/local.go）。
+- MajorUpgrade（允许降级）：装新版本先卸旧版、保留 ProgramData 里的设置和状态；手动装上一版的安装包也能回退
+  （docs/standards/deploy.md 回滚规则）。防降级只管自动更新（update 包）：发布页上的旧版本不会被自动装上。
+- 推流程序用 MSYS2 编，依赖的 MinGW DLL 从 MSYS2 的 ucrt64/bin 按导入表逐层找齐；和主界面的 DLL 同名不同内容就报错，不悄悄覆盖。
+
+签名（D-09）：设了 ONEDESK_SIGN_THUMBPRINT（发布证书在本机证书库里的指纹）时用 signtool 签 exe 和 MSI；没设时打出未签名的包并提示。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stamp  # noqa: E402
+
+ROOT = stamp.ROOT
+BUILD = ROOT / "build"
+STAGE = BUILD / "package" / "win" / "OneDesk"
+DIST = ROOT / "dist"
+QT = Path(os.environ.get("ONEDESK_QT", r"C:\Qt\6.11.3\msvc2022_64"))
+MSYS_BIN = Path(os.environ.get("ONEDESK_MSYS_BIN", r"C:\msys64\ucrt64\bin"))
+VS_REDIST = Path(r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Redist\MSVC")
+# 本机编 Sunshine 时它的 CMake 已经装过同一版（build/sunshine/.wix），有就直接用；没有再装进 build/.wix
+WIX = next((p for p in (BUILD / ".wix" / "wix.exe", BUILD / "sunshine" / ".wix" / "wix.exe") if p.exists()), BUILD / ".wix" / "wix.exe")
+WIX_VERSION = "4.0.4"
+
+# 升级码：同一个产品的所有版本共用，MajorUpgrade 靠它认出旧版本。发布后永远不能改（改了新旧版本会并排装两份）
+UPGRADE_CODE = "5779d8e3-faf6-4281-bab3-b6099f85e788"
+SERVICE = "onedesk"         # 同 cmd/onedesk-svc/service_windows.go serviceName
+AGENT_VALUE = "onedesk-agent"  # 同 service_windows.go agentValue
+# 组件 → 安装包里的文件名（驱动层 installed_components 按这张表认，tests/acceptance/driver.py）
+COMPONENTS = {"组网服务": "onedesk-svc.exe", "推流": "onedesk-host.exe", "主界面": "onedesk.exe"}
+
+
+def run(cmd, **kw):
+    print("  $", " ".join(str(c) for c in cmd), flush=True)
+    subprocess.run([str(c) for c in cmd], check=True, **kw)
+
+
+def copy(src: Path, dst: Path, seen: dict[str, Path]):
+    """拷一个文件进安装目录；同名的已经从别处拷过且内容不同就报错（两个组件要同名不同版本的 DLL）。"""
+    target = dst / src.name
+    key = target.relative_to(STAGE).as_posix().lower()
+    if key in seen and seen[key] != src:
+        if hashlib.sha256(src.read_bytes()).digest() != hashlib.sha256(seen[key].read_bytes()).digest():
+            raise SystemExit(f"文件冲突：{key} 同时来自 {seen[key]} 和 {src}，内容不同")
+        return
+    seen[key] = src
+    dst.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, target)
+
+
+def build_svc():
+    print("编组网服务（发布构建）", flush=True)
+    run(["go", "build", "-trimpath", "-ldflags", stamp.go_ldflags() + " -s -w", "-o", STAGE / COMPONENTS["组网服务"],
+         "./cmd/onedesk-svc"], cwd=ROOT / "src" / "svc")
+
+
+def stage_ui(seen):
+    print("主界面", flush=True)
+    rel = BUILD / "mlq" / "app" / "release"
+    exe = rel / "Moonlight.exe"
+    if not exe.exists():
+        raise SystemExit(f"没有 {exe}：先运行 tools/build/moonlight.cmd")
+    shutil.copy2(exe, STAGE / COMPONENTS["主界面"])  # 改名：任务管理器、HKLM Run 里看到的是一体远控
+    seen[COMPONENTS["主界面"]] = exe
+    copy(rel / "AntiHooking.dll", STAGE, seen)
+    for dll in sorted((ROOT / "upstream/moonlight-qt/libs/windows/lib/x64").glob("*.dll")):
+        copy(dll, STAGE, seen)
+    copy(ROOT / "upstream/moonlight-qt/app/SDL_GameControllerDB/gamecontrollerdb.txt", STAGE, seen)
+    # Qt 库、插件、QML 模块：参数同 moonlight 上游 scripts/build-arch.bat（不带 FFmpeg、不带用不上的控件样式）
+    run([QT / "bin" / "windeployqt.exe", "--dir", STAGE, "--release", "--qmldir", ROOT / "upstream/moonlight-qt/app/gui",
+         "--qmldir", ROOT / "src/ui", "--no-opengl-sw", "--no-compiler-runtime", "--no-sql", "--no-system-d3d-compiler",
+         "--no-system-dxc-compiler", "--skip-plugin-types", "qmltooling,generic", "--no-ffmpeg", "--no-translations",
+         "--no-quickcontrols2fusion", "--no-quickcontrols2imagine", "--no-quickcontrols2universal",
+         STAGE / COMPONENTS["主界面"]], env=dict(os.environ, PATH=str(QT / "bin") + os.pathsep + os.environ["PATH"]))
+    for f in STAGE.rglob("*"):
+        if f.is_file():
+            seen.setdefault(f.relative_to(STAGE).as_posix().lower(), f)
+    crt = sorted(VS_REDIST.glob("*/x64/Microsoft.VC*.CRT"))
+    if not crt:
+        raise SystemExit(f"没找到 VC 运行库（{VS_REDIST}）")
+    for dll in sorted(crt[-1].glob("*.dll")):  # 不装 VC 运行库安装包：DLL 放在程序旁边（应用本地部署）
+        copy(dll, STAGE, seen)
+
+
+def imports(pe: Path) -> list[str]:
+    out = subprocess.run([str(MSYS_BIN / "objdump.exe"), "-p", str(pe)], capture_output=True, text=True, check=True).stdout
+    return [l.split("DLL Name:")[1].strip() for l in out.splitlines() if "DLL Name:" in l]
+
+
+def stage_host(seen):
+    print("推流程序", flush=True)
+    sb = BUILD / "sunshine"
+    exe = sb / "sunshine.exe"
+    if not exe.exists():
+        raise SystemExit(f"没有 {exe}：先运行 tools/build/sunshine.sh")
+    shutil.copy2(exe, STAGE / COMPONENTS["推流"])
+    seen[COMPONENTS["推流"]] = exe
+    todo, done = [exe], set()
+    while todo:  # 按导入表找齐 MSYS2 的 DLL；系统自带的（System32 里有的）不带
+        for name in imports(todo.pop()):
+            dll = MSYS_BIN / name
+            if name.lower() in done or not dll.exists():
+                continue
+            done.add(name.lower())
+            copy(dll, STAGE, seen)
+            todo.append(dll)
+    for f in (sb / "assets").rglob("*"):
+        if f.is_file():
+            copy(f, STAGE / "assets" / f.parent.relative_to(sb / "assets"), seen)
+
+
+def stage_wintun(seen, allow_missing: bool) -> bool:
+    w = BUILD / "wintun"
+    if not (w / "wintun.dll").exists():
+        if allow_missing:
+            print("  ！没有 build/wintun/wintun.dll：这个包装好后组网起不来，只能用来看安装流程和体积", flush=True)
+            return False
+        raise SystemExit("没有 build/wintun/wintun.dll：从 https://www.wintun.net 下载官方发布包，"
+                         "把 bin/amd64/wintun.dll 和 LICENSE.txt 放进 build/wintun/（或加 --allow-missing-wintun）")
+    copy(w / "wintun.dll", STAGE, seen)
+    return True
+
+
+def stage_licenses(seen, with_wintun: bool):
+    print("许可证原文", flush=True)
+    lic = STAGE / "licenses"
+    lic.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "LICENSE", lic / "onedesk-GPL-3.0-only.txt")
+    table = json.loads((ROOT / "src/svc/about/third_party.json").read_text(encoding="utf-8"))
+    for c in table:
+        if c.get("os") not in (None, "win") or (c["name"] == "wintun" and not with_wintun):
+            continue
+        shutil.copy2(ROOT / c["license_file"], lic / f"{c['name']}-{c['license'].split(' ')[0].split('（')[0]}.txt")
+
+
+def sign(files: list[Path]):
+    thumb = os.environ.get("ONEDESK_SIGN_THUMBPRINT")
+    if not thumb:
+        print("  ！没设 ONEDESK_SIGN_THUMBPRINT：安装包没签名（D-09 的发布证书由开发者本人生成，见 docs/system/runbook.md）", flush=True)
+        return
+    tool = shutil.which("signtool") or next(iter(sorted(Path(r"C:\Program Files (x86)\Windows Kits\10\bin").glob("*/x64/signtool.exe"))), None)
+    if not tool:
+        raise SystemExit("设了签名指纹但找不到 signtool（Windows SDK）")
+    run([tool, "sign", "/sha1", thumb, "/fd", "sha256", *files])
+
+
+def wix_id(prefix: str, rel: str) -> str:
+    return prefix + hashlib.sha1(rel.lower().encode()).hexdigest()[:20]
+
+
+def wxs(version: str) -> str:
+    """按安装目录里的文件生成 WiX 源文件。每个文件一个组件（GUID 由 WiX 按路径算，升级时同一文件算出同一个）。"""
+    dirs: dict[str, list[Path]] = {}
+    for f in sorted(STAGE.rglob("*")):
+        if f.is_file():
+            dirs.setdefault(f.parent.relative_to(STAGE).as_posix(), []).append(f)
+
+    def component(f: Path) -> str:
+        rel = f.relative_to(STAGE).as_posix()
+        body = f'<File Id="{wix_id("f", rel)}" Source={quoteattr(str(f))} KeyPath="yes" />'
+        if f.name == COMPONENTS["组网服务"]:
+            body += (
+                f'<ServiceInstall Name="{SERVICE}" DisplayName="一体远控" Type="ownProcess" Start="auto" ErrorControl="normal" '
+                'Account="LocalSystem" Description="一体远控的组网服务：组网、被控准入、守护推流进程。停掉后这台电脑连不上也控制不了别的电脑。" />'
+                f'<ServiceControl Id="svcCtl" Name="{SERVICE}" Start="install" Stop="both" Remove="uninstall" Wait="yes" />')
+        return f'<Component Id="{wix_id("c", rel)}" Bitness="always64">{body}</Component>'
+
+    def tree(rel: str, indent: str) -> str:
+        out = [indent + component(f) for f in dirs.get(rel, [])]
+        prefix = "" if rel == "." else rel + "/"
+        children = sorted({d[len(prefix):].split("/")[0] for d in dirs if d not in (".", rel) and d.startswith(prefix)})
+        for name in children:
+            sub = name if rel == "." else f"{rel}/{name}"
+            out.append(f'{indent}<Directory Id="{wix_id("d", sub)}" Name={quoteattr(name)}>')
+            out.append(tree(sub, indent + "  "))
+            out.append(f"{indent}</Directory>")
+        return "\n".join(out)
+
+    return f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 tools/build/package_win.py 生成，不要手改 -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="一体远控" Manufacturer="OneDesk" Version="{version}" UpgradeCode="{UPGRADE_CODE}"
+           Language="2052" Codepage="936" Scope="perMachine" InstallerVersion="500">
+    <MajorUpgrade AllowDowngrades="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Property Id="ARPURLINFOABOUT" Value="{stamp_source_url()}" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="OneDesk">
+{tree(".", "        ")}
+        <Component Id="agentRun" Bitness="always64">
+          <RegistryValue Root="HKLM" Key="SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run" Name="{AGENT_VALUE}" Type="string"
+                         Value="&quot;[INSTALLFOLDER]{COMPONENTS["主界面"]}&quot; --agent" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="startMenu" Guid="{uuid.uuid5(uuid.UUID(UPGRADE_CODE), "start-menu")}">
+        <Shortcut Id="appShortcut" Name="一体远控" Target="[INSTALLFOLDER]{COMPONENTS["主界面"]}" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="startMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Main" Title="一体远控">
+      <ComponentRef Id="agentRun" />
+      <ComponentRef Id="startMenu" />
+{chr(10).join(f'      <ComponentRef Id="{wix_id("c", f.relative_to(STAGE).as_posix())}" />' for fs in dirs.values() for f in fs)}
+    </Feature>
+  </Package>
+</Wix>
+'''
+
+
+def stamp_source_url() -> str:
+    src = (ROOT / "src/svc/cmd/onedesk-svc/main.go").read_text(encoding="utf-8")
+    return src.split('sourceURL  = "')[1].split('"')[0]
+
+
+def ensure_wix():
+    if WIX.exists():
+        return
+    print(f"装 WiX {WIX_VERSION}（dotnet 工具，装进 build/.wix）", flush=True)
+    run(["dotnet", "tool", "install", "--tool-path", WIX.parent, "wix", "--version", WIX_VERSION])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--allow-missing-wintun", action="store_true", help="没有 wintun.dll 也打（只用来看体积和安装流程）")
+    args = ap.parse_args()
+    version = stamp.version()
+    if STAGE.exists():
+        shutil.rmtree(STAGE)
+    STAGE.mkdir(parents=True)
+    seen: dict[str, Path] = {}
+    build_svc()
+    seen[COMPONENTS["组网服务"]] = STAGE / COMPONENTS["组网服务"]
+    stage_ui(seen)
+    stage_host(seen)
+    with_wintun = stage_wintun(seen, args.allow_missing_wintun)
+    stage_licenses(seen, with_wintun)
+    sign([STAGE / n for n in COMPONENTS.values()])
+    ensure_wix()
+    src = BUILD / "package" / "win" / "onedesk.wxs"
+    src.write_text(wxs(version), encoding="utf-8", newline="\n")
+    DIST.mkdir(exist_ok=True)
+    out = DIST / f"onedesk-{version}-win-x64.msi"
+    print("打 MSI", flush=True)
+    run([WIX, "build", src, "-arch", "x64", "-o", out])
+    sign([out])
+    print(f"PACKAGE_OK {out} {out.stat().st_size / 1e6:.1f} MB{'' if with_wintun else '（缺 wintun）'}")
+
+
+if __name__ == "__main__":
+    main()

@@ -55,6 +55,11 @@ namespace onedesk::app {
       {"RATE_LIMITED", QT_TRANSLATE_NOOP("codes", "请求太频繁，稍后再试")},
       {"GRANT_INVALID", QT_TRANSLATE_NOOP("codes", "放行已失效，请重新连接")},
       {"NOT_IN_SESSION", QT_TRANSLATE_NOOP("codes", "没有进行中的会话")},
+      {"UPDATE_DISABLED", QT_TRANSLATE_NOOP("codes", "这个版本是自己编的，不能自动更新：到发布页下载安装包")},
+      {"UPDATE_SIGNATURE", QT_TRANSLATE_NOOP("codes", "更新包的签名不对，为安全起见没有安装")},
+      {"UPDATE_DOWNGRADE", QT_TRANSLATE_NOOP("codes", "已经是最新版本")},
+      {"UPDATE_HASH", QT_TRANSLATE_NOOP("codes", "下载的安装包和发布的不一致，为安全起见没有安装；再试一次")},
+      {"UPDATE_FETCH", QT_TRANSLATE_NOOP("codes", "连不上发布页或下载中断，检查网络后再试")},
       {"UNAVAILABLE", QT_TRANSLATE_NOOP("codes", "连不上那台电脑的一体远控")},
       {"INTERNAL", QT_TRANSLATE_NOOP("codes", "出了点问题，日志已记下；重试或重启一体远控")},
     };

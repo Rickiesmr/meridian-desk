@@ -22,6 +22,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 
+	"onedesk/svc/about"
 	"onedesk/svc/admission"
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
@@ -34,6 +35,7 @@ import (
 	"onedesk/svc/protocol/ipcpb"
 	"onedesk/svc/protocol/peerpb"
 	"onedesk/svc/timing"
+	"onedesk/svc/update"
 )
 
 // ProtocolMajor、ProtocolMinor 是本版本说的设备间协议版本（peer.proto 文件开头的版本规则）。
@@ -89,6 +91,10 @@ type Options struct {
 	// HostChanged 在推流进程状态变了、状态已推给别的电脑之后调用，pid 是在跑的进程号（没在跑为 0）。
 	// 只有验收测试构建设：把进程号写进数据目录，驱动据此结束进程、判断是否在跑。
 	HostChanged func(pid int)
+	// About 是“关于”页的内容（R-015），入口程序按构建时写进来的版本号、提交哈希组好。
+	About about.Info
+	// Updater 检查和安装新版本（R-014）。为空时不检查（单元测试）；开发构建有 Updater，但没有发布证书公钥，每次回“不检查”。
+	Updater *update.Updater
 }
 
 // Node 是一台电脑上的组网服务。
@@ -125,6 +131,9 @@ type Node struct {
 	phones   *pairing.Phones                  // 已配对的 iPhone（自带锁）
 	pins     []*pinAsk                        // 等主人输 PIN 的 iPhone 配对，旧的在前（node/pairing.go）
 	pinWait  map[string]chan string           // 按配对编号：等着推流进程回报结果的 SubmitPairingPin
+
+	// updateNotified 是已经弹过“有新版本”通知的版本号（update.go，R-014）：同一个版本只弹一次
+	updateNotified string
 }
 
 // control 是被控端一条 RequestControl 流。
@@ -280,6 +289,7 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 	ipcpb.RegisterOnedeskServer(ipcSrv, &ipcServer{n: n})
 	hostctlpb.RegisterHostCtlServer(hostSrv, &hostServer{n: n})
 	go n.discover(ctx)
+	n.startUpdateChecks()
 	if n.o.LatencyEvery > 0 {
 		go n.sampleLatency(ctx, n.o.LatencyEvery)
 	}

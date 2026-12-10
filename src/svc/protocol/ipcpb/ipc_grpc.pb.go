@@ -54,6 +54,7 @@ const (
 	Onedesk_SharePageUrl_FullMethodName      = "/onedesk.ipc.v1.Onedesk/SharePageUrl"
 	Onedesk_CheckUpdate_FullMethodName       = "/onedesk.ipc.v1.Onedesk/CheckUpdate"
 	Onedesk_ApplyUpdate_FullMethodName       = "/onedesk.ipc.v1.Onedesk/ApplyUpdate"
+	Onedesk_GetAbout_FullMethodName          = "/onedesk.ipc.v1.Onedesk/GetAbout"
 )
 
 // OnedeskClient is the client API for Onedesk service.
@@ -124,6 +125,9 @@ type OnedeskClient interface {
 	CheckUpdate(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*UpdateInfo, error)
 	// ApplyUpdate 下载到只有 SYSTEM / root 能写的目录，用同一个文件句柄校验签名、哈希和版本号（必须高于当前版本）后安装。危险操作。
 	ApplyUpdate(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Result, error)
+	// ---- 关于（R-015） ----
+	// GetAbout 读版本号、提交哈希、许可证、源码地址和第三方组件清单（构建时写进组网服务，主界面的“关于”照这个显示）。
+	GetAbout(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*About, error)
 }
 
 type onedeskClient struct {
@@ -430,6 +434,16 @@ func (c *onedeskClient) ApplyUpdate(ctx context.Context, in *Empty, opts ...grpc
 	return out, nil
 }
 
+func (c *onedeskClient) GetAbout(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*About, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(About)
+	err := c.cc.Invoke(ctx, Onedesk_GetAbout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // OnedeskServer is the server API for Onedesk service.
 // All implementations must embed UnimplementedOnedeskServer
 // for forward compatibility.
@@ -498,6 +512,9 @@ type OnedeskServer interface {
 	CheckUpdate(context.Context, *Empty) (*UpdateInfo, error)
 	// ApplyUpdate 下载到只有 SYSTEM / root 能写的目录，用同一个文件句柄校验签名、哈希和版本号（必须高于当前版本）后安装。危险操作。
 	ApplyUpdate(context.Context, *Empty) (*Result, error)
+	// ---- 关于（R-015） ----
+	// GetAbout 读版本号、提交哈希、许可证、源码地址和第三方组件清单（构建时写进组网服务，主界面的“关于”照这个显示）。
+	GetAbout(context.Context, *Empty) (*About, error)
 	mustEmbedUnimplementedOnedeskServer()
 }
 
@@ -585,6 +602,9 @@ func (UnimplementedOnedeskServer) CheckUpdate(context.Context, *Empty) (*UpdateI
 }
 func (UnimplementedOnedeskServer) ApplyUpdate(context.Context, *Empty) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method ApplyUpdate not implemented")
+}
+func (UnimplementedOnedeskServer) GetAbout(context.Context, *Empty) (*About, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAbout not implemented")
 }
 func (UnimplementedOnedeskServer) mustEmbedUnimplementedOnedeskServer() {}
 func (UnimplementedOnedeskServer) testEmbeddedByValue()                 {}
@@ -1047,6 +1067,24 @@ func _Onedesk_ApplyUpdate_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Onedesk_GetAbout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).GetAbout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_GetAbout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).GetAbout(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Onedesk_ServiceDesc is the grpc.ServiceDesc for Onedesk service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1141,6 +1179,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ApplyUpdate",
 			Handler:    _Onedesk_ApplyUpdate_Handler,
+		},
+		{
+			MethodName: "GetAbout",
+			Handler:    _Onedesk_GetAbout_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
