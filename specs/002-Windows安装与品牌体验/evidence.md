@@ -85,3 +85,22 @@ summary: 签名 MSI 元数据、原生向导预检、桌面主界面和待换机
 ![串流工具条画质面板：第一项是那台电脑的屏幕](evidence/quality-panel-native.png)
 
 检查和测试：`tools/check/all.py` 全过；`tools/test.py` 退出码 0，验收 95 条：通过 92、待实现 3、失败 0（加等待页之前跑的一轮；之后只改了 QML 和 fork 补丁，整包重编通过）。
+
+## 0.1.6 改电脑名并同步到 Tailscale（R-027，2026-12-11）
+
+用户提出：检查器里要能改设备名，并同步到 Tailscale。名字就是组网里的机器名（tailscaled 的 `Hostname` 偏好，等于 `tailscale set --hostname`），所以别的电脑和 Tailscale 后台都看得到新名字。
+
+| 验什么 | 怎么验 | 结果 |
+|---|---|---|
+| 本机改名；空名字、超过 63 个字被拒 | 验收 `tests/acceptance/test_rename.py` T-R027-1（真组网服务测试构建 + 假组网服务器） | 通过 |
+| 给“我的电脑”里另一台改名，那台自己改组网机器名；“分享给我的”电脑回“无权操作” | 同上 T-R027-2；把同账号检查改成恒放行后，这条变红（`'已改名' != '无权操作'`），说明测试真的在守 | 通过 |
+| 名字检查边界 | `src/svc/node/rename_test.go` | 通过 |
+| 真主界面：选中 MacBook Pro → 点铅笔 → 输入“工作室 MacBook” → 点 ✓ | `tools/dev/fake_pair.py --share` + 主界面（UI 自动化操作，只截自己的窗口）；被控那台的 svc.log 记“电脑名已改 name=工作室 MacBook” | 列表和检查器都变成新名字，按钮上方显示“已改名” |
+| 别人分享来的电脑不出铅笔 | 检查器预览（`group: shared`） | 不出铅笔 |
+
+![改名前](evidence/rename-before.png)
+![点铅笔后的输入框](evidence/rename-editing.png)
+![保存后](evidence/rename-after.png)
+
+真 Tailscale 上还要换机核对：改完在 login.tailscale.com 的 Machines 页看机器名是否跟着变（后台手动改过名的机器以后台为准，这是 Tailscale 自己的规则）。对方还是 0.1.5 及以前时，界面提示要升级到 0.1.6。
+

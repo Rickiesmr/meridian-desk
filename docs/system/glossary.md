@@ -68,6 +68,7 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 发布证书 | `releaseKey`（`packaging/release-key.pub`，私钥不进仓库） | 开发者本人生成的一把签名密钥：签安装包和更新清单；程序里写死它的公钥 | 证书文件、开发者账号 | D-09 |
 | 安装包 | `onedesk-<版本>-win-x64.msi`、`onedesk-<版本>-mac.pkg`（`tools/build/package_*.py`） | 一个文件装上组网服务、推流、主界面三个组件 | 安装程序、setup | R-001 |
 | 关于 | `ipc.GetAbout`、`about`（`src/svc/about/`）、`AboutModel`、`AboutSection` | 本机设置最下面一节：版本号、提交哈希、许可证、源码地址、第三方组件和许可证原文 | 版本信息、帮助 | R-015 |
+| 改名（电脑名） | `RenameDevice`（本机 IPC）、`Rename`（设备间协议）、`DeviceName`（检查器） | 在检查器里改一台电脑的名字；名字就是组网里的机器名（tailscaled 的 Hostname），改了别的电脑和 Tailscale 后台都跟着变。只能改本机和“我的电脑”里的 | 备注名、昵称 | R-027 |
 | 远程重启服务 | `RemoteRestart` | 本人在控制端让被控端的推流进程重新拉起、清零失败计数 | 重启电脑 | R-009 |
 | 推流服务异常 | `HOST_STATE_ABNORMAL` / `host_abnormal` | 5 分钟内 3 次启动后 30 秒内退出，停止自动重启 | 崩溃、宕机 | R-009 |
 

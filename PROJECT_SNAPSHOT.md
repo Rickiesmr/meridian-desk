@@ -81,7 +81,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - Windows 0.1.0 换机反馈：用户日志确认内嵌组网未注册原生路由，服务在打开本机通道前退出。已在 `src/svc/net/tsnode` 补平台路由注册，Windows 回归由红转绿，macOS arm64 交叉编译通过。签名修复包 `dist/onedesk-0.1.1-win-x64.msi` 已生成并核对升级元数据，待原测试机覆盖安装验收，见 `specs/001-一体化远控/bugfix.md` 与 `evidence.md`。
 - 需求 002：用户已确认 Meridian Desk、原创图标、选盘、自动建应用子目录、默认桌面快捷方式、可选开机自启，以及安装向导和应用内动效。需求核验已通过，样式页、风格样张和术语表已更新。`verify-msi.ps1` 在旧包上确认新品牌、桌面快捷方式、应用子目录三项预期失败。可点击原型和设计已写入 `specs/002-Windows安装与品牌体验/`，待核验。现有 0.1.1 修复包仍是旧品牌。
 - 原型反馈：用户认为首版软件原型不如核验台旧版。002 复用 001 核验台原型的三栏、检查器、设备渲染和连接动效，应用新品牌、原创图标与侧栏细化。改版已通过 Devflow 核验。
-- 需求 002 实现：`packaging/win/` 原生 MSI 嵌入向导，`tools/build/package_win.py` 保留旧升级识别。安装选址、自启、公共桌面链接与品牌已打包。`dist/Meridian-Desk-0.1.5-win-x64.msi` 为已签名测试版（0.1.3 修向导黑底并按原型重画；0.1.4 非系统盘能装、首次向导重排加动效；0.1.5 组网网卡自己的编号、画质跟随被控屏幕、绝对鼠标和本机光标、自己的串流等待页、被控端提示条诊断日志），包结构、向导隔离预检、假组网主界面与 `python tools/test.py` 已验，验收 92 通过、3 待实现、0 失败。完整 MSI 尚待换机安装、重启、自启两种设置、升级与卸载，见 `specs/002-Windows安装与品牌体验/evidence.md`。
+- R-027 改名（2026-12-11）：`ipc.RenameDevice` / `peer.Rename`（只认同一用户编号）→ `node/rename.go` → `Tailnet.SetName`（tsnode 改 tailscaled `Hostname` 偏好）；界面 `src/ui/devices/DeviceName.qml`（铅笔、输入框、✓）。R-028 设置里一键更新：代码有 R-014 的检查下载验签安装，卡在更新清单所在仓库 Rickiesmr/onedesk 是私有的、没有发布（永远 404），等用户定公开发布位置。
+- 需求 002 实现：`packaging/win/` 原生 MSI 嵌入向导，`tools/build/package_win.py` 保留旧升级识别。安装选址、自启、公共桌面链接与品牌已打包。`dist/Meridian-Desk-0.1.6-win-x64.msi` 为已签名测试版（0.1.3 修向导黑底并按原型重画；0.1.4 非系统盘能装、首次向导重排加动效；0.1.5 组网网卡自己的编号、画质跟随被控屏幕、绝对鼠标和本机光标、自己的串流等待页、被控端提示条诊断日志；0.1.6 检查器里改电脑名并同步成 Tailscale 机器名 R-027），包结构、向导隔离预检、假组网主界面与 `python tools/test.py` 已验，验收 99 条：96 通过、3 待实现（Mac 安装包、提示条两条）、0 失败。完整 MSI 尚待换机安装、重启、自启两种设置、升级与卸载，见 `specs/002-Windows安装与品牌体验/evidence.md`。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定
@@ -133,6 +134,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：0.1.6：检查器改电脑名并同步 Tailscale 机器名（R-027，新接口 RenameDevice / Rename，错误码 NAME_EMPTY、NAME_TOO_LONG）；R-028 一键更新需求已记，等发布位置。
 - 2026-12-11：0.1.5：组网网卡自己的固定编号（官方客户端在时服务起不来、安装卡 80%）、安装不等服务、官方客户端检测接上；画质默认跟随被控屏幕原生分辨率；绝对鼠标 + 本机光标；自己的串流等待页 StreamLoading（fork 补丁 0005～0007）；被控端提示条诊断日志
 - 2026-12-10：0.1.4：第二块硬盘根目录的“已验证用户：修改”不再导致拒装，安装文件夹用 PermissionEx 设独立权限，选位置失败改成页面内提示；首次向导居中排版、主图、换步动效
 - 2026-12-10：0.1.3 安装向导：修黑底（AnimateWindow 经 WM_PRINT 取画面、没处理 WM_PRINTCLIENT）和标题不显示，按原型用 GDI+ 重画（深浅色、开关、药丸按钮）
@@ -142,4 +144,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-10：K-12 安装包、关于、自动更新（Win）：package_win.py + WiX MSI、stamp.py、update 包（签名清单、防降级、同句柄校验）、node/update.go 每日检查和通知、ipc.GetAbout、关于和更新卡片、侧栏角标、runbook；补充测试 6 条，改坏检查 15 处全抓到。
 - 2026-12-10：K-10 掉线和过期提醒：node/notice.go、net.State.KeyExpiry、后台模式 NoticeStack / NoticeCard（含 iPhone 配对提醒）、color.link 令牌；补充测试 7 条 + Go 单测 4 条，修掉发现时读到新状态导致的偶发漏提醒。
 - 2026-12-09：K-11 iPhone PIN 配对：trust.json 已配对 iPhone、PinRequested / SubmitPairingPin / PairingFinished / Unpair、iPhone 开流走本人请求路径、本机设置「iPhone 配对」、Sunshine 补丁 0003-host-pin-hook；补充测试 7 条、改坏检查、真界面截图和原型并排
-- 2026-12-09：K-09 断网重连：控制端判正在重连并用同一请求编号接回、被控端接回和结束原因、设备间心跳、ipc.ReportStream、重连遮罩；修 K-04 takeSession 漏洞；T-R018-1～3 绿。
