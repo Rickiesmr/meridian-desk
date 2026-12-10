@@ -25,6 +25,9 @@
         <file>host/NoticeStack.qml</file>
         <file>host/UpdateCard.qml</file>
         <file>host/AboutSection.qml</file>
+        <file>wizard/WizardActions.qml</file>
+        <file>wizard/WizardHero.qml</file>
+        <file>wizard/WizardRail.qml</file>
         <file>wizard/WizardSteps.qml</file>
         <file>host/AllowControlCard.qml</file>
         <file>host/SettingRow.qml</file>

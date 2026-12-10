@@ -135,6 +135,9 @@ QtObject {
     readonly property int sizeSettings: 680
     readonly property int sizeInspectorNarrow: 320
     readonly property int sizeWizardSide: 300
+    readonly property int sizeWizardStage: 560
+    readonly property int sizeWizardHero: 132
+    readonly property int sizeWizardNode: 46
     readonly property int sizeLogo: 40
     readonly property int sizeStepDot: 22
     readonly property int sizeTileIcon: 28
