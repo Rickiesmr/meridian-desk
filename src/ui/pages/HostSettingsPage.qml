@@ -88,8 +88,8 @@ Rectangle {
                     width: parent.width
                     icon: Icons.moon
                     tile: Theme.tilePurple
-                    title: qsTr("接着电源时不睡眠")
-                    detail: qsTr("开着「允许被控」时，接着电源的电脑不自动睡眠，空闲多久都能连上。笔记本合上盖子后不保证能连。")
+                    title: qsTr("防止电脑休眠（强烈推荐开启）")
+                    detail: qsTr("电脑一休眠就连不上了。开着「允许被控」时，接着电源的电脑不自动休眠，空闲多久都能连上；笔记本用电池时照常休眠省电，合上盖子后不保证能连。")
                     checked: page.host.noSleepOnPower
                     enabled: page.host.loaded && page.host.allowControl
                     onToggled: (on) => page.host.setNoSleepOnPower(on)
@@ -99,7 +99,7 @@ Rectangle {
                 width: parent.width
                 visible: page.host.loaded && !page.host.allowControl
                 leftPadding: Theme.space1
-                text: qsTr("「接着电源时不睡眠」只在允许被控时有用，所以现在不能改。")
+                text: qsTr("「防止电脑休眠」只在允许被控时有用，所以现在不能改。")
                 color: Theme.text2
                 wrapMode: Text.Wrap
                 font.family: Theme.fontFamily

@@ -405,6 +405,37 @@ namespace onedesk::app {
     whenDone(ipc().ReportStream(r), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
   }
 
+  void SessionModel::toggleWindowed() {
+    if (!windowAction(Session::OneDeskToggleFullscreen)) {
+      return;
+    }
+    if (m_minimized) {
+      m_minimized = false;  // 这一下只是从任务栏回到画面（串流那边同样只还原、不切换）
+      return;
+    }
+    m_windowed = !m_windowed;
+    emit changed();
+  }
+
+  void SessionModel::minimizeStream() {
+    if (windowAction(Session::OneDeskMinimize)) {
+      m_minimized = true;
+    }
+  }
+
+  bool SessionModel::windowAction(int action) {
+    if (m_phase != Streaming) {
+      return false;
+    }
+    if (!m_session.isNull()) {
+      m_session->requestWindowAction(action);
+    } else if (!fakeStream()) {
+      return false;
+    }
+    emit windowActionRequested(action);  // 替身画面（fakeStream）照着做，假组网上也能验这两个按钮
+    return true;
+  }
+
   void SessionModel::switchDisplay(int index) {
     if (m_phase != Streaming || index == m_display) {
       return;
@@ -462,6 +493,8 @@ namespace onedesk::app {
   }
 
   void SessionModel::endStreaming() {
+    m_windowed = false;
+    m_minimized = false;
     m_clip.setRequestId({});
     m_relaunching = false;
     m_streamUp = false;

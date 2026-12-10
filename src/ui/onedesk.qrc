@@ -46,6 +46,8 @@
         <file>base/OdSelect.qml</file>
         <file>session/SessionLayer.qml</file>
         <file>session/StreamToolbar.qml</file>
+        <file>session/StreamBar.qml</file>
+        <file>session/DisplayMenu.qml</file>
         <file>session/StreamLoading.qml</file>
         <file>session/QualityPanel.qml</file>
         <file>session/FakeStreamWindow.qml</file>
@@ -56,6 +58,7 @@
         <file>shell/Sidebar.qml</file>
         <file>shell/NavItem.qml</file>
         <file>shell/MeCard.qml</file>
+        <file>shell/SidebarToggle.qml</file>
         <file>base/OdIcon.qml</file>
         <file>base/icons.js</file>
         <file>devices/art.js</file>

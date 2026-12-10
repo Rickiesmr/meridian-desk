@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Window
 import onedesk.theme
+import onedesk.app
 
 Window {
     id: root
@@ -16,6 +17,18 @@ Window {
     property var quality: ({})
     /// 关了窗口：和关掉真串流窗口一样，就是断开
     signal closeRequested()
+
+    // 照着工具条的“全屏 / 窗口”“最小化”动（SessionModel.windowActionRequested）。替身画面的“全屏”用最大化代替，
+    // 不盖住开发机整块屏幕；从任务栏还原时同真串流一样只还原、不切换
+    Connections {
+        target: SessionModel
+        function onWindowActionRequested(action) {
+            if (action === 1)
+                root.showMinimized()
+            else  // 等 SessionModel 改完 windowed 再看该是哪种（从任务栏还原时 windowed 不变）
+                Qt.callLater(() => SessionModel.windowed ? root.showNormal() : root.showMaximized())
+        }
+    }
 
     title: qsTr("%1（开发用替身画面）").arg(deviceName)
     width: Theme.sizeWindowMinWidth * 1.25

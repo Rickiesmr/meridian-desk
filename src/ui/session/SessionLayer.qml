@@ -33,8 +33,11 @@ Item {
         displays: SessionModel.displays
         currentDisplay: SessionModel.currentDisplay
         quality: SessionModel.quality
+        windowed: SessionModel.windowed
         onQualityRequested: (w, h, fps, kbps) => SessionModel.changeQuality(w, h, fps, kbps)
         onDisplaySwitchRequested: index => SessionModel.switchDisplay(index)
+        onWindowToggleRequested: SessionModel.toggleWindowed()
+        onMinimizeRequested: SessionModel.minimizeStream()
         onDisconnectRequested: SessionModel.disconnect()
     }
 

@@ -54,6 +54,8 @@ namespace onedesk::app {
     Q_PROPERTY(bool dropped READ dropped NOTIFY changed)
     /// 开发用替身画面：假组网里没有推流进程，放行后不开 moonlight，只打开替身窗口验工具条（ONEDESK_FAKE_STREAM）
     Q_PROPERTY(bool fakeStream READ fakeStream CONSTANT)
+    /// 串流窗口现在是窗口（不是全屏）：工具条按钮写“全屏”还是“窗口”
+    Q_PROPERTY(bool windowed READ windowed NOTIFY changed)
 
   public:
     /// 连接进行到的步骤
@@ -82,6 +84,13 @@ namespace onedesk::app {
     /// 串流工具条“断开”：结束会话、关掉串流窗口
     Q_INVOKABLE void disconnect();
 
+    /// 串流工具条“窗口 / 全屏”：串流窗口在全屏和普通窗口间切换，最小化着时先回到画面（用户 2026-12-11：
+    /// 远程时要能回到本机处理事情，不用断开）。会话不断，画面和声音照常
+    Q_INVOKABLE void toggleWindowed();
+
+    /// 串流工具条“最小化”：串流窗口收到任务栏，露出本机桌面；工具条还在，点“全屏”或任务栏图标回来
+    Q_INVOKABLE void minimizeStream();
+
     /// 本机设置改画质默认值：存盘，下次连接起生效。会话中改的不动这次连接，会话结束时再存
     Q_INVOKABLE void setDefaultQuality(int width, int height, int fps, int bitrateKbps);
 
@@ -97,6 +106,7 @@ namespace onedesk::app {
 
     Phase phase() const { return m_phase; }
     QString deviceName() const { return m_deviceName; }
+    bool windowed() const { return m_windowed; }
     int secondsLeft() const { return m_secondsLeft; }
     int queuePosition() const { return m_queuePosition; }
     QString message() const { return m_message; }
@@ -120,12 +130,16 @@ namespace onedesk::app {
   signals:
     /// 任一属性变了
     void changed();
+    /// 串流窗口要切全屏 / 窗口（0）或最小化（1）：真串流由 moonlight 做，这个信号给开发用替身画面照做
+    void windowActionRequested(int action);
     /// Session 已准备好：QML 调 takeSession() 后打开 StreamSegue；appName 是推流端的应用名（Desktop）
     void streamReady(const QString &appName);
     /// 工具条上要短暂显示的一句话（切到了哪块显示器、剪贴板只同步了前 1 MB、切换失败的原因）
     void notice(const QString &text);
 
   private:
+    /// 串流中才把窗口动作交给 moonlight（或替身画面）；返回 false 表示现在没有串流窗口可动
+    bool windowAction(int action);
     /// 处理 Connect 流里的一条更新
     void onUpdate(const pb::ConnectUpdate &u);
     /// 拿到放行：后台握手，成功后发 streamReady
@@ -157,6 +171,8 @@ namespace onedesk::app {
     NvComputer *m_computer = nullptr;  // 放行后握手得到的；一次会话里调画质重开流还用它，会话结束时释放
     NvApp m_app;
     bool m_relaunching = false;  // 调画质：这次 Session 结束后按新画质再开，不是断开
+    bool m_windowed = false;  // 串流窗口切成了普通窗口（toggleWindowed）；每次开流从全屏开始
+    bool m_minimized = false;  // 点了“最小化”还没回来（用户从任务栏点回来时这里不知道，下一下“全屏 / 窗口”只当回到画面）
     bool m_streamUp = false;  // 串流窗口此刻有画面（moonlight connectionStarted 之后、sessionFinished 之前）
     bool m_reconnecting = false;
     int m_secondsDown = 0;

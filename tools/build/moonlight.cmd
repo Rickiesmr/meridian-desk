@@ -16,4 +16,9 @@ copy /y AntiHooking\release\AntiHooking.dll app\release\ >nul || exit /b 4
 rem 本机接口客户端（src\app\ipc，QtGrpc）要的两个 Qt 库也放到 exe 旁边：别的 Qt 库 exe 旁边已有，只缺这两个，
 rem 直接双击 Moonlight.exe 会弹“找不到 Qt6Grpc.dll”（2026-12-09 用户遇到；开发脚本都把 Qt 加进 PATH，所以一直没暴露）
 for %%d in (Qt6Grpc.dll Qt6Protobuf.dll) do copy /y "C:\Qt\6.11.3\msvc2022_64\bin\%%d" app\release\ >nul || exit /b 6
+rem 侧栏收起记在本机（Shell.qml 的 QtCore Settings）：开发目录里 moonlight 自带的 QML 模块没有 QtCore，补上；
+rem 安装包由 windeployqt --qmldir src\ui 按 import 自动带上，不用这里管
+copy /y "C:\Qt\6.11.3\msvc2022_64\bin\Qt6QmlCore.dll" app\release\ >nul || exit /b 7
+if not exist app\release\QtCore mkdir app\release\QtCore
+for %%f in (qmldir plugins.qmltypes qtqmlcoreplugin.dll) do copy /y "C:\Qt\6.11.3\msvc2022_64\qml\QtCore\%%f" app\release\QtCore\ >nul || exit /b 7
 echo BUILD_OK

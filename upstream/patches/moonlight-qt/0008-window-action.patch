@@ -1,0 +1,83 @@
+From a6968d95be80686c2003ba259c86203a7bb80f5a Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 01:20:26 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20window-action=20=E5=B7=A5=E5=85=B7?=
+ =?UTF-8?q?=E6=9D=A1=E5=88=87=E5=85=A8=E5=B1=8F=20/=20=E7=AA=97=E5=8F=A3?=
+ =?UTF-8?q?=E3=80=81=E6=9C=80=E5=B0=8F=E5=8C=96=E4=B8=B2=E6=B5=81=E7=AA=97?=
+ =?UTF-8?q?=E5=8F=A3?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+工具条是独立的 Qt 置顶小窗，SDL 事件循环在主线程：用新的 SDL 用户事件 106 把动作送进事件循环执行。
+最小化后再点一次只还原不切换。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/streaming/session.cpp | 19 +++++++++++++++++++
+ app/streaming/session.h   |  5 +++++
+ 2 files changed, 24 insertions(+)
+
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 40c1e59c..4456765e 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -28,6 +28,7 @@
+ #define SDL_CODE_GAMECONTROLLER_SET_MOTION_EVENT_STATE 103
+ #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
+ #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
++#define SDL_CODE_ONEDESK_WINDOW_ACTION 106 // onedesk: 工具条的窗口 / 全屏、最小化
+ 
+ #include <openssl/rand.h>
+ 
+@@ -1502,6 +1503,15 @@ void Session::updateOptimalWindowDisplayMode()
+     SDL_SetWindowDisplayMode(m_Window, &bestMode);
+ }
+ 
++void Session::requestWindowAction(int action)
++{
++    SDL_Event event = {};
++    event.type = SDL_USEREVENT;
++    event.user.code = SDL_CODE_ONEDESK_WINDOW_ACTION;
++    event.user.data1 = (void*)(uintptr_t)action;
++    SDL_PushEvent(&event);
++}
++
+ void Session::toggleFullscreen()
+ {
+     bool fullScreen = !(SDL_GetWindowFlags(m_Window) & m_FullScreenFlag);
+@@ -2036,6 +2046,15 @@ void Session::exec()
+                 m_InputHandler->setAdaptiveTriggers((uint16_t)(uintptr_t)event.user.data1,
+                                                     (DualSenseOutputReport *)event.user.data2);
+                 break;
++            case SDL_CODE_ONEDESK_WINDOW_ACTION:
++                if ((uintptr_t)event.user.data1 == OneDeskMinimize) {
++                    SDL_MinimizeWindow(m_Window);
++                } else if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MINIMIZED) {
++                    SDL_RestoreWindow(m_Window); // 最小化着：先回到画面，再按一次才切全屏 / 窗口
++                } else {
++                    toggleFullscreen();
++                }
++                break;
+             default:
+                 SDL_assert(false);
+             }
+diff --git a/app/streaming/session.h b/app/streaming/session.h
+index 53ac9e06..55fba03e 100644
+--- a/app/streaming/session.h
++++ b/app/streaming/session.h
+@@ -125,6 +125,11 @@ public:
+ 
+     void setShouldExit(bool quitHostApp = false);
+ 
++    // onedesk: 串流工具条的“窗口 / 全屏”“最小化”（用户 2026-12-11：远程时要能回到本机处理事情，不用断开）。
++    // 工具条在 Qt 那边，这里只往 SDL 事件队列投一个事件，真正改窗口在串流的事件循环里做（和快捷键同一条路）。
++    enum OneDeskWindowAction { OneDeskToggleFullscreen = 0, OneDeskMinimize = 1 };
++    void requestWindowAction(int action);
++
+ signals:
+     void stageStarting(QString stage);
+ 
+-- 
+2.52.0.windows.1
+

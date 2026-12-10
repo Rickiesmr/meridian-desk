@@ -1,4 +1,6 @@
-// 侧栏的一个导航项（原型 .nav button）：16 像素蓝色图标 + 名字。选中的底色由 Sidebar 的滑块画，这里只管内容。
+// 侧栏的一个导航项（原型 .nav button；用户 2026-12-11 要侧栏“有层次感、有动态效果”）：彩色圆角图标块（同本机设置页的
+// 图标块，蓝 / 绿 / 灰，块上半有一层高光）+ 名字。悬停时图标块微微放大、底色淡入，按下时缩一下；选中项名字加粗。
+// 选中的浮起卡片由 Sidebar 画（在几项之间滑动），这里只管内容。打开窗口时各项按 order 依次从左边滑入一次。
 import QtQuick
 import onedesk.theme
 import "../base"
@@ -10,16 +12,20 @@ Item {
     property string text
     /// 图标路径（base/icons.js）
     property string icon
+    /// 图标块颜色（Theme.tileBlue 等）
+    property color tile: Theme.tileBlue
     /// 侧栏收起时只显示图标
     property bool compact: false
-    /// 当前页（选中滑块停在这一项）
+    /// 当前页（选中卡片停在这一项）
     property bool current: false
     /// 右侧红色数字角标（原型 .badge：本机设置上是缺几项权限加有没有新版本），0 不显示
     property int badge: 0
+    /// 第几项：打开窗口时按它错开滑入（就是在侧栏导航 Column 里的位置）
+    readonly property int order: Positioner.index
     /// 被点了（鼠标、空格、回车、读屏）
     signal clicked()
 
-    implicitHeight: label.implicitHeight + Theme.space4
+    implicitHeight: Theme.sizeIconBox
     activeFocusOnTab: true
     Accessible.role: Accessible.PageTab
     Accessible.name: badge > 0 ? qsTr("%1，%2 项待处理").arg(text).arg(badge) : text
@@ -28,7 +34,7 @@ Item {
     Keys.onSpacePressed: root.clicked()
     Keys.onReturnPressed: root.clicked()
 
-    Rectangle {
+    Rectangle {  // 悬停底色（选中项由 Sidebar 的浮起卡片盖住）
         anchors.fill: parent
         radius: Theme.radiusButton
         color: !root.current && pointer.containsMouse ? Theme.sidebarSelection : "transparent"
@@ -37,48 +43,88 @@ Item {
         border.color: Theme.focus
     }
 
-    OdIcon {
-        id: glyph
-        path: root.icon
-        color: Theme.navIcon
-        width: Theme.sizeNavIcon
-        height: Theme.sizeNavIcon
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.left: parent.left
-        anchors.leftMargin: root.compact ? (root.width - width) / 2 : Theme.space3
-    }
+    Item {
+        id: content
+        anchors.fill: parent
+        opacity: reducedMotion ? 1 : 0
+        transform: Translate { id: slide; x: reducedMotion ? 0 : -Theme.space3 }
 
-    Text {
-        id: label
-        visible: !root.compact
-        text: root.text
-        color: Theme.text1
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontBody
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.left: glyph.right
-        anchors.leftMargin: Theme.space2
-    }
+        Rectangle {
+            id: tileBox
+            width: Theme.sizeIconGlyph
+            height: width
+            radius: Theme.radiusControl - 1
+            color: root.tile
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: root.compact ? (root.width - width) / 2 : Theme.space2
+            scale: pointer.pressed ? 0.9 : pointer.containsMouse ? 1.08 : 1
+            Behavior on scale {
+                enabled: !reducedMotion
+                NumberAnimation { duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
+            }
+            Rectangle {  // 上半的高光，图标块像一颗有厚度的糖
+                anchors.fill: parent
+                radius: parent.radius
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Theme.selectionChip }
+                    GradientStop { position: 0.55; color: "transparent" }
+                }
+            }
+            OdIcon {
+                anchors.centerIn: parent
+                path: root.icon
+                color: Theme.textOnAccent
+                strokeWidth: 1.5
+                width: Theme.sizeNavIcon
+                height: Theme.sizeNavIcon
+            }
+        }
 
-    Rectangle {
-        visible: root.badge > 0
-        width: Math.max(height, count.implicitWidth + Theme.space2)
-        height: count.implicitHeight + Theme.space1 / 2
-        radius: height / 2
-        color: Theme.red
-        anchors.verticalCenter: root.compact ? undefined : parent.verticalCenter
-        anchors.right: parent.right
-        anchors.rightMargin: root.compact ? 0 : Theme.space3
         Text {
-            id: count
-            anchors.centerIn: parent
-            text: root.badge
-            color: Theme.textOnAccent
+            id: label
+            visible: !root.compact
+            text: root.text
+            color: Theme.text1
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontCaption
-            font.weight: Theme.weightSemibold
+            font.pixelSize: Theme.fontBody
+            font.weight: root.current ? Theme.weightSemibold : Theme.weightRegular
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: tileBox.right
+            anchors.leftMargin: Theme.space2 + Theme.space1
+        }
+
+        Rectangle {
+            visible: root.badge > 0
+            width: Math.max(height, count.implicitWidth + Theme.space2)
+            height: count.implicitHeight + Theme.space1 / 2
+            radius: height / 2
+            color: Theme.red
+            anchors.verticalCenter: root.compact ? undefined : parent.verticalCenter
+            anchors.top: root.compact ? parent.top : undefined
+            anchors.right: parent.right
+            anchors.rightMargin: root.compact ? 0 : Theme.space3
+            Text {
+                id: count
+                anchors.centerIn: parent
+                text: root.badge
+                color: Theme.textOnAccent
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
+                font.weight: Theme.weightSemibold
+            }
         }
     }
+
+    SequentialAnimation {  // 打开窗口时滑入一次，各项错开 order 个节拍
+        id: enter
+        PauseAnimation { duration: root.order * Theme.durationFast / 3 }
+        ParallelAnimation {
+            NumberAnimation { target: content; property: "opacity"; to: 1; duration: Theme.durationSwap; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
+            NumberAnimation { target: slide; property: "x"; to: 0; duration: Theme.durationSwap; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
+        }
+    }
+    Component.onCompleted: if (!reducedMotion) enter.start()
 
     MouseArea {
         id: pointer
