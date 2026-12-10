@@ -50,6 +50,9 @@ VS_REDIST = Path(r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Redi
 WIX = next((p for p in (BUILD / ".wix" / "wix.exe", BUILD / "sunshine" / ".wix" / "wix.exe") if p.exists()), BUILD / ".wix" / "wix.exe")
 WIX_VERSION = "4.0.4"
 UTIL_EXT = f"WixToolset.Util.wixext/{WIX_VERSION}"  # CloseApplication（D-11）在 WiX 的工具扩展里
+PRODUCT_NAME = "Meridian Desk"
+INSTALLER_UI = BUILD / "meridian-msi" / "meridian-installer.dll"
+PRODUCT_ICON = ROOT / "packaging" / "win" / "meridian.ico"
 
 # D-11：官方 Tailscale 的窗口程序（任务栏图标）。系统服务 tailscaled.exe 不算，理由见文件开头
 OFFICIAL_GUI = "tailscale-ipn.exe"
@@ -194,9 +197,10 @@ def wxs(version: str) -> str:
         body = f'<File Id="{wix_id("f", rel)}" Source={quoteattr(str(f))} KeyPath="yes" />'
         if f.name == COMPONENTS["组网服务"]:
             body += (
-                f'<ServiceInstall Name="{SERVICE}" DisplayName="一体远控" Type="ownProcess" Start="auto" ErrorControl="normal" '
-                'Account="LocalSystem" Description="一体远控的组网服务：组网、被控准入、守护推流进程。停掉后这台电脑连不上也控制不了别的电脑。" />'
-                f'<ServiceControl Id="svcCtl" Name="{SERVICE}" Start="install" Stop="both" Remove="uninstall" Wait="yes" />')
+                f'<ServiceInstall Name="{SERVICE}" DisplayName="{PRODUCT_NAME}" Type="ownProcess" Start="auto" ErrorControl="normal" '
+                f'Account="LocalSystem" Description="{PRODUCT_NAME} 的组网服务。">'
+                '<PermissionEx Sddl="D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRPRC;;;IU)" /></ServiceInstall>'
+                f'<ServiceControl Id="svcCtl" Name="{SERVICE}" Stop="both" Remove="uninstall" Wait="yes" />')
         return f'<Component Id="{wix_id("c", rel)}" Bitness="always64">{body}</Component>'
 
     def tree(rel: str, indent: str) -> str:
@@ -213,29 +217,60 @@ def wxs(version: str) -> str:
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <!-- 由 tools/build/package_win.py 生成，不要手改 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <Package Name="一体远控" Manufacturer="OneDesk" Version="{version}" UpgradeCode="{UPGRADE_CODE}"
+  <Package Name="{PRODUCT_NAME}" Manufacturer="Meridian Desk" Version="{version}" UpgradeCode="{UPGRADE_CODE}"
            Language="2052" Codepage="936" Scope="perMachine" InstallerVersion="500">
-    <MajorUpgrade AllowDowngrades="yes" />
+    <MajorUpgrade AllowDowngrades="yes" Schedule="afterInstallInitialize" />
     {official_check()}
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Property Id="ARPURLINFOABOUT" Value="{stamp_source_url()}" />
+    <Icon Id="MeridianIcon" SourceFile={quoteattr(str(PRODUCT_ICON))} />
+    <Property Id="ARPPRODUCTICON" Value="MeridianIcon" />
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <Property Id="AUTOSTART" Secure="yes" />
+    <UI><EmbeddedUI SourceFile={quoteattr(str(INSTALLER_UI))} /></UI>
+    <Binary Id="MeridianActions" SourceFile={quoteattr(str(INSTALLER_UI))} />
+    <CustomAction Id="ResolveOptions" BinaryRef="MeridianActions" DllEntry="ResolveOptions" Execute="immediate" Return="check" />
+    <CustomAction Id="SecureInstallFolder" BinaryRef="MeridianActions" DllEntry="SecureInstallFolder" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="ConfigureAutoStart" BinaryRef="MeridianActions" DllEntry="ConfigureAutoStart" Execute="deferred" Impersonate="no" Return="check" />
+    <SetProperty Id="SecureInstallFolder" Value="[INSTALLFOLDER]" Before="SecureInstallFolder" Sequence="execute" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
+    <SetProperty Id="ConfigureAutoStart" Value="[AUTOSTART]" Before="ConfigureAutoStart" Sequence="execute" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
+    <InstallExecuteSequence>
+      <Custom Action="ResolveOptions" Before="CostFinalize" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
+      <Custom Action="SecureInstallFolder" Before="InstallFiles" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
+      <Custom Action="ConfigureAutoStart" After="InstallServices" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
+    </InstallExecuteSequence>
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="OneDesk">
+      <Directory Id="INSTALLFOLDER" Name="{PRODUCT_NAME}">
 {tree(".", "        ")}
-        <Component Id="agentRun" Bitness="always64">
+        <Component Id="agentRun" Bitness="always64" Condition="AUTOSTART = &quot;1&quot;">
           <RegistryValue Root="HKLM" Key="SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run" Name="{AGENT_VALUE}" Type="string"
                          Value="&quot;[INSTALLFOLDER]{COMPONENTS["主界面"]}&quot; --agent" KeyPath="yes" />
+          <ServiceControl Id="StartAutoService" Name="{SERVICE}" Start="install" Wait="yes" />
+        </Component>
+        <Component Id="installSettings" Bitness="always64">
+          <CreateFolder />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="AgentPath" Type="string" Value="[INSTALLFOLDER]{COMPONENTS["主界面"]}" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="AutoStart" Type="string" Value="[AUTOSTART]" />
         </Component>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="startMenu" Guid="{uuid.uuid5(uuid.UUID(UPGRADE_CODE), "start-menu")}">
-        <Shortcut Id="appShortcut" Name="一体远控" Target="[INSTALLFOLDER]{COMPONENTS["主界面"]}" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="appShortcut" Name="{PRODUCT_NAME}" Target="[INSTALLFOLDER]{COMPONENTS["主界面"]}" WorkingDirectory="INSTALLFOLDER" Icon="MeridianIcon" />
         <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="startMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
-    <Feature Id="Main" Title="一体远控">
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="desktopLink" Guid="{uuid.uuid5(uuid.UUID(UPGRADE_CODE), "desktop")}">
+        <Shortcut Id="desktopShortcut" Name="{PRODUCT_NAME}" Target="[INSTALLFOLDER]{COMPONENTS["主界面"]}" WorkingDirectory="INSTALLFOLDER" Icon="MeridianIcon" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="desktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Main" Title="{PRODUCT_NAME}">
       <ComponentRef Id="agentRun" />
+      <ComponentRef Id="installSettings" />
+      <ComponentRef Id="desktopLink" />
       <ComponentRef Id="startMenu" />
 {chr(10).join(f'      <ComponentRef Id="{wix_id("c", f.relative_to(STAGE).as_posix())}" />' for fs in dirs.values() for f in fs)}
     </Feature>
@@ -278,6 +313,7 @@ def main():
     ap.add_argument("--allow-missing-wintun", action="store_true", help="没有 wintun.dll 也打（只用来看体积和安装流程）")
     args = ap.parse_args()
     version = stamp.version()
+    run(["cmd", "/d", "/c", ROOT / "tools" / "build" / "meridian_installer.cmd"])
     if STAGE.exists():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
@@ -288,7 +324,7 @@ def main():
     stage_host(seen)
     with_wintun = stage_wintun(seen, args.allow_missing_wintun)
     stage_licenses(seen, with_wintun)
-    sign([STAGE / n for n in COMPONENTS.values()])
+    sign([INSTALLER_UI, *(STAGE / n for n in COMPONENTS.values())])
     ensure_wix()
     src = BUILD / "package" / "win" / "onedesk.wxs"
     src.write_text(wxs(version), encoding="utf-8", newline="\n")

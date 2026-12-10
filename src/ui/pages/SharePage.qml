@@ -101,7 +101,7 @@ Rectangle {
                         }
                         Text {
                             width: parent.width
-                            text: qsTr("会在浏览器里打开 Tailscale 后台这台电脑的分享页：复制邀请链接发给对方，对方接受后就能在自己的一体远控里看到它。一体远控不保存你的 Tailscale 密钥。")
+                            text: qsTr("会在浏览器里打开 Tailscale 后台这台电脑的分享页：复制邀请链接发给对方，对方接受后就能在自己的Meridian Desk里看到它。Meridian Desk不保存你的 Tailscale 密钥。")
                             color: Theme.text2
                             wrapMode: Text.Wrap
                             lineHeight: 1.25

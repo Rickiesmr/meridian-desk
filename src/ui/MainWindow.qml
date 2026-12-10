@@ -1,5 +1,5 @@
 // 主窗口（design.md「主界面对齐原型」；原型 prototype/index.html 的 .window）：替换 moonlight 的 main.qml。
-// 标题“一体远控”、系统标题栏（拖动、贴靠、最大化都是系统的），Windows 11 上窗口底透明、透出 Mica 材质（onedeskui.cpp
+// 标题“Meridian Desk”、系统标题栏（拖动、贴靠、最大化都是系统的），Windows 11 上窗口底透明、透出 Mica 材质（onedeskui.cpp
 // decorateMainWindow），没有材质时用不透明底。根页面栈铺满窗口：首页是 Shell（侧栏 + 内容），首次向导和 moonlight 的
 // 串流页（StreamSegue）推在它上面盖住整个窗口。window、stackView、toolBar、streamSegueErrorDialog 这几个 id 是 moonlight
 // 串流页直接引用的，名字不能改。
@@ -13,7 +13,7 @@ import "qrc:/gui"
 ApplicationWindow {
     id: window
 
-    title: qsTr("一体远控")
+    title: qsTr("Meridian Desk")
     width: Theme.sizeWindowWidth
     height: Theme.sizeWindowHeight
     minimumWidth: Theme.sizeWindowMinWidth
@@ -28,7 +28,7 @@ ApplicationWindow {
         initialItem: initialView  // onedesk::ui::homeView()：Shell.qml
     }
 
-    // moonlight 的串流页开始、结束时切 toolBar.visible；一体远控没有顶栏，给一个不显示的占位
+    // moonlight 的串流页开始、结束时切 toolBar.visible；Meridian Desk没有顶栏，给一个不显示的占位
     Item {
         id: toolBar
         visible: false

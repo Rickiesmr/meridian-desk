@@ -3,11 +3,14 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QIcon>
 #include <QLockFile>
 #include <QOperatingSystemVersion>
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QThread>
+#include <QTimer>
 #include <QQmlApplicationEngine>
 #include <QQmlEngine>
 #include <QUrl>
@@ -53,6 +56,7 @@ namespace onedesk::ui {
   }
 
   int runAgent(QGuiApplication &app) {
+    app.setWindowIcon(QIcon(QStringLiteral(":/onedesk/meridian.svg")));
     // 每个用户会话只留一个后台模式：Win 刚登录时组网服务先拉一个（赶提示条 3 秒补出，D-16），系统的登录自启随后再拉一个，
     // 两个都订阅就会画两条提示条。锁文件在用户自己的临时目录里，进程退出（含崩溃）后锁自动失效。
     QLockFile single(QDir::temp().filePath("onedesk-agent.lock"));
@@ -97,6 +101,21 @@ namespace onedesk::ui {
     }
 
 #ifdef Q_OS_WIN
+    void startInstalledService() {
+      if (!qEnvironmentVariableIsEmpty("ONEDESK_IPC")) return;
+      QThread *thread = QThread::create([] {
+        const auto manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+        if (!manager) return;
+        if (const auto service = OpenServiceW(manager, L"onedesk", SERVICE_START)) {
+          StartServiceW(service, 0, nullptr);
+          CloseServiceHandle(service);
+        }
+        CloseServiceHandle(manager);
+      });
+      QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+      thread->start();
+    }
+
     /// 标题栏跟随系统深浅色（DWMWA_USE_IMMERSIVE_DARK_MODE = 20），否则深色模式下标题栏还是白的
     void applyDarkTitle(HWND hwnd) {
       BOOL dark = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
@@ -106,6 +125,26 @@ namespace onedesk::ui {
   }  // namespace
 
   void prepareMainWindow(QQmlApplicationEngine &engine) {
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/onedesk/meridian.svg")));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Meridian Desk"));
+#ifdef Q_OS_WIN
+    startInstalledService();
+#endif
+    auto updateMotion = [&engine] {
+      bool reduced = false;
+#ifdef Q_OS_WIN
+      BOOL animate = TRUE;
+      if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0)) reduced = !animate;
+#endif
+      if (engine.rootContext()->contextProperty("reducedMotion").toBool() != reduced ||
+          !engine.rootContext()->contextProperty("reducedMotion").isValid()) {
+        engine.rootContext()->setContextProperty("reducedMotion", reduced);
+      }
+    };
+    updateMotion();
+    auto *motionTimer = new QTimer(&engine);
+    QObject::connect(motionTimer, &QTimer::timeout, &engine, updateMotion);
+    motionTimer->start(1000);
     const bool material = materialSupported() && qEnvironmentVariableIsEmpty("ONEDESK_NO_MATERIAL");
     engine.rootContext()->setContextProperty("windowMaterial", material);
     // 后台模式的通知上点“去更新”“去输入 PIN”时，用这个环境变量拉起主窗口、直接停在本机设置（AgentModel::openSettings）。
@@ -123,6 +162,8 @@ namespace onedesk::ui {
       return;
     }
     const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    const DWM_WINDOW_CORNER_PREFERENCE round = DWMWCP_ROUND;
+    DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &round, sizeof round);
     applyDarkTitle(hwnd);
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, window, [hwnd] { applyDarkTitle(hwnd); });
     if (!engine.rootContext()->contextProperty("windowMaterial").toBool()) {

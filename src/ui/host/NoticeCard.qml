@@ -1,5 +1,5 @@
 // 一张系统通知卡片（原型 .ntf；design.md 3b NoticeStack；R-013 掉线和过期提醒、R-019 iPhone 配对提醒）。
-// 左边一体远控的小图标，标题、正文，可选一个按钮（打开网址），右上角 × 关掉。由 NoticeStack 放在屏幕右上角。
+// 左边Meridian Desk的小图标，标题、正文，可选一个按钮（打开网址），右上角 × 关掉。由 NoticeStack 放在屏幕右上角。
 import QtQuick
 import onedesk.theme
 
@@ -33,24 +33,11 @@ Rectangle {
         width: parent.width - x * 2
         spacing: Theme.space2 + 2
 
-        Rectangle {
+        Image {
             id: logo
             width: Theme.sizeNoticeLogo
             height: width
-            radius: Theme.radiusControl
-            gradient: Gradient {
-                orientation: Gradient.Vertical
-                GradientStop { position: 0; color: Theme.logoTop }
-                GradientStop { position: 1; color: Theme.logoBottom }
-            }
-            Text {
-                anchors.centerIn: parent
-                text: qsTr("一")
-                color: Theme.textOnAccent
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontCaption
-                font.weight: Theme.weightBold
-            }
+            source: "qrc:/onedesk/meridian.svg"
         }
 
         Column {

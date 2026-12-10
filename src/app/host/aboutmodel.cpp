@@ -74,7 +74,7 @@ namespace onedesk::app {
       m_updateOk = r && r->code().isEmpty();
       // 连接断了多半是安装程序已经在停服务换版本（Win），不算失败
       m_updateMessage = !r || m_updateOk
-        ? tr("正在安装 %1。装好后一体远控会自己重新启动；这个窗口要是关了，重新打开就是新版本。").arg(m_updateVersion)
+        ? tr("正在安装 %1。装好后Meridian Desk会自己重新启动；这个窗口要是关了，重新打开就是新版本。").arg(m_updateVersion)
         : codeText(r->code(), r->detail());
       emit updateChanged();
     });

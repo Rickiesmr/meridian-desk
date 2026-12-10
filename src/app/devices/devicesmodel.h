@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QTimer>
 #include <QDateTime>
 #include <QStringList>
 #include <QVariantMap>
@@ -92,6 +93,10 @@ namespace onedesk::app {
     Q_INVOKABLE void remoteRestart(const QString &id);
     /// 检查器上的“用兜底远程桌面连接”（ipc.FallbackPlan，R-010）：按矩阵调起系统远程桌面、屏幕共享，或说明为什么不能连
     Q_INVOKABLE void fallbackConnect(const QString &id);
+    /// 在自动重订前立即再试，仍只保持一个设备订阅。
+    Q_INVOKABLE void retryLocal();
+    /// 打开本机日志目录，便于排查服务启动失败。
+    Q_INVOKABLE void openDiagnostics() const;
 
   signals:
     /// 加载状态变了
@@ -129,6 +134,7 @@ namespace onedesk::app {
     QString m_actingWhat;
     int m_revision = 0;
     Status m_status = Loading;
+    QTimer m_retry;
     std::unique_ptr<QGrpcServerStream> m_stream;
   };
 

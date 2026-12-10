@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QDir>
 #include <QProcess>
 #include <QTimer>
 #include <QUrl>
@@ -43,7 +44,28 @@ namespace onedesk::app {
 
   DevicesModel::DevicesModel(QObject *parent):
       QAbstractListModel(parent) {
+    m_retry.setSingleShot(true);
+    m_retry.setInterval(resubscribeMs);
+    connect(&m_retry, &QTimer::timeout, this, &DevicesModel::subscribe);
     subscribe();
+  }
+
+  void DevicesModel::retryLocal() {
+    if (!m_retry.isActive()) return;
+    m_retry.stop();
+    subscribe();
+  }
+
+  void DevicesModel::openDiagnostics() const {
+#ifdef Q_OS_WIN
+    const QString root = qEnvironmentVariable("ProgramData");
+#else
+    const QString root = QStringLiteral("/Library/Application Support");
+#endif
+    if (root.isEmpty()) return;
+    QDir directory(QDir(root).filePath("onedesk/logs"));
+    if (!directory.exists()) directory.setPath(root);
+    QDesktopServices::openUrl(QUrl::fromLocalFile(directory.absolutePath()));
   }
 
   void DevicesModel::subscribe() {
@@ -60,7 +82,7 @@ namespace onedesk::app {
     });
     connect(stream, &QGrpcServerStream::finished, this, [this](const QGrpcStatus &) {
       setStatus(Unreachable);
-      QTimer::singleShot(resubscribeMs, this, [this] { subscribe(); });
+      m_retry.start();
     });
   }
 
@@ -469,7 +491,7 @@ namespace onedesk::app {
       lines << tr("那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看");
     }
     if (label == "version_too_old") {
-      lines << (d.upgradeSelf() ? tr("本机需要升级：在设置里检查更新") : tr("那台电脑上的一体远控需要升级：在那台电脑的设置里检查更新"));
+      lines << (d.upgradeSelf() ? tr("本机需要升级：在设置里检查更新") : tr("那台电脑上的Meridian Desk需要升级：在那台电脑的设置里检查更新"));
     }
     return lines;
   }
@@ -482,7 +504,7 @@ namespace onedesk::app {
     if (!d.link().reason().isEmpty()) {
       lines << d.link().reason();
     }
-    lines << tr("两边的防火墙都要放行 UDP 41641：一体远控已在本机加了规则，路由器或公司防火墙可能还挡着")
+    lines << tr("两边的防火墙都要放行 UDP 41641：Meridian Desk已在本机加了规则，路由器或公司防火墙可能还挡着")
           << tr("路由器打开 UPnP 或 NAT-PMP，或者让两边都用上 IPv6，直连更容易打通")
           << tr("公司、学校、酒店的网络常常只能走中继：换个网络（比如手机热点）后点“重新检测”");
     return lines;

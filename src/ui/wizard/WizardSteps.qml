@@ -48,7 +48,7 @@ Column {
         font.pixelSize: Theme.fontBody
         lineHeight: 1.3
         text: [
-            qsTr("一体远控自带组网和远程控制：装好、用 Tailscale 账号登录，你的其他电脑就会出现在列表里，点一下就能控制。不用另装别的软件，不用输配对码。"),
+            qsTr("Meridian Desk自带组网和远程控制：装好、用 Tailscale 账号登录，你的其他电脑就会出现在列表里，点一下就能控制。不用另装别的软件，不用输配对码。"),
             qsTr("组网把你的电脑连成一个虚拟局域网，每台电脑一个固定地址，不管在家还是在外面都能互相找到。"),
             qsTr("打开后，你账号下的其他电脑能直接控制这台；你分享给别人后，别人第一次连要有人在这台电脑前点「允许」。被控时屏幕上会一直有提示条，随时能断开。"),
             qsTr("你的电脑都在「设备」里。点一台，再点「连接」就能控制它。")
@@ -60,8 +60,8 @@ Column {
         visible: root.step === 0 && root.account.officialClientRunning
         tone: Theme.orange
         title: qsTr("这台电脑开着 Tailscale 官方客户端")
-        body: root.mac ? qsTr("一体远控自带组网，和官方客户端同时开会抢同一个网络。请先退出官方客户端（菜单栏的 Tailscale 图标 → Quit），退出后这里会自动继续。")
-                       : qsTr("一体远控自带组网，和官方客户端同时开会抢同一个网络。请先退出官方客户端（任务栏托盘的 Tailscale 图标 → Exit），退出后这里会自动继续。")
+        body: root.mac ? qsTr("Meridian Desk自带组网，和官方客户端同时开会抢同一个网络。请先退出官方客户端（菜单栏的 Tailscale 图标 → Quit），退出后这里会自动继续。")
+                       : qsTr("Meridian Desk自带组网，和官方客户端同时开会抢同一个网络。请先退出官方客户端（任务栏托盘的 Tailscale 图标 → Exit），退出后这里会自动继续。")
     }
 
     // 第 1 步：登录

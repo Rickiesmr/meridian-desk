@@ -1,6 +1,7 @@
 <!-- 主界面 QML 资源（onedesk.pri 挂进 moonlight 的 app.pro）；路径前缀 qrc:/onedesk/ -->
 <RCC>
     <qresource prefix="/onedesk">
+        <file>meridian.svg</file>
         <file>Theme.qml</file>
         <file>base/OdButton.qml</file>
         <file>base/OdStatus.qml</file>

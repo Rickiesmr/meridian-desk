@@ -1,4 +1,4 @@
-// 主窗口侧栏（原型 .side）：“一体远控”小标题、导航（设备 / 分享管理 / 本机设置，选中项底下有滑块跟着动）、底部本机卡片。
+// 主窗口侧栏（原型 .side）：“Meridian Desk”小标题、导航（设备 / 分享管理 / 本机设置，选中项底下有滑块跟着动）、底部本机卡片。
 // 收起（窗口窄于 Theme.breakMedium）时只剩导航图标。分享管理是 K-06 加的（R-006），顺序同原型。
 import QtQuick
 import onedesk.theme
@@ -32,28 +32,42 @@ Rectangle {
         color: Theme.hairline
     }
 
-    Text {
+    Row {
         id: heading
-        visible: !root.compact
-        text: qsTr("一体远控")
-        color: Theme.text3
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontCaption
-        font.weight: Theme.weightSemibold
         anchors.left: parent.left
         anchors.top: parent.top
-        anchors.leftMargin: Theme.space5
+        anchors.leftMargin: root.compact ? (root.width - brandIcon.width) / 2 : Theme.space4
         anchors.topMargin: Theme.space5
+        spacing: Theme.space2
         Accessible.role: Accessible.Heading
+        Accessible.name: "Meridian Desk"
+
+        Image {
+            id: brandIcon
+            source: "qrc:/onedesk/meridian.svg"
+            width: Theme.sizeIconGlyph
+            height: width
+            sourceSize.width: width
+            sourceSize.height: height
+        }
+        Text {
+            visible: !root.compact
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Meridian Desk"
+            color: Theme.text1
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontBody
+            font.weight: Theme.weightSemibold
+        }
     }
 
     Item {
         id: nav
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: root.compact ? parent.top : heading.bottom
+        anchors.top: heading.bottom
         anchors.margins: Theme.space3
-        anchors.topMargin: root.compact ? Theme.space5 : Theme.space2
+        anchors.topMargin: Theme.space4
         height: items.height
 
         // 选中项的底：在两项之间滑过去（design-system motion.select 的同一条 spring）
@@ -62,10 +76,10 @@ Rectangle {
             width: parent.width
             y: at.y
             height: at.height
-            radius: Theme.radiusControl
+            radius: Theme.radiusButton
             color: Theme.sidebarSelection
             Behavior on y {
-                NumberAnimation { duration: Theme.durationSelect; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
+                NumberAnimation { duration: reducedMotion ? 0 : Theme.durationSelect; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
             }
         }
 

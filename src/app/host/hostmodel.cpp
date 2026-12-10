@@ -68,7 +68,7 @@ namespace onedesk::app {
   void HostModel::refresh() {
     whenDone(ipc().GetSettings(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       if (!status.isOk()) {
-        m_error = tr("连不上本机的一体远控服务，正在重试");
+        m_error = tr("连不上本机的Meridian Desk服务，正在重试");
         emit changed();
         return;
       }
@@ -120,7 +120,7 @@ namespace onedesk::app {
       auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
       m_pinBusy = false;
       m_pinOk = r && r->code().isEmpty();
-      m_pinMessage = !r ? tr("连不上本机的一体远控服务，PIN 没交上")
+      m_pinMessage = !r ? tr("连不上本机的Meridian Desk服务，PIN 没交上")
                    : m_pinOk ? tr("配对成功：%1").arg(name)
                    : r->code() == QStringLiteral("PIN_WRONG")
                      ? tr("%1。看清 iPhone 上的 4 位数字再输一次；iPhone 上的 PIN 过期了就在 Moonlight 里重新添加。").arg(codeText(r->code(), r->detail()))
@@ -143,7 +143,7 @@ namespace onedesk::app {
     whenDone(ipc().Unpair(ref), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
       if (!r || !r->code().isEmpty()) {
-        m_error = r ? codeText(r->code(), r->detail()) : tr("连不上本机的一体远控服务，配对没取消");
+        m_error = r ? codeText(r->code(), r->detail()) : tr("连不上本机的Meridian Desk服务，配对没取消");
       }
       refresh();
     });
@@ -155,7 +155,7 @@ namespace onedesk::app {
     whenDone(ipc().UpdateSettings(next), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
       if (!r || !r->code().isEmpty()) {
-        m_error = r ? codeText(r->code(), r->detail()) : tr("连不上本机的一体远控服务，设置没改成");
+        m_error = r ? codeText(r->code(), r->detail()) : tr("连不上本机的Meridian Desk服务，设置没改成");
       }
       refresh();
     });

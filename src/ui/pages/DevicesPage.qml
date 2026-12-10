@@ -90,18 +90,36 @@ Item {
     Text {
         anchors.centerIn: list
         width: Math.min(list.width - Theme.space8 * 2, Theme.sizeInspector + Theme.space5)
-        visible: list.count === 0
+        visible: list.count === 0 && devices.status !== DevicesModel.Unreachable
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         lineHeight: 1.4
-        color: devices.status === DevicesModel.Unreachable ? Theme.red : Theme.text2
+        color: Theme.text2
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontBody
         text: devices.status === DevicesModel.Loading ? qsTr("正在读取组网里的电脑…")
-            : devices.status === DevicesModel.Unreachable ? qsTr("连不上本机的一体远控服务，正在重试")
             : devices.query ? qsTr("没有叫“%1”的电脑。换个关键字，或清空搜索看全部").arg(devices.query)
             : devices.filter === "shared" ? qsTr("还没有人把电脑分享给你。对方在 Tailscale 里分享、你接受后，它就会出现在这里")
-            : qsTr("还没有别的电脑。在另一台电脑上装好一体远控并登录同一个账号，它就会出现在这里")
+            : qsTr("还没有别的电脑。在另一台电脑上装好Meridian Desk并登录同一个账号，它就会出现在这里")
+    }
+
+    Column {
+        anchors.centerIn: list
+        width: Math.min(list.width - Theme.space4 * 2, Theme.sizeInspector)
+        spacing: Theme.space3
+        visible: devices.status === DevicesModel.Unreachable
+
+        OdCallout {
+            width: parent.width
+            title: qsTr("本机服务暂时不可用")
+            body: qsTr("正在自动重连。若一直无法恢复，请查看本机日志，或重启电脑后再试。")
+        }
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: Theme.space2
+            OdButton { text: qsTr("重试"); onClicked: devices.retryLocal() }
+            OdButton { text: qsTr("打开日志目录"); onClicked: devices.openDiagnostics() }
+        }
     }
 
     DeviceInspector {

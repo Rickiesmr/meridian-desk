@@ -72,7 +72,7 @@ namespace onedesk::app {
       auto r = status.isOk() ? reply->read<pb::LoginReply>() : std::nullopt;
       if (!r || r->authUrl().isEmpty()) {
         m_waiting = false;
-        m_loginError = tr("没拿到登录地址：连不上本机的一体远控服务，或这台电脑上不了网");
+        m_loginError = tr("没拿到登录地址：连不上本机的Meridian Desk服务，或这台电脑上不了网");
         emit changed();
         return;
       }

@@ -91,7 +91,7 @@ Popup {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: root.reconnecting
-                      ? qsTr("网络断了，一体远控在自动重连，不用做什么。已等 %1 秒；超过 60 秒还连不上会断开并说明原因。")
+                      ? qsTr("网络断了，Meridian Desk在自动重连，不用做什么。已等 %1 秒；超过 60 秒还连不上会断开并说明原因。")
                         .arg(root.secondsDown)
                       : qsTr("和「%1」的连接断了：%2。等网络恢复、那台电脑重新上线后再连。").arg(root.deviceName).arg(root.reason)
                 color: Theme.streamText

@@ -50,27 +50,14 @@ Item {
         Row {
             spacing: Theme.space2 + 2
             bottomPadding: Theme.space5
-            Rectangle {
+            Image {
                 width: Theme.sizeLogo
                 height: width
-                radius: Theme.radiusButton
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: Theme.artScreen1 }
-                    GradientStop { position: 1; color: Theme.artScreen2 }
-                }
-                Text {
-                    anchors.centerIn: parent
-                    text: qsTr("一")
-                    color: Theme.textOnAccent
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontTitle3
-                    font.weight: Theme.weightBold
-                }
+                source: "qrc:/onedesk/meridian.svg"
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("一体远控")
+                text: qsTr("Meridian Desk")
                 color: Theme.text1
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontTitle3 + 1

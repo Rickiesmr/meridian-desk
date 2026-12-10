@@ -61,8 +61,8 @@ namespace onedesk::app {
       {"UPDATE_DOWNGRADE", QT_TRANSLATE_NOOP("codes", "已经是最新版本")},
       {"UPDATE_HASH", QT_TRANSLATE_NOOP("codes", "下载的安装包和发布的不一致，为安全起见没有安装；再试一次")},
       {"UPDATE_FETCH", QT_TRANSLATE_NOOP("codes", "连不上发布页或下载中断，检查网络后再试")},
-      {"UNAVAILABLE", QT_TRANSLATE_NOOP("codes", "连不上那台电脑的一体远控")},
-      {"INTERNAL", QT_TRANSLATE_NOOP("codes", "出了点问题，日志已记下；重试或重启一体远控")},
+      {"UNAVAILABLE", QT_TRANSLATE_NOOP("codes", "连不上那台电脑的Meridian Desk")},
+      {"INTERNAL", QT_TRANSLATE_NOOP("codes", "出了点问题，日志已记下；重试或重启Meridian Desk")},
     };
     const char *t = texts.value(code, texts.value("INTERNAL"));
     QString s = QCoreApplication::translate("codes", t);

@@ -56,11 +56,23 @@ Item {
     }
 
     StackLayout {
+        id: pages
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.left: side.right
         anchors.right: parent.right
         currentIndex: shell.view === "settings" ? 1 : shell.view === "shares" ? 2 : 0
+        onCurrentIndexChanged: if (!reducedMotion) pageReveal.restart()
+
+        NumberAnimation {
+            id: pageReveal
+            target: pages
+            property: "opacity"
+            from: 0.7
+            to: 1
+            duration: Theme.durationFast
+            easing.type: Easing.OutCubic
+        }
 
         DevicesPage {
             id: devicesPage

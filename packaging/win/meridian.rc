@@ -1,0 +1,2 @@
+// R-023: Explorer extracts this original icon before the Qt process starts.
+1 ICON "meridian.ico"

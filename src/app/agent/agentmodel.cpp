@@ -62,11 +62,16 @@ namespace onedesk::app {
       const pb::Notice &n = e.notice();
       qInfo() << "onedesk: 后台模式弹通知" << n.kind();
       // 只有快过期的 target 是网址；掉线的 target 是设备编号，后台模式没有设备列表可跳，不给按钮
-      emit noticeArrived(n.kind(), n.title(), n.text(), n.kind() == QStringLiteral("key_expiry") ? n.target() : QString());
+      QString title = n.title();
+      // 旧版组网服务仍可能在更新通知中下发工作名（R-023）。
+      if (n.kind() == QStringLiteral("update") && title.startsWith(QStringLiteral("一体远控 "))) {
+        title.replace(0, QStringLiteral("一体远控").size(), QStringLiteral("Meridian Desk"));
+      }
+      emit noticeArrived(n.kind(), title, n.text(), n.kind() == QStringLiteral("key_expiry") ? n.target() : QString());
     } else if (e.hasPinRequested()) {
       // 组网服务只推本机主人自己的 iPhone（别人的直接拒绝）；PIN 在主界面本机设置里输，后台模式只提醒（K-11 设计补充第 3 条）
       emit noticeArrived(QStringLiteral("pin"), tr("「%1」在请求配对").arg(e.pinRequested().clientName()),
-                         tr("打开一体远控，在「本机设置 → iPhone 配对」里输入 iPhone 上显示的 4 位 PIN。"), QString());
+                         tr("打开Meridian Desk，在「本机设置 → iPhone 配对」里输入 iPhone 上显示的 4 位 PIN。"), QString());
     }
   }
 

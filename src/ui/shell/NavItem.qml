@@ -19,7 +19,7 @@ Item {
     /// 被点了（鼠标、空格、回车、读屏）
     signal clicked()
 
-    implicitHeight: label.implicitHeight + Theme.space3
+    implicitHeight: label.implicitHeight + Theme.space4
     activeFocusOnTab: true
     Accessible.role: Accessible.PageTab
     Accessible.name: badge > 0 ? qsTr("%1，%2 项待处理").arg(text).arg(badge) : text
@@ -30,8 +30,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: Theme.radiusControl
-        color: "transparent"
+        radius: Theme.radiusButton
+        color: !root.current && pointer.containsMouse ? Theme.sidebarSelection : "transparent"
+        Behavior on color { ColorAnimation { duration: reducedMotion ? 0 : Theme.durationFast } }
         border.width: root.activeFocus ? Theme.space1 / 2 : 0
         border.color: Theme.focus
     }
@@ -80,7 +81,9 @@ Item {
     }
 
     MouseArea {
+        id: pointer
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: root.clicked()
     }

@@ -88,8 +88,15 @@ func imagePath(pid uint32) string {
 	return windows.UTF16ToString(buf[:n])
 }
 
-// registeredAgent 是安装时登记的主界面路径（HKLM Run 里 onedesk-agent 的值，形如 "C:\...\onedesk.exe" --agent）；没登记为空。
+// registeredAgent 优先读取独立安装登记（R-022）。旧安装和开发注册仍以 HKLM Run 为准。
 func registeredAgent() string {
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\OneDesk`, registry.QUERY_VALUE); err == nil {
+		path, _, readErr := k.GetStringValue("AgentPath")
+		k.Close()
+		if readErr == nil && filepath.IsAbs(path) {
+			return path
+		}
+	}
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, runKey, registry.QUERY_VALUE)
 	if err != nil {
 		return ""

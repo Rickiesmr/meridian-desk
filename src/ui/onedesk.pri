@@ -62,7 +62,10 @@ SOURCES += \
 # 提示条不进推流画面（src/app/host/captureguard.h）
 macx: OBJECTIVE_SOURCES += $$ONEDESK_ROOT/src/app/host/captureguard_mac.mm
 macx: LIBS += -framework AppKit
-win32: LIBS += -luser32 -ldwmapi
+win32 {
+    LIBS += -luser32 -ldwmapi -ladvapi32
+    RC_FILE = $$ONEDESK_ROOT/packaging/win/meridian.rc
+}
 
 # 内置 VNC 查看器（R-010、D-12，K-08b）：只在 Win 版里有，Win 控制 Mac 的兜底远程桌面用；Mac 控制 Mac 用系统屏幕共享。
 # libvncclient 静态库由 tools/build/libvncclient.cmd 先编好；它用 moonlight 带的 OpenSSL（libcrypto / libssl）和 Qt6Core 导出的 zlib。
