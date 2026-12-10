@@ -43,6 +43,8 @@ service Onedesk {
   rpc PushClipboard(ClipboardText) returns (Result);
   // RemoteRestart 远程重启对方推流服务（R-009）。
   rpc RemoteRestart(DeviceRef) returns (Result);
+  // RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
+  rpc RenameDevice(RenameDeviceRequest) returns (Result);
   // FallbackPlan 问兜底远程桌面怎么连（R-010）。
   rpc FallbackPlan(DeviceRef) returns (FallbackPlanReply);
 
@@ -208,6 +210,14 @@ message Link {
 message DeviceRef {
   // Device.id。
   string id = 1;
+}
+
+// RenameDevice 的请求（R-027）。
+message RenameDeviceRequest {
+  // Device.id（本机也可以）。
+  string id = 1;
+  // 新名字。
+  string name = 2;
 }
 
 // Connect 的请求：控制一台电脑。

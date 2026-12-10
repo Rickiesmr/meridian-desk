@@ -12,6 +12,7 @@
         <file>devices/DeviceRow.qml</file>
         <file>devices/RequestWaitCard.qml</file>
         <file>devices/DeviceInspector.qml</file>
+        <file>devices/DeviceName.qml</file>
         <file>devices/ConnectionPath.qml</file>
         <file>devices/DeviceGroupHeader.qml</file>
         <file>pages/DevicesPage.qml</file>

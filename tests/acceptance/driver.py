@@ -492,6 +492,16 @@ class Computer:
         self.live.settled_devices()  # 对方推来的新状态（标记消失）到了列表再返回
         return live.INSPECTOR_TEXT["remote_restarted"]
 
+    def rename(self, target: "Computer", name: str) -> str:
+        """在检查器里给 target 改名（R-027），返回界面文字：“已改名”或错误码对应的文字。"""
+        if self.live is None or target.live is None:
+            return pending("改电脑名")
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "RenameDevice", {"id": target.live.install_id, "name": name})
+        if r.get("code"):
+            return live.code_text(r["code"])
+        self.live.settled_devices()  # 新名字经组网推到列表再返回
+        return live.INSPECTOR_TEXT["renamed"]
+
     def enable_fallback(self, on: bool = True) -> str:
         """切换兜底远程桌面，返回开启前弹出的确认提示文字（关闭时为空）。"""
         if self.live is None:
@@ -764,6 +774,12 @@ class Fleet:
         assert person in node.offered, f"{computer.name} 没分享给 {person}"
         self._net.update(lambda: (node.offered.discard(person), node.shared_to.add(person)))
         self._settle()
+
+    def tailnet_name(self, computer: "Computer") -> str:
+        """组网（Tailscale 后台）里这台电脑的机器名（R-027）。"""
+        if computer.live is None:
+            return pending("读组网机器名")
+        return computer.live.node.name
 
     def advance(self, seconds: float):
         if DRY_RUN or self._net is None:

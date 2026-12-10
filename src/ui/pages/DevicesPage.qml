@@ -141,6 +141,7 @@ Item {
         }
         onRecheckRequested: devices.recheck(device.id)
         onRestartRequested: devices.remoteRestart(device.id)
+        onRenameRequested: name => devices.rename(device.id, name)
         onFallbackRequested: devices.fallbackConnect(device.id)
         onSettingsRequested: page.settingsRequested()
     }

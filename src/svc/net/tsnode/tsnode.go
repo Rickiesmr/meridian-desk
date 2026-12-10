@@ -261,6 +261,15 @@ func (n *Node) Dial(ctx context.Context, addr string, port int) (stdnet.Conn, er
 	return d.DialContext(ctx, "tcp", stdnet.JoinHostPort(addr, strconv.Itoa(port)))
 }
 
+// SetName 见 net.Tailnet：等于 tailscale set --hostname，存进 tailscaled 的偏好（重启后还在），随 Hostinfo 报给协调服务器。
+func (n *Node) SetName(_ context.Context, name string) error {
+	_, err := n.lb.EditPrefs(&ipn.MaskedPrefs{Prefs: ipn.Prefs{Hostname: name}, HostnameSet: true})
+	if err == nil {
+		n.notify.Notify() // 本机名字马上变；别的节点等协调服务器推新的网络图
+	}
+	return err
+}
+
 // Login 打开组网并开始交互式登录，等 tailscaled 给出登录地址。
 func (n *Node) Login(ctx context.Context) (string, error) {
 	ch := make(chan string, 1)

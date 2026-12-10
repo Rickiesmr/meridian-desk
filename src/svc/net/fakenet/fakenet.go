@@ -150,6 +150,11 @@ func (n *Net) Login(ctx context.Context) (string, error) {
 	return r.URL, err
 }
 
+// SetName 见 net.Tailnet：让假组网服务器改这台的机器名，它再推给所有节点。
+func (n *Net) SetName(ctx context.Context, name string) error {
+	return n.call(ctx, "POST", "/rename", map[string]string{"name": name}, nil)
+}
+
 // Listen 在本机回环地址上开一个端口，向服务器登记成组网地址上的 port。
 func (n *Net) Listen(port int) (stdnet.Listener, error) {
 	l, err := stdnet.Listen("tcp", "127.0.0.1:0")

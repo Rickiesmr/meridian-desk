@@ -43,6 +43,7 @@ const (
 	Peer_CancelRequest_FullMethodName  = "/onedesk.peer.v1.Peer/CancelRequest"
 	Peer_EndSession_FullMethodName     = "/onedesk.peer.v1.Peer/EndSession"
 	Peer_RemoteRestart_FullMethodName  = "/onedesk.peer.v1.Peer/RemoteRestart"
+	Peer_Rename_FullMethodName         = "/onedesk.peer.v1.Peer/Rename"
 	Peer_FallbackPlan_FullMethodName   = "/onedesk.peer.v1.Peer/FallbackPlan"
 	Peer_SwitchDisplay_FullMethodName  = "/onedesk.peer.v1.Peer/SwitchDisplay"
 	Peer_PushClipboard_FullMethodName  = "/onedesk.peer.v1.Peer/PushClipboard"
@@ -72,6 +73,9 @@ type PeerClient interface {
 	EndSession(ctx context.Context, in *EndSessionRequest, opts ...grpc.CallOption) (*Ack, error)
 	// RemoteRestart 重启对方的推流进程（R-009）。只接受与对方同一用户编号的请求，否则 PERMISSION_DENIED。
 	RemoteRestart(ctx context.Context, in *RemoteRestartRequest, opts ...grpc.CallOption) (*Ack, error)
+	// Rename 改对方的电脑名，对方改自己在组网里的机器名（R-027）。只接受与对方同一用户编号的请求，否则 PERMISSION_DENIED；
+	// 名字为空回 NAME_EMPTY，超过 63 个字回 NAME_TOO_LONG。
+	Rename(ctx context.Context, in *RenameRequest, opts ...grpc.CallOption) (*Ack, error)
 	// FallbackPlan 问对方兜底远程桌面怎么连（R-010 矩阵）。只接受本人，否则 PERMISSION_DENIED。
 	FallbackPlan(ctx context.Context, in *FallbackPlanRequest, opts ...grpc.CallOption) (*FallbackPlanReply, error)
 	// SwitchDisplay 会话中切换被控端采集的显示器（D-13）。只接受当前会话的控制端。
@@ -178,6 +182,16 @@ func (c *peerClient) RemoteRestart(ctx context.Context, in *RemoteRestartRequest
 	return out, nil
 }
 
+func (c *peerClient) Rename(ctx context.Context, in *RenameRequest, opts ...grpc.CallOption) (*Ack, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ack)
+	err := c.cc.Invoke(ctx, Peer_Rename_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *peerClient) FallbackPlan(ctx context.Context, in *FallbackPlanRequest, opts ...grpc.CallOption) (*FallbackPlanReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(FallbackPlanReply)
@@ -232,6 +246,9 @@ type PeerServer interface {
 	EndSession(context.Context, *EndSessionRequest) (*Ack, error)
 	// RemoteRestart 重启对方的推流进程（R-009）。只接受与对方同一用户编号的请求，否则 PERMISSION_DENIED。
 	RemoteRestart(context.Context, *RemoteRestartRequest) (*Ack, error)
+	// Rename 改对方的电脑名，对方改自己在组网里的机器名（R-027）。只接受与对方同一用户编号的请求，否则 PERMISSION_DENIED；
+	// 名字为空回 NAME_EMPTY，超过 63 个字回 NAME_TOO_LONG。
+	Rename(context.Context, *RenameRequest) (*Ack, error)
 	// FallbackPlan 问对方兜底远程桌面怎么连（R-010 矩阵）。只接受本人，否则 PERMISSION_DENIED。
 	FallbackPlan(context.Context, *FallbackPlanRequest) (*FallbackPlanReply, error)
 	// SwitchDisplay 会话中切换被控端采集的显示器（D-13）。只接受当前会话的控制端。
@@ -270,6 +287,9 @@ func (UnimplementedPeerServer) EndSession(context.Context, *EndSessionRequest) (
 }
 func (UnimplementedPeerServer) RemoteRestart(context.Context, *RemoteRestartRequest) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoteRestart not implemented")
+}
+func (UnimplementedPeerServer) Rename(context.Context, *RenameRequest) (*Ack, error) {
+	return nil, status.Error(codes.Unimplemented, "method Rename not implemented")
 }
 func (UnimplementedPeerServer) FallbackPlan(context.Context, *FallbackPlanRequest) (*FallbackPlanReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method FallbackPlan not implemented")
@@ -413,6 +433,24 @@ func _Peer_RemoteRestart_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Peer_Rename_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenameRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeerServer).Rename(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Peer_Rename_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeerServer).Rename(ctx, req.(*RenameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Peer_FallbackPlan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(FallbackPlanRequest)
 	if err := dec(in); err != nil {
@@ -493,6 +531,10 @@ var Peer_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoteRestart",
 			Handler:    _Peer_RemoteRestart_Handler,
+		},
+		{
+			MethodName: "Rename",
+			Handler:    _Peer_Rename_Handler,
 		},
 		{
 			MethodName: "FallbackPlan",

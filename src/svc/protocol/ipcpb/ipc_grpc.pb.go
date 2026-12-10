@@ -40,6 +40,7 @@ const (
 	Onedesk_SwitchDisplay_FullMethodName     = "/onedesk.ipc.v1.Onedesk/SwitchDisplay"
 	Onedesk_PushClipboard_FullMethodName     = "/onedesk.ipc.v1.Onedesk/PushClipboard"
 	Onedesk_RemoteRestart_FullMethodName     = "/onedesk.ipc.v1.Onedesk/RemoteRestart"
+	Onedesk_RenameDevice_FullMethodName      = "/onedesk.ipc.v1.Onedesk/RenameDevice"
 	Onedesk_FallbackPlan_FullMethodName      = "/onedesk.ipc.v1.Onedesk/FallbackPlan"
 	Onedesk_WatchHost_FullMethodName         = "/onedesk.ipc.v1.Onedesk/WatchHost"
 	Onedesk_ReportBannerShown_FullMethodName = "/onedesk.ipc.v1.Onedesk/ReportBannerShown"
@@ -90,6 +91,8 @@ type OnedeskClient interface {
 	PushClipboard(ctx context.Context, in *ClipboardText, opts ...grpc.CallOption) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error)
+	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
+	RenameDevice(ctx context.Context, in *RenameDeviceRequest, opts ...grpc.CallOption) (*Result, error)
 	// FallbackPlan 问兜底远程桌面怎么连（R-010）。
 	FallbackPlan(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*FallbackPlanReply, error)
 	// ---- 本机被控（R-003、R-006、R-010、R-011、R-012、R-016、R-019） ----
@@ -279,6 +282,16 @@ func (c *onedeskClient) RemoteRestart(ctx context.Context, in *DeviceRef, opts .
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
 	err := c.cc.Invoke(ctx, Onedesk_RemoteRestart_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *onedeskClient) RenameDevice(ctx context.Context, in *RenameDeviceRequest, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, Onedesk_RenameDevice_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -477,6 +490,8 @@ type OnedeskServer interface {
 	PushClipboard(context.Context, *ClipboardText) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(context.Context, *DeviceRef) (*Result, error)
+	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
+	RenameDevice(context.Context, *RenameDeviceRequest) (*Result, error)
 	// FallbackPlan 问兜底远程桌面怎么连（R-010）。
 	FallbackPlan(context.Context, *DeviceRef) (*FallbackPlanReply, error)
 	// ---- 本机被控（R-003、R-006、R-010、R-011、R-012、R-016、R-019） ----
@@ -560,6 +575,9 @@ func (UnimplementedOnedeskServer) PushClipboard(context.Context, *ClipboardText)
 }
 func (UnimplementedOnedeskServer) RemoteRestart(context.Context, *DeviceRef) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoteRestart not implemented")
+}
+func (UnimplementedOnedeskServer) RenameDevice(context.Context, *RenameDeviceRequest) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method RenameDevice not implemented")
 }
 func (UnimplementedOnedeskServer) FallbackPlan(context.Context, *DeviceRef) (*FallbackPlanReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method FallbackPlan not implemented")
@@ -818,6 +836,24 @@ func _Onedesk_RemoteRestart_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OnedeskServer).RemoteRestart(ctx, req.(*DeviceRef))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Onedesk_RenameDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenameDeviceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).RenameDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_RenameDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).RenameDevice(ctx, req.(*RenameDeviceRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1127,6 +1163,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoteRestart",
 			Handler:    _Onedesk_RemoteRestart_Handler,
+		},
+		{
+			MethodName: "RenameDevice",
+			Handler:    _Onedesk_RenameDevice_Handler,
 		},
 		{
 			MethodName: "FallbackPlan",

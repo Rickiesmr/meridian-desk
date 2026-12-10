@@ -294,6 +294,11 @@ def _handler(net: FakeNet):
                 # 看界面时（fake_pair）延迟带点起伏，检查器的曲线才看得出形状；验收测试要固定值
                 ms = base + random.randint(0, base * 2 // 5) if net.jitter else base
                 return self._reply(200, {"direct": direct, "relay": RELAY, "latency_ms": ms})
+            if self.path == "/rename":  # 改机器名（R-027）：大家的网络图里这台的名字跟着变
+                with net._cond:
+                    me.name = body["name"]
+                    net._bump()
+                return self._reply(200)
             if self.path == "/login":
                 if net.auto_login is not None:  # 只给 tools/dev/fake_pair.py 试界面用：假浏览器过几秒自己完成授权
                     threading.Timer(net.auto_login, lambda: net.update(lambda: setattr(me, "logged_in", True))).start()

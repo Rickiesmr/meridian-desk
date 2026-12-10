@@ -47,6 +47,10 @@ service Peer {
   // RemoteRestart 重启对方的推流进程（R-009）。只接受与对方同一用户编号的请求，否则 PERMISSION_DENIED。
   rpc RemoteRestart(RemoteRestartRequest) returns (Ack);
 
+  // Rename 改对方的电脑名，对方改自己在组网里的机器名（R-027）。只接受与对方同一用户编号的请求，否则 PERMISSION_DENIED；
+  // 名字为空回 NAME_EMPTY，超过 63 个字回 NAME_TOO_LONG。
+  rpc Rename(RenameRequest) returns (Ack);
+
   // FallbackPlan 问对方兜底远程桌面怎么连（R-010 矩阵）。只接受本人，否则 PERMISSION_DENIED。
   rpc FallbackPlan(FallbackPlanRequest) returns (FallbackPlanReply);
 
@@ -237,6 +241,12 @@ message EndSessionRequest {
 message RemoteRestartRequest {
   // 请求编号，重复送达只重启一次。
   string request_id = 1;
+}
+
+// Rename 的请求（R-027）。
+message RenameRequest {
+  // 新名字；前后空白由对方去掉后再判断。
+  string name = 1;
 }
 
 // FallbackPlan 的请求：问兜底远程桌面怎么连（R-010，只有本人能用）。

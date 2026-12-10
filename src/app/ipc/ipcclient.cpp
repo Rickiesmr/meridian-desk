@@ -55,6 +55,8 @@ namespace onedesk::app {
       {"RATE_LIMITED", QT_TRANSLATE_NOOP("codes", "请求太频繁，稍后再试")},
       {"GRANT_INVALID", QT_TRANSLATE_NOOP("codes", "放行已失效，请重新连接")},
       {"NOT_IN_SESSION", QT_TRANSLATE_NOOP("codes", "没有进行中的会话")},
+      {"NAME_EMPTY", QT_TRANSLATE_NOOP("codes", "名字不能为空")},
+      {"NAME_TOO_LONG", QT_TRANSLATE_NOOP("codes", "名字最多 63 个字")},
       {"NOT_SHARED", QT_TRANSLATE_NOOP("codes", "这台电脑没分享给这个人，不能对他打开“总是允许”")},
       {"UPDATE_DISABLED", QT_TRANSLATE_NOOP("codes", "这个版本是自己编的，不能自动更新：到发布页下载安装包")},
       {"UPDATE_SIGNATURE", QT_TRANSLATE_NOOP("codes", "更新包的签名不对，为安全起见没有安装")},

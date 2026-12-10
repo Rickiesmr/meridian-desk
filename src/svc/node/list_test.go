@@ -31,6 +31,10 @@ func (s *stubNet) Dial(context.Context, string, int) (stdnet.Conn, error) {
 	return nil, errors.New("不拨号")
 }
 func (s *stubNet) Login(context.Context) (string, error) { return "", nil }
+func (s *stubNet) SetName(_ context.Context, name string) error {
+	s.st.Self.Name = name
+	return nil
+}
 func (s *stubNet) Ping(context.Context, string) (onet.PingResult, error) {
 	return onet.PingResult{Direct: true, Latency: 8 * time.Millisecond}, nil
 }

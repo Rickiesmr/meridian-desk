@@ -71,6 +71,9 @@ type Tailnet interface {
 	Ping(ctx context.Context, addr string) (PingResult, error)
 	// Login 开始登录，返回要在浏览器里打开的地址。
 	Login(ctx context.Context) (string, error)
+	// SetName 改本机在组网里的机器名（R-027）：别的节点和 Tailscale 后台看到的名字跟着变（后台手动改过名的除外）。
+	// 调用方已检查过名字（node/rename.go）。
+	SetName(ctx context.Context, name string) error
 }
 
 // Notifier 帮实现者做 Changed：每次 Notify 关闭当前通道并换一个新的。

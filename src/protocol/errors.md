@@ -30,7 +30,9 @@ flowchart LR
 | `MISSING_PERMISSION` | 那台电脑缺少系统权限 | 否 | RequestControl | R-003 |
 | `WAITING_LOGIN` | 等待本机登录 | 登录后 | RequestControl | R-011 |
 | `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御） | R-017、D-14 |
-| `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay | R-006 第 6 条 |
+| `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay、Rename | R-006 第 6 条、R-027 |
+| `NAME_EMPTY` | 名字不能为空 | 否 | RenameDevice、Rename | R-027 |
+| `NAME_TOO_LONG` | 名字最多 63 个字 | 否 | RenameDevice、Rename | R-027（Tailscale 机器名的上限） |
 | `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作（打开允许被控 / 兜底、回答允许弹窗、打开总是允许、输 PIN、应用更新）的调用方不是当前控制台会话里的主界面 | 单向门 U-7 |
 | `IN_SESSION` | 正在被控制，结束后再改 | 稍后 | 本机 IPC 危险操作；本机被非本人控制时的 Connect、RemoteRestart、FallbackPlan | 单向门 U-7、U-10 |
 | `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl、RequestControl 的 Ended | R-012、单向门 U-4 |
@@ -84,6 +86,7 @@ flowchart LR
 | `upgrade_peer` | 那台电脑上的Meridian Desk需要升级：在那台电脑的设置里检查更新 | 版本过旧且要升级的是对方（D-14） |
 | `host_abnormal_help` | 那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看 | 推流服务异常（R-009） |
 | `remote_restarted` | 已重启 | 点“远程重启服务”成功（R-009） |
+| `renamed` | 已改名 | 检查器里改名成功（R-027） |
 | `fallback_opened` | 已打开远程桌面：登录时输入那台电脑的系统账号密码 | 点“用兜底远程桌面连接”，调起了系统远程桌面或屏幕共享（R-010） |
 | `fallback_need_windows_app` | 要先在这台 Mac 上装微软 Windows App，装好后再点一次：{} | 兜底：Mac 控制 Win 专业版，{} 是下载链接（R-010） |
 | `fallback_vnc_opened` | 已打开屏幕共享窗口：输入那台 Mac 的账号密码登录 | 兜底：Win 控制 Mac，打开了内置 VNC 查看器（D-12，K-08b） |

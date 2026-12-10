@@ -91,6 +91,8 @@ namespace onedesk::app {
     Q_INVOKABLE void recheck(const QString &id);
     /// 检查器上的“远程重启服务”（ipc.RemoteRestart，R-009）：只重启那台电脑的推流进程；结果用 actionFinished 报
     Q_INVOKABLE void remoteRestart(const QString &id);
+    /// 检查器上改名（ipc.RenameDevice，R-027）：改的是组网里的机器名，新名字随设备列表推回来；结果用 actionFinished 报
+    Q_INVOKABLE void rename(const QString &id, const QString &name);
     /// 检查器上的“用兜底远程桌面连接”（ipc.FallbackPlan，R-010）：按矩阵调起系统远程桌面、屏幕共享，或说明为什么不能连
     Q_INVOKABLE void fallbackConnect(const QString &id);
     /// 在自动重订前立即再试，仍只保持一个设备订阅。

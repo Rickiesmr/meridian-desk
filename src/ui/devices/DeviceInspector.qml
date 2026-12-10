@@ -1,5 +1,5 @@
 // 设备检查器（design.md 3b DeviceInspector；原型 .insp；R-004、R-008、R-009、R-010、R-011、R-017）：点开列表里的一台电脑，
-// 右栏从上到下是渲染图（DeviceHero）、名字、“系统，版本”、状态胶囊、连接路径、连接数据和延迟曲线（LinkStats，连得上时）、
+// 右栏从上到下是渲染图（DeviceHero）、名字（DeviceName，可改名 R-027）、“系统，版本”、状态胶囊、连接路径、连接数据和延迟曲线（LinkStats，连得上时）、
 // 状态说明和提示块（DeviceNotes），底部是按钮（InspectorActions）。换设备时内容淡入上浮、数字和曲线重来。
 // 数据都来自 DevicesModel.device()，这里不拼状态文字。
 import QtQuick
@@ -29,6 +29,8 @@ Rectangle {
     signal restartRequested()
     /// 点了“兜底远程桌面”（K-08）
     signal fallbackRequested()
+    /// 改了名字（DeviceName，R-027）
+    signal renameRequested(string name)
     /// 本机点了“打开本机设置”
     signal settingsRequested()
 
@@ -49,6 +51,7 @@ Rectangle {
 
     onDeviceChanged: if (has && device.id !== shownId) {
         shownId = device.id
+        nameRow.editing = false
         actions.whyShown = false
         swap.restart()
         stats.replay()
@@ -95,17 +98,13 @@ Rectangle {
                 tiltX: pointer.hovered ? pointer.point.position.x / root.width - 0.5 : 0
                 tiltY: pointer.hovered ? pointer.point.position.y / root.height - 0.5 : 0
             }
-            Text {
+            DeviceName {
+                id: nameRow
                 width: parent.width
-                topPadding: Theme.space1 + 2
-                horizontalAlignment: Text.AlignHCenter
-                text: root.has ? root.device.name : ""
-                color: Theme.text1
-                elide: Text.ElideRight
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontTitle2
-                font.weight: Theme.weightSemibold
-                Accessible.role: Accessible.Heading
+                name: root.has ? root.device.name : ""
+                canRename: root.has && root.device.group === "mine" && (root.device.isSelf || root.device.online)
+                busy: root.acting !== ""
+                onRenameRequested: name => root.renameRequested(name)
             }
             Text {
                 width: parent.width

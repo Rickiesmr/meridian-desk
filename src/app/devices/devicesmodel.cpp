@@ -313,6 +313,25 @@ namespace onedesk::app {
     });
   }
 
+  void DevicesModel::rename(const QString &id, const QString &name) {
+    if (!begin(id, "rename")) {
+      return;
+    }
+    pb::RenameDeviceRequest req;
+    req.setId_proto(id);
+    req.setName(name);
+    whenDone(ipc().RenameDevice(req), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = reply->read<pb::Result>();
+      if (!status.isOk() || !r) {
+        finish(false, codeText("UNAVAILABLE"));
+      } else if (!r->code().isEmpty()) {
+        finish(false, codeText(r->code(), r->detail()));
+      } else {
+        finish(true, tr("已改名"));
+      }
+    });
+  }
+
   void DevicesModel::recheck(const QString &id) {
     if (!begin(id, "recheck")) {
       return;
