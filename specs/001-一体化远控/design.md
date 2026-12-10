@@ -136,7 +136,10 @@ flowchart TD
 | `NoticeStack` | `host/`（后台模式） | 无；方法 `add(kind, title, text, link)` | 卡片列表（最多 3 张，12 秒后各自消失） | `AgentModel.noticeArrived` | 无；独立的顶层窗口，屏幕右上角，不抢焦点、不进推流画面（K-10） |
 | `NoticeCard` | `host/`（后台模式） | `title`、`text`、`linkText`（为空不显示按钮） | 无 | `NoticeStack` | `linkActivated()`（打开网址）、`dismissed()`（点 ×）；样子照原型 `.ntf` |
 | `VncWindow` | `vnc/`（只在 Win 版） | `deviceName`、`address`（组网地址，开发时可带端口） | 账号、密码输入（不保存，连上即清空） | `VncSession` | 无（关窗即断开）；`DevicesModel.vncRequested` 时由 `DevicesPage` 建，K-08b |
-| `WizardSteps` | `wizard/` | `step: int`、`account: WizardModel`、`host: HostModel`；第 2 步的允许被控卡片由页面放进默认属性（业务组件不跨模块引用，K-03 实现时定） | 无 | `WizardModel`、`HostModel` | `next()`、`back()`、`skipAllowControl()`（登录、再打开浏览器直接调 `WizardModel`） |
+| `WizardSteps` | `wizard/` | `step: int`、`account: WizardModel`、`host: HostModel`；第 2 步的允许被控卡片由页面放进默认属性（业务组件不跨模块引用，K-03 实现时定） | 无 | `WizardModel`、`HostModel` | 无（2026-12-10 起只管标题、说明和每步操作；登录、再打开浏览器直接调 `WizardModel`） |
+| `WizardActions` | `wizard/` | `step`、`account`、`host`（“继续”能不能点看它们） | 无 | `WizardModel`、`HostModel` | `next()`、`back()`、`skipAllowControl()`。2026-12-10 从 `WizardSteps` 拆出：有上一步时上一步靠左、继续靠右，欢迎和完成时主按钮加宽居中 |
+| `WizardHero` | `wizard/` | `step`、`flowing`（连线上有数据点在走）、`linked`（连通变绿） | 动画相位 | 无 | 无。每步上方的主图：欢迎光环、三台电脑连成网、完成对勾；`reducedMotion` 时静态 |
+| `WizardRail` | `wizard/` | `step`、`names` | 无 | 无 | 无。向导左栏：选中底色滑到当前步、做完的步之间竖线变绿 |
 
 ### 视图模型（`src/app/<模块>/`，C++，只经 `src/app/ipc/` 调组网服务）
 
