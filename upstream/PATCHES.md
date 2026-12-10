@@ -19,9 +19,9 @@ libvncserver（2026-12-09 加，K-08b 内置 VNC 查看器只用其中的 libvnc
 
 | 名字 | 我们的仓库 | 子模块现在指向 |
 |---|---|---|
-| sunshine | https://github.com/Rickiesmr/onedesk-sunshine | 我们的仓库，`onedesk` 分支 |
-| moonlight-qt | https://github.com/Rickiesmr/onedesk-moonlight-qt | 我们的仓库，`onedesk` 分支 |
-| tailscale | https://github.com/Rickiesmr/onedesk-tailscale | 还指官方仓库：没有补丁；CI 要拉它，换成私有仓库前得先给 CI 配一个能读私有仓库的令牌（用户来建） |
+| sunshine | https://github.com/Rickiesmr/meridian-desk-sunshine | 我们的仓库，`onedesk` 分支 |
+| moonlight-qt | https://github.com/Rickiesmr/meridian-desk-moonlight-qt | 我们的仓库，`onedesk` 分支 |
+| tailscale | https://github.com/Rickiesmr/meridian-desk-tailscale | 还指官方仓库：没有补丁；CI 要拉它，换成私有仓库前得先给 CI 配一个能读私有仓库的令牌（用户来建） |
 
 子模块指针已指向我们仓库里打了补丁的提交。补丁同时用 `git format-patch` 导出到 `upstream/patches/<名字>/`，主仓库里留一份可读的副本。
 换电脑：`git submodule update --init upstream/<名字>`（要有私有仓库的读权限）。

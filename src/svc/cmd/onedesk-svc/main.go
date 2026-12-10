@@ -29,7 +29,7 @@ import (
 var (
 	version     = "0.0.0-dev"
 	commit      = "unknown"
-	sourceURL   = "https://github.com/Rickiesmr/onedesk"
+	sourceURL   = "https://github.com/Rickiesmr/meridian-desk"
 	updateURL   = "https://api.github.com/repos/Rickiesmr/meridian-desk-releases/releases/latest"
 	releaseKey  = ""
 	updateToken = ""

@@ -396,6 +396,8 @@ flowchart TD
 
 ## 待复核
 
+- **【用户定，2026-12-11】继续用 Tailscale 的服务，不自建控制服务器（Headscale）**：Tailscale 官方没有跳过它登录页的办法，嵌进我们窗口登录会被 Google 拦（RFC 8252），完全自有品牌的登录和“不经 Tailscale 分享页”的分享只能自建 Headscale；用户选不自建。登录仍在系统浏览器里完成，软件里做好自己的等待和说明；分享管理在这个前提下简化。
+- **【用户定，2026-12-11】源码仓库和组件仓库改名，和软件名一致**：`Rickiesmr/meridian-desk`（用户在网页改）、`meridian-desk-sunshine`、`meridian-desk-moonlight-qt`、`meridian-desk-tailscale`；“关于”里的源码地址、git 远程、子模块地址一起改。GitHub 保留旧地址跳转。程序内部的名字（`onedesk-svc`、`onedesk.exe`、Go 模块 `onedesk/svc`、QML 模块 `onedesk.*`）不改：改了要动安装包升级识别和服务名，风险大、用户看不到。
 - **【界面，2026-12-11 自动化模式按推荐先做】串流工具条：点别处收回、平时收起、不断开回本机**（用户 2026-12-11 三条反馈）：画质 / 显示器面板打开时工具条小窗拿激活，激活到别的窗口（串流画面、主窗口、别的程序）就收回；工具条不挂在主窗口下（`transientParent: null`），否则主窗口激活也算它激活。平时收到屏幕顶上只露把手，鼠标移上去滑下来、移开约 0.5 秒收回，开流后先露 3 秒；有面板、重连、提示时不收。新增“窗口 / 全屏”“最小化”：moonlight 补丁 0008 用 SDL 用户事件 106 在串流线程切换；从任务栏点回来只还原不切换。放弃“在 SDL 窗口里画工具条”（那里没有 Qt 控件和读屏）。
 - **【界面，2026-12-11 自动化模式按推荐先做】侧栏改版和一键收起**（用户：“不是很好看，要点动态效果，有层次感”“支持一键缩放和张开，默认张开”）：各项换成彩色图标块（蓝 / 绿 / 灰，同本机设置页），选中项是带阴影的浮起白卡加左侧蓝色指示条，换页时弹性滑过去；悬停放大、按下回弹，打开窗口时依次滑入一次；品牌加“远程控制”小字。收起按钮先放在品牌图标旁，用户嫌挤，改放侧栏最底下（张开时“‹ 收起侧栏”，收起时一颗圆钮）；状态用 QtCore `Settings` 记在本机（`shell/sidebarCollapsed`，默认张开），窗口窄于 980 时照旧自动只剩图标、按钮藏起来。开发目录补拷 QtCore 的 QML 模块（`tools/build/moonlight.cmd`），安装包由 windeployqt 按 import 带上。
 - **【品牌，2026-12-11 自动化模式按推荐先做】图标换亮**（用户：“图标换下，不要那么暗，高级点”）：保留原来的子午线圆环 + 光点，底色从深海军蓝换成天蓝 → 品牌蓝 → 靛蓝的斜向渐变，上半一层很淡的光泽和发丝细的亮边，光点带柔光。`src/ui/meridian.svg` 和 `packaging/win/meridian.ico`（16～256 七个尺寸逐个按原尺寸渲染）一起换，002 原型里的图标色同步。对比见 `evidence/ui17-logo-old-new.png`。
@@ -420,7 +422,7 @@ flowchart TD
 - **【安全，2026-12-10 自动化模式按推荐先做】危险操作和跳板限制落法**（K-06 第 4、5 条，单向门 U-7、U-10）：有人控制（包括本人）时所有危险设置回 `IN_SESSION`；被非本人（不含已配对 iPhone）控制时本机列表只剩自己、连接 / 远程重启 / 兜底回 `IN_SESSION`。
 - **【界面，2026-12-10 自动化模式按推荐先做】分享管理页和连接记录**（K-06 第 6、9 条）：只列已接受分享的人（“邀请已发出”要 API 密钥，不做）；连接记录不记没连上的（原型表里的“无人响应，未连上”一行不做）；收回分享点按钮后展开说明，再打开 Tailscale 后台。
 - **【接口，2026-12-10 自动化模式按推荐先做】“关于”和更新的接口**（K-12）：新增 `ipc.GetAbout`、`About`、`Component`；新错误码 `UPDATE_DISABLED`、`UPDATE_SIGNATURE`、`UPDATE_DOWNGRADE`、`UPDATE_HASH`、`UPDATE_FETCH`；“有新版本”通知用已有的 `HostEvent.notice`（`kind = update`，标题照原型“一体远控 0.2.0 可以更新”）。
-- **【安装包，2026-12-10 自动化模式按推荐先做】Win 安装包的做法**（K-12 第 5 条）：WiX 4.0.4 的 MSI、固定升级码（发布后不能改）、服务由 MSI 注册、VC 运行库放程序旁边；可执行文件改名成 `onedesk.exe`、`onedesk-host.exe`、`onedesk-svc.exe`。发布前要你做：生成发布证书；把仓库 `Rickiesmr/onedesk` 设成公开（“关于”里的源码地址、更新的发布页都指向它）。
+- **【安装包，2026-12-10 自动化模式按推荐先做】Win 安装包的做法**（K-12 第 5 条）：WiX 4.0.4 的 MSI、固定升级码（发布后不能改）、服务由 MSI 注册、VC 运行库放程序旁边；可执行文件改名成 `onedesk.exe`、`onedesk-host.exe`、`onedesk-svc.exe`。发布前要你做：生成发布证书；把仓库 `Rickiesmr/meridian-desk` 设成公开（“关于”里的源码地址、更新的发布页都指向它）。
 
 - **【接口，2026-12-10 自动化模式按推荐先做】掉线和过期提醒**（K-10，design.md「K-10 设计补充」）：`net.State` 加 `KeyExpiry`（假组网状态加 `key_expiry`，验收驱动 `Fleet.set_key_expiry`）；`ipc.Account.key_expiry` 开始填；通知用协议里已有的 `HostEvent.notice`。通知改成后台模式自己画的卡片（原写系统通知 API），只提醒这次运行里看着掉线的我的电脑，通知不重放。
 - **【接口，2026-12-09 自动化模式按推荐先做】iPhone 配对的接口**（K-11，design.md「K-11 设计补充」）：`ipc.Settings.pin_asks`（设置页读等输 PIN 的配对，只读）；新错误码 `PAIRING_NOT_FOUND`；`ipc.SubmitPairingPin` 最长等 15 秒（原设计 10 秒，Sunshine 判 PIN 错要等 10 秒）；`trust.json` 写 `paired_phones{id, name, sha256, person_id, paired_at}`（保留 `always_allow` 等其他键）；Sunshine 补丁 `0003-host-pin-hook`（非本机主人的配对请求直接取消）。iPhone 开流复用“本人自己的电脑发起请求”的准入路径，状态机只加连接方式标记 `HowPhone`（模型检查重跑通过）。
