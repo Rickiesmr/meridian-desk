@@ -25,10 +25,12 @@ type ipcServer struct {
 
 func (s *ipcServer) account() *ipcpb.Account {
 	st := s.n.o.Net.State()
+	official := s.n.official.Load()
 	if !st.LoggedIn {
-		return &ipcpb.Account{}
+		return &ipcpb.Account{OfficialClientRunning: official}
 	}
-	a := &ipcpb.Account{LoggedIn: true, DisplayName: st.Self.UserName, LoginName: st.LoginName, Address: st.Self.Addr}
+	a := &ipcpb.Account{LoggedIn: true, DisplayName: st.Self.UserName, LoginName: st.LoginName, Address: st.Self.Addr,
+		OfficialClientRunning: official}
 	if !st.KeyExpiry.IsZero() {
 		a.KeyExpiry = st.KeyExpiry.UTC().Format(time.RFC3339)
 	}
@@ -274,6 +276,7 @@ func (n *Node) forward(rid string, call func(peerpb.PeerClient) (*peerpb.Ack, er
 func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[ipcpb.HostEvent]) error {
 	n := s.n
 	if !n.consoleAgent(stream.Context()) {
+		n.o.Log.Warn("拒绝订阅被控事件：调用方不是当前控制台会话里登记的主界面", "caller", callerInfo(stream.Context()))
 		return status.Error(codes.PermissionDenied, "只接受当前控制台会话里的一体远控后台模式")
 	}
 	n.mu.Lock()
@@ -305,6 +308,7 @@ func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[
 // ReportBannerShown 后台模式回报提示条已显示（带回 request_id 和 show_seq，状态机只认它正在等的那一次）。
 func (s *ipcServer) ReportBannerShown(ctx context.Context, r *ipcpb.BannerShownReport) (*ipcpb.Result, error) {
 	if !s.n.consoleAgent(ctx) {
+		s.n.o.Log.Warn("忽略提示条回报：调用方不是当前控制台会话里登记的主界面", "caller", callerInfo(ctx))
 		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil // 不合格的回报忽略（ipc.proto）
 	}
 	s.n.handle(admission.BannerShown{ID: admission.RequestID(r.RequestId), Seq: r.ShowSeq, Now: s.n.o.Clock.Now()})

@@ -73,6 +73,12 @@ func (c *pipeCaller) ConsoleAgent() bool {
 	return agent != "" && c.path != "" && strings.EqualFold(filepath.Clean(c.path), filepath.Clean(agent))
 }
 
+// String 写进日志：进程号、会话号（和当前控制台会话比）、映像路径（和登记的主界面路径比）。
+func (c *pipeCaller) String() string {
+	return fmt.Sprintf("pid=%d session=%d console=%d path=%q agent=%q", c.pid, c.session,
+		windows.WTSGetActiveConsoleSessionId(), c.path, registeredAgent())
+}
+
 // imagePath 是进程的映像完整路径；取不到时为空。
 func imagePath(pid uint32) string {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)

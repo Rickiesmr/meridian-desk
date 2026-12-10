@@ -60,8 +60,11 @@ func (n *Node) apply(e admission.Effect) {
 			GrantToken: string(e.Grant), StreamEndpoint: hostPort(self.Addr, StreamPort),
 			StreamServerCertPem: n.o.Identity.CertPEM}}}, false) // 控制端没配对过，靠它钉证书（实验 E5）
 	case admission.Refused:
+		// 被控端日志里要看得出为什么没连上（2026-12-11：用户只看到控制端报 BANNER_FAILED，被控端没有任何记录）
+		n.o.Log.Info("请求没放行", "request", string(e.To), "code", e.Code, "agents", n.agents)
 		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: e.Code, Detail: e.Detail}}}, true)
 	case admission.Ended:
+		n.o.Log.Info("会话结束", "request", string(e.To), "code", e.Code, "agents", n.agents)
 		n.ended.add(e.To, e.Code)
 		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Ended{Ended: &peerpb.Ended{Code: e.Code}}}, true)
 	case admission.AskQueue:
@@ -79,6 +82,8 @@ func (n *Node) apply(e admission.Effect) {
 			b.Since = n.banner.Since // 同一会话的更新（重连、补出），会话开始时间不变
 		}
 		n.banner = b
+		// agents 为 0 时没有后台模式收得到，2 秒后必然 BANNER_FAILED：日志里一眼能分出“没后台模式”和“画得太慢”
+		n.o.Log.Info("发提示条", "request", b.RequestId, "seq", b.ShowSeq, "agents", n.agents)
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_ShowBanner{ShowBanner: b}})
 	case admission.HideBanner:
 		n.closeHistoryLocked(e.ID)

@@ -33,3 +33,16 @@ func (n *Node) consoleAgent(ctx context.Context) bool {
 	c, ok := p.AuthInfo.(LocalCaller)
 	return ok && c.ConsoleAgent()
 }
+
+// callerInfo 是写日志用的调用方描述（进程、会话、映像路径），身份不合格时帮着看是哪一项对不上。
+// 对端身份实现了 fmt.Stringer 就用它，否则只写类型。
+func callerInfo(ctx context.Context) string {
+	p, ok := peer.FromContext(ctx)
+	if !ok || p.AuthInfo == nil {
+		return "没有身份"
+	}
+	if s, ok := p.AuthInfo.(interface{ String() string }); ok {
+		return s.String()
+	}
+	return p.AuthInfo.AuthType()
+}

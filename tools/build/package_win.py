@@ -245,7 +245,9 @@ def wxs(version: str) -> str:
         <Component Id="agentRun" Bitness="always64" Condition="AUTOSTART = &quot;1&quot;">
           <RegistryValue Root="HKLM" Key="SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run" Name="{AGENT_VALUE}" Type="string"
                          Value="&quot;[INSTALLFOLDER]{COMPONENTS["主界面"]}&quot; --agent" KeyPath="yes" />
-          <ServiceControl Id="StartAutoService" Name="{SERVICE}" Start="install" Wait="yes" />
+          <!-- 不等服务起来（Wait=no）：等的话服务一启动就退出时，Windows Installer 会反复重试几分钟，安装卡在 80%
+               （2026-12-11 在装着官方 Tailscale 的电脑上遇到）。装完由主界面的“本机服务异常”提示接手。 -->
+          <ServiceControl Id="StartAutoService" Name="{SERVICE}" Start="install" Wait="no" />
         </Component>
         <Component Id="installSettings" Bitness="always64">
           <!-- 安装文件夹不继承上级权限（R-020/R-022）：第二块硬盘根目录给已验证用户的“修改”是可继承的，继承下来
