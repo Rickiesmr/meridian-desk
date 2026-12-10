@@ -1,0 +1,93 @@
+K-10 改坏检查（每次只改坏一处，跑 test_reminders_extra、test_network.Reminders 和 go test ./node 的 notice_test.go，跑完还原）
+
+## 不看是不是我的电脑（分享给我的、别人的也提醒）
+src/svc/node/notice.go: `if p.ID == st.Self.ID || p.Shared || p.UserID != st.Self.UserID {` → `if p.ID == st.Self.ID {`
+FAIL: test_shared_to_me_computer_offline_no_notice (test_reminders_extra.OfflineRules.test_shared_to_me_computer_offline_no_notice)
+FAIL: test_T_R013_2_offline_over_10_minutes_notifies_owner_only (test_network.Reminders.test_T_R013_2_offline_over_10_minutes_notifies_owner_only)
+Ran 9 tests in 12.112s
+FAILED (failures=2)
+go test ./node（notice_test.go）：通过
+
+## 一离线就提醒，不等 10 分钟
+src/svc/node/notice.go: `if now.Sub(since) >= timing.OfflineNotice {` → `if true {`
+FAIL: test_back_within_10_minutes_no_notice (test_reminders_extra.OfflineRules.test_back_within_10_minutes_no_notice)
+FAIL: test_T_R013_2_offline_over_10_minutes_notifies_owner_only (test_network.Reminders.test_T_R013_2_offline_over_10_minutes_notifies_owner_only)
+Ran 9 tests in 12.027s
+FAILED (failures=2)
+go test ./node（notice_test.go）：失败
+--- FAIL: TestOfflineNoticeFiresFromTimerWithoutStateChange (0.01s)
+    notice_test.go:52: 没满 10 分钟不该提醒：[kind:"offline" title:"办公室电脑 离线了" text:"已离线超过 10 分钟。可能关机、断网或睡眠；它重新上线后会自动出现在列表里。" target:"n-mac"]
+FAIL
+FAIL	onedesk/svc/node	1.535s
+FAIL
+
+## 同一次离线反复提醒
+src/svc/node/notice.go: `a.offSent[p.ID] = true` → `_ = a.offSent`
+FAIL: test_notified_once_per_offline (test_reminders_extra.OfflineRules.test_notified_once_per_offline)
+FAIL: test_offline_computer_itself_gets_nothing (test_reminders_extra.OfflineRules.test_offline_computer_itself_gets_nothing)
+Ran 9 tests in 11.338s
+FAILED (failures=2)
+go test ./node（notice_test.go）：通过
+
+## 回来后不清“已提醒”，再掉线不提醒
+src/svc/node/notice.go: `delete(a.offSent, p.ID)
+			case a.seenOnline` → `
+			case a.seenOnline`
+FAIL: test_notified_once_per_offline (test_reminders_extra.OfflineRules.test_notified_once_per_offline)
+Ran 9 tests in 11.316s
+FAILED (failures=1)
+go test ./node（notice_test.go）：通过
+
+## 不等进入 14 天就提醒过期
+src/svc/node/notice.go: `if from := exp.Add(-timing.KeyExpiryNotice); !now.Before(from) {` → `if from := exp.Add(-timing.KeyExpiryNotice); true || !now.Before(from) {`
+FAIL: test_crossing_14_days_over_time (test_reminders_extra.ExpiryRules.test_crossing_14_days_over_time)
+FAIL: test_T_R013_1_key_expiry_within_14_days (test_network.Reminders.test_T_R013_1_key_expiry_within_14_days)
+Ran 9 tests in 11.556s
+FAILED (failures=2)
+go test ./node（notice_test.go）：失败
+--- FAIL: TestExpiryNoticeFiresFromTimerWithoutStateChange (0.00s)
+    notice_test.go:77: 还剩 14 天多不该提醒：[kind:"key_expiry"  title:"本机的组网登录 20 天后过期"  text:"到期后这台电脑会掉出组网、别人连不上。去 Tailscale 后台给这台电脑关闭过期，就不用再管了。"  target:"https://login.tailscale.com/admin/machines"]
+FAIL
+FAIL	onedesk/svc/node	1.496s
+FAIL
+
+## 不登记“到 14 天时再查”的计时器
+src/svc/node/notice.go: `n.o.Clock.At(from, n.alertTimer)` → `_ = from`
+Ran 9 tests in 11.842s
+OK
+go test ./node（notice_test.go）：失败
+--- FAIL: TestExpiryNoticeFiresFromTimerWithoutStateChange (0.00s)
+    notice_test.go:82: 进入 14 天时该由计时器提醒一次：[]
+FAIL
+FAIL	onedesk/svc/node	1.517s
+FAIL
+
+## 不登记“满 10 分钟再查”的计时器
+src/svc/node/notice.go: `n.o.Clock.At(since.Add(timing.OfflineNotice), n.alertTimer)` → `_ = since`
+Ran 9 tests in 12.201s
+OK
+go test ./node（notice_test.go）：失败
+--- FAIL: TestOfflineNoticeFiresFromTimerWithoutStateChange (0.00s)
+    notice_test.go:57: 满 10 分钟该由计时器提醒一次：[]
+FAIL
+FAIL	onedesk/svc/node	1.556s
+FAIL
+
+## 开机时早就离线的也提醒
+src/svc/node/notice.go: `case a.seenOnline[p.ID] && !a.offSent[p.ID]:` → `case !a.offSent[p.ID]:`
+Ran 9 tests in 11.778s
+OK
+go test ./node（notice_test.go）：失败
+--- FAIL: TestOfflineAtStartupNotNotified (0.00s)
+    notice_test.go:67: 开机时早就离线的电脑不提醒：[kind:"offline" title:"办公室电脑 离线了" text:"已离线超过 10 分钟。可能关机、断网或睡眠；它重新上线后会自动出现在列表里。" target:"n-mac"]
+FAIL
+FAIL	onedesk/svc/node	1.518s
+FAIL
+
+## 同一个过期时间反复提醒
+src/svc/node/notice.go: `a.expirySent = exp` → `_ = a.expirySent`
+FAIL: test_crossing_14_days_over_time (test_reminders_extra.ExpiryRules.test_crossing_14_days_over_time)
+FAIL: test_new_expiry_notifies_again (test_reminders_extra.ExpiryRules.test_new_expiry_notifies_again)
+Ran 9 tests in 14.434s
+FAILED (failures=2)
+go test ./node（notice_test.go）：通过

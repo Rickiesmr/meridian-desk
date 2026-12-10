@@ -1,5 +1,5 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-09 ｜ 更新者：Claude
+> 最后更新：2026-12-10 ｜ 更新者：Claude
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
@@ -72,8 +72,9 @@
 - K-05 提示条细则（2026-12-09，单机完成）：准入状态机加控制台例外（`ConsoleChanged`：锁屏 / 登录界面不等提示条放行；回到普通桌面重发提示条，`Banner.show_seq` 加一，解锁限 1 秒、刚登录限 3 秒等 `BannerShownReport{request_id, show_seq}`，没等到 `BANNER_FAILED`；补出计时 `TimerRestore` 和宽限计时分开）。`guard` 判控制台（Win WTS 每 250 毫秒；Mac `/dev/console` + `ioreg`）；Win 刚登录时组网服务用会话令牌把后台模式拉起来。本机调用方校验：`WatchHost`、`ReportBannerShown`、`AnswerRequest` 只认控制台会话里登记路径的主界面（签名校验留 K-12）。后台模式：每次 `show_banner` 画好后回报、单实例、提示条拒绝关窗、排除出屏幕采集（`src/app/host/captureguard*`）。模型加锁屏 / 注销两种故障和修复 F5，`run_all.py` 13 项全部符合预期（约 10 分钟、二十几 GB 内存）。自动验收 13 条绿（新增 T-R011-1、T-R012-2、T-C4-1～3），44 待做、0 失败；`machine.go` 故意改坏 T-C4 会变红。冒烟：`python -X utf8 tools/dev/banner_restore_smoke.py`（真后台模式补出 / 没补出）。还差真机：T-R012-1、T-R012-3（Mac 关不掉、不进画面）、T-R012-4（Win 锁屏 / UAC / 刚登录 3 秒，要装成系统服务）。
 - K-13 主界面对齐原型（2026-12-09，单机完成）：moonlight 补丁 `main-window` 普通启动载入自己的 `src/ui/MainWindow.qml`（标题“一体远控”、系统标题栏、Win11 Mica：`onedeskui.cpp` 的 `prepareMainWindow` / `decorateMainWindow`，`ONEDESK_NO_MATERIAL` 关掉）；`Shell.qml` = 侧栏（`shell/`：导航滑块、本机设置缺权限红角标、本机卡片）+ 设备页 / 本机设置；`DeviceList` 两层 ListView（底层画分组卡片和滑动选中，上层画行）；检查器 `DeviceHero`（渲染图在 `devices/art.js`）、`ConnectionPath`、`LinkStats`（延迟曲线）、`DeviceNotes`、`InspectorActions`（“···”菜单）；图标 `base/icons.js` + `OdIcon`，下拉 `OdSelect`；串流工具条和画质弹层改深色玻璃。组网服务加电脑形态 `form_factor`（`guard/hardware*.go`）和每 5 秒延迟采样 `Link.latency_samples`（`node/latency.go`）。并排截图 `evidence/k13-*-vs-prototype.png`。还差：Mac 的窗口材质和统一标题栏、深色模式截图。
 - K-09 断网重连（2026-12-09，单机完成）：控制端组网服务判“正在重连”（`node/reconnect.go` 的 `follower`：到对方的 RequestControl 流断了或串流窗口回报 `ipc.ReportStream{playing:false}`），每 2 秒 / 组网一变就用同一请求编号 `ControlRequest.resume` 重拨，被控端会话还在就回 `Resumed`、否则回 `Ended`（`endedLog` 记最近 16 次结束原因）；60 秒（`timing.ReconnectGrace`，假时钟）放弃发 `RECONNECT_TIMEOUT`。设备间 gRPC 心跳 10 秒 / 5 秒超时。主界面 `SessionModel` 认 moonlight 意外断流（出过画面后的 `displayLaunchError`）、不带放行码重开流；`session/ReconnectOverlay.qml` 盖住主窗口（原型 netDrop）；工具条橙色“正在重连”。顺带修了 K-04 的 `takeSession()` 清空指针（关窗口、调画质的处理从不触发）。`fake_pair.py` 加 `drop` / `restore` / `advance`。T-R018-1～3 绿、补充 5 条，全套 66 条通过 50、待做 16、失败 0，改坏 4 处都变红。还差真机：真 moonlight 断流重开、换 Wi-Fi、心跳在 WireGuard 上。
-- K-11 iPhone PIN 配对（2026-12-09，单机完成）：Sunshine 补丁 0003 在配对请求进来时问 `hostctl.PinRequested`，组网服务 WhoIs 不是本机主人就拒绝（Sunshine `cancel_pairing`）；是本人就记一条等输 PIN 的配对（`ipc.Settings.pin_asks`，5 分钟过期），本机设置「iPhone 配对」（`host/PairingPinBox.qml`）输 PIN → `ipc.SubmitPairingPin` → `HostCommand.submit_pin` → Sunshine `nvhttp::pin` → `PairingFinished`，成功写 `trust.json` 的 `paired_phones`（`svc/pairing/phones.go`）。iPhone 开流没有放行码：`node/pairing.go` 的 `phoneAuthorize` 核对指纹 + WhoIs 用户编号，开流时替它走“本人自己的电脑发起请求”的准入路径（等提示条，2 秒），状态机只加 `HowPhone`。取消配对 `ipc.Unpair`。`fake_pair.py` 加 `iphone add / connect [bob]`。T-R019-1～2 绿、补充 `test_pairing_extra.py` 7 条，全套 73 条通过 59、待做 14、失败 0，改坏 4 处都变红，模型检查重跑通过，Sunshine 冒烟 6 步通过。还差：真 iPhone（T-R019-3）、后台模式的配对提醒（随 K-10）。
-- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 还要真机验的」（K-11 要真 iPhone）。不在时接着做 K-06（要第二个账号做 E8）、K-10、K-12。K-04、K-09、K-11 的设计补充按自动化模式先做，记在 spec.md「待复核」。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
+- K-11 iPhone PIN 配对（2026-12-09，单机完成）：Sunshine 补丁 0003 在配对请求进来时问 `hostctl.PinRequested`，组网服务 WhoIs 不是本机主人就拒绝（Sunshine `cancel_pairing`）；是本人就记一条等输 PIN 的配对（`ipc.Settings.pin_asks`，5 分钟过期），本机设置「iPhone 配对」（`host/PairingPinBox.qml`）输 PIN → `ipc.SubmitPairingPin` → `HostCommand.submit_pin` → Sunshine `nvhttp::pin` → `PairingFinished`，成功写 `trust.json` 的 `paired_phones`（`svc/pairing/phones.go`）。iPhone 开流没有放行码：`node/pairing.go` 的 `phoneAuthorize` 核对指纹 + WhoIs 用户编号，开流时替它走“本人自己的电脑发起请求”的准入路径（等提示条，2 秒），状态机只加 `HowPhone`。取消配对 `ipc.Unpair`。`fake_pair.py` 加 `iphone add / connect [bob]`。T-R019-1～2 绿、补充 `test_pairing_extra.py` 7 条，全套 73 条通过 59、待做 14、失败 0，改坏 4 处都变红，模型检查重跑通过，Sunshine 冒烟 6 步通过。还差：真 iPhone（T-R019-3）。
+- K-10 掉线和过期提醒（2026-12-10，单机完成）：`node/notice.go` 每遍发现（`Discover`）用这一遍的组网状态判：我的电脑（同用户、非分享、在对端缓存里）这次运行里见过在线、之后离线满 10 分钟（`timing.OfflineNotice`，`Clock.At` 计时器）提醒一次；本机 `net.State.KeyExpiry`（tsnode 读 `Self.KeyExpiry`，假组网 `key_expiry`）剩 ≤ 14 天提醒一次、链接 Tailscale 后台；经 `HostEvent.notice` 推给后台模式，不重放。后台模式 `AgentModel.noticeArrived` → `host/NoticeStack.qml`（右上角独立顶层窗口、排除采集、12 秒消失、最多 3 张）→ `NoticeCard.qml`；`pin_requested` 也弹“「iPhone」在请求配对”。新令牌 `color.link`、`radius.notice`、`size.notice*`、`motion.noticeLife`、`color.logoTop/Bottom`。`fake_pair.py` 加 `expire 电脑名 天数`。T-R013-1～2 绿、补充 `test_reminders_extra.py` 7 条、Go `node/notice_test.go` 4 条，全套验收 80 条通过 68、待做 12、失败 0，改坏 9 处都变红。
+- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 还要真机验的」（K-11 要真 iPhone）。不在时接着做 K-12（安装包、关于、自动更新），K-06 要第二个账号做 E8。K-04、K-09、K-10、K-11 的设计补充按自动化模式先做，记在 spec.md「待复核」。E8 等第二个账号（K-06 前），E3、E9 用 Mac。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；样式页补 OdTable。
 
 ## 6. 关键决策与约定
@@ -102,6 +103,7 @@
 - 不要在开发机上跑 `onedesk-svc install / uninstall`：会注册真的系统服务（权限分类器也会拦），开机自启留到真机和安装包验。
 - 主界面 exe 旁边要有 `Qt6Grpc.dll`、`Qt6Protobuf.dll`（本机接口客户端用；`moonlight.cmd` 编完会复制，缺了双击会弹“找不到 Qt6Grpc.dll”）；编主界面要 protoc 在 PATH 里。
 - Python 的 `write_text` 在 Windows 上写出 CRLF，改仓库文件用 `write_bytes` 或 `newline="\n"`；改含 Windows 路径的文件也别用 heredoc 里的 Python（反斜杠会被吃掉）。
+- 后台模式的提示条和通知是透明顶层窗口，PrintWindow 截出来全黑：截卡片用 `qml.exe` 在不透明底上单独画组件、`grabToImage` 存图（K-10 证据的做法），实际是否弹出用 `tools/dev/uia.ps1 names -ProcId 后台模式进程` 读窗口文字。
 - 截界面只用 PrintWindow 抓自己的窗口（scratchpad 的 grab.ps1 同款），**不要用屏幕截图**（CopyFromScreen）：会把用户桌面上置顶的私人窗口一起截进来（2026-12-09 截到过，已删）。PrintWindow 截不到 Mica，Mica 用 `DwmGetWindowAttribute(38)` = 2 验。PowerShell 变量不分大小写：脚本里 `$h`（窗口句柄）会盖掉参数 `$H`（高度）。
 - 屏幕锁着时截不到屏：用 PrintWindow 抓窗口、UI Automation 按按钮（OdButton 已接 `Accessible.onPressAction`；设备行、分段也能按，搜索框用 ValuePattern 填字）。PowerShell 5.1 脚本里有中文要存成带 BOM 的 UTF-8，否则按 ANSI 读、解析报错。
 - Windows 上组网服务刚把 `ipc.addr` 改名到位时，文件可能被杀毒软件短暂锁住，读到 PermissionError：驱动和 `fake_pair.py` 用 `live.read_addr` 重试。
@@ -119,6 +121,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-10：K-10 掉线和过期提醒：node/notice.go、net.State.KeyExpiry、后台模式 NoticeStack / NoticeCard（含 iPhone 配对提醒）、color.link 令牌；补充测试 7 条 + Go 单测 4 条，修掉发现时读到新状态导致的偶发漏提醒。
 - 2026-12-09：K-11 iPhone PIN 配对：trust.json 已配对 iPhone、PinRequested / SubmitPairingPin / PairingFinished / Unpair、iPhone 开流走本人请求路径、本机设置「iPhone 配对」、Sunshine 补丁 0003-host-pin-hook；补充测试 7 条、改坏检查、真界面截图和原型并排
 - 2026-12-09：K-09 断网重连：控制端判正在重连并用同一请求编号接回、被控端接回和结束原因、设备间心跳、ipc.ReportStream、重连遮罩；修 K-04 takeSession 漏洞；T-R018-1～3 绿。
 - 2026-12-09：K-13 主界面对齐原型：自己的主窗口和 Mica、侧栏、分组卡片列表、检查器渲染图和延迟曲线、设置页和向导、深色串流工具条；电脑形态和延迟采样；复盘写进 design.md，加推迟检查和原型对照工具。
@@ -128,4 +131,3 @@
 - 2026-12-09：K-07 守护与远程重启：daemon.Supervisor、各平台拉起推流进程、peer / ipc RemoteRestart、检查器按钮；T-R009-1～6 绿。
 - 2026-12-09：K-02 设备列表全貌：分组、过滤、合并多节点、对端缓存、离线、版本过旧、直连 / 中继和重新检测；主界面检查器、搜索、分段；单机截图。
 - 2026-12-09：K-05 提示条细则：控制台例外和补出（show_seq）、本机调用方校验、后台模式拒绝关窗和排除采集；模型加锁屏 / 注销和 F5；T-C4-1～3 并发测试。
-- 2026-12-09：K-03 允许被控与权限：guard、ReportPermissions、本机设置和首次向导、系统服务注册；单机实测；T-R011-1 移 K-05、T-R011-3 移 K-02。

@@ -94,7 +94,7 @@ flowchart TD
     DP --> IN["DeviceInspector → DeviceHero、ConnectionPath、LinkStats、DeviceNotes、InspectorActions"]:::step
     BG["后台模式 Agent"]:::start --> CB["ControlBanner"]:::step
     BG --> AP["AllowPrompt"]:::step
-    BG --> NT["系统通知（系统 API）"]:::step
+    BG --> NT["NoticeStack → NoticeCard（通知卡片）"]:::step
 ```
 
 ### 基础组件（`src/ui/base/`，设计系统已有样子）
@@ -132,6 +132,8 @@ flowchart TD
 | `PairingPinBox` | `host/` | `host`（HostModel：`paired`、`pinAskName`、`pinBusy`、`pinMessage`、`pinOk`） | 输入内容、出错提示（框标红）、取消配对的确认 | `HostModel` | 直接调 `submitPin(pin)`、`unpair(id)`、`clearPinMessage()`（K-11 实现时改：和本机设置其他行一样直接用 HostModel，不再往外抛信号） |
 | `ControlBanner` | `host/`（后台模式） | `who: string`（控制者显示名）、`fromDevice: string`、`reconnecting: bool` | 计时；等第一帧画完 | `AgentModel` | `shown()`（画好后）、`disconnectRequested()`；方法 `redrawAndReport()`（再画一帧后发 `shown`）。拒绝一切关窗请求；窗口排除出屏幕采集（`src/app/host/captureguard`，K-05） |
 | `AllowPrompt` | `host/`（后台模式） | `request: Ask`（`ipc.proto`）、`queued: list<string>`、`secondsLeft: int` | “总是允许此人”勾选 | `AgentModel.asking` | `answered(requestId, allow: bool, always: bool)` |
+| `NoticeStack` | `host/`（后台模式） | 无；方法 `add(kind, title, text, link)` | 卡片列表（最多 3 张，12 秒后各自消失） | `AgentModel.noticeArrived` | 无；独立的顶层窗口，屏幕右上角，不抢焦点、不进推流画面（K-10） |
+| `NoticeCard` | `host/`（后台模式） | `title`、`text`、`linkText`（为空不显示按钮） | 无 | `NoticeStack` | `linkActivated()`（打开网址）、`dismissed()`（点 ×）；样子照原型 `.ntf` |
 | `VncWindow` | `vnc/`（只在 Win 版） | `deviceName`、`address`（组网地址，开发时可带端口） | 账号、密码输入（不保存，连上即清空） | `VncSession` | 无（关窗即断开）；`DevicesModel.vncRequested` 时由 `DevicesPage` 建，K-08b |
 | `WizardSteps` | `wizard/` | `step: int`、`account: WizardModel`、`host: HostModel`；第 2 步的允许被控卡片由页面放进默认属性（业务组件不跨模块引用，K-03 实现时定） | 无 | `WizardModel`、`HostModel` | `next()`、`back()`、`skipAllowControl()`（登录、再打开浏览器直接调 `WizardModel`） |
 
@@ -350,6 +352,17 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 5. **Sunshine 一侧（补丁 `0003-host-pin-hook`）**：配对请求进来、会话登记好后先问 `hostctl.PinRequested`，拒绝就 `cancel_pairing`（iPhone 上显示配对失败，不弹 PIN）；`submit_pin` 另开线程调 Sunshine 自带的 `nvhttp::pin`（它会等 iPhone 走完配对），之前先取这次配对的客户端证书指纹。Sunshine 自己的已配对名单（`named_devices`）照样会写，但开流授权不看它，只看组网服务的 `trust.json`。
 6. **取消配对**：`ipc.Unpair` 删 `trust.json` 里那部；它正在连着时按“被控端结束”收尾（提示条收起、推流断开）。设置页每部 iPhone 一行“取消配对”，先在下面展开确认（和兜底远程桌面的确认一样），不用弹窗。
 7. **还没做**：U-10 的“会话中不能改危险设置”（`IN_SESSION`）各个危险操作都还没接，随 K-06 一起做。
+
+**K-10 设计补充（2026-12-10，实现时定的，自动化模式按推荐先做，记在 spec.md「待复核」）**：
+
+1. **通知是后台模式自己画的卡片，不用系统通知 API**（原写“系统通知（系统 API）”）：原型的通知就是右上角的卡片，快过期那条要带“去后台关闭过期”的链接；Qt 没有跨 Win、Mac 带按钮的系统通知（`QSystemTrayIcon::showMessage` 没有按钮，托盘图标也还没做）。`NoticeStack` 是后台模式里另一个顶层窗口，和提示条一样排除出屏幕采集：别人控制这台电脑时看不到主人别的电脑掉线、配对这类提醒。
+2. **谁算“我的电脑”**：组网状态里用户编号等于本机、不是分享进来的、在对端缓存里（握手成功过，即装了一体远控）的另一台电脑；iPhone、没装的设备、分享给我的电脑都不提醒。
+3. **只提醒“看着它掉线”的**：组网服务这次运行里见过它在线、之后看到它离线，才开始计 10 分钟（`timing.OfflineNotice`，计时器 `Clock.At` 到点再判，不靠组网状态再变）。开机时早就离线的电脑不提醒，不然每次开机都弹一串。同一次离线只提醒一次，它回来就清掉，再掉线再提醒。
+4. **过期**：`net.State.KeyExpiry` 读 tailscaled 的 `Self.KeyExpiry`（零值 = 关了过期）。剩 ≤ 14 天（`timing.KeyExpiryNotice`）时提醒一次，天数向上取整；还没到时登记一个到 14 天那一刻的计时器。过期时间变了（续了登录）再提醒一次。`ipc.Account.key_expiry` 也填上了（RFC 3339，UTC）。
+5. **通知不重放**：后台模式晚于通知才订阅（比如还没人登录）就收不到那一条，和系统通知一样是一次性的；不在订阅时重放，避免后台模式每次重启都弹一串旧提醒。
+6. **iPhone 请求配对的提醒**：后台模式收到 `HostEvent.pin_requested` 也弹一张卡片，“「iPhone」在请求配对 / 打开一体远控，在「本机设置 → iPhone 配对」里输入 iPhone 上显示的 4 位 PIN。”组网服务只推本机主人自己的 iPhone（K-11）。
+7. **颜色**：卡片上的文字链接用新令牌 `color.link`（浅色 #0066D6、深色 #4DA3FF）：深色卡片上 accent #0066D6 的对比度只有约 3:1，不到 4.5:1。
+8. **在哪儿判**：每遍发现（`Node.Discover`）握手完、推设备列表之前，用这一遍拿到的组网状态判；计时器到点时读最新状态再判。不重新读是因为刚握手完就断网的电脑会被读成离线、从没“见过它在线”而漏提醒（实测时发现）。
 
 **收回分享（R-006 第 5 条）**：Tailscale 收回分享后，被分享人的节点从被控端的组网状态里消失（tailscaled 推送，通常 1～2 秒）。`admission/` 订阅组网状态变化：对应的人不再有节点可见 → 立即结束会话（`RequestControl` 流里发 `Ended{SHARE_REVOKED}`，再 `HostCommand.kick_client_cert_sha256` 断推流，等 `Kicked` 回来才收起提示条，见状态图“收尾中”）。删“总是允许”更谨慎：只在本机组网处于 Running、网络图已完整收到时比对，“此人不可见”要间隔 5 秒连续两次确认才删，并写日志——防止服务刚启动、网络图还没到齐时误删（T-R014-1）。最长约 7 秒，满足 10 秒内生效。控制端那边目标节点同时从组网状态消失，按控制端规则直接“已断开”。
 
@@ -645,6 +658,6 @@ flowchart LR
 | K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。K-08b 内置 VNC 查看器（Win 控制 Mac）：真主界面 + 假屏幕共享冒烟 14 步全过，改坏 4 处都抓到。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6，含查看器连真 Mac：ARD 认证、Command 键、Retina 画面）、端口扫描（T-R005-4） |
 | K-09 | 断网自动重连 | 控制端组网服务判“正在重连”并用同一请求编号接回（`node/reconnect.go`）、被控端接回和结束原因、设备间心跳、`ipc.ReportStream`、串流窗口重开流、重连遮罩和工具条状态（design.md「K-09 设计补充」） | R-018 | T-R018-1～3，补充 `test_reconnect_extra.py` 5 条 | K-04 | 单机完成（2026-12-09）。还差：真 moonlight 断流、换 Wi-Fi 的真机实测 |
 | K-13 | 主界面对齐原型：窗口外壳（标题、Mica、侧栏和本机卡片）、分组卡片列表（形态图标、箭头、滑动选中）、检查器（渲染图、连接路径动画、数据卡、延迟曲线、按钮和“···”菜单）、本机设置和向导的样式；组网服务报电脑形态、每 5 秒测延迟 | 主界面 `src/ui`（MainWindow、Shell、shell/、devices/）、moonlight 补丁 ui-home（载入自己的主窗口）、`onedeskui.cpp`（Mica）、guard（形态）、node（延迟采样）、peer/ipc 契约 | R-002、R-004、R-008 | 现有验收测试保持全绿；evidence.md 并排截图 | K-02、K-04 | 单机完成（见 evidence.md「K-13」）。每个状态和原型同尺寸并排截图（evidence/k13-*-vs-prototype.png）。还差：Mac 的窗口材质和统一标题栏（要在 Mac 上做）、深色模式截图；串流中的实测帧率码率；分享管理导航项随 K-06 |
-| K-10 | 掉线和过期提醒 | net、后台模式通知（也接 K-11 留下的“iPhone 在请求配对，去本机设置输 PIN”提醒：组网服务已推 HostEvent.pin_requested，后台模式还没显示） | R-013 | T-R013-1～2 | K-06（T-R013-2 用到分享） | 未开始 |
-| K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing（`svc/pairing/phones.go`、`node/pairing.go`）、hostctl、`ipc.Settings.pin_asks`、PairingPinBox、Sunshine 补丁 0003（design.md「K-11 设计补充」） | R-019 | T-R019-1～2，补充 `test_pairing_extra.py` 7 条 | K-05 | 单机完成（2026-12-09）。还差：真 iPhone 实测（T-R019-3）、后台模式的配对提醒（随 K-10） |
+| K-10 | 掉线和过期提醒 | net（`State.KeyExpiry`）、`node/notice.go`、后台模式 `NoticeStack`、`NoticeCard`（也显示 K-11 的“iPhone 在请求配对”提醒）（design.md「K-10 设计补充」） | R-013 | T-R013-1～2，补充 `test_reminders_extra.py` 7 条 | K-06（T-R013-2 用到分享） | 单机完成（2026-12-10）。T-R013-2 的分享用的是假组网的分享，真分享随 K-06、实验 E8 |
+| K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing（`svc/pairing/phones.go`、`node/pairing.go`）、hostctl、`ipc.Settings.pin_asks`、PairingPinBox、Sunshine 补丁 0003（design.md「K-11 设计补充」） | R-019 | T-R019-1～2，补充 `test_pairing_extra.py` 7 条 | K-05 | 单机完成（2026-12-09）。还差：真 iPhone 实测（T-R019-3）；后台模式的配对提醒 K-10 已接 |
 | K-12 | 安装包、关于页、自动更新（防降级、同句柄验签） | 构建脚本、update、HostModel | R-001、R-014、R-015 | T-R001-1～2、T-R014-1、T-R015-1 | K-06、K-08、K-11（T-R014-1 要总是允许、兜底、iPhone） | 未开始 |

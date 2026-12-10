@@ -58,6 +58,8 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 配对 PIN | `ipc.PinMessage.pin`、`HostCommand.submit_pin` | iPhone 的 Moonlight 添加这台电脑时显示的 4 位数字，本机主人在本机设置「iPhone 配对」里输入 | 验证码、密码 | R-019 |
 | 等输 PIN 的配对 | `PinAsk`（`ipc.Settings.pin_asks`、`HostEvent.pin_requested`） | 本机主人自己的 iPhone 发起、还没输 PIN 的那次配对；别人的 iPhone 发起的直接拒绝，不算 | 配对请求弹窗 | R-019、K-11 |
 | 已配对 iPhone | `pairing.Phone`、`ipc.PairedPhone`、`trust.json` 的 `paired_phones` | 输过 PIN、记下证书指纹和配对时用户编号的 iPhone；连进来时提示条照常显示，取消配对后要重新输 PIN | 信任设备 | R-019、K-11 |
+| 通知 | `Notice`（`ipc.HostEvent.notice`）、`NoticeStack`、`NoticeCard`（`src/ui/host/`） | 后台模式在屏幕右上角弹的卡片：我的电脑掉线、本机组网登录快过期、本人 iPhone 在请求配对；12 秒后自己消失 | 系统通知、推送、弹窗 | R-013、R-019 |
+| 组网登录过期 | `KeyExpiry`（`net.State`、`ipc.Account.key_expiry`） | Tailscale 给每台电脑的登录（节点密钥）设的到期时间，到期后这台电脑掉出组网；剩 14 天以内提醒，可在 Tailscale 后台关闭过期 | 密钥过期、证书过期 | R-013 |
 | 远程重启服务 | `RemoteRestart` | 本人在控制端让被控端的推流进程重新拉起、清零失败计数 | 重启电脑 | R-009 |
 | 推流服务异常 | `HOST_STATE_ABNORMAL` / `host_abnormal` | 5 分钟内 3 次启动后 30 秒内退出，停止自动重启 | 崩溃、宕机 | R-009 |
 

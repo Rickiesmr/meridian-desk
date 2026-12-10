@@ -388,6 +388,7 @@ flowchart TD
 
 ## 待复核
 
+- **【接口，2026-12-10 自动化模式按推荐先做】掉线和过期提醒**（K-10，design.md「K-10 设计补充」）：`net.State` 加 `KeyExpiry`（假组网状态加 `key_expiry`，验收驱动 `Fleet.set_key_expiry`）；`ipc.Account.key_expiry` 开始填；通知用协议里已有的 `HostEvent.notice`。通知改成后台模式自己画的卡片（原写系统通知 API），只提醒这次运行里看着掉线的我的电脑，通知不重放。
 - **【接口，2026-12-09 自动化模式按推荐先做】iPhone 配对的接口**（K-11，design.md「K-11 设计补充」）：`ipc.Settings.pin_asks`（设置页读等输 PIN 的配对，只读）；新错误码 `PAIRING_NOT_FOUND`；`ipc.SubmitPairingPin` 最长等 15 秒（原设计 10 秒，Sunshine 判 PIN 错要等 10 秒）；`trust.json` 写 `paired_phones{id, name, sha256, person_id, paired_at}`（保留 `always_allow` 等其他键）；Sunshine 补丁 `0003-host-pin-hook`（非本机主人的配对请求直接取消）。iPhone 开流复用“本人自己的电脑发起请求”的准入路径，状态机只加连接方式标记 `HowPhone`（模型检查重跑通过）。
 - **【接口，2026-12-09 自动化模式按推荐先做】断网重连的接口**（K-09，design.md「K-09 设计补充」）：`peer.ControlRequest.resume`、`peer.ControlUpdate.resumed`（同一请求编号接回会话），`ipc.ReportStream`（串流窗口回报画面断了 / 又有了），`ipc.ConnectUpdate.reconnecting{seconds_left, peer_reachable}`、`resumed`；设备间连接加 gRPC 心跳（10 秒，5 秒没回算断）。都是新增，旧版本的被控端不认 `resume`（当新请求，回“正在被控制”）：控制端重连不上，60 秒后按超时结束，和没这功能一样。能撤回。代价：会话中每 10 秒一个心跳包。
 - **【单向门 U-6，2026-12-09 自动化模式按推荐先做】主界面偏好不用 `ui.json`，用 moonlight 自己的 `onedesk.ini`**（K-04，design.md「K-04 设计补充」第 2 条）：画质默认值和推流客户端证书存在 `%APPDATA%\onedesk\onedesk.ini`（moonlight 补丁 `own-settings`），不和官方 Moonlight 共用注册表。代价：格式归 moonlight 管、没有 `schema_version`、窗口位置没存。能撤回：发布前改回 `ui.json` 只动主界面，没有存量数据。
