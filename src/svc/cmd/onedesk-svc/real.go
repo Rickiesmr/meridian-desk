@@ -65,7 +65,11 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	}
 	hw := guard.ReadHardware()
 	osName := map[string]string{"windows": "win", "darwin": "mac"}[runtime.GOOS]
-	upd, err := update.New(update.Options{ManifestURL: updateURL, PublicKey: releaseKey, Current: version, OS: osName,
+	manifestURL := updateURL
+	if updateToken == "" {
+		manifestURL = "" // 没给令牌读不了私有发布仓库：当开发构建，不检查更新
+	}
+	upd, err := update.New(update.Options{ManifestURL: manifestURL, Token: updateToken, PublicKey: releaseKey, Current: version, OS: osName,
 		Dir: filepath.Join(dir, "update"), Install: update.RunInstaller})
 	if err != nil {
 		return err

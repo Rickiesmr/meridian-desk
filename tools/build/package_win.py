@@ -68,7 +68,10 @@ COMPONENTS = {"组网服务": "onedesk-svc.exe", "推流": "onedesk-host.exe", "
 
 
 def run(cmd, **kw):
-    print("  $", " ".join(str(c) for c in cmd), flush=True)
+    # 发布仓库令牌经 -ldflags 传给 go build（stamp.py）：打印命令时遮掉，不进构建日志
+    shown = " ".join(str(c) for c in cmd)
+    token = os.environ.get("ONEDESK_UPDATE_TOKEN", "").strip()
+    print("  $", shown.replace(token, "***") if token else shown, flush=True)
     subprocess.run([str(c) for c in cmd], check=True, **kw)
 
 

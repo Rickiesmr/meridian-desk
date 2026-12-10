@@ -21,14 +21,18 @@ import (
 // 下面几个由构建脚本 tools/build/stamp.py 用 -ldflags 写入（K-12）：
 //   - version、commit：“关于”页显示，按 README 从源码编出来的要和发布包一致（R-015）；
 //   - sourceURL：“关于”页的源码地址；
-//   - updateURL、releaseKey：发布页上更新清单的地址、发布证书公钥（PKIX DER 的 base64，来自 packaging/release-key.pub）。
-//     releaseKey 为空的构建（开发构建、还没生成发布证书时）不检查更新（update.ErrDisabled）。
+//   - releaseKey：发布证书公钥（PKIX DER 的 base64，来自 packaging/release-key.pub）；
+//   - updateToken：私有发布仓库的只读令牌（环境变量 ONEDESK_UPDATE_TOKEN，R-028）。
+//     两者有一个为空的构建（开发构建、没给令牌的构建）不检查更新（update.ErrDisabled）。
+//
+// updateURL 是私有发布仓库“最新发布”的 GitHub API 地址（R-028：仓库不公开，只让软件经 API 读，update/github.go）。
 var (
-	version    = "0.0.0-dev"
-	commit     = "unknown"
-	sourceURL  = "https://github.com/Rickiesmr/onedesk"
-	updateURL  = "https://github.com/Rickiesmr/onedesk/releases/latest/download/update.json"
-	releaseKey = ""
+	version     = "0.0.0-dev"
+	commit      = "unknown"
+	sourceURL   = "https://github.com/Rickiesmr/onedesk"
+	updateURL   = "https://api.github.com/repos/Rickiesmr/meridian-desk-releases/releases/latest"
+	releaseKey  = ""
+	updateToken = ""
 )
 
 // dataDir 返回服务的数据目录（docs/standards/database.md「存放位置」）。

@@ -261,3 +261,80 @@ func TestCompare(t *testing.T) {
 		}
 	}
 }
+
+// privateRelease 扮演私有发布仓库的 GitHub API：没带对令牌回 404（GitHub 对私有仓库就是这样），
+// 带对了给“最新发布”的文件表，文件按 API 地址、Accept: application/octet-stream 下载。
+type privateRelease struct {
+	rel   *release
+	token string
+	base  string
+	asked []string // 收到的请求路径
+}
+
+func (p *privateRelease) ServeHTTP(w http.ResponseWriter, q *http.Request) {
+	p.asked = append(p.asked, q.URL.Path)
+	if q.Header.Get("Authorization") != "Bearer "+p.token {
+		http.NotFound(w, q)
+		return
+	}
+	files := map[string][]byte{"update.json": p.rel.manifest, "update.json.sig": p.rel.sig, "Meridian-Desk-0.2.0-win-x64.msi": p.rel.pkg}
+	if q.URL.Path == "/repos/o/r/releases/latest" {
+		var assets []map[string]string
+		for name := range files {
+			assets = append(assets, map[string]string{"name": name, "url": p.base + "/assets/" + name,
+				"browser_download_url": "https://github.com/o/r/releases/download/v0.2.0/" + name})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"assets": assets})
+		return
+	}
+	if q.Header.Get("Accept") != "application/octet-stream" {
+		http.Error(w, "要 octet-stream", http.StatusUnsupportedMediaType)
+		return
+	}
+	if b, ok := files[filepath.Base(q.URL.Path)]; ok {
+		w.Write(b)
+		return
+	}
+	http.NotFound(w, q)
+}
+
+// R-028：私有发布仓库，用只读令牌经 GitHub API 取清单、签名和安装包；清单里的地址只认文件名。
+func TestPrivateReleaseWithToken(t *testing.T) {
+	f := setup(t, "0.1.0")
+	p := &privateRelease{rel: f.rel, token: "只读令牌"}
+	srv := httptest.NewServer(p)
+	t.Cleanup(srv.Close)
+	p.base = srv.URL
+	f.rel.publish(t, "https://github.com/o/r/releases/download/v0.2.0", "0.2.0", []byte("私有发布的安装包"))
+	f.rel.manifest, f.rel.sig = resign(t, f.rel, "Meridian-Desk-0.2.0-win-x64.msi")
+	f.u.o.ManifestURL = srv.URL + "/repos/o/r/releases/latest"
+	f.u.o.Token = "只读令牌"
+	if err := f.u.Apply(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if string(f.installed) != "私有发布的安装包" {
+		t.Fatalf("装的内容 %q", f.installed)
+	}
+	f.u.o.Token = "错的令牌"
+	if _, err := f.u.Check(context.Background()); !errors.Is(err, ErrFetch) {
+		t.Fatalf("令牌不对应当是连不上发布页，得到 %v", err)
+	}
+}
+
+// resign 把清单里 win 安装包的地址换成 GitHub 浏览器下载地址（真实发布里就是这样写），重新签名。
+func resign(t *testing.T, r *release, name string) ([]byte, []byte) {
+	var m Manifest
+	if err := json.Unmarshal(r.manifest, &m); err != nil {
+		t.Fatal(err)
+	}
+	w := m.Files["win"]
+	w.URL = "https://github.com/o/r/releases/download/v0.2.0/" + name
+	m.Files["win"] = w
+	body, _ := json.Marshal(m)
+	h := sha256.Sum256(body)
+	sig, err := ecdsa.SignASN1(rand.Reader, r.key, h[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body, sig
+}

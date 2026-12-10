@@ -51,7 +51,7 @@ def build():
             return
         BIN.mkdir(parents=True, exist_ok=True)
         # 版本号、提交哈希按发布构建的同一套规则写进去（tools/build/stamp.py），“关于”页测的就是发布包会显示的东西（T-R015-1）
-        ldflags = stamp.go_ldflags({"releaseKey": ""})  # 测试构建的发布页公钥由驱动经环境变量给（ReleasePage）
+        ldflags = stamp.go_ldflags({"releaseKey": "", "updateToken": ""})  # 测试构建的发布页公钥由驱动经环境变量给（ReleasePage）
         for name, pkg in (("onedesk-svc", "./cmd/onedesk-svc"), ("testproxy", "./cmd/testproxy")):
             subprocess.run([_go(), "build", "-tags", "fakenet", "-ldflags", ldflags, "-o", str(BIN / (name + EXE)), pkg],
                            cwd=ROOT / "src" / "svc", check=True)

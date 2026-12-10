@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -61,11 +62,14 @@ type File struct {
 
 // Options 是新建 Updater 的参数。
 type Options struct {
-	ManifestURL string // 清单地址；签名在同一地址加 .sig
-	PublicKey   string // 发布证书公钥（PKIX DER 的 base64）；空 = 不检查更新
-	Current     string // 本机版本
-	OS          string // win / mac：取清单里哪个安装包
-	Dir         string // 下载目录；每次下载前删掉重建成只有 SYSTEM / root 能写（securedir_*.go）
+	ManifestURL string // 清单地址；签名在同一地址加 .sig。有 Token 时是 GitHub API 的“最新发布”地址（github.go）
+	// Token 是只读私有发布仓库的 GitHub 令牌（2026-12-11 用户定：发布仓库不公开，只让软件读）。空 = 清单地址公开可读。
+	// 只读、只能看那一个仓库：被人从安装包里抠出来，也只能下载安装包，发不了假更新（清单要发布证书签名）。
+	Token     string
+	PublicKey string // 发布证书公钥（PKIX DER 的 base64）；空 = 不检查更新
+	Current   string // 本机版本
+	OS        string // win / mac：取清单里哪个安装包
+	Dir       string // 下载目录；每次下载前删掉重建成只有 SYSTEM / root 能写（securedir_*.go）
 	// PrepareDir 换掉“删掉重建成只有 SYSTEM / root 能写”：验收测试构建以普通用户身份跑，建了那样的目录自己也写不进去。
 	PrepareDir func(dir string) error
 	// AllowHTTP 只给验收测试构建：驱动在回环地址上用 http 扮演发布页。发布构建只认 https。
@@ -112,37 +116,55 @@ func (u *Updater) Current() string { return u.o.Current }
 
 // Check 取清单并验签。有比本机新的版本时返回清单；没有时返回 ErrNoUpdate。
 func (u *Updater) Check(ctx context.Context) (*Manifest, error) {
+	m, _, err := u.check(ctx)
+	return m, err
+}
+
+// check 同 Check，另外返回私有发布的文件表（文件名 → 下载地址，github.go）；公开清单时为 nil。
+func (u *Updater) check(ctx context.Context) (*Manifest, map[string]string, error) {
 	if u.key == nil {
-		return nil, ErrDisabled
+		return nil, nil, ErrDisabled
 	}
-	body, err := u.get(ctx, u.o.ManifestURL, 1<<20)
-	if err != nil {
-		return nil, err
+	manifestURL, sigURL := u.o.ManifestURL, u.o.ManifestURL+".sig"
+	var assets map[string]string
+	if u.o.Token != "" {
+		var err error
+		if assets, err = u.releaseAssets(ctx); err != nil {
+			return nil, nil, err
+		}
+		manifestURL, sigURL = assets[manifestName], assets[manifestName+".sig"]
+		if manifestURL == "" || sigURL == "" {
+			return nil, nil, fmt.Errorf("%w: 最新发布里没有 %s 或它的签名", ErrFetch, manifestName)
+		}
 	}
-	sig, err := u.get(ctx, u.o.ManifestURL+".sig", 1<<10)
+	body, err := u.get(ctx, manifestURL, 1<<20)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	sig, err := u.get(ctx, sigURL, 1<<10)
+	if err != nil {
+		return nil, nil, err
 	}
 	sum := sha256.Sum256(body)
 	if !ecdsa.VerifyASN1(u.key, sum[:], sig) {
-		return nil, ErrSignature
+		return nil, nil, ErrSignature
 	}
 	var m Manifest
 	if err := json.Unmarshal(body, &m); err != nil {
-		return nil, fmt.Errorf("%w: 清单格式: %v", ErrSignature, err) // 签过名却读不了：当作发布出错，不装
+		return nil, nil, fmt.Errorf("%w: 清单格式: %v", ErrSignature, err) // 签过名却读不了：当作发布出错，不装
 	}
 	if Compare(m.Version, u.o.Current) <= 0 {
-		return nil, ErrNoUpdate
+		return nil, nil, ErrNoUpdate
 	}
 	if _, ok := m.Files[u.o.OS]; !ok {
-		return nil, ErrNoUpdate // 这个版本没有本平台的安装包（比如只修了 Mac）
+		return nil, nil, ErrNoUpdate // 这个版本没有本平台的安装包（比如只修了 Mac）
 	}
-	return &m, nil
+	return &m, assets, nil
 }
 
 // Apply 下载、校验、安装新版本。成功返回时安装程序已经启动过（Win 上它随后会停掉并替换组网服务）。
 func (u *Updater) Apply(ctx context.Context) error {
-	m, err := u.Check(ctx)
+	m, assets, err := u.check(ctx)
 	if errors.Is(err, ErrNoUpdate) {
 		return ErrDowngrade
 	}
@@ -150,7 +172,14 @@ func (u *Updater) Apply(ctx context.Context) error {
 		return err
 	}
 	f := m.Files[u.o.OS]
-	if err := u.checkURL(f.URL); err != nil {
+	src := f.URL
+	if assets != nil {
+		// 私有发布：清单里写的地址只用来认文件名，真正从同一个发布的文件表下载
+		if src = assets[path.Base(f.URL)]; src == "" {
+			return fmt.Errorf("%w: 最新发布里没有 %s", ErrFetch, path.Base(f.URL))
+		}
+	}
+	if err := u.checkURL(src); err != nil {
 		return err
 	}
 	prepare := u.o.PrepareDir
@@ -161,7 +190,7 @@ func (u *Updater) Apply(ctx context.Context) error {
 		return fmt.Errorf("准备下载目录: %w", err)
 	}
 	path := filepath.Join(u.o.Dir, "onedesk-"+safeName(m.Version)+map[string]string{"win": ".msi", "mac": ".pkg"}[u.o.OS])
-	if err := u.download(ctx, f, path); err != nil {
+	if err := u.download(ctx, src, f.Size, path); err != nil {
 		return err
 	}
 	h, err := openLocked(path)
@@ -193,8 +222,8 @@ func verify(h *os.File, f File) error {
 }
 
 // download 把安装包写到 path（先写好再关，校验在重新打开的只读句柄上做）。超过清单写的大小就停，不会被塞满磁盘。
-func (u *Updater) download(ctx context.Context, f File, path string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL, nil)
+func (u *Updater) download(ctx context.Context, src string, size int64, path string) error {
+	req, err := u.request(ctx, src, acceptFile)
 	if err != nil {
 		return err
 	}
@@ -210,7 +239,7 @@ func (u *Updater) download(ctx context.Context, f File, path string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, io.LimitReader(resp.Body, f.Size+1))
+	_, err = io.Copy(out, io.LimitReader(resp.Body, size+1))
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
@@ -225,7 +254,7 @@ func (u *Updater) get(ctx context.Context, raw string, limit int64) ([]byte, err
 	if err := u.checkURL(raw); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	req, err := u.request(ctx, raw, acceptFile)
 	if err != nil {
 		return nil, err
 	}
