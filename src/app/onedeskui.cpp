@@ -65,6 +65,10 @@ namespace onedesk::ui {
     }
     if (auto *banner = qobject_cast<QWindow *>(engine.rootObjects().first())) {
       app::excludeFromCapture(banner);  // 显示前就设好，第一帧起就不进推流画面（T-R012-3）
+      // 通知窗口（NoticeStack）也不进推流画面：被分享人控制时不该看到主人别的电脑掉线、配对这类提醒（K-10）
+      for (auto *w : banner->findChildren<QWindow *>()) {
+        app::excludeFromCapture(w);
+      }
     }
     return app.exec();
   }

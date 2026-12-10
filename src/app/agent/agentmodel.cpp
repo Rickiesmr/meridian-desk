@@ -48,6 +48,15 @@ namespace onedesk::app {
       hide();
     } else if (e.hasClipboard() && !m_requestId.isEmpty()) {
       m_clip.write(e.clipboard().text());  // 内容不进日志
+    } else if (e.hasNotice()) {
+      const pb::Notice &n = e.notice();
+      qInfo() << "onedesk: 后台模式弹通知" << n.kind();
+      // 只有快过期的 target 是网址；掉线的 target 是设备编号，后台模式没有设备列表可跳，不给按钮
+      emit noticeArrived(n.kind(), n.title(), n.text(), n.kind() == QStringLiteral("key_expiry") ? n.target() : QString());
+    } else if (e.hasPinRequested()) {
+      // 组网服务只推本机主人自己的 iPhone（别人的直接拒绝）；PIN 在主界面本机设置里输，后台模式只提醒（K-11 设计补充第 3 条）
+      emit noticeArrived(QStringLiteral("pin"), tr("「%1」在请求配对").arg(e.pinRequested().clientName()),
+                         tr("打开一体远控，在「本机设置 → iPhone 配对」里输入 iPhone 上显示的 4 位 PIN。"), QString());
     }
   }
 

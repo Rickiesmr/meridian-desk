@@ -43,6 +43,11 @@ const (
 	PeerKeepalive        = 10 * time.Second
 	PeerKeepaliveTimeout = 5 * time.Second
 
+	// OfflineNotice 我的电脑离线多久后在我的其他电脑上弹通知（R-013：超过 10 分钟）。
+	OfflineNotice = 10 * time.Minute
+	// KeyExpiryNotice 本机组网登录剩多少天以内开始提醒（R-013：14 天内）。
+	KeyExpiryNotice = 14 * 24 * time.Hour
+
 	// PhoneBannerWait：已配对 iPhone 开流时等提示条回报的最长时间（R-019，design.md「iPhone」：这条路径最长 2 秒）。
 	// 推流进程那边最多等 3 秒（src/host/onedesk_host.h authorize），这里要比它短，超时撤回请求、收起提示条。
 	PhoneBannerWait = 2 * time.Second

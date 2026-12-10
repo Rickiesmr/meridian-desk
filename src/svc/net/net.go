@@ -46,6 +46,8 @@ type State struct {
 	LoginName string // 登录名（邮箱），只在设置页显示，不进日志
 	Self      Node
 	Peers     []Node // 本机能看到的其他节点（含离线的）
+	// KeyExpiry 是本机节点密钥的过期时间（tailscaled 的 Self.KeyExpiry）；零值表示在 Tailscale 后台关闭了过期（R-013）。
+	KeyExpiry time.Time
 }
 
 // Tailnet 是组网服务对组网的全部依赖。

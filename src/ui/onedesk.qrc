@@ -20,6 +20,8 @@
         <file>host/AgentRoot.qml</file>
         <file>host/PermissionList.qml</file>
         <file>host/PairingPinBox.qml</file>
+        <file>host/NoticeCard.qml</file>
+        <file>host/NoticeStack.qml</file>
         <file>wizard/WizardSteps.qml</file>
         <file>host/AllowControlCard.qml</file>
         <file>host/SettingRow.qml</file>

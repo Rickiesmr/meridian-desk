@@ -276,10 +276,14 @@ type wireState struct {
 	LoginName string     `json:"login_name"`
 	Self      wireNode   `json:"self"`
 	Peers     []wireNode `json:"peers"`
+	KeyExpiry *float64   `json:"key_expiry"` // 本机密钥过期时刻，从 net.Epoch 起的秒数；null = 关了过期（驱动 Fleet.set_key_expiry）
 }
 
 func (s wireState) toState() onet.State {
 	st := onet.State{LoggedIn: s.LoggedIn, LoginName: s.LoginName, Self: s.Self.node()}
+	if s.KeyExpiry != nil {
+		st.KeyExpiry = onet.Epoch.Add(time.Duration(*s.KeyExpiry * float64(time.Second)))
+	}
 	for _, p := range s.Peers {
 		st.Peers = append(st.Peers, p.node())
 	}

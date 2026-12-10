@@ -184,6 +184,9 @@ func (n *Node) State() onet.State {
 	st.LoginName = login
 	st.Self = onet.Node{ID: string(s.Self.ID), Name: s.Self.HostName, UserID: strconv.FormatInt(selfID, 10), UserName: name,
 		Addr: v4(s.Self.TailscaleIPs), OS: s.Self.OS, Online: true}
+	if s.Self.KeyExpiry != nil {
+		st.KeyExpiry = *s.Self.KeyExpiry
+	}
 	for _, p := range s.Peer {
 		uid := int64(p.UserID)
 		pn, _ := user(uid)

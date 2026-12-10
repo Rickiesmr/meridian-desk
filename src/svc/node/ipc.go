@@ -3,6 +3,7 @@ package node
 
 import (
 	"context"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -26,7 +27,11 @@ func (s *ipcServer) account() *ipcpb.Account {
 	if !st.LoggedIn {
 		return &ipcpb.Account{}
 	}
-	return &ipcpb.Account{LoggedIn: true, DisplayName: st.Self.UserName, LoginName: st.LoginName, Address: st.Self.Addr}
+	a := &ipcpb.Account{LoggedIn: true, DisplayName: st.Self.UserName, LoginName: st.LoginName, Address: st.Self.Addr}
+	if !st.KeyExpiry.IsZero() {
+		a.KeyExpiry = st.KeyExpiry.UTC().Format(time.RFC3339)
+	}
+	return a
 }
 
 func (n *Node) pushAccount() {

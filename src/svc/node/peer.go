@@ -235,6 +235,9 @@ func (n *Node) Discover(ctx context.Context) {
 		}()
 	}
 	wg.Wait()
+	// 提醒在推列表之前、用这一遍的状态判：握手完了新电脑才在对端缓存里（才算“我的电脑”）；用这一遍的 st 而不是重读，
+	// 不然开机后刚握手就断网的电脑，判的时候读到的已经是离线，从没“见过它在线”，就漏了提醒（K-10 实测时的偶发失败）
+	n.checkAlerts(st)
 	n.pushDevices()
 	n.pushAccount()
 }

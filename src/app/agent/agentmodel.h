@@ -2,7 +2,9 @@
 // 订阅 ipc.WatchHost：收到 show_banner 就让 ControlBanner 显示，真正画到屏幕上之后才回报 ReportBannerShown，
 // 组网服务收到回报才放行推流——没有提示条就没有画面。每条 show_banner 都要回报（带回 show_seq）：解锁、刚登录后
 // 组网服务重发提示条，限 1 秒 / 3 秒等这次回报（R-012 例外，K-05）。会话中同步剪贴板文本：控制端复制的写进本机剪贴板，
-// 本机复制的推给控制端（K-04，D-13；只发给控制台会话里的后台模式，所以由它来做）。允许弹窗、通知随各切片接。
+// 本机复制的推给控制端（K-04，D-13；只发给控制台会话里的后台模式，所以由它来做）。
+// 通知（K-10，R-013）：我的电脑掉线、本机组网登录快过期（HostEvent.notice），以及本人 iPhone 在请求配对（HostEvent.pin_requested，
+// R-019）都交给 NoticeStack 在屏幕右上角弹卡片。允许弹窗随 K-06 接。
 #pragma once
 
 #include <QObject>
@@ -48,11 +50,13 @@ namespace onedesk::app {
     void changed();
     /// 收到一条要回报的 show_banner：提示条要再画一帧，画好后调 bannerShown（提示条可能本来就显示着，不会有显示变化）
     void drawRequested();
+    /// 要弹一条通知。kind：offline / key_expiry / pin；link 是卡片上按钮打开的网址（只有快过期时有：Tailscale 后台），可为空
+    void noticeArrived(const QString &kind, const QString &title, const QString &text, const QString &link);
 
   private:
     /// 订阅 WatchHost；流断了 1 秒后重订
     void subscribe();
-    /// 处理一条后台模式事件：提示条、剪贴板
+    /// 处理一条后台模式事件：提示条、剪贴板、通知
     void onEvent(const pb::HostEvent &e);
     /// 收起提示条
     void hide();

@@ -102,6 +102,7 @@ type Node struct {
 	controls map[admission.RequestID]*control // 被控端：还开着的 RequestControl 流
 	outgoing map[string]*outgoing             // 控制端：还开着的 Connect，按请求编号（node/session.go）
 	hostSubs subs[*ipcpb.HostEvent]           // 后台模式（WatchHost）
+	alerts   alerts                           // 掉线和过期提醒的判断状态（notice.go，R-013）
 	cmdSubs  subs[*hostctlpb.HostCommand]     // 推流进程（Commands）
 	statSubs subs[*peerpb.Status]             // 别的电脑（WatchStatus）
 	devSubs  subs[*ipcpb.DeviceList]          // 主界面（WatchDevices）

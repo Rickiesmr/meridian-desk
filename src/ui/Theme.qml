@@ -47,6 +47,9 @@ QtObject {
     readonly property color tintRed: dark ? "#1AFF6961" : "#14FF3B30"
     readonly property color tintGreen: dark ? "#1F30D158" : "#1A34C759"
     readonly property color hud: dark ? "#DB2C2C30" : "#D1F6F6F8"
+    readonly property color link: dark ? "#4DA3FF" : "#0066D6"
+    readonly property color logoTop: dark ? "#3B8CFF" : "#3B8CFF"
+    readonly property color logoBottom: dark ? "#7A5CFF" : "#7A5CFF"
     readonly property color navIcon: dark ? "#0A84FF" : "#0066D6"
     readonly property color artBezel: dark ? "#1D1D1F" : "#1D1D1F"
     readonly property color artAluTop: dark ? "#F2F2F4" : "#F2F2F4"
@@ -106,6 +109,7 @@ QtObject {
     readonly property int radiusGroup: 12
     readonly property int radiusWindow: 14
     readonly property int radiusPill: 999
+    readonly property int radiusNotice: 16
     readonly property int sizeControlHeight: 28
     readonly property int sizeButtonHeight: 34
     readonly property int sizeRowHeight: 58
@@ -137,6 +141,8 @@ QtObject {
     readonly property int sizeSpinner: 34
     readonly property int sizeSpinnerStroke: 3
     readonly property int sizePinField: 120
+    readonly property int sizeNotice: 340
+    readonly property int sizeNoticeLogo: 30
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakCompact: 760
@@ -155,6 +161,7 @@ QtObject {
     readonly property int durationHop: 1600
     readonly property int durationBreathe: 2400
     readonly property int durationSpin: 800
+    readonly property int durationNoticeLife: 12000
     readonly property var springCurve: [0.32, 0.72, 0, 1, 1, 1]
     readonly property var easeCurve: [0.25, 0.1, 0.25, 1, 1, 1]
 }
