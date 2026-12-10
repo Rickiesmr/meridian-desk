@@ -32,6 +32,10 @@ h2 { font: 600 19px/1.2 var(--font-d); letter-spacing: -.01em; margin: 44px 0 6p
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .panel { background: var(--card); border-radius: 12px; box-shadow: 0 0 0 .5px var(--hair); padding: 18px; }
 .lbl { color: var(--t3); font-size: 11.5px; margin-top: 6px; }
+table.hist { width: 100%; max-width: 680px; border-collapse: collapse; font-size: 12.5px; background: var(--card); border-radius: 12px; box-shadow: 0 0 0 .5px var(--hair); overflow: hidden; }
+table.hist th { text-align: left; font-weight: 600; color: var(--t3); font-size: 11.5px; padding: 8px 14px; border-bottom: .5px solid var(--hair); }
+table.hist td { padding: 9px 14px; border-bottom: .5px solid var(--hair); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.hist tr:last-child td { border-bottom: 0; }
 
 /* 颜色 */
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
@@ -214,6 +218,17 @@ h2 { font: 600 19px/1.2 var(--font-d); letter-spacing: -.01em; margin: 44px 0 6p
     <div class="cd"><i></i></div><div class="cdt" id="cdt">60 秒后自动拒绝</div>
     <div class="acts"><button class="btn">拒绝</button><button class="btn pri">允许</button></div>
   </div>
+
+  <h2>表格（连接记录 OdTable）</h2>
+  <p class="hint">只读，一行一条记录；灰色小号表头，每行下面一条细线，最后一行不画线；字太长时省略号截断，不换行。用在分享管理页“最近谁连过”（K-06）。</p>
+  <table class="hist">
+    <thead><tr><th>时间</th><th>谁</th><th>从哪台电脑</th><th>时长</th><th>怎么进来的</th></tr></thead>
+    <tbody>
+      <tr><td>今天 09:12</td><td>王芳</td><td>王芳的笔记本</td><td>23 分钟</td><td>总是允许</td></tr>
+      <tr><td>昨天 20:41</td><td>李明</td><td>办公室电脑</td><td>1 小时 5 分钟</td><td>本人的电脑</td></tr>
+      <tr><td>12 月 5 日 15:02</td><td>王芳</td><td>王芳的笔记本</td><td>8 分钟</td><td>你点了允许</td></tr>
+    </tbody>
+  </table>
 
   <h2>系统通知</h2>
   <div class="row" style="align-items:flex-start">

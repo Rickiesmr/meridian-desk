@@ -52,14 +52,15 @@ flowchart LR
 |---|---|---|
 | `net/` | 启动内嵌 tailscaled；读组网状态：设备、在线、直连 / 中继、过期时间、WhoIs | 无（组网状态的主人是 tailscaled） |
 | `peer/` | 设备间协议的服务端和客户端；握手、版本兼容；发现哪些节点装了一体远控（代码在 `node/peer.go`） | 对端缓存 `peers.json`：每个节点的握手结果、上次在线时间（重启后列表仍能显示离线的电脑；读写在 `peercache/`） |
-| `admission/` | 准入状态机：谁能控制、排队、60 秒超时、单会话、收回分享后清理 | 当前会话、请求队列（内存）；`trust.json` 的“总是允许”名单 |
+| `admission/` | 准入状态机：谁能控制、排队、60 秒超时、单会话、收回分享后清理 | 当前会话、请求队列（内存） |
+| `trust/` | `trust.json` 的读写（一把按路径的锁、写临时文件再改名，K-06）；“总是允许”名单（`trust/always.go`，状态机的 `SetAlwaysAllow` 动作由 node 交给它写） | `trust.json` 的“总是允许”名单 |
 | `daemon/` | 拉起、监控、重启推流进程（R-009）：`policy.go` 重启决策，`supervisor.go` 执行（拉起函数由各平台给，`cmd/onedesk-svc/host_*.go`） | 失败计数（内存，服务重启后清零） |
-| `pairing/` | iPhone 输 PIN 配对；推流服务端证书和私钥 | `trust.json` 的已配对 iPhone；推流服务端身份（DPAPI 机器范围 / System 钥匙串） |
+| `pairing/` | iPhone 输 PIN 配对；推流服务端证书和私钥 | `trust.json` 的已配对 iPhone（经 `trust/` 读写，和总是允许名单互不覆盖）；推流服务端身份（DPAPI 机器范围 / System 钥匙串） |
 | `ipc/` | 给主界面和推流进程用的本机接口（K-01 先写在 `node/ipc.go`、`node/hostctl.go`，模块多了再拆出来） | 无 |
 | `node/` | 把各模块接成一台电脑上的组网服务：执行准入动作、设备间协议服务端和客户端、发现其他电脑、拼设备列表 | 无（只接线） |
 | `config/` | 读写设置文件（已有 `store.go`） | `settings.json` |
 | `guard/` | 防火墙规则（推流、设备间协议、兜底远程桌面只放行组网地址）、防睡眠 | 无（规则由设置和组网状态推出，启动时重建） |
-| `history/` | 连接记录 | `history.jsonl` |
+| `history/` | 连接记录：只记连上了的会话，最多 500 条、180 天，启动时和每天裁一次（K-06） | `history.jsonl` |
 | `update/` | 检查新版本、下载、校验签名、调用安装器 | 无 |
 
 主界面只拥有界面自己的偏好（画质默认值）和推流客户端证书（每个系统用户一张，在用户目录里）；K-04 实现时这两样都存在 moonlight 自己的设置文件 `onedesk.ini` 里，原设计的 `ui.json` 没有用（见「K-04 设计补充」第 2 条，待你确认）。推流进程不拥有任何授权数据：它的“已配对客户端”名单不再使用（证书挂钩见 3d）。
@@ -99,14 +100,14 @@ flowchart TD
 
 ### 基础组件（`src/ui/base/`，设计系统已有样子）
 
-`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）；码率滑块 `OdSlider`（K-04，用 Qt Quick Controls 的 Slider 拿键盘和读屏，外观只用令牌）；线条图标 `OdIcon`（K-13，原型的 SVG 图标换算成路径放 `base/icons.js`，用 Shape 画，换色不糊）。
+`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）；码率滑块 `OdSlider`（K-04，用 Qt Quick Controls 的 Slider 拿键盘和读屏，外观只用令牌）；线条图标 `OdIcon`（K-13，原型的 SVG 图标换算成路径放 `base/icons.js`，用 Shape 画，换色不糊）。K-06 实际做了 `OdCheckbox`、`OdTable`（只读、按比例分列、长字省略），并把本机设置页的内联组件提成 `OdGroupCard`（原型 `.grp-card`）、`OdSectionTitle`（`.sect > h3`）；倒计时条在 `AllowPrompt` 里直接画，没单独做 `OdCountdownBar`。
 
 ### 业务组件（属性、状态、数据来源、事件）
 
 | 组件 | 目录 | 关键属性（类型，必填） | 自有状态 | 数据来源 | 事件 |
 |---|---|---|---|---|---|
 | `MainWindow` | `src/ui/` | 无（`initialView`、`windowMaterial` 由 `onedeskui.cpp` 给） | 无 | — | 无。替换 moonlight 的 `main.qml`（补丁 ui-home）：标题“一体远控”、系统标题栏、Windows 11 上 Mica 材质（`decorateMainWindow`），没有材质时不透明底；提供 moonlight 串流页引用的 `window`、`stackView`、`toolBar`、`streamSegueErrorDialog`，K-13 |
-| `Shell` | `src/ui/` | 无 | 当前页 `view`（devices / settings） | `WizardModel`、`HostModel` | 无。侧栏 + 内容两栏，窗口窄于 980 侧栏收成 64；没登录时推向导；放 `SessionLayer`，K-13 |
+| `Shell` | `src/ui/` | 无 | 当前页 `view`（devices / shares / settings） | `WizardModel`、`HostModel` | 无。侧栏 + 内容两栏，窗口窄于 980 侧栏收成 64；没登录时推向导；放 `SessionLayer`，K-13 |
 | `Sidebar`、`NavItem`、`MeCard` | `shell/` | `current`、`compact`、`selfName`、`address`、`host: HostModel` | 选中滑块位置 | `DevicesModel.selfName`、`WizardModel.address`、`HostModel` | `navigated(view)`。本机卡片：名字、“本机 100.x，可被控”、「允许被控」开关、缺权限时“去本机设置授权”，K-13 |
 | `DeviceList` | `devices/` | `model: DevicesModel`、`currentId` | 无 | `DevicesModel` | `selected(id)`。两层 ListView：底层画分组卡片和滑动的蓝色选中底，上层画行（ListView 的高亮总在行下面，同一层会被卡片白底盖住），K-13 |
 | `DeviceRow` | `devices/` | `name`、`subtitle`（系统，加谁分享的、几天前在线）、`formFactor`、`statusText`、`statusKind`、`online`、`isSelf`、`selected`、`first` | 悬停时图标放大；离线变淡 | `DevicesModel` 的一行 | `selectRequested()`。行上没有连接按钮（原型如此：先在检查器看清状态再连；K-13 前的实现放了按钮，和原型不符） |
@@ -125,13 +126,13 @@ flowchart TD
 | `ReconnectOverlay` | `session/` | `reconnecting`、`secondsDown`、`ended`、`deviceName`、`reason` | 进场淡入、转圈 | `SessionModel.reconnecting`、`secondsDown`、`dropped`、`message` | `giveUpRequested()`（“不等了，断开”）、`dismissRequested()`（“回到设备列表”）。原型 `netDrop` 的 `.over`：盖住整个主窗口的弹出层（重开流时 moonlight 的“正在连接”页推在页面栈里，被它盖住、不闪），K-09 |
 | `FakeStreamWindow` | `session/`（开发用） | `deviceName`、`displayName`、`quality` | 无 | `SessionModel` | `closeRequested()`。假组网里没有推流进程，`ONEDESK_IPC` + `ONEDESK_FAKE_STREAM=1` 时代替串流窗口，验工具条，K-04 |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
-| `ShareList` | `share/` | `shares: list<ShareItem>` | 无 | `ShareModel` | `alwaysAllowToggled(id, bool)`、`revokeRequested(id)` |
-| `HistoryTable` | `share/` | `rows: list<HistoryItem>` | 无 | `ShareModel.history` | 无 |
+| `SharePage` | `pages/` | `selfName` | 无 | `ShareModel`（自己建，页面显示时 `active`，每 5 秒重读） | 无。三节：“分享这台电脑”（打开分享页）、“已分享给”（`ShareRow`，空时 `ShareEmpty`）、“最近谁连过”（`OdTable`），K-06 |
+| `ShareRow` | `share/` | `name`、`initial`、`tint`、`always` | “收回分享”下面展开的确认 | `ShareModel.shares` 的一项 | `alwaysToggled(on)`、`revokeRequested()`（打开 Tailscale 后台分享页）。原写的 `ShareList`、`HistoryTable` 合进了页面和 `OdTable`，K-06 |
 | `PermissionList` | `host/` | `items: list<Permission>`（名字、已授权、说明） | 无 | `HostModel.permissions` | `grantRequested(name)` |
 | `AllowControlCard` | `host/` | `host: HostModel` | 无 | `HostModel` | 无（直接调 `setAllowControl`、`grant`）；首次向导第 2 步用，K-03 实现时加 |
 | `PairingPinBox` | `host/` | `host`（HostModel：`paired`、`pinAskName`、`pinBusy`、`pinMessage`、`pinOk`） | 输入内容、出错提示（框标红）、取消配对的确认 | `HostModel` | 直接调 `submitPin(pin)`、`unpair(id)`、`clearPinMessage()`（K-11 实现时改：和本机设置其他行一样直接用 HostModel，不再往外抛信号） |
 | `ControlBanner` | `host/`（后台模式） | `who: string`（控制者显示名）、`fromDevice: string`、`reconnecting: bool` | 计时；等第一帧画完 | `AgentModel` | `shown()`（画好后）、`disconnectRequested()`；方法 `redrawAndReport()`（再画一帧后发 `shown`）。拒绝一切关窗请求；窗口排除出屏幕采集（`src/app/host/captureguard`，K-05） |
-| `AllowPrompt` | `host/`（后台模式） | `request: Ask`（`ipc.proto`）、`queued: list<string>`、`secondsLeft: int` | “总是允许此人”勾选 | `AgentModel.asking` | `answered(requestId, allow: bool, always: bool)` |
+| `AllowPrompt` | `host/`（后台模式） | `agent: AgentModel`（`askWho`、`askLogin`、`askFrom`、`askSeconds`、`queued`、`nextWho`） | “总是允许此人”勾选（换人清掉）、本地倒计时 | `AgentModel`（`HostEvent.ask_queue`） | 无；直接调 `agent.answer(allow, always)`。独立顶层窗口，屏幕顶上居中，拒绝关窗（K-06） |
 | `NoticeStack` | `host/`（后台模式） | 无；方法 `add(kind, title, text, link)` | 卡片列表（最多 3 张，12 秒后各自消失） | `AgentModel.noticeArrived` | 无；独立的顶层窗口，屏幕右上角，不抢焦点、不进推流画面（K-10） |
 | `NoticeCard` | `host/`（后台模式） | `title`、`text`、`linkText`（为空不显示按钮） | 无 | `NoticeStack` | `linkActivated()`（打开网址）、`dismissed()`（点 ×）；样子照原型 `.ntf` |
 | `VncWindow` | `vnc/`（只在 Win 版） | `deviceName`、`address`（组网地址，开发时可带端口） | 账号、密码输入（不保存，连上即清空） | `VncSession` | 无（关窗即断开）；`DevicesModel.vncRequested` 时由 `DevicesPage` 建，K-08b |
@@ -229,7 +230,7 @@ stateDiagram-v2
 
 **先拆共享**：会被并发写的只有准入状态（当前会话、排队、放行码、总是允许）。它只归 `admission/` 一个协程写，其他模块发事件给它，不直接改，所以拆完只剩“消息到达顺序”这一种并发，模型专门查它。
 
-**规模**：两个请求者（被分享人 X 要问、本人 O 不用问），每人最多请求 2 次；每次运行最多出 1 次故障，八种故障各跑一遍：断网、后台模式退出（提示条消失）、收回分享、关「允许被控」、组网服务崩溃重启、消息重复送达（请求、提示条回报、踢人指令各一种，查幂等），以及 K-05 加的锁屏（再解锁，后台模式还在）、注销到登录界面（再登录，后台模式随登录重新起来）。电脑前的人允许 / 拒绝 / 不理、各种 60 秒和 2 秒计时器、补出时限到点都是随时可能发生的事件。为了跑得完，每条消息通道最多同时积 2 条未处理消息（只限制新发起的事件，处理消息的步骤不受限，不会造成假卡死）。八种合计约 4500 万个状态，并行约 10 分钟、内存二十几 GB（结果存在 `verification/last-run.md`）。
+**规模**：两个请求者（被分享人 X 要问、本人 O 不用问），每人最多请求 2 次；每次运行最多出 1 次故障，九种故障各跑一遍：断网、后台模式退出（提示条消失）、收回分享、关「允许被控」、组网服务崩溃重启、消息重复送达（请求、提示条回报、踢人指令各一种，查幂等），以及 K-05 加的锁屏（再解锁，后台模式还在）、注销到登录界面（再登录，后台模式随登录重新起来），以及 K-06 加的“主人在分享管理页拨一次某人的总是允许”（打开时他正在问就等于允许）。电脑前的人允许 / 拒绝 / 不理、各种 60 秒和 2 秒计时器、补出时限到点都是随时可能发生的事件。为了跑得完，每条消息通道最多同时积 2 条未处理消息（只限制新发起的事件，处理消息的步骤不受限，不会造成假卡死）。九种合计约 4690 万个状态（K-06 的 toggle 一项 212 万），并行约 10 分钟、内存二十几 GB（结果存在 `verification/last-run.md`）。
 
 **要守住的规则**（编号沿用需求，没有为了通过而放宽）：
 
@@ -351,7 +352,7 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 4. **推流进程报“配对成功”也要对得上**：`PairingFinished(ok)` 必须有对应的 `PinRequested`（那次的 WhoIs 结果）且指纹格式对，否则不记——不能凭推流进程一句话把一张证书加成本人设备。PIN 格式不对（不是 4 位数字）组网服务直接回 `PIN_WRONG`，不转给推流进程。
 5. **Sunshine 一侧（补丁 `0003-host-pin-hook`）**：配对请求进来、会话登记好后先问 `hostctl.PinRequested`，拒绝就 `cancel_pairing`（iPhone 上显示配对失败，不弹 PIN）；`submit_pin` 另开线程调 Sunshine 自带的 `nvhttp::pin`（它会等 iPhone 走完配对），之前先取这次配对的客户端证书指纹。Sunshine 自己的已配对名单（`named_devices`）照样会写，但开流授权不看它，只看组网服务的 `trust.json`。
 6. **取消配对**：`ipc.Unpair` 删 `trust.json` 里那部；它正在连着时按“被控端结束”收尾（提示条收起、推流断开）。设置页每部 iPhone 一行“取消配对”，先在下面展开确认（和兜底远程桌面的确认一样），不用弹窗。
-7. **还没做**：U-10 的“会话中不能改危险设置”（`IN_SESSION`）各个危险操作都还没接，随 K-06 一起做。
+7. ~~还没做：U-10 的“会话中不能改危险设置”（`IN_SESSION`）~~ K-06 已接（见「K-06 设计补充」第 4 条）。
 
 **K-10 设计补充（2026-12-10，实现时定的，自动化模式按推荐先做，记在 spec.md「待复核」）**：
 
@@ -373,9 +374,22 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 5. **Win 安装包**（`tools/build/package_win.py`）：WiX 4.0.4 打一个 MSI，装到 `Program Files\OneDesk`：`onedesk-svc.exe`（MSI 的 `ServiceInstall` 注册成自动启动的系统服务 `onedesk`）、`onedesk-host.exe`（Sunshine 分叉，连同按导入表找齐的 MSYS2 DLL 和 `assets`）、`onedesk.exe`（主界面，windeployqt 带上 Qt；VC 运行库放在程序旁边，不另装运行库安装包），HKLM Run 写 `onedesk-agent` = `"…\onedesk.exe" --agent`，开始菜单一个快捷方式，`licenses\` 放每个组件的许可证原文。`MajorUpgrade`（允许降级）+ 固定的升级码：装新版本先卸旧版，`ProgramData` 里的设置、配对、状态不动；手动装上一版的安装包可以回退（deploy.md 回滚规则），防降级只管自动更新。崩溃后 5 秒重启改成服务每次启动时自己设（`setRecovery`）：MSI 的失败操作表 WiX 自己警告不可靠（WIX1149）。带上 wintun 0.14.1 共 64.3 MB（Win 上限 200 MB）。验收驱动读打好的 MSI（文件表、服务表、注册表），不在开发机上真装。
 6. **“关于”的数据从哪来**：新增 `ipc.GetAbout`（版本号、提交哈希、许可证 GPL-3.0-only、源码地址、第三方组件）。版本号来自仓库根目录的 `VERSION`、提交哈希来自 git，都由 `stamp.py` 在构建时写进组网服务；第三方组件表 `src/svc/about/third_party.json` 同时给“关于”和打包脚本拷许可证原文用，一份数据不会对不上。主界面的 `AboutModel` 和 `HostModel` 分开（HostModel 已经快 200 行）。
 7. **实测时修的**：组网服务拉起推流进程时把工作目录设成推流程序所在目录（`host_windows.go`）——Sunshine 按相对路径找 `assets`，装好后从服务拉起时工作目录是 System32，会找不到。
-8. **还没做**：Mac 安装包（要在 macOS 上打，随 CI 的 macOS 任务）；正式签名（发布证书由开发者本人生成，D-09，见 runbook）；`ApplyUpdate` 的 `IN_SESSION`（U-10，随 K-06）；后台模式的代码签名校验（3e「提示条判定规则」第 2 条，等有了发布证书再加）；安装时检测 Tailscale 官方客户端在运行就提示退出（D-11，deploy.md，要 MSI 自定义动作，随 Mac 安装包一起做）；T-R014-1（要“总是允许”，K-06）。
+8. **还没做**：Mac 安装包（要在 macOS 上打，随 CI 的 macOS 任务）；正式签名（发布证书由开发者本人生成，D-09，见 runbook）；~~`ApplyUpdate` 的 `IN_SESSION`~~（K-06 已接）；后台模式的代码签名校验（3e「提示条判定规则」第 2 条，等有了发布证书再加）；安装时检测 Tailscale 官方客户端在运行就提示退出（D-11，deploy.md，要 MSI 自定义动作，随 Mac 安装包一起做）；T-R014-1（要“总是允许”，K-06）。
 
-**收回分享（R-006 第 5 条）**：Tailscale 收回分享后，被分享人的节点从被控端的组网状态里消失（tailscaled 推送，通常 1～2 秒）。`admission/` 订阅组网状态变化：对应的人不再有节点可见 → 立即结束会话（`RequestControl` 流里发 `Ended{SHARE_REVOKED}`，再 `HostCommand.kick_client_cert_sha256` 断推流，等 `Kicked` 回来才收起提示条，见状态图“收尾中”）。删“总是允许”更谨慎：只在本机组网处于 Running、网络图已完整收到时比对，“此人不可见”要间隔 5 秒连续两次确认才删，并写日志——防止服务刚启动、网络图还没到齐时误删（T-R014-1）。最长约 7 秒，满足 10 秒内生效。控制端那边目标节点同时从组网状态消失，按控制端规则直接“已断开”。
+**K-06 设计补充（2026-12-10，实现时定的，自动化模式按推荐先做，记在 spec.md「待复核」）**：
+
+1. **谁算被分享人**：`net.Node` 加 `Sharee`（tailscaled 的 `ShareeNode`：别人的节点、因为我把本机分享给了他才看得到），和已有的 `Shared`（分享给我的）分开。分享管理页列的就是 `Sharee` 的节点，按用户编号去重、按名字排；拿不到“邀请了还没接受”的人（要 Tailscale API 密钥，D-S2-6 不存），页面只有“已接受”。
+2. **收回分享只走一条路**：总是允许名单上的人、正在排队或控制本机的非本人（不含 iPhone），他的节点都从组网状态里消失后，隔 5 秒（`timing.RevokeConfirm`，计时器到点读最新状态）还不在，才给状态机 `ShareRevoked`（结束会话、撤掉排队、删总是允许）。原设计的“会话立即结束、删名单才等 5 秒”改成都等：对方节点消失时隧道已经不通，画面送不出去，早几秒结束没有好处；一条路的话第 4 步模型不用改。只在组网 Running 时比对；5 秒内又出现（重连、网络图一时不全）就不算（补充测试 `test_brief_disappearance_keeps_always`）。
+3. **在分享管理页拨“总是允许”**：新事件 `admission.AlwaysSet`。打开是危险操作（要在这台电脑前、没被控制），且对方必须是被分享人，否则回新错误码 `NOT_SHARED`（“这台电脑没分享给这个人，不能对他打开“总是允许””）——防止给不相干的账号开后门；名字取组网里的显示名。关掉不危险。正弹着他的允许弹窗时打开，等于点了允许（队首出队、`how=always`、显示提示条）。模型检查加一种故障 `toggle`（主人随时拨一次某人的开关），2,129,822 个状态，规则全部守住。
+4. **会话中不能改危险设置（单向门 U-7，`IN_SESSION`）**：`danger()` 一处判：不是控制台后台模式回 `CONSOLE_ONLY`，有人在控制（包括本人）回 `IN_SESSION`。接到打开允许被控、打开兜底远程桌面、回答允许弹窗、输 PIN 配对、应用更新、打开总是允许（`SubmitPairingPin` 原来回 `PERMISSION_DENIED`，统一了）。
+5. **被非本人控制时不能当跳板（单向门 U-10）**：控制者的 `how` 不是本人、不是 iPhone 时，本机设备列表只剩本机一行，`Connect`、`RemoteRestart`、`FallbackPlan` 回 `IN_SESSION`；会话结束恢复。列表在状态机处理完、发动作之前就推（同一把锁里），会话结束时后台模式看到提示条收起，列表已经恢复了。
+6. **连接记录**：`Record` 动作时记下开始时间和来路，`HideBanner`（会话真正结束）时算时长、追加一行；被拒、无人响应、取消不记（原型表里的“无人响应，未连上”一行不做：表名是“谁连过”，没连上的人在控制端已有提示）。页面取最近 50 条，时间写“今天 / 昨天 / 12 月 5 日 HH:mm”，时长写“不到 1 分钟 / 23 分钟 / 1 小时 5 分钟”，“怎么进来的”是 `how_*` 文字（`src/protocol/errors.md`「分享管理」）。
+7. **允许弹窗里的登录名**：`net.Who` 加 `UserLogin`（tailscaled 的 `LoginName`），`admission.Requester.Login` 带到 `ipc.Ask.who_login`。显示名谁都能改，登录名冒充不了，所以弹窗写“carol（carol@example.com）用「carol 的笔记本」”。
+8. **再连同一台复用会话（第 0 步）**：控制端已经有一个连着这台的请求时，`Connect` 不新开请求，直接回原来的请求编号和放行码，流一直开到原会话结束（T-R014-1 更新后重开主界面再点连接要用到）。
+9. **界面**：侧栏加“分享管理”（设备和本机设置之间，同原型）；`SharePage` + `ShareRow` + `ShareEmpty`；设计系统加 `OdCheckbox`、`OdTable`，`OdGroupCard`、`OdSectionTitle` 从本机设置页的内联组件提出来共用；令牌加 `size.ask` 400、`size.avatar` 32、`size.checkbox` 15、`size.waitbar` 4。收回分享在 Tailscale 后台做：点“收回分享”先在行下面展开说明，再点“打开后台并收回”打开分享页。
+10. **还没做**：实验 E8（真 Tailscale 分享后被控端能否看到被分享人节点、`ShareeNode` 和 WhoIs 是否如设想），要第二个 Tailscale 账号；页面上“邀请已发出”状态（要 API 密钥，不做）。
+
+**收回分享（R-006 第 5 条）**（K-06 实现时改成一条路，见「K-06 设计补充」第 2 条：结束会话也等 5 秒确认）：Tailscale 收回分享后，被分享人的节点从被控端的组网状态里消失（tailscaled 推送，通常 1～2 秒）。`admission/` 订阅组网状态变化：对应的人不再有节点可见 → 立即结束会话（`RequestControl` 流里发 `Ended{SHARE_REVOKED}`，再 `HostCommand.kick_client_cert_sha256` 断推流，等 `Kicked` 回来才收起提示条，见状态图“收尾中”）。删“总是允许”更谨慎：只在本机组网处于 Running、网络图已完整收到时比对，“此人不可见”要间隔 5 秒连续两次确认才删，并写日志——防止服务刚启动、网络图还没到齐时误删（T-R014-1）。最长约 7 秒，满足 10 秒内生效。控制端那边目标节点同时从组网状态消失，按控制端规则直接“已断开”。
 
 ### 错误码
 
@@ -669,11 +683,11 @@ flowchart LR
 | K-03 | 首次向导、允许被控和权限引导（Mac 屏幕录制、辅助功能，Win 防火墙），开机自启、防睡眠、Mac 等待登录 | config、guard、hostctl、HostModel、WizardModel | R-003、R-011、R-016 | T-R003-1～3、T-R011-2、T-R016-1（T-R011-1 随 K-05、T-R011-3 随 K-02） | K-01、E9（T-R003-2“授权后不用手动重启”的真机部分） | 单机完成：自动验收 T-R003-1～3、T-R011-2、T-R016-1 绿；Win、Mac 系统实现和系统服务注册已写（Win 已编译，Mac 交叉编译通过）；首次向导、本机设置、权限清单单机实测（evidence.md）。还差：推流进程（Mac）调用 `ReportPermissions`、真机验 E9 和开机自启 |
 | K-04 | 会话功能：默认 1080p60 主显示器、调画质、切显示器（再开流走会话绑定）、剪贴板（后台模式写入） | peer、推流补丁、StreamToolbar、后台模式 | R-007 | T-R007-1～3 | K-02 | 单机完成：T-R007-1～3 绿，补充测试 3 条；真主界面 + 假组网实测工具条、调画质、切显示器、剪贴板两个方向（0.17～0.31 秒）、断开、画质默认值；改坏 4 处都变红；推流进程回报显示器冒烟通过、Sunshine 补丁编译通过。还差真机：moonlight 断开再开流调画质、Sunshine 真切显示器、两台电脑真剪贴板、声音（T-R007-4～7） |
 | K-05 | 提示条细则：断开（`Ended` 通知控制端）、不进画面、例外判定、回报来源校验、例外结束补出；Win 登录界面可连 | 后台模式、admission、guard、本机通道凭据 | R-012、R-011 | T-R012-1～3、T-R011-1、T-C4-1～3、组件测试“例外结束 1 秒 / 3 秒补出提示条” | K-03 | 单机完成：T-R011-1、T-R012-2、T-C4-1～3 自动验收绿，补出计时单元测试绿，模型检查加锁屏 / 注销和 F5 后全部符合预期；真后台模式冒烟（`tools/dev/banner_restore_smoke.py`）。还差真机：T-R012-1“关不掉”、T-R012-3“不进画面”（Mac 为主）、T-R012-4 锁屏 / UAC、Win 刚登录 3 秒补出（要装成系统服务） |
-| K-06 | 分享与允许：分享页（侧栏加“分享管理”导航项，K-13 时先不显示）、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission、history、ShareModel、AllowPrompt | R-006 | T-R006-1～9、T-C4-4 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 未开始 |
-| K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”随 K-06 的 T-R006-9 验 |
+| K-06 | 分享与允许：分享页（侧栏加“分享管理”导航项，K-13 时先不显示）、允许弹窗、排队、总是允许、收回、记录、跳板限制 | admission（`AlwaysSet`）、trust、history、`node/share.go`、ShareModel、SharePage、AllowPrompt（design.md「K-06 设计补充」） | R-006 | T-R006-1～9、T-C4-4，补充 `test_share_extra.py` 9 条 | K-05、K-08（T-R006-9 要远程重启和兜底）、E8（收回分享靠节点可见性） | 单机完成（2026-12-10）：T-R006-1～9 和 T-R014-1 绿，补充 9 条绿，改坏 11 处都变红，模型加 `toggle` 故障重跑；真主界面 + 假组网实测分享管理页和允许弹窗。还差：实验 E8（真 Tailscale 分享，要第二个账号）、Mac 上的允许弹窗 |
+| K-07 | 守护与远程重启 | daemon、peer | R-009 | T-R009-1～6 | K-01 | 单机完成：6 条自动验收绿，改坏 5 处都变红；主界面检查器“远程重启服务”和异常说明。还差真机：Win 以 SYSTEM 拉进控制台会话、换用户登录后推流进程要跟着换会话；Mac launchctl kickstart；被分享人远程重启得“无权操作”已由 T-R006-9 验过（K-08 起绿） |
 | K-08 | 兜底远程桌面矩阵和防火墙规则（含系统自带规则组） | guard、peer、检查器按钮和说明、本机设置开关、内置 VNC 查看器 | R-010 | T-R010-1～5、T-R005-2 | K-07 | 单机完成：T-R010-1～5、T-R005-2 绿，T-R006-9 也绿了；补充测试“兜底端口只让本人其他电脑连”；改坏 7 处都变红。K-08b 内置 VNC 查看器（Win 控制 Mac）：真主界面 + 假屏幕共享冒烟 14 步全过，改坏 4 处都抓到。还差真机：Win 打开系统远程桌面并禁用系统规则组、Mac pf 锚点、矩阵每个组合真连一次（T-R010-6，含查看器连真 Mac：ARD 认证、Command 键、Retina 画面）、端口扫描（T-R005-4） |
 | K-09 | 断网自动重连 | 控制端组网服务判“正在重连”并用同一请求编号接回（`node/reconnect.go`）、被控端接回和结束原因、设备间心跳、`ipc.ReportStream`、串流窗口重开流、重连遮罩和工具条状态（design.md「K-09 设计补充」） | R-018 | T-R018-1～3，补充 `test_reconnect_extra.py` 5 条 | K-04 | 单机完成（2026-12-09）。还差：真 moonlight 断流、换 Wi-Fi 的真机实测 |
 | K-13 | 主界面对齐原型：窗口外壳（标题、Mica、侧栏和本机卡片）、分组卡片列表（形态图标、箭头、滑动选中）、检查器（渲染图、连接路径动画、数据卡、延迟曲线、按钮和“···”菜单）、本机设置和向导的样式；组网服务报电脑形态、每 5 秒测延迟 | 主界面 `src/ui`（MainWindow、Shell、shell/、devices/）、moonlight 补丁 ui-home（载入自己的主窗口）、`onedeskui.cpp`（Mica）、guard（形态）、node（延迟采样）、peer/ipc 契约 | R-002、R-004、R-008 | 现有验收测试保持全绿；evidence.md 并排截图 | K-02、K-04 | 单机完成（见 evidence.md「K-13」）。每个状态和原型同尺寸并排截图（evidence/k13-*-vs-prototype.png）。还差：Mac 的窗口材质和统一标题栏（要在 Mac 上做）、深色模式截图；串流中的实测帧率码率；分享管理导航项随 K-06 |
 | K-10 | 掉线和过期提醒 | net（`State.KeyExpiry`）、`node/notice.go`、后台模式 `NoticeStack`、`NoticeCard`（也显示 K-11 的“iPhone 在请求配对”提醒）（design.md「K-10 设计补充」） | R-013 | T-R013-1～2，补充 `test_reminders_extra.py` 7 条 | K-06（T-R013-2 用到分享） | 单机完成（2026-12-10）。T-R013-2 的分享用的是假组网的分享，真分享随 K-06、实验 E8 |
 | K-11 | iPhone 用 PIN 配对（WhoIs 校验、配对编号、无放行码开流路径） | pairing（`svc/pairing/phones.go`、`node/pairing.go`）、hostctl、`ipc.Settings.pin_asks`、PairingPinBox、Sunshine 补丁 0003（design.md「K-11 设计补充」） | R-019 | T-R019-1～2，补充 `test_pairing_extra.py` 7 条 | K-05 | 单机完成（2026-12-09）。还差：真 iPhone 实测（T-R019-3）；后台模式的配对提醒 K-10 已接 |
-| K-12 | 安装包、关于页、自动更新（防降级、同句柄验签） | `tools/build/package_win.py`、`stamp.py`、`update/`、`about/`、`node/update.go`、`AboutModel`、`UpdateCard`、`AboutSection`（design.md「K-12 设计补充」） | R-001、R-014、R-015 | T-R001-1～2、T-R014-1、T-R015-1，补充 `test_update_extra.py` 6 条 | K-06、K-08、K-11（T-R014-1 要总是允许、兜底、iPhone） | Win 部分完成（2026-12-10）：T-R001-1、T-R015-1 通过，T-R001-2 的 Win 64.3 MB（含 wintun）通过、Mac 待 macOS 打包；T-R014-1 等 K-06；正式签名待用户 |
+| K-12 | 安装包、关于页、自动更新（防降级、同句柄验签） | `tools/build/package_win.py`、`stamp.py`、`update/`、`about/`、`node/update.go`、`AboutModel`、`UpdateCard`、`AboutSection`（design.md「K-12 设计补充」） | R-001、R-014、R-015 | T-R001-1～2、T-R014-1、T-R015-1，补充 `test_update_extra.py` 6 条 | K-06、K-08、K-11（T-R014-1 要总是允许、兜底、iPhone） | Win 部分完成（2026-12-10）：T-R001-1、T-R015-1 通过，T-R001-2 的 Win 64.3 MB（含 wintun）通过、Mac 待 macOS 打包；T-R014-1 随 K-06 通过（2026-12-10）；正式签名待用户 |

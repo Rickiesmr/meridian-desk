@@ -1,0 +1,94 @@
+K-06 改坏检查（每次只改坏一处，跑对应的 go test 或验收测试，跑完还原）
+
+## 收回不等 5 秒确认（节点一时看不见就当收回）
+src/svc/node/share.go: `case !ok:` → `case false && !ok:`
+test_share_extra.Revoke.test_brief_disappearance_keeps_always：失败
+FAIL: test_brief_disappearance_keeps_always (test_share_extra.Revoke.test_brief_disappearance_keeps_always)
+Ran 1 test in 8.558s
+FAILED (failures=1)
+
+## 节点不见了也不当收回
+src/svc/node/share.go: `case now.Sub(since) >= timing.RevokeConfirm:` → `case false:`
+test_share：失败
+ERROR: test_T_R006_1_share_appears_after_accept (test_share.Share.test_T_R006_1_share_appears_after_accept)
+ERROR: test_T_R006_2_first_connect_needs_allow (test_share.Share.test_T_R006_2_first_connect_needs_allow)
+ERROR: test_T_R006_3_timeout_auto_rejects (test_share.Share.test_T_R006_3_timeout_auto_rejects)
+ERROR: test_T_R006_4_reject_message (test_share.Share.test_T_R006_4_reject_message)
+ERROR: test_T_R006_5_always_allow_only_for_that_person (test_share.Share.test_T_R006_5_always_allow_only_for_that_person)
+ERROR: test_T_R006_6_single_session_no_preemption (test_share.Share.test_T_R006_6_single_session_no_preemption)
+ERROR: test_T_R006_7_two_first_requests_queue (test_share.Share.test_T_R006_7_two_first_requests_queue)
+ERROR: test_T_R006_8_revoke_within_10s (test_share.Share.test_T_R006_8_revoke_within_10s)
+
+## 本人控制也当跳板（本人的列表被收掉）
+src/svc/node/share.go: `return ok && how != admission.HowOwn && how != admission.HowPhone` → `return ok && how != admission.HowPhone`
+test_share_extra.Jump.test_owner_in_control_keeps_list_but_not_dangerous_settings：失败
+FAIL: test_owner_in_control_keeps_list_but_not_dangerous_settings (test_share_extra.Jump.test_owner_in_control_keeps_list_but_not_dangerous_settings)
+Ran 1 test in 9.458s
+FAILED (failures=1)
+
+## 被分享人控制时不限制跳板
+src/svc/node/share.go: `return ok && how != admission.HowOwn && how != admission.HowPhone` → `return false && ok && how != admission.HowOwn && how != admission.HowPhone`
+test_share_extra.Jump.test_recipient_in_control_cannot_use_x_as_jump：失败
+FAIL: test_recipient_in_control_cannot_use_x_as_jump (test_share_extra.Jump.test_recipient_in_control_cannot_use_x_as_jump)
+Ran 1 test in 8.976s
+FAILED (failures=1)
+
+## 被控时危险设置照样能改
+src/svc/node/share.go: `if _, _, ok := n.adm.Controller(); ok {` → `if _, _, ok := n.adm.Controller(); ok && false {`
+test_share_extra.Jump：失败
+FAIL: test_owner_in_control_keeps_list_but_not_dangerous_settings (test_share_extra.Jump.test_owner_in_control_keeps_list_but_not_dangerous_settings)
+FAIL: test_recipient_in_control_cannot_use_x_as_jump (test_share_extra.Jump.test_recipient_in_control_cannot_use_x_as_jump)
+Ran 2 tests in 10.659s
+FAILED (failures=2)
+
+## 对没分享的人也能打开总是允许
+src/svc/node/share.go: `if name == "" {
+			return &ipcpb.Result{Code: "NOT_SHARED"}` → `if false && name == "" {
+			return &ipcpb.Result{Code: "NOT_SHARED"}`
+test_share_extra.SharePage.test_cannot_always_allow_someone_not_shared：失败
+FAIL: test_cannot_always_allow_someone_not_shared (test_share_extra.SharePage.test_cannot_always_allow_someone_not_shared)
+Ran 1 test in 8.828s
+FAILED (failures=1)
+
+## 正在问时打开总是允许，不放他进来
+src/svc/admission/machine.go: `if e.On && m.mode == Asking && m.queue[0].From.Person == e.Person {` → `if false && e.On && m.mode == Asking && m.queue[0].From.Person == e.Person {`
+test -count=1 ./admission：失败
+--- FAIL: TestAlwaysSetWhileAskingLetsHimIn (0.00s)
+FAIL
+FAIL	onedesk/svc/admission	0.988s
+FAIL
+test_share_extra.SharePage.test_turning_always_on_while_prompt_shows_lets_him_in：失败
+FAIL: test_turning_always_on_while_prompt_shows_lets_him_in (test_share_extra.SharePage.test_turning_always_on_while_prompt_shows_lets_him_in)
+Ran 1 test in 14.089s
+FAILED (failures=1)
+
+## 总是允许先改内存再写盘
+src/svc/trust/always.go: `if err := Put(a.path, "always_allow", next); err != nil {` → `a.list = next
+	if err := Put(a.path, "always_allow", next); err != nil {`
+test -count=1 ./trust：失败
+--- FAIL: TestAlwaysUnchangedWhenSaveFails (0.00s)
+FAIL
+FAIL	onedesk/svc/trust	1.048s
+FAIL
+
+## 连接记录不按 180 天裁
+src/svc/history/history.go: `now.Sub(t) <= MaxAge` → `(true || now.Sub(t) <= MaxAge)`
+test -count=1 ./history：失败
+--- FAIL: TestTrimKeepsLast500Within180Days (0.00s)
+FAIL
+FAIL	onedesk/svc/history	1.021s
+FAIL
+
+## 连接记录时长不算
+src/svc/node/share.go: `r.entry.Seconds = int(n.o.Clock.Now().Sub(r.at) / time.Second)` → `_ = r.at`
+test_share_extra.SharePage.test_history_records_sessions_only：失败
+FAIL: test_history_records_sessions_only (test_share_extra.SharePage.test_history_records_sessions_only)
+Ran 1 test in 10.075s
+FAILED (failures=1)
+
+## 再连同一台不复用会话（设计第 0 步）
+src/svc/node/ipc.go: `if rid, g, cur := n.sessionTo(p.node.Addr); cur != nil {` → `if rid, g, cur := n.sessionTo(p.node.Addr); cur != nil && false {`
+test_release：失败
+ERROR: test_T_R014_1_update_keeps_behaviour (test_release.Update.test_T_R014_1_update_keeps_behaviour)
+Ran 4 tests in 11.351s
+FAILED (errors=1)

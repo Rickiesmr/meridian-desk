@@ -41,7 +41,7 @@ flowchart LR
 ### trust.json（信任名单）
 
 - 位置：和 settings.json 同目录，只有 SYSTEM / root 能写（敏感：决定谁能免询问控制本机）。
-- 归属模块：`src/svc/admission/`（总是允许名单）、`src/svc/pairing/`（iPhone 配对）。
+- 归属模块：读写在 `src/svc/trust/`（按路径一把锁、写临时文件再改名，两个键互不覆盖，K-06）；总是允许名单由 `trust/always.go` 管（准入状态机发 `SetAlwaysAllow` 动作，node 交给它写，先写盘再改内存），iPhone 配对由 `src/svc/pairing/` 管。文件坏了组网服务拒绝启动，不当成空名单（免得悄悄丢掉授权）。
 - 同账号电脑和被分享人的推流证书**不在这里长期记**：每次请求控制时由控制端报指纹、绑定到这次会话，会话结束就作废（design.md「请求控制和放行」）。
 - 当前版本：1。
 
