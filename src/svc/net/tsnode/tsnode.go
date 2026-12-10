@@ -34,6 +34,8 @@ import (
 	"tailscale.com/types/logid"
 	"tailscale.com/wgengine"
 	"tailscale.com/wgengine/router"
+	// 内嵌入口不经过 tailscaled 的 condregister；系统网卡模式需要注册平台路由实现。
+	_ "tailscale.com/wgengine/router/osrouter"
 
 	onet "onedesk/svc/net"
 )
