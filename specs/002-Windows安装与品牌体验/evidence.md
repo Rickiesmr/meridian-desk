@@ -64,3 +64,24 @@ summary: 签名 MSI 元数据、原生向导预检、桌面主界面和待换机
     - 重编的主界面里三个新文件都进了 QML 缓存（`qmlcache_loader.cpp`）。`tools/check/all.py`、`python tools/test.py` 都通过：验收 92 通过、3 待实现、0 失败。
 - 打出 `dist/Meridian-Desk-0.1.4-win-x64.msi`：签名人是发布证书，`ProductVersion` 0.1.4，`verify-msi.ps1` 通过。
 
+
+## 0.1.5 两台电脑实测反馈的修复（2026-12-11）
+
+用户在本机（Rickie）和两台测试机（庞胖胖、DESKTOP-4L4MS43）上实测后提的问题，逐条的根因和这里验到的程度：
+
+| 问题 | 根因 | 改法 | 这里验到的 |
+|---|---|---|---|
+| 本机装 0.1.4 卡在 80% | 本机装着官方 Tailscale，内嵌 tailscale 的 `tstun` 把网卡编号写死成官方的 `{37217669-…}`，建网卡报“文件已存在”，服务每 36 秒起一次就退出；MSI 的启动服务 `Wait="yes"` 一直等 | 网卡用自己的固定编号（`net/tsnode/tun_windows.go`）；`Wait="no"`；首次向导的“先退出官方客户端”接上官方后台服务的检测 | `svc.log` 里 6 次“建组网网卡 … already exists”；单测 `TestWintunGUIDNotOfficial` 换回官方编号时变红；用户卸掉官方客户端后 0.1.4 能装上 |
+| 远程时等待页白字看不见 | moonlight 原版等待页靠深色主窗口衬白字，我们的主窗口是浅色 | 换成自己的等待页 `session/StreamLoading.qml`（黑底），原版的不显示 | 下面三张截图（预览）；整包编译通过 |
+| 控制时点不到串流工具条“画质” | moonlight 默认游戏用的相对鼠标，把本机光标藏起来锁在串流窗口里 | 固定用绝对鼠标（“为远程桌面优化鼠标”） | 代码路径核对：`SdlInputHandler` 构造时读 `absoluteMouseMode`；要两台电脑实测 |
+| 互联网远程看不到鼠标 | moonlight 隐藏本机光标、靠对方画进画面；对方没接鼠标等情况 Windows 不画 | 绝对鼠标下默认显示本机光标（fork 补丁 0006） | 要两台电脑实测；可能看到对方光标跟在后面，已记进 spec「待复核」 |
+| 画质不清 | 默认 1920×1080、20 兆比特每秒，2K、4K 屏被压缩再放大，字发虚 | 默认跟随那台电脑屏幕的原生分辨率，码率取默认值和按分辨率推荐值的较大者；工具条分辨率第一项是“那台电脑的屏幕” | 画质面板预览截图；要两台电脑实测清晰度 |
+| 本机连庞胖胖“提示条没能显示” | 还没定位：庞胖胖那边的日志没拿到；本机作被控端时提示条 1 秒内回报、会话正常 | 被控端日志记下发提示条（含订阅的后台模式数）、没放行和会话结束的原因、被拒调用方的进程、会话、路径 | 下一次复现时看庞胖胖的 `C:\ProgramData\onedesk\logs\svc.log` |
+| 局域网延迟 200～376 毫秒 | 本机开着代理软件的虚拟网卡（默认路由跃点 1，压过以太网 4250），组网的 UDP 流量被它接走 | 代码没改；用户侧在代理软件里让 `onedesk-svc.exe` 和 `100.64.0.0/10`、局域网网段直连 | 本机路由表核对 |
+
+![等待页：准备](evidence/stream-loading-start.png)
+![等待页：协商](evidence/stream-loading-negotiate.png)
+![等待页：接通变绿](evidence/stream-loading-done.png)
+![串流工具条画质面板：第一项是那台电脑的屏幕](evidence/quality-panel-native.png)
+
+检查和测试：`tools/check/all.py` 全过；`tools/test.py` 退出码 0，验收 95 条：通过 92、待实现 3、失败 0（加等待页之前跑的一轮；之后只改了 QML 和 fork 补丁，整包重编通过）。
