@@ -15,6 +15,10 @@ bin/amd64/wintun.dll 和 LICENSE.txt）。
 - 后台模式的登录自启写 HKLM Run（和 install 子命令同一个值名 onedesk-agent）：组网服务据此认主界面程序（node/local.go）。
 - MajorUpgrade（允许降级）：装新版本先卸旧版、保留 ProgramData 里的设置和状态；手动装上一版的安装包也能回退
   （docs/standards/deploy.md 回滚规则）。防降级只管自动更新（update 包）：发布页上的旧版本不会被自动装上。
+- 官方 Tailscale 客户端（D-11）：第一次安装时它的窗口程序 tailscale-ipn.exe 在运行，就弹提示请用户先退出（WiX 工具扩展的
+  CloseApplication，只提示、不替用户关；提示框是 Windows Installer 的“取消 / 重试 / 忽略”，取消就回滚，忽略是用户明知照装）。两边都用 100.64.0.0/10、100.100.100.100 和 UDP 41641，
+  同时连着路由和域名解析会互相覆盖，S2 没验证能并存前先不让同时开。只认窗口程序：官方的系统服务 tailscaled 装上就一直在，
+  窗口程序退出后（非“无人值守”模式）它就断开，不要求用户卸载。升级（自动更新是 msiexec /qn 静默装）不检查：第一次装时已经确认过。
 - 推流程序用 MSYS2 编，依赖的 MinGW DLL 从 MSYS2 的 ucrt64/bin 按导入表逐层找齐；和主界面的 DLL 同名不同内容就报错，不悄悄覆盖。
 
 签名（D-09）：设了 ONEDESK_SIGN_THUMBPRINT（发布证书在本机证书库里的指纹）时用 signtool 签 exe 和 MSI；没设时打出未签名的包并提示。
@@ -45,6 +49,12 @@ VS_REDIST = Path(r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Redi
 # 本机编 Sunshine 时它的 CMake 已经装过同一版（build/sunshine/.wix），有就直接用；没有再装进 build/.wix
 WIX = next((p for p in (BUILD / ".wix" / "wix.exe", BUILD / "sunshine" / ".wix" / "wix.exe") if p.exists()), BUILD / ".wix" / "wix.exe")
 WIX_VERSION = "4.0.4"
+UTIL_EXT = f"WixToolset.Util.wixext/{WIX_VERSION}"  # CloseApplication（D-11）在 WiX 的工具扩展里
+
+# D-11：官方 Tailscale 的窗口程序（任务栏图标）。系统服务 tailscaled.exe 不算，理由见文件开头
+OFFICIAL_GUI = "tailscale-ipn.exe"
+OFFICIAL_PROMPT = ("检测到 Tailscale 官方客户端正在运行。它和一体远控用同一段组网地址，同时开着两边都会断线。"
+                   "请在任务栏右下角的 Tailscale 图标上右键，选“Exit”退出，再点“重试”。点“取消”这次不安装；点“忽略”照样装，但两边会抢着连线，不建议。")
 
 # 升级码：同一个产品的所有版本共用，MajorUpgrade 靠它认出旧版本。发布后永远不能改（改了新旧版本会并排装两份）
 UPGRADE_CODE = "5779d8e3-faf6-4281-bab3-b6099f85e788"
@@ -202,10 +212,11 @@ def wxs(version: str) -> str:
 
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <!-- 由 tools/build/package_win.py 生成，不要手改 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="一体远控" Manufacturer="OneDesk" Version="{version}" UpgradeCode="{UPGRADE_CODE}"
            Language="2052" Codepage="936" Scope="perMachine" InstallerVersion="500">
     <MajorUpgrade AllowDowngrades="yes" />
+    {official_check()}
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Property Id="ARPURLINFOABOUT" Value="{stamp_source_url()}" />
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -231,6 +242,23 @@ def wxs(version: str) -> str:
   </Package>
 </Wix>
 '''
+
+
+def official_check(target: str = OFFICIAL_GUI) -> str:
+    """D-11 的安装前检查。target 只给验证脚本换成一个假进程名（不碰电脑上真的官方客户端）。
+    RebootPrompt="no"：用户点了重试但程序还在时不要改成“重启后再装”，直接再提示。"""
+    return (f'<util:CloseApplication Id="officialTailscale" Target={quoteattr(target)} Description={quoteattr(OFFICIAL_PROMPT)}'
+            f' PromptToContinue="yes" RebootPrompt="no" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED" />')
+
+
+def util_ext() -> Path:
+    """WiX 工具扩展的 dll。本机编 Sunshine 时已装在 build/sunshine/.wix；都没有就装进 build/.wix（从 NuGet 下载）。"""
+    for base in (BUILD / ".wix", BUILD / "sunshine" / ".wix"):
+        hit = sorted(base.glob(f"extensions/{UTIL_EXT}/**/WixToolset.Util.wixext.dll"))
+        if hit:
+            return hit[0]
+    run([WIX, "extension", "add", UTIL_EXT], cwd=BUILD)
+    return util_ext()
 
 
 def stamp_source_url() -> str:
@@ -267,7 +295,7 @@ def main():
     DIST.mkdir(exist_ok=True)
     out = DIST / f"onedesk-{version}-win-x64.msi"
     print("打 MSI", flush=True)
-    run([WIX, "build", src, "-arch", "x64", "-o", out])
+    run([WIX, "build", src, "-arch", "x64", "-ext", util_ext(), "-o", out])
     sign([out])
     print(f"PACKAGE_OK {out} {out.stat().st_size / 1e6:.1f} MB{'' if with_wintun else '（缺 wintun）'}")
 
