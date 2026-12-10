@@ -223,7 +223,17 @@ class Computer:
         return self.live.account.get("address", "")
 
     def notices(self) -> list[Notice]:
-        return pending("读本机的提醒和通知")
+        """本机后台模式弹过的通知（HostEvent.notice）：标题和正文连成一段，链接是通知上的按钮去的地方。
+        先等所有电脑应用了最新组网状态和时钟，再等后台模式那条流安静一会儿（通知是推过来的，没有回执）。"""
+        if self.live is None:
+            return pending("读本机的提醒和通知")
+        lv = self.live
+        lv.net.wait_acked([n.token for n in lv.net.nodes.values() if n.listen])
+        live.poll(lambda: time.monotonic() - lv.host_at >= 0.3, 3)
+        with lv.lock:
+            got = list(lv.notices)
+        return [Notice(f"{n.get('title', '')}：{n.get('text', '')}", n.get("target", "") if n.get("kind") == "key_expiry" else "")
+                for n in got]
 
     # 被控（R-003、R-011、R-016）
     def allow_control(self, on: bool = True) -> list[Permission]:
@@ -708,7 +718,12 @@ class Fleet:
                 assert live.poll(lambda: a._state != "正在重连", 10), "过了重连期限或网络恢复后还在“正在重连”"
 
     def set_key_expiry(self, computer: Computer, days: int):
-        return pending("设置组网登录剩余有效期")
+        """让这台电脑的组网登录在 days 天后过期（Tailscale 后台的节点密钥过期时间）。"""
+        if DRY_RUN or computer.live is None:
+            return pending("设置组网登录剩余有效期")
+        node = computer.live.node
+        self._net.update(lambda: setattr(node, "key_expiry", self._net.now + days * 86400))
+        self._settle()
 
     def release(self, version: str):
         return pending("发布一个新版本")

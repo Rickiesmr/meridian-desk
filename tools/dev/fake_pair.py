@@ -22,6 +22,9 @@
 iPhone 配对（K-11，R-019）：输入 `iphone add` 模拟 alice 的 iPhone 在 Moonlight 里添加 MacBook Pro，打印它显示的 PIN；
   在 MacBook Pro 的主界面（ONEDESK_IPC=被控端地址）本机设置「iPhone 配对」里输入。`iphone connect` 模拟它开流：
   被控端提示条写“alice（iPhone）正在控制这台电脑”。`iphone add bob` 模拟 bob 的 iPhone（组网服务拒绝，设置页不提示）。
+  被控端的后台模式（`--agent`，同一个 ONEDESK_IPC）在屏幕右上角弹“「iPhone」在请求配对”（K-10）。
+掉线和过期提醒（K-10，R-013）：`drop 书房电脑` 再 `advance 601`，alice 其他电脑的后台模式弹“书房电脑 离线了”；
+  `expire MacBook Pro 14` 让 MacBook Pro 的组网登录 14 天后过期，它的后台模式弹“本机的组网登录 14 天后过期”和“去后台关闭过期”。
 
 假组网里没有真的推流进程：放行之后的握手会失败（“连不上那台电脑的推流服务”），出画面要真机（K-01 evidence.md）；
 本脚本替推流进程订阅 hostctl 指令、收到踢人就回报 Kicked（同验收驱动），被控端的提示条才会按 F1 收起。
@@ -235,6 +238,14 @@ def main() -> int:
                 else:
                     net.update(lambda: (setattr(node, "online", True), setattr(node, "down", False)))
                     print(f"{name} 恢复上网", flush=True)
+            elif len(cmd) >= 3 and cmd[0] == "expire" and cmd[-1].isdigit():
+                name = " ".join(cmd[1:-1])
+                node = next((n for n in net.nodes.values() if n.name == name), None)
+                if node is None:
+                    print(f"没有叫 {name} 的电脑", flush=True)
+                else:
+                    net.update(lambda: setattr(node, "key_expiry", net.now + int(cmd[-1]) * 86400))
+                    print(f"{name} 的组网登录 {cmd[-1]} 天后过期", flush=True)
             elif len(cmd) == 2 and cmd[0] == "advance" and cmd[1].isdigit():
                 net.advance(int(cmd[1]))
                 print(f"假时钟往前拨了 {cmd[1]} 秒", flush=True)
@@ -266,7 +277,7 @@ def main() -> int:
                 print("MacBook Pro 的推流进程连着失败 3 次，去检查器点“远程重启服务”", flush=True)
             elif cmd:
                 print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、drop / restore 电脑名、"
-                      "advance 秒数、iphone add / connect [bob]、quit", flush=True)
+                      "advance 秒数、expire 电脑名 天数、iphone add / connect [bob]、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑

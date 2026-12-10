@@ -251,6 +251,8 @@ class Live:
         self.pairings: dict[str, tuple[str, str]] = {}  # 推流进程正在做的 PIN 配对：配对编号 →（iPhone 上显示的 PIN，手机证书指纹）
         self.host_rid = None  # 推流进程订阅 Commands 的那条流
         self.agent_rid = None  # 后台模式订阅 WatchHost 的那条流
+        self.notices: list[dict] = []  # 后台模式收到的通知（HostEvent.notice，R-013）
+        self.host_at = 0.0             # 后台模式最近一次收到事件的时刻（读通知时等它安静）
         self._boot()
         if os_name == "win":
             self.start_host()
@@ -345,6 +347,10 @@ class Live:
     # 后台模式：每次收到 show_banner 都在“画好”后带着 request_id、show_seq 回报（ipc.proto），要不要这次回报由组网服务定；
     # 记下允许弹窗队列
     def _on_host(self, m):
+        with self.lock:
+            self.host_at = time.monotonic()
+            if m.get("notice"):
+                self.notices.append(m["notice"])
         if m.get("show_banner"):
             b = m["show_banner"]
             with self.lock:

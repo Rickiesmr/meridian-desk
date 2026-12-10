@@ -56,6 +56,7 @@ class Node:
     firewall: dict = field(default_factory=dict)  # 组网服务回报的入站规则（它自己回报，驱动不设）
     asleep: bool = False
     down: bool = False          # 断网中（Fleet.change_network、go_offline）：它连不出去，别人也连不上它
+    key_expiry: float | None = None  # 本机组网登录（节点密钥）过期时刻，和 now 同一个时间轴；None = 关了过期（R-013）
 
     def user_id(self) -> str:
         return "u-" + self.owner
@@ -187,7 +188,7 @@ class FakeNet:
                 "system": {"console_user": n.console_user, "locked": n.locked, "filevault": n.filevault, "on_power": n.on_power,
                            "edition": n.edition_id()},
                 "login_name": f"{n.owner}@example.com" if n.logged_in else "",
-                "self": node(n) if n.logged_in else {},
+                "self": node(n) if n.logged_in else {}, "key_expiry": n.key_expiry if n.logged_in else None,
                 "peers": [node(o) for o in self.nodes.values() if self.visible(n, o)]}
 
     def reachable(self, n: Node, port: int, src: str, proto: str = "TCP") -> bool:
