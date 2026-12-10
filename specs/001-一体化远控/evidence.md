@@ -636,3 +636,10 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 - T-R029-2：分享管理页是「本设备」卡 + 三步 + 已分享给（bob、carol 和总是允许开关）+ 最近谁连过（`evidence/r029-share-page.png`）。本设备卡上关「允许别人控制」，侧栏本机卡片的「允许被控」同时变关，再打开两边都开。「邀请别人控制」调的是原来的 `openSharePage`（K-06 已验），这次没点，免得在开发机浏览器里打开假地址。
 - T-R029-3：先确认剪贴板里只有文字、存下原文，测完还原（还原成功）。复制“帮我看下电脑 + 邀请链接”后主界面顶上出“收到远程协助邀请”（`evidence/r029-invite-banner.png`）；点「忽略」收起，再复制同一链接不再出；本机设置关掉「远程协助剪贴板识别」（`evidence/r029-settings-switch.png`）后复制新链接不出，打开后再复制新链接又出。“已复制”样子用界面预览截的（`evidence/r029-own-link.png`）。「去接受」打开浏览器没在开发机上点；真接受要第二个 Tailscale 账号（实验 E8）。
 - `python tools/check/all.py` 退出码 0；`python tools/test.py` 全部通过（验收 103 条：通过 100、待实现 3、失败 0）。
+
+## 2026-12-11 R-030 代理软件虚拟网卡提醒
+
+- T-R030-1：`tests/acceptance/test_proxy_tun.py` 3 条（含 7 个软件的子用例）全过：开 Mihomo 主界面拿到 Mihomo、关掉变空；Meta、Clash、sing-box、singbox_tun、xray_tun、nekoray-tun、HiddifyTunnel 都认得出；以太网、WLAN、Tailscale、Meridian Desk、vEthernet (WSL)、utun3、Metadata Adapter 不算。实现前跑是 8 处失败。改坏检查：去掉“后面不能紧跟小写字母”，Metadata Adapter 被误认，变红；改回全绿。`go test ./guard` 另测了 Clashy、META 等边界。
+- T-R030-2：开发版主界面接 `tools/dev/fake_pair.py` 的假组网，给书房电脑的数据目录写 `以太网、Mihomo` 两块网卡，设备页列表顶上出橙底提醒（`evidence/r030-proxy-tun-notice.png`）。点「复制绕开设置」按钮变“已复制”，剪贴板是 11 行设置、含 route-exclude-address 和 `PROCESS-NAME,onedesk-svc.exe,DIRECT`；点「已设置好，不再提示」提醒消失，关掉主界面重开仍不出。测完把开发机设置文件里测试留下的“不再提示”记录删了。
+- 没验的：真装 Clash Verge Rev 开 TUN 后网卡名是不是 Mihomo、粘贴设置后是否恢复直连（开发机没装 Clash，不替用户装），要在开着 Clash 的那台电脑上验；Mac 不检测。
+- `python tools/check/all.py`、`python tools/proto.py`、`go test ./...` 退出码 0；`python tools/test.py` 全部通过（验收 106 条：通过 103、待实现 3、失败 0）。
