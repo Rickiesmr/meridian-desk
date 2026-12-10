@@ -9,6 +9,8 @@ Column {
 
     /// 这次连接现在的画质：{ width, height, fps, bitrateKbps }
     property var quality: ({})
+    /// 那台电脑正在推的显示器的原生分辨率，“宽x高”；不知道时为空。列在分辨率最前面，最清楚
+    property string nativeRes
     /// 点了“按新画质重新连接”
     signal applied(int width, int height, int fps, int bitrateKbps)
 
@@ -43,8 +45,9 @@ Column {
         OdSelect {
             onGlass: true
             label: qsTr("分辨率")
-            options: [{ value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
-                      { value: "1280x720", text: "1280×720" }]
+            options: (root.nativeRes ? [{ value: root.nativeRes, text: qsTr("%1（那台电脑的屏幕）").arg(root.nativeRes.replace("x", "×")) }] : [])
+                     .concat([{ value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
+                              { value: "1280x720", text: "1280×720" }].filter(o => o.value !== root.nativeRes))
             current: root.res
             onActivated: value => root.res = value
         }

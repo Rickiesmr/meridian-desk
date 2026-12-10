@@ -1,0 +1,37 @@
+From 26a6e2f088c6effb7606081327bea47ab0b1193d Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 00:16:41 +0800
+Subject: [PATCH 6/7] =?UTF-8?q?onedesk:=20show-cursor=20=E8=BF=9C=E7=A8=8B?=
+ =?UTF-8?q?=E6=A1=8C=E9=9D=A2=E9=BC=A0=E6=A0=87=E6=A8=A1=E5=BC=8F=E4=B8=8B?=
+ =?UTF-8?q?=E9=BB=98=E8=AE=A4=E6=98=BE=E7=A4=BA=E6=9C=AC=E6=9C=BA=E5=85=89?=
+ =?UTF-8?q?=E6=A0=87?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+被控电脑没接鼠标等情况下 Windows 不画光标，串流画面里就没有鼠标（2026-12-11 用户反馈）。
+一体远控固定用绝对鼠标，这时默认显示本机光标，Ctrl+Alt+Shift+C 仍可切换。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/streaming/input/input.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+index 2597f998..a2f2c581 100644
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -22,7 +22,9 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
+       m_FakeMouseCaptureActive(false),
+       m_KeyboardCaptureActive(false),
+       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
+-      m_MouseCursorCapturedVisibilityState(SDL_DISABLE),
++      // onedesk: 远程桌面（绝对鼠标）时默认显示本机光标：被控电脑没接鼠标等情况下 Windows 不画光标，画面里就没有鼠标
++      // （2026-12-11 用户反馈互联网远程看不到鼠标）；本机光标也不受网络延迟影响。Ctrl+Alt+Shift+C 仍可切换。
++      m_MouseCursorCapturedVisibilityState(prefs.absoluteMouseMode ? SDL_ENABLE : SDL_DISABLE),
+       m_LongPressTimer(0),
+       m_StreamWidth(streamWidth),
+       m_StreamHeight(streamHeight),
+-- 
+2.52.0.windows.1
+

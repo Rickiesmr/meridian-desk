@@ -135,6 +135,10 @@ Window {
                 anchors.fill: parent
                 anchors.margins: Theme.space4
                 quality: root.quality
+                nativeRes: {
+                    const d = root.displays.find(x => x.index === root.currentDisplay)
+                    return d && d.width > 0 ? d.width + "x" + d.height : ""
+                }
                 onApplied: (w, h, fps, kbps) => {
                     root.panel = ""
                     root.qualityRequested(w, h, fps, kbps)

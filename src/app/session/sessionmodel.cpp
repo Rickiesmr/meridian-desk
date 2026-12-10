@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QSettings>
 #include <QSslCertificate>
 #include <QThreadPool>
 #include <QTimer>
@@ -144,6 +145,33 @@ namespace onedesk::app {
     emit changed();
   }
 
+  namespace {
+    const char *const matchDisplayKey = "onedesk/matchDisplay";
+  }  // namespace
+
+  bool SessionModel::matchDisplay() const { return QSettings().value(matchDisplayKey, true).toBool(); }
+
+  void SessionModel::setMatchDisplay(bool on) {
+    QSettings().setValue(matchDisplayKey, on);
+    emit changed();
+  }
+
+  void SessionModel::applyNativeQuality() {
+    for (const QVariant &v : m_displays) {
+      const QVariantMap d = v.toMap();
+      const int w = d.value("width").toInt(), h = d.value("height").toInt();
+      if (d.value("index").toInt() != m_display || w <= 0 || h <= 0) {
+        continue;
+      }
+      const StreamingPreferences *p = StreamingPreferences::get();
+      // 码率取默认值和 moonlight 按分辨率推荐的较大者（2K 60 帧约 40、4K 约 80 兆比特每秒）：分辨率上去了码率不跟，
+      // 文字边缘照样糊；用户把默认码率调得更高时听用户的
+      const int kbps = qMax(p->bitrateKbps, StreamingPreferences::getDefaultBitrate(w, h, p->fps, false));
+      applyQuality({{"width", w}, {"height", h}, {"fps", p->fps}, {"bitrateKbps", kbps}});
+      return;
+    }
+  }
+
   QVariantMap SessionModel::quality() const {
     const StreamingPreferences *p = StreamingPreferences::get();
     return {{"width", p->width}, {"height", p->height}, {"fps", p->fps}, {"bitrateKbps", p->bitrateKbps}};
@@ -238,7 +266,10 @@ namespace onedesk::app {
   }
 
   void SessionModel::onGrant(const pb::Grant &g) {
-    m_savedQuality = quality();
+    m_savedQuality = quality();  // 默认值；下面跟随屏幕、会话中调画质改的都只是这次，endStreaming 改回去
+    if (matchDisplay()) {
+      applyNativeQuality();
+    }
     if (fakeStream()) {
       // 开发用：假组网里没有推流进程，不握手、不开 moonlight，直接进“串流中”让替身窗口和工具条出来
       m_phase = Streaming;
@@ -272,6 +303,10 @@ namespace onedesk::app {
   }
 
   void SessionModel::startSession() {
+    // 远程桌面用绝对鼠标（moonlight 设置里的“为远程桌面优化鼠标”）：moonlight 默认是游戏用的相对鼠标，把本机光标藏起来
+    // 锁在串流窗口里，移不到顶上的串流工具条，画质、显示器、断开都点不到（2026-12-11 用户反馈）；绝对鼠标下光标
+    // 和对面的位置一一对应，也不会出现两边速度不一致。输入处理在 Session 里按偏好建，所以在这之前设；之后存画质时会一并存进设置文件，这本来就是本产品要的默认值。
+    StreamingPreferences::get()->absoluteMouseMode = true;
     auto *session = new Session(m_computer, m_app);
     auto started = std::make_shared<bool>(false);
     connect(session, &Session::connectionStarted, this, [this, session, started] {

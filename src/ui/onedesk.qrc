@@ -45,6 +45,7 @@
         <file>base/OdSelect.qml</file>
         <file>session/SessionLayer.qml</file>
         <file>session/StreamToolbar.qml</file>
+        <file>session/StreamLoading.qml</file>
         <file>session/QualityPanel.qml</file>
         <file>session/FakeStreamWindow.qml</file>
         <file>session/ReconnectOverlay.qml</file>

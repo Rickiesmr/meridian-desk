@@ -1,0 +1,55 @@
+From cad51282f2bea568ebcef6ac2ab7388f9aca487f Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 00:15:40 +0800
+Subject: [PATCH 5/7] =?UTF-8?q?onedesk:=20stream-segue=20=E4=B8=B2?=
+ =?UTF-8?q?=E6=B5=81=E7=AD=89=E5=BE=85=E9=A1=B5=E8=87=AA=E5=B8=A6=E9=BB=91?=
+ =?UTF-8?q?=E5=BA=95=E7=99=BD=E5=AD=97?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+一体远控的主窗口是浅色（或系统材质透明底），原版等待页靠深色主窗口衬白字，
+在我们这里白字落在白底上完全看不见（2026-12-11 用户反馈）。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/gui/StreamSegue.qml | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/app/gui/StreamSegue.qml b/app/gui/StreamSegue.qml
+index d7c0c5d1..616ad490 100644
+--- a/app/gui/StreamSegue.qml
++++ b/app/gui/StreamSegue.qml
+@@ -200,6 +200,13 @@ Item {
+         sourceComponent: Item {}
+     }
+ 
++    // onedesk: 一体远控的主窗口是浅色（或系统材质透明底），原版靠深色主窗口衬白字；这里自己铺黑底、字写死白色，
++    // 和随后出来的画面同色，不随主窗口深浅色变（2026-12-11 用户反馈：远程时字是白的完全看不见）
++    Rectangle {
++        anchors.fill: parent
++        color: "black"
++    }
++
+     Row {
+         anchors.centerIn: parent
+         spacing: 5
+@@ -212,6 +219,7 @@ Item {
+ 
+         Label {
+             id: stageLabel
++        color: "white" // onedesk: 见上面的黑底
+             height: stageSpinner.height
+             text: stageText
+             font.pointSize: 20
+@@ -223,6 +231,7 @@ Item {
+ 
+     Label {
+         id: hintText
++        color: "white" // onedesk: 见上面的黑底
+         anchors.bottom: parent.bottom
+         anchors.bottomMargin: 50
+         anchors.horizontalCenter: parent.horizontalCenter
+-- 
+2.52.0.windows.1
+

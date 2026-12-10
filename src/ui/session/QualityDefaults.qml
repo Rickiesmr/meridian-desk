@@ -12,7 +12,8 @@ Column {
 
     /// 把这几项一起存成默认值
     function save(res, fps, mbps) {
-        const wh = res.split("x")
+        // “跟随那台电脑的屏幕”时存下的宽高只在对方报不出屏幕大小时用，保持原值
+        const wh = res === "native" ? [q.width, q.height] : res.split("x")
         SessionModel.setDefaultQuality(Number(wh[0]), Number(wh[1]), fps, mbps * 1000)
     }
 
@@ -45,10 +46,14 @@ Column {
                 OdSelect {
                     id: res
                     label: qsTr("默认分辨率")
-                    options: [{ value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
+                    options: [{ value: "native", text: qsTr("跟随那台电脑的屏幕") },
+                              { value: "1920x1080", text: "1920×1080" }, { value: "2560x1440", text: "2560×1440" },
                               { value: "1280x720", text: "1280×720" }]
-                    current: root.q.width + "x" + root.q.height
-                    onActivated: value => root.save(value, root.q.fps, bitrate.mbps)
+                    current: SessionModel.matchDisplay ? "native" : root.q.width + "x" + root.q.height
+                    onActivated: value => {
+                        SessionModel.matchDisplay = value === "native"
+                        root.save(value, root.q.fps, bitrate.mbps)
+                    }
                 }
             }
             QualityRow {

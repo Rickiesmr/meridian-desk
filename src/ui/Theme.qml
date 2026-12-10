@@ -78,6 +78,8 @@ QtObject {
     readonly property color streamOrange: dark ? "#FF9F0A" : "#FF9F0A"
     readonly property color streamScrim: dark ? "#73000000" : "#73000000"
     readonly property color streamSpinTrack: dark ? "#40FFFFFF" : "#40FFFFFF"
+    readonly property color streamCanvas: dark ? "#000000" : "#000000"
+    readonly property color streamGlow: dark ? "#290A84FF" : "#290A84FF"
 
     // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）
     readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"

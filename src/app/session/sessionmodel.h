@@ -40,6 +40,9 @@ namespace onedesk::app {
     Q_PROPERTY(QVariantMap quality READ quality NOTIFY changed)
     /// 画质默认值（本机设置「画质默认值」，存在磁盘上）：{ width, height, fps, bitrateKbps }；会话中调过的不算
     Q_PROPERTY(QVariantMap defaultQuality READ defaultQuality NOTIFY changed)
+    /// 分辨率跟随那台电脑的屏幕（默认开）：开流时用对方当前显示器的原生分辨率、码率按分辨率放大，
+    /// 不再把 2K、4K 屏压成 1080p 再放大（2026-12-11 用户反馈“画质不清”）。存在本机设置里
+    Q_PROPERTY(bool matchDisplay READ matchDisplay WRITE setMatchDisplay NOTIFY changed)
     /// 连接方式：direct / relay（连接时从设备列表拿）和延迟毫秒
     Q_PROPERTY(QString linkKind READ linkKind NOTIFY changed)
     Q_PROPERTY(int latencyMs READ latencyMs NOTIFY changed)
@@ -102,6 +105,10 @@ namespace onedesk::app {
     /// 这次连接的画质：就是 moonlight 偏好里此刻的值
     QVariantMap quality() const;
     QVariantMap defaultQuality() const { return m_savedQuality.isEmpty() ? quality() : m_savedQuality; }
+    /// 分辨率是否跟随那台电脑的屏幕（本机设置，默认开）
+    bool matchDisplay() const;
+    /// 改“跟随那台电脑的屏幕”，存盘，下次连接起生效
+    void setMatchDisplay(bool on);
     QString linkKind() const { return m_linkKind; }
     int latencyMs() const { return m_latencyMs; }
     bool reconnecting() const { return m_reconnecting; }
@@ -161,6 +168,8 @@ namespace onedesk::app {
     int m_display = 0;
     QString m_linkKind;
     int m_latencyMs = 0;
+    /// 按对方当前显示器的原生分辨率设这次连接的画质（matchDisplay 开着时，放行后开流前调）
+    void applyNativeQuality();
     QVariantMap m_savedQuality;  // 开流前的画质默认值；调过画质的话会话结束时恢复
     bool m_saveDefaults = false;  // 会话中在本机设置改了默认值：会话结束恢复后存盘
     ClipboardSync m_clip;
