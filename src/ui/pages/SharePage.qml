@@ -1,19 +1,25 @@
-// 分享管理页（原型「分享管理」renderShares；design.md 3b SharePage；R-006，K-06）。侧栏点“分享管理”切过来。
-// 三节：顶上“分享这台电脑”（在浏览器打开 Tailscale 后台本机的分享页，分享和收回都在那里做，软件不存 API 密钥，D-S2-6）；
+// 分享管理页（原型「分享管理」renderShares；design.md 3b SharePage；R-006，K-06；R-029 改版）。侧栏点“分享管理”切过来。
+// 用户 2026-12-11：原来的“打开分享页”看不懂，要像 UU 远程。顶上「本设备」卡（名字、地址、允许别人控制、「邀请别人控制」），
+// 下面三步说清邀请怎么做（分享仍在 Tailscale 里做：软件不存 API 密钥，D-S2-6，用户选继续用 Tailscale）；
 // “已分享给”名单，每人一个“总是允许”开关和“收回分享”；“最近谁连过”连接记录表（只记连上了的，新的在前，最多 50 条）。
 // 数据在 ShareModel，页面显示时每 5 秒重读（对方接受、收回都发生在 Tailscale 后台，没有推送）。
 import QtQuick
 import onedesk.theme
 import onedesk.app
 import "../base"
-import "../base/icons.js" as Icons
 import "../share"
 
 Rectangle {
     id: page
 
-    /// 本机名字（导语里写“把这台电脑（名字）分享给……”）
+    /// 本机名字（本设备卡上的大字）
     property string selfName
+    /// 本机组网地址（本设备卡上的小字）
+    property string address
+    /// HostModel：本设备卡上的「允许别人控制」开关
+    property var host
+    /// 点了「邀请别人控制」（Shell 记下时间：之后 30 分钟本机复制到的邀请链接算自己的，R-029）
+    signal inviteOpened()
 
     readonly property var tints: [Theme.tileOrange, Theme.tileBlue, Theme.tileGreen, Theme.tilePurple]
 
@@ -54,72 +60,18 @@ Rectangle {
             x: (parent.width - width) / 2
             spacing: Theme.space2
 
-            Text {
-                width: parent.width
-                leftPadding: Theme.space1
-                text: qsTr("把这台电脑（%1）分享给家人朋友，对方就能请求控制它。每次第一次连接，都要有人在这台电脑前点「允许」。").arg(page.selfName)
-                color: Theme.text2
-                wrapMode: Text.Wrap
-                lineHeight: 1.3
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontBody
-            }
-
-            OdGroupCard {
-                Item {
-                    width: parent.width
-                    height: Math.max(shareText.implicitHeight, Theme.sizeTileIcon) + Theme.space3 + Theme.space2
-                    Rectangle {
-                        id: tile
-                        width: Theme.sizeTileIcon
-                        height: width
-                        radius: Theme.radiusControl - 1
-                        color: Theme.tileBlue
-                        anchors.verticalCenter: parent.verticalCenter
-                        OdIcon {
-                            anchors.centerIn: parent
-                            width: Theme.sizeNavIcon
-                            height: width
-                            strokeWidth: 1.6
-                            color: Theme.textOnAccent
-                            path: Icons.link
-                        }
-                    }
-                    Column {
-                        id: shareText
-                        anchors.left: tile.right
-                        anchors.leftMargin: Theme.space3
-                        anchors.right: openBtn.left
-                        anchors.rightMargin: Theme.space3
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.space1 / 2
-                        Text {
-                            text: qsTr("分享这台电脑")
-                            color: Theme.text1
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontBody
-                        }
-                        Text {
-                            width: parent.width
-                            text: qsTr("会在浏览器里打开 Tailscale 后台这台电脑的分享页：复制邀请链接发给对方，对方接受后就能在自己的Meridian Desk里看到它。Meridian Desk不保存你的 Tailscale 密钥。")
-                            color: Theme.text2
-                            wrapMode: Text.Wrap
-                            lineHeight: 1.25
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontCaption
-                        }
-                    }
-                    OdButton {
-                        id: openBtn
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        small: true
-                        kind: "primary"
-                        text: qsTr("打开分享页")
-                        onClicked: shares.openSharePage()
-                    }
+            ThisDeviceCard {
+                name: page.selfName
+                address: page.address
+                host: page.host
+                onInviteRequested: {
+                    shares.openSharePage()
+                    page.inviteOpened()
                 }
             }
+
+            OdSectionTitle { text: qsTr("怎么邀请别人") }
+            InviteSteps {}
 
             OdSectionTitle { text: qsTr("已分享给") }
             OdGroupCard {
@@ -141,7 +93,7 @@ Rectangle {
                 ShareEmpty {
                     visible: shares.loaded && shares.shares.length === 0
                     heading: qsTr("这台电脑还没分享给任何人")
-                    detail: qsTr("要别人帮你看电脑时，点上面的「打开分享页」，把邀请链接发给对方。")
+                    detail: qsTr("要别人帮你看电脑时，点上面的「邀请别人控制」，把邀请链接发给对方。")
                 }
             }
             Text {

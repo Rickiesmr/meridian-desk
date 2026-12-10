@@ -17,6 +17,8 @@ Rectangle {
 
     /// HostModel（Shell 建的，和侧栏本机卡片的开关是同一个）
     property var host
+    /// share/InviteWatcher：「远程协助剪贴板识别」开关存在它那里（R-029）
+    property var invites
     /// AboutModel：Shell 拿它的 updateVersion 给侧栏“本机设置”算角标（原型 setbadge）
     readonly property alias about: aboutModel
 
@@ -104,6 +106,21 @@ Rectangle {
                 wrapMode: Text.Wrap
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
+            }
+
+            Item { width: 1; height: Theme.space2 }
+            OdSectionTitle { text: qsTr("远程协助") }
+            OdGroupCard {
+                SettingRow {
+                    width: parent.width
+                    icon: Icons.link
+                    tile: Theme.tileBlue
+                    title: qsTr("远程协助剪贴板识别")
+                    detail: qsTr("开启后，复制了别人发来的邀请链接，Meridian Desk 会提示一键接受，接受后就能控制对方分享的电脑。")
+                    checked: page.invites ? page.invites.enabledPref : false
+                    enabled: !!page.invites
+                    onToggled: (on) => page.invites.enabledPref = on
+                }
             }
 
             Item { width: 1; height: Theme.space2 }

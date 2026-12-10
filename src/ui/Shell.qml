@@ -10,6 +10,7 @@ import onedesk.app
 import "shell"
 import "pages"
 import "session"
+import "share"
 
 Item {
     id: shell
@@ -97,9 +98,18 @@ Item {
         HostSettingsPage {
             id: settingsPage
             host: host
+            invites: invites
         }
         SharePage {
             selfName: devicesPage.model.selfName
+            address: account.address
+            host: host
+            onInviteOpened: invites.markOwnShare()
         }
+    }
+
+    InviteWatcher {  // 复制到分享邀请链接时，内容区顶上滑下“收到远程协助邀请”（R-029）
+        id: invites
+        anchors.fill: pages
     }
 }

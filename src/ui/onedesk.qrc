@@ -39,6 +39,11 @@
         <file>base/OdTable.qml</file>
         <file>pages/SharePage.qml</file>
         <file>share/ShareRow.qml</file>
+        <file>share/ThisDeviceCard.qml</file>
+        <file>share/InviteSteps.qml</file>
+        <file>share/InviteBanner.qml</file>
+        <file>share/InviteWatcher.qml</file>
+        <file>share/invite.js</file>
         <file>share/ShareEmpty.qml</file>
         <file>base/OdTextField.qml</file>
         <file>vnc/VncWindow.qml</file>

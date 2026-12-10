@@ -40,7 +40,7 @@ HEADERS += \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.h \
     $$ONEDESK_ROOT/src/app/host/hostmodel.h \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.h \
-    $$ONEDESK_ROOT/src/app/host/captureguard.h     $$ONEDESK_ROOT/src/app/share/sharemodel.h \
+    $$ONEDESK_ROOT/src/app/host/captureguard.h     $$ONEDESK_ROOT/src/app/share/sharemodel.h $$ONEDESK_ROOT/src/app/share/clipboardwatch.h \
     $$ONEDESK_ROOT/src/app/wizard/wizardmodel.h \
     $$ONEDESK_ROOT/src/app/onedeskui.h
 
@@ -55,7 +55,7 @@ SOURCES += \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/hostmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.cpp \
-    $$ONEDESK_ROOT/src/app/host/captureguard.cpp     $$ONEDESK_ROOT/src/app/share/sharemodel.cpp \
+    $$ONEDESK_ROOT/src/app/host/captureguard.cpp     $$ONEDESK_ROOT/src/app/share/sharemodel.cpp $$ONEDESK_ROOT/src/app/share/clipboardwatch.cpp \
     $$ONEDESK_ROOT/src/app/wizard/wizardmodel.cpp \
     $$ONEDESK_ROOT/src/app/onedeskui.cpp
 
