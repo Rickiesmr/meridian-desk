@@ -128,7 +128,11 @@ flowchart TD
 | `ReconnectOverlay` | `session/` | `reconnecting`、`secondsDown`、`ended`、`deviceName`、`reason` | 进场淡入、转圈 | `SessionModel.reconnecting`、`secondsDown`、`dropped`、`message` | `giveUpRequested()`（“不等了，断开”）、`dismissRequested()`（“回到设备列表”）。原型 `netDrop` 的 `.over`：盖住整个主窗口的弹出层（重开流时 moonlight 的“正在连接”页推在页面栈里，被它盖住、不闪），K-09 |
 | `FakeStreamWindow` | `session/`（开发用） | `deviceName`、`displayName`、`quality` | 无 | `SessionModel` | `closeRequested()`。假组网里没有推流进程，`ONEDESK_IPC` + `ONEDESK_FAKE_STREAM=1` 时代替串流窗口，验工具条，K-04 |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
-| `SharePage` | `pages/` | `selfName` | 无 | `ShareModel`（自己建，页面显示时 `active`，每 5 秒重读） | 无。三节：“分享这台电脑”（打开分享页）、“已分享给”（`ShareRow`，空时 `ShareEmpty`）、“最近谁连过”（`OdTable`），K-06 |
+| `SharePage` | `pages/` | `selfName` | 无 | `ShareModel`（自己建，页面显示时 `active`，每 5 秒重读） | 无。三节：“分享这台电脑”（打开分享页）、“已分享给”（`ShareRow`，空时 `ShareEmpty`）、“最近谁连过”（`OdTable`），K-06。R-029 改版：加 `address`、`host`、`inviteOpened()`；顶上换成 `ThisDeviceCard` + `InviteSteps` |
+| `ThisDeviceCard` | `share/` | `name`、`address`、`host: HostModel` | 无 | `SharePage` | `inviteRequested()`。“本设备”标题 + 「允许别人控制」开关（HostModel.allowControl）、本机名字大字、组网地址、「邀请别人控制」按钮，R-029 |
+| `InviteSteps` | `share/` | 无 | 三张卡等高（`tallest`） | 无 | 无。邀请别人的三步，R-029 |
+| `InviteWatcher` | `share/` | `enabledPref`（「远程协助剪贴板识别」，QtCore Settings `share/clipboardInvite`，默认开） | `found`（认到的邀请） | `ClipboardWatch`（C++，`src/app/share/`）、`invite.js` | 方法 `markOwnShare()`。剪贴板变了或窗口回前台时用 `invite.js` 判断，处理过的码记在 `share/handledInvite`，点邀请的时间记在 `share/ownShareAt`，R-029 |
+| `InviteBanner` | `share/` | `mode`（"" / incoming / own） | 滑入动画、own 时 6 秒后自己收 | `InviteWatcher` | `acceptRequested()`（浏览器打开链接）、`dismissed()`，R-029 |
 | `ShareRow` | `share/` | `name`、`initial`、`tint`、`always` | “收回分享”下面展开的确认 | `ShareModel.shares` 的一项 | `alwaysToggled(on)`、`revokeRequested()`（打开 Tailscale 后台分享页）。原写的 `ShareList`、`HistoryTable` 合进了页面和 `OdTable`，K-06 |
 | `PermissionList` | `host/` | `items: list<Permission>`（名字、已授权、说明） | 无 | `HostModel.permissions` | `grantRequested(name)` |
 | `AllowControlCard` | `host/` | `host: HostModel` | 无 | `HostModel` | 无（直接调 `setAllowControl`、`grant`）；首次向导第 2 步用，K-03 实现时加 |

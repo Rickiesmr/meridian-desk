@@ -627,3 +627,12 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 - 侧栏：张开、收起两种样子见 `evidence/ui17-sidebar-open.png`、`evidence/ui17-sidebar-folded.png`；收起状态重开程序后保持。
 - 新旧图标对比：`evidence/ui17-logo-old-new.png`（浅底、深底，160 / 72 / 38 / 16 像素）。
 - `python tools/check/all.py` 退出码 0；`python tools/test.py` 全部通过（验收 99 条：通过 96、待实现 3、失败 0）。
+
+## 2026-12-11 R-029 分享管理改版、剪贴板识别邀请链接
+
+真程序（开发版）+ `tools/dev/fake_pair.py --share`，主界面以 MacBook Pro（分享给了 bob、carol）身份打开，UIA 驱动，只截我们自己的窗口。
+
+- T-R029-1：`python tools/test.py` 里 4 条全过（`tests/acceptance/test_invite.py` 用 Node 跑 `src/ui/share/invite.js`）。改坏检查：去掉“处理过的码不再提示”、去掉 30 分钟判断，分别 1 条、2 条变红，改回全绿。
+- T-R029-2：分享管理页是「本设备」卡 + 三步 + 已分享给（bob、carol 和总是允许开关）+ 最近谁连过（`evidence/r029-share-page.png`）。本设备卡上关「允许别人控制」，侧栏本机卡片的「允许被控」同时变关，再打开两边都开。「邀请别人控制」调的是原来的 `openSharePage`（K-06 已验），这次没点，免得在开发机浏览器里打开假地址。
+- T-R029-3：先确认剪贴板里只有文字、存下原文，测完还原（还原成功）。复制“帮我看下电脑 + 邀请链接”后主界面顶上出“收到远程协助邀请”（`evidence/r029-invite-banner.png`）；点「忽略」收起，再复制同一链接不再出；本机设置关掉「远程协助剪贴板识别」（`evidence/r029-settings-switch.png`）后复制新链接不出，打开后再复制新链接又出。“已复制”样子用界面预览截的（`evidence/r029-own-link.png`）。「去接受」打开浏览器没在开发机上点；真接受要第二个 Tailscale 账号（实验 E8）。
+- `python tools/check/all.py` 退出码 0；`python tools/test.py` 全部通过（验收 103 条：通过 100、待实现 3、失败 0）。

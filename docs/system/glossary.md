@@ -20,6 +20,9 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 分享 | `share` | 把自己的一台电脑给另一个组网账号使用；只给那一台 | 共享、授权 | R-006 |
 | 被分享人 | `grantee`；组网字段 `net.Node.Sharee`（沿用 tailscaled 的 `ShareeNode`：因为我把本机分享给他才看得到的节点） | 收到分享的那个人 | 访客 | R-006、K-06 |
 | 分享管理 | `SharePage`、`ShareModel`（接口 `GetShares`、`SetAlwaysAllow`、`SharePageUrl`） | 主界面侧栏的一页：分享这台电脑（打开 Tailscale 后台）、已分享给谁和总是允许开关、最近谁连过 | 共享设置 | R-006、K-06 |
+| 邀请别人控制 | `ThisDeviceCard.inviteRequested`（打开 `SharePageUrl`） | 分享管理页的主按钮：在浏览器打开 Tailscale 里这台电脑的分享窗口，复制邀请链接发给对方（R-029） | 打开分享页 | R-029 |
+| 邀请链接 | `invite.js`（`https://login.tailscale.com/admin/invite/<码>`） | Tailscale 给的分享邀请网址，对方用它接受分享 | 分享链接 | R-029 |
+| 远程协助剪贴板识别 | `InviteWatcher.enabledPref`（`share/clipboardInvite`） | 本机设置开关，默认开：复制到别人发来的邀请链接时，主界面顶上提示一键接受 | 剪贴板检测 | R-029 |
 | 登录名 | `UserLogin` / `who_login` | 组网账号的登录名（邮箱）；允许弹窗里和显示名一起写，显示名能改、登录名冒充不了 | 用户名 | K-06 |
 | 跳板限制 | `hijacked`（`node/share.go`） | 被非本人（不含已配对 iPhone）控制时，本机只列自己、不能连别的电脑、不能远程重启或兜底别的电脑，防止借这台电脑去碰主人的其他电脑 | 横向移动 | 单向门 U-10、K-06 |
 | 会话 | `session` | 一次从连上到断开的远程控制 | 连接（连接指网络层面） | R-007 |
