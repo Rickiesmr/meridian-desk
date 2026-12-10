@@ -78,7 +78,7 @@
 - K-12 安装包、关于、自动更新（2026-12-10，Win 部分完成）：`tools/build/package_win.py` 打 WiX 4.0.4 MSI（`dist/onedesk-<版本>-win-x64.msi`，三个 exe 改名 onedesk.exe / onedesk-host.exe / onedesk-svc.exe，服务由 MSI 注册，允许降级回滚，含 wintun 0.14.1 共 64.3 MB；wintun 放 `build/wintun/`，不进仓库）；`tools/build/stamp.py` 把 `VERSION`、git 提交、`packaging/release-key.pub` 写进组网服务；`src/svc/update/` 验签过名的 `update.json`（ECDSA P-256，公钥写死）、防降级、同句柄校验后 msiexec；`node/update.go` 启动 1 分钟后、之后每天查，通知“一体远控 X 可以更新”只弹一次；`ipc.GetAbout` + `src/svc/about/third_party.json`；主界面 `AboutModel`、`UpdateCard`、`AboutSection`、侧栏角标。验收 86 条通过 76、待实现 10。剩：Mac 安装包、发布证书（用户本人）。T-R014-1 随 K-06 已通过。运维手册 `docs/system/runbook.md`。
 - K-06 分享与允许（2026-12-10，单机完成）：`src/svc/trust/`（trust.json 读写，一把按路径的锁；`always.go` 总是允许名单，先写盘再改内存）、`src/svc/history/`（history.jsonl，只记连上的会话，500 条 / 180 天）；`node/share.go`：`danger()`（不是控制台回 CONSOLE_ONLY、有人控制回 IN_SESSION，接到所有危险操作）、跳板限制 `hijackedLocked()`（被非本人控制时本机列表只剩自己，Connect / RemoteRestart / FallbackPlan 回 IN_SESSION）、收回分享 `checkShares`（节点不见隔 5 秒再确认才 ShareRevoked）、`GetShares` / `SetAlwaysAllow`（打开要对方是被分享人 `net.Node.Sharee`，否则 NOT_SHARED）/ `SharePageUrl`；状态机新事件 `AlwaysSet`（正弹窗时打开等于允许，模型加 `toggle` 故障）；`net.Who.UserLogin` 进允许弹窗；设计第 0 步“再连同一台复用会话”（`sessionTo` / `rejoin`）。主界面：`AgentModel` 的允许请求队列 + `host/AllowPrompt.qml`；`src/app/share/ShareModel` + `pages/SharePage.qml`、`share/ShareRow`、`ShareEmpty`；侧栏“分享管理”；基础组件 `OdCheckbox`、`OdTable`、`OdGroupCard`、`OdSectionTitle`。`fake_pair.py --share` 起被分享人 bob、carol。真 Tailscale 分享待实验 E8。
 - 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 / K-12 还要真机验的」（K-11 要真 iPhone；K-12 要干净的 Win 电脑真装 MSI）；用户生成发布证书（`python tools/release/release_key.py new`，步骤见 `docs/system/runbook.md`「发布证书和更新清单」；签更新清单用同一脚本的 `sign`；AI 不替用户生成）。K-06 的真分享等用户的第二个 Tailscale 账号（实验 E8）。还没做的切片看 design.md「任务清单」。
-- deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、发布证书、检测官方 Tailscale）。
+- deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定
 - 开发流程用 devflow，类型新系统、规模大；profile 记为 `web`，但实际是桌面客户端：“数据库”换成本机配置文件，“接口”换成模块接口和设备间控制协议。
@@ -124,6 +124,7 @@
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-10：D-11 安装时检测官方 Tailscale（WiX CloseApplication 认 tailscale-ipn.exe，第一次安装才查）；用户生成发布证书后重打签名包 64.7 MB，换机测试清单在 evidence.md「K-12 换机测试清单」
 - 2026-12-10：发布证书脚本 tools/release/release_key.py（new 生成 ECDSA P-256 自签名代码签名证书 + release-key.pub；sign 签 update.json 并自验），一次性测试钥匙验过 Go 验签、certutil 读取、signtool 签名；运维手册改写
 - 2026-12-10：K-06 分享与允许：trust / history 包、收回分享 5 秒确认、危险操作 IN_SESSION、跳板限制、AlwaysSet、NOT_SHARED、复用会话；允许弹窗、分享管理页；补充测试 9 条，T-R006-1～9 和 T-R014-1 绿。
 - 2026-12-10：K-12 安装包、关于、自动更新（Win）：package_win.py + WiX MSI、stamp.py、update 包（签名清单、防降级、同句柄校验）、node/update.go 每日检查和通知、ipc.GetAbout、关于和更新卡片、侧栏角标、runbook；补充测试 6 条，改坏检查 15 处全抓到。
@@ -133,4 +134,3 @@
 - 2026-12-09：K-13 主界面对齐原型：自己的主窗口和 Mica、侧栏、分组卡片列表、检查器渲染图和延迟曲线、设置页和向导、深色串流工具条；电脑形态和延迟采样；复盘写进 design.md，加推迟检查和原型对照工具。
 - 2026-12-09：K-04 会话功能：串流工具条（画质、切显示器、断开）、剪贴板同步、画质默认值、ReportDisplays、Sunshine 补丁 host-switch-display、moonlight 补丁 own-settings；T-R007-1～3 绿。
 - 2026-12-09：K-08b 内置 VNC 查看器：libvncclient 子模块和构建、VncSession / VncView / VncWindow、Ctrl→Command 键位、假屏幕共享和冒烟。
-- 2026-12-09：K-08 兜底远程桌面：防火墙规则（只放行本人其他电脑）、矩阵 FallbackPlan、本机设置开关和检查器按钮；T-R010-1～5、T-R005-2、T-R006-9 绿。

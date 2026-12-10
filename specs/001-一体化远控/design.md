@@ -374,7 +374,7 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 5. **Win 安装包**（`tools/build/package_win.py`）：WiX 4.0.4 打一个 MSI，装到 `Program Files\OneDesk`：`onedesk-svc.exe`（MSI 的 `ServiceInstall` 注册成自动启动的系统服务 `onedesk`）、`onedesk-host.exe`（Sunshine 分叉，连同按导入表找齐的 MSYS2 DLL 和 `assets`）、`onedesk.exe`（主界面，windeployqt 带上 Qt；VC 运行库放在程序旁边，不另装运行库安装包），HKLM Run 写 `onedesk-agent` = `"…\onedesk.exe" --agent`，开始菜单一个快捷方式，`licenses\` 放每个组件的许可证原文。`MajorUpgrade`（允许降级）+ 固定的升级码：装新版本先卸旧版，`ProgramData` 里的设置、配对、状态不动；手动装上一版的安装包可以回退（deploy.md 回滚规则），防降级只管自动更新。崩溃后 5 秒重启改成服务每次启动时自己设（`setRecovery`）：MSI 的失败操作表 WiX 自己警告不可靠（WIX1149）。带上 wintun 0.14.1 共 64.3 MB（Win 上限 200 MB）。验收驱动读打好的 MSI（文件表、服务表、注册表），不在开发机上真装。
 6. **“关于”的数据从哪来**：新增 `ipc.GetAbout`（版本号、提交哈希、许可证 GPL-3.0-only、源码地址、第三方组件）。版本号来自仓库根目录的 `VERSION`、提交哈希来自 git，都由 `stamp.py` 在构建时写进组网服务；第三方组件表 `src/svc/about/third_party.json` 同时给“关于”和打包脚本拷许可证原文用，一份数据不会对不上。主界面的 `AboutModel` 和 `HostModel` 分开（HostModel 已经快 200 行）。
 7. **实测时修的**：组网服务拉起推流进程时把工作目录设成推流程序所在目录（`host_windows.go`）——Sunshine 按相对路径找 `assets`，装好后从服务拉起时工作目录是 System32，会找不到。
-8. **还没做**：Mac 安装包（要在 macOS 上打，随 CI 的 macOS 任务）；正式签名（发布证书由开发者本人生成，D-09，见 runbook）；~~`ApplyUpdate` 的 `IN_SESSION`~~（K-06 已接）；后台模式的代码签名校验（3e「提示条判定规则」第 2 条，等有了发布证书再加）；安装时检测 Tailscale 官方客户端在运行就提示退出（D-11，deploy.md，要 MSI 自定义动作，随 Mac 安装包一起做）；T-R014-1（要“总是允许”，K-06）。
+8. **还没做**：Mac 安装包（要在 macOS 上打，随 CI 的 macOS 任务）；~~正式签名~~（2026-12-10 用户已生成发布证书，`tools/release/release_key.py`，打包自动签）；~~`ApplyUpdate` 的 `IN_SESSION`~~（K-06 已接）；后台模式的代码签名校验（3e「提示条判定规则」第 2 条，发布证书已有，下一步加）；~~安装时检测 Tailscale 官方客户端~~（D-11 Win 已做：WiX 工具扩展 CloseApplication 认 `tailscale-ipn.exe`，第一次安装时在运行就弹“取消 / 重试 / 忽略”，升级不查；Mac 随 Mac 安装包）；~~T-R014-1~~（K-06 已通过）。
 
 **K-06 设计补充（2026-12-10，实现时定的，自动化模式按推荐先做，记在 spec.md「待复核」）**：
 

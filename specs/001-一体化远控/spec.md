@@ -389,6 +389,7 @@ flowchart TD
 
 ## 待复核
 
+- **【2026-12-10 自动化模式按推荐先做】D-11 只认官方的窗口程序**（K-12，`tools/build/package_win.py`）：第一次安装时检查 `tailscale-ipn.exe`（任务栏图标）在不在运行，不查系统服务 tailscaled（装上就一直在，窗口程序退出后它会断开；查服务等于逼用户卸载）。提示框是 Windows Installer 自带的“取消 / 重试 / 忽略”，“忽略”让用户明知照装。官方客户端开了“无人值守”时窗口程序退出后仍连着，这种情况查不出来；升级（自动更新静默装）不查。要改成运行时也检测、或强制卸载，请说。
 - **【单向门 U-8，2026-12-10 自动化模式按推荐先做】自动更新验“签过名的清单”**（K-12，design.md「K-12 设计补充」第 1、2 条）：发布页放 `update.json` 和 `update.json.sig`（发布证书私钥的 ECDSA P-256 签名），程序里写死公钥，按清单里的 SHA-256 验安装包；不直接验 MSI / pkg 自带的签名。发布证书（含这把私钥）要你本人生成，私钥不进仓库；没生成前打出的包不能自动更新（`UPDATE_DISABLED`）。
 - **【接口，2026-12-10 自动化模式按推荐先做】分享管理的接口补充**（K-06，design.md「K-06 设计补充」第 1、3、7 条）：`net.Node.Sharee`（tailscaled `ShareeNode`）判谁是被分享人；`net.Who.UserLogin` → `admission.Requester.Login` → `ipc.Ask.who_login`（弹窗里写登录名）；新事件 `admission.AlwaysSet`（在分享管理页拨开关，正弹着他的窗口时打开等于允许）；新错误码 `NOT_SHARED`（对没分享的人打开总是允许）；`SubmitPairingPin` 在不对的会话里原回 `PERMISSION_DENIED`，统一成 `CONSOLE_ONLY` / `IN_SESSION`。
 - **【安全，2026-12-10 自动化模式按推荐先做】收回分享只走一条路**（K-06 第 2 条）：会话结束也等 5 秒确认（原设计“会话立即结束、只有删名单才等 5 秒”），对方节点不见时隧道已不通，早结束没有好处；最长约 7 秒，仍在 10 秒内。

@@ -523,11 +523,31 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 
 `python tools/test.py`：检查脚本、协议契约、Go 单测全过；验收 86 条，通过 76、待实现 10、失败 0（K-10 时 80 条通过 68；T-R001-1、T-R015-1 转绿，补充 6 条；T-R001-2 因 Mac 一半仍算待实现）。主界面重编通过（`build/mlq-k12.log` 末行 `BUILD_OK`）。
 
+### K-12 签名包和 D-11（2026-12-10）
+
+- 用户生成发布证书（`tools/release/release_key.py new`，指纹 `83C39FED…9692`）后重编主界面、重打包：`dist/onedesk-0.1.0-win-x64.msi` 64.7 MB，SHA-256 `6b6c6ff93c96ccade16021a81d85c8ea1d7631b89a913b417d18df65dd6b8e29`。MSI 和三个 exe 的签名人都是这张证书；`onedesk-svc.exe` 里编进了 `packaging/release-key.pub`（不再是“开发构建”）。T-R001-1、T-R001-2 的 Win 一半重跑通过。
+- D-11：MSI 的 `Wix4CloseApplication` 表一行，目标 `tailscale-ipn.exe`，条件 `NOT Installed AND NOT WIX_UPGRADE_DETECTED`。在本机用一个按用户安装的小测试包（同一段检查，进程名换成自编的假进程 `onedesk-d11-probe.exe`，不碰本机真的官方客户端）实测：安装停在 `Wix4CloseApplications_X86`，弹出的提示框文字就是 `OFFICIAL_PROMPT`，按钮“取消 / 重试 / 忽略”；测试包没装上（注册表无残留）。点按钮后的走向由用户在另一台电脑上用正式包验（下面清单第 2 条）。
+
+### K-12 换机测试清单（用户在另一台 Win 电脑上做）
+
+把 `dist/onedesk-0.1.0-win-x64.msi` 拷过去（Win 10 / 11 64 位，最好没装过开发环境）。每条记“对 / 不对 + 截图”。
+
+1. 右键 MSI → 属性 → 数字签名：签名人 `OneDesk Release`。双击安装：会提示“未知发布者”（自签名，D-09 接受），点继续。
+2. 那台电脑装了官方 Tailscale 且图标在任务栏时：应弹 D-11 提示。点“重试”（不退出）→ 再弹一次；在 Tailscale 图标上右键 Exit 后点“重试”→ 继续装。另试一次点“取消”→ 什么都没装。没装官方 Tailscale 就跳过。
+3. 装完：开始菜单有“一体远控”；管理员 PowerShell 跑 `Get-Service onedesk` 是 Running；“网络连接”里多一块 `onedesk` 网卡；任务管理器里有 `onedesk.exe`（后台模式）。
+4. 打开“一体远控”：首次向导 → 登录 Tailscale（浏览器里登你自己的账号）→ 设备列表出现这台电脑，同账号的其他电脑也在。
+5. 设置 → 关于：版本 0.1.0、提交号；点“检查更新”：发布页还没有 `update.json`，应提示检查失败、程序不崩。
+6. 重启电脑：不打开主界面，服务自己起来；登录后后台模式自己起来。
+7. 卸载（设置 → 应用 → 一体远控 → 卸载）：服务、开始菜单、`onedesk` 网卡、开机自启都消失；`C:\ProgramData\onedesk\` 保留（设计如此，重装不用再登录）。
+8. 有两台空闲电脑都装上时，再试一台控制另一台（K-01 真机出画面）；不要装在开发机上（开发机开着官方 Tailscale，也会打乱开发环境）。
+
+出问题时带回：`C:\ProgramData\onedesk\logs\svc.log`；装不上时用 `msiexec /i onedesk-0.1.0-win-x64.msi /l*v install.log` 重装一次，带回 `install.log`。
+
 ### K-12 还要真机验、还要用户做的
 
-- 在一台干净的 Win 电脑上真装 MSI：服务自启、登录后后台模式起来、开始菜单、卸载干净、装上一版能回退（要带 wintun 的包）。
+- 在一台干净的 Win 电脑上真装签名包：按上面的换机测试清单。
 - Mac 安装包（要 macOS，CI 的 macOS 任务）和 Mac 上的更新。
-- 发布证书由你本人生成（`docs/system/runbook.md`「发布证书和更新清单」）；生成前打出的包是开发构建、不自动更新。
+- 发布证书已由用户本人生成（2026-12-10）；之后打的包都签名、能自动更新。
 - wintun 0.14.1 已在用户同意后（2026-12-10）从 wintun.net 下载：压缩包 SHA-256 `07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51` 和官网公布的一致，`bin/amd64/wintun.dll` 的数字签名有效（WireGuard LLC），原样放进 `build/wintun/`（不进仓库）。打出的包 64.3 MB。
 
 ## K-06 分享与允许逐条验收
