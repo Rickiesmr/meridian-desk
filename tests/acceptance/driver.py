@@ -26,6 +26,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 # 干跑模式：运行器在 --expect-red 卡口里打开，让 pending() 返回占位值而不是抛错，
 # 这样能把用例从头执行到尾，查出测试代码自己的错（拼错动作名、对 None 调方法）。
@@ -204,7 +205,10 @@ class Computer:
 
     # 安装与组网（R-001、R-002、R-013）
     def installed_components(self) -> set[str]:
-        return pending("列出安装包装上的组件")
+        """这台电脑的安装包会装上的组件（R-001）：读打好的安装包本身，不在开发机上真装（会注册系统服务）。
+        Win：MSI 的文件表里有三个程序，组网服务登记成自动启动的系统服务、主界面登记成登录后以 --agent 起后台模式，才算装上。"""
+        msi = _installer(self.os)
+        return _msi_components(msi)
 
     def login(self) -> float:
         """在首次向导点“登录”并在（假的）浏览器完成授权，返回到界面显示本机组网地址用了几秒。"""
@@ -516,15 +520,40 @@ class Computer:
 
     # 设置、更新、关于（R-014、R-015、R-019）
     def settings(self) -> dict:
-        """本机设置页上用户能改的值：{"allow_control", "fallback_desktop", "quality"}，不含版本号和内部字段。"""
-        return pending("读本机设置")
+        """本机设置页上用户改过、更新后要原样留着的东西：三个开关和已配对的 iPhone（ipc.GetSettings），不含版本号和权限检查结果。
+        画质默认值是控制端主界面自己的设置（ui.json，在用户目录），不经组网服务，更新不碰它，这里不读。"""
+        if self.live is None:
+            return pending("读本机设置")
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "GetSettings")
+        return {"allow_control": r.get("allow_control", False), "fallback_desktop": r.get("fallback_desktop", False),
+                "no_sleep_on_power": r.get("no_sleep_on_power", False),
+                "paired": sorted(p["name"] for p in r.get("paired", []))}
 
     def about(self) -> dict:
-        """“关于”页：{"license", "source_url", "third_party": [...], "version", "commit"}。"""
-        return pending("读关于页")
+        """“关于”页：{"license", "source_url", "third_party": ["组件（许可证）", ...], "version", "commit"}（ipc.GetAbout）。"""
+        if self.live is None:
+            return pending("读关于页")
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "GetAbout")
+        return {"license": r.get("license", ""), "source_url": r.get("source_url", ""), "version": r.get("version", ""),
+                "commit": r.get("commit", ""), "third_party": [f"{c['name']}（{c.get('license', '')}）" for c in r.get("third_party", [])]}
 
-    def update_to(self, version: str):
-        return pending("一键更新到新版本")
+    def update_available(self) -> str:
+        """设置页上“可以更新”卡片写的版本号（ipc.CheckUpdate）；没有新版本时为空。"""
+        if self.live is None:
+            return pending("读设置页的更新卡片")
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "CheckUpdate")
+        return r.get("version", "") if r.get("available") else ""
+
+    def update_to(self, version: str) -> str:
+        """在设置页点“更新”（发布页上现在是 version）：成功时等安装程序换上新版本、组网服务重新起来，返回“已更新”；
+        失败时返回错误码对应的界面文字（伪造的、被换过包的、不比本机新的都装不上）。"""
+        if self.live is None:
+            return pending("一键更新到新版本")
+        code = self.live.apply_update()
+        if code:
+            return live.code_text(code)
+        self.fleet._settle()
+        return "已更新"
 
     def enter_pairing_pin(self, pin: str) -> str:
         """在本机设置“输入配对 PIN”里输入，返回界面文字：“配对成功” / “PIN 不正确”。
@@ -725,8 +754,19 @@ class Fleet:
         self._net.update(lambda: setattr(node, "key_expiry", self._net.now + days * 86400))
         self._settle()
 
-    def release(self, version: str):
-        return pending("发布一个新版本")
+    def release(self, version: str, **kw):
+        """在发布页发一个新版本（live.ReleasePage.publish 的参数：notes、forged），再推进到下一次每日检查更新：
+        组网服务启动后 1 分钟查第一次、之后每 24 小时一次（timing.UpdateCheck*），推进 24 小时一定会查到。"""
+        if DRY_RUN or self._net is None:
+            return pending("发布一个新版本")
+        live.ReleasePage.of(self._net).publish(version, **kw)
+        self.advance(24 * 3600)
+
+    def swap_release_packages(self, version: str):
+        """发布页上这个版本的安装包被人换了（清单和签名没变）。"""
+        if DRY_RUN or self._net is None:
+            return pending("换掉发布页上的安装包")
+        live.ReleasePage.of(self._net).swap_packages(version)
 
     def reachable_from(self, computer: Computer, service: str, where: str) -> bool:
         """从非组网地址能否连上这台电脑的某个服务。service：“推流”“设备间协议”“兜底远程桌面”；where：“局域网”“公网”。
@@ -739,7 +779,51 @@ class Fleet:
 
     def installer_size_mb(self, os: str) -> float:
         """打好的安装包体积（R-001：Win、Mac 各不超过 200 MB）。"""
-        return pending("读安装包体积")
+        return _installer(os).stat().st_size / 1e6
+
+
+# ---- 安装包（R-001，K-12）：打包脚本的产物 dist/onedesk-<版本>-<平台>.*，没打过就算“待实现” ----
+
+def _installer(os_name: str) -> Path:
+    if DRY_RUN:
+        return pending("读安装包")
+    version = live.stamp.version()
+    f = live.ROOT / "dist" / {"win": f"onedesk-{version}-win-x64.msi", "mac": f"onedesk-{version}-mac.pkg"}[os_name]
+    if not f.exists():
+        how = "python tools/build/package_win.py" if os_name == "win" else "在 macOS 上打（CI 的 macOS 任务，随 Mac 安装包做）"
+        return pending(f"读安装包 {f.name}（先打包：{how}）")
+    return f
+
+
+def _msi_components(msi: Path) -> set[str]:
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)  # msilib 3.13 起移除；只有这里用，到时换成 wix 的 msi 解包
+        import msilib
+
+    db = msilib.OpenDatabase(str(msi), msilib.MSIDBOPEN_READONLY)
+
+    def rows(sql: str) -> list[tuple]:
+        v = db.OpenView(sql)
+        v.Execute(None)
+        out = []
+        while (r := v.Fetch()) is not None:
+            out.append(tuple(r.GetString(i) for i in range(1, r.GetFieldCount() + 1)))
+        v.Close()
+        return out
+
+    files = {name.split("|")[-1].lower(): comp for comp, name in rows("SELECT Component_, FileName FROM File")}
+    services = {comp: start for comp, start in rows("SELECT Component_, StartType FROM ServiceInstall")}
+    run = [val for key, val in rows("SELECT `Key`, `Value` FROM `Registry`")  # Key 是 MSI SQL 的保留字
+           if key.lower().replace(chr(92), "/") == "software/microsoft/windows/currentversion/run"]
+    got = set()
+    if services.get(files.get("onedesk-svc.exe")) == "2":  # SERVICE_AUTO_START
+        got.add("组网服务")
+    if "onedesk-host.exe" in files:
+        got.add("推流")
+    if "onedesk.exe" in files and any("onedesk.exe" in v and "--agent" in v for v in run):
+        got.add("主界面")
+    return got
 
 
 # ---- 检查器里的文字（主界面 src/app/devices/devicesmodel.cpp 同一套规则，文字来自 errors.md「检查器说明」） ----

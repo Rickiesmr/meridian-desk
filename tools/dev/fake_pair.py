@@ -25,6 +25,9 @@ iPhone 配对（K-11，R-019）：输入 `iphone add` 模拟 alice 的 iPhone �
   被控端的后台模式（`--agent`，同一个 ONEDESK_IPC）在屏幕右上角弹“「iPhone」在请求配对”（K-10）。
 掉线和过期提醒（K-10，R-013）：`drop 书房电脑` 再 `advance 601`，alice 其他电脑的后台模式弹“书房电脑 离线了”；
   `expire MacBook Pro 14` 让 MacBook Pro 的组网登录 14 天后过期，它的后台模式弹“本机的组网登录 14 天后过期”和“去后台关闭过期”。
+关于和自动更新（K-12，R-014、R-015）：本机设置最下面是“关于”。`release 0.2.0` 在假发布页上发新版本并把时钟拨过一天：
+  后台模式弹“一体远控 0.2.0 可以更新”和“去更新”（点了拉起主窗口、停在本机设置），本机设置顶上多一张“可以更新”卡片。
+  卡片上点“更新”会让那台的组网服务按假安装程序退出（验收测试里驱动会重新起它，这里不会），本脚本随之结束。
 
 假组网里没有真的推流进程：放行之后的握手会失败（“连不上那台电脑的推流服务”），出画面要真机（K-01 evidence.md）；
 本脚本替推流进程订阅 hostctl 指令、收到踢人就回报 Kicked（同验收驱动），被控端的提示条才会按 F1 收起。
@@ -50,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VNC_USER, VNC_PASSWORD = "dev", "dev-pass"
 sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
 from fakenet import FakeNet  # noqa: E402
-from live import BIN, EXE, HOST, Proxy, build, poll, read_addr  # noqa: E402
+from live import BIN, EXE, HOST, Proxy, ReleasePage, build, poll, read_addr  # noqa: E402
 
 PERMS = {"屏幕录制": "screen_recording", "辅助功能": "accessibility"}
 # --fleet 时大家说 2.0、旧电脑说 1.0：大版本 2 第一个支持它的一体远控版本假装是 0.2
@@ -68,7 +71,8 @@ def start(net: FakeNet, name: str, os_name: str, ready: bool, owner: str = "alic
     d = Path(tempfile.mkdtemp(prefix="onedesk-dev-"))
     (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready, "fallback_desktop": fallback}))
     env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
-               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name, ONEDESK_FAKE_FORM=form, ONEDESK_LATENCY_EVERY="5s")
+               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name, ONEDESK_FAKE_FORM=form, ONEDESK_LATENCY_EVERY="5s",
+               ONEDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, ONEDESK_UPDATE_KEY=ReleasePage.of(net).pub)
     if protocol:
         env.update(ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=FLEET_TABLE)
     p = subprocess.Popen([str(BIN / ("onedesk-svc" + EXE))], env=env,
@@ -272,12 +276,16 @@ def main() -> int:
                             code = r.get("code") or "GRANT_INVALID"
                             break
                     print(f"{phone_name} {'连上了，看 MacBook Pro 的提示条' if not code else '连不上：' + code}", flush=True)
+            elif len(cmd) == 2 and cmd[0] == "release":
+                ReleasePage.of(net).publish(cmd[1])
+                net.advance(24 * 3600)  # 到下一次每日检查更新（timing.UpdateCheckEvery）
+                print(f"发布页上有了 {cmd[1]}，假时钟拨过一天：各台的后台模式弹“可以更新”通知，本机设置顶上有“可以更新”卡片、侧栏角标加 1", flush=True)
             elif cmd == ["crash"]:
                 crash_host(net, mac_dir)
                 print("MacBook Pro 的推流进程连着失败 3 次，去检查器点“远程重启服务”", flush=True)
             elif cmd:
                 print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、drop / restore 电脑名、"
-                      "advance 秒数、expire 电脑名 天数、iphone add / connect [bob]、quit", flush=True)
+                      "advance 秒数、expire 电脑名 天数、iphone add / connect [bob]、release 版本号、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑

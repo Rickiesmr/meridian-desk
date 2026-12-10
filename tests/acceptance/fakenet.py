@@ -78,7 +78,7 @@ class FakeNet:
         self.conns: list[tuple[str, str, socket.socket, socket.socket]] = []  # （拨号方令牌，目标令牌，两头的套接字）
         self.later: list[tuple[float, object]] = []  # （假时钟时刻，到点在锁里执行的函数）：断网多久后恢复
         self.auto_login: float | None = None  # 有值时调 /login 后这么多秒自动完成登录（验收测试不用，由驱动完成）
-        self._http = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self))
+        self._http = _QuietServer(("127.0.0.1", 0), _handler(self))
         self._router = _Router(("127.0.0.1", 0), _RouterHandler)
         self._router.net = self
         for target in (self._http.serve_forever, self._router.serve_forever):
@@ -207,6 +207,14 @@ class FakeNet:
 
     def by_addr(self, addr: str) -> Node | None:
         return next((o for o in self.nodes.values() if o.addr == addr), None)
+
+
+class _QuietServer(ThreadingHTTPServer):
+    """组网服务被结束（重启、崩溃、假安装程序换版本）时，它挂着的长轮询被对方重置，这是预期的，不打堆栈。"""
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 def _handler(net: FakeNet):

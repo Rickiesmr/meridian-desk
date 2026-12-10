@@ -6,7 +6,9 @@ driver.py 里的动作只用这里的东西；用例不直接碰这里。
 from __future__ import annotations
 
 import atexit
+import base64
 import hashlib
+import http.server
 import json
 import os
 import re
@@ -14,6 +16,7 @@ import secrets
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -23,6 +26,8 @@ from pathlib import Path
 from fakenet import FakeNet
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "build"))
+import stamp  # noqa: E402  tools/build/stamp.py：版本号、提交哈希
 BIN = ROOT / "build" / "acceptance"
 EXE = ".exe" if os.name == "nt" else ""
 
@@ -45,8 +50,10 @@ def build():
         if _built:
             return
         BIN.mkdir(parents=True, exist_ok=True)
+        # 版本号、提交哈希按发布构建的同一套规则写进去（tools/build/stamp.py），“关于”页测的就是发布包会显示的东西（T-R015-1）
+        ldflags = stamp.go_ldflags({"releaseKey": ""})  # 测试构建的发布页公钥由驱动经环境变量给（ReleasePage）
         for name, pkg in (("onedesk-svc", "./cmd/onedesk-svc"), ("testproxy", "./cmd/testproxy")):
-            subprocess.run([_go(), "build", "-tags", "fakenet", "-o", str(BIN / (name + EXE)), pkg],
+            subprocess.run([_go(), "build", "-tags", "fakenet", "-ldflags", ldflags, "-o", str(BIN / (name + EXE)), pkg],
                            cwd=ROOT / "src" / "svc", check=True)
         _built = True
 
@@ -213,6 +220,64 @@ def read_addr(f: Path, tries: int = 40) -> str:
     return f.read_text().strip()
 
 
+class ReleasePage:
+    """扮演发布页（R-014）：update.json、它的签名 update.json.sig、安装包，挂在回环地址的 http 上。
+    每个假组网一个（同一个用例里的电脑看同一个发布页，用例之间互不影响），签名用的是这里随机生成的 ECDSA P-256 私钥，
+    公钥经 ONEDESK_UPDATE_KEY 给测试构建的组网服务——和发布构建写死发布证书公钥是同一套校验（src/svc/update）。"""
+
+    def __init__(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        self._key = ec.generate_private_key(ec.SECP256R1())
+        der = self._key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.pub = base64.b64encode(der).decode()
+        self.files: dict[str, bytes] = {}
+        page = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = page.files.get(self.path)
+                self.send_response(200 if body is not None else 404)
+                self.send_header("Content-Length", str(len(body or b"")))
+                self.end_headers()
+                self.wfile.write(body or b"")
+
+            def log_message(self, *a):
+                pass
+
+        self._srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self._srv.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self._srv.server_address[1]}"
+        self.manifest_url = self.base + "/update.json"
+
+    @classmethod
+    def of(cls, net: FakeNet) -> "ReleasePage":
+        if getattr(net, "release_page", None) is None:
+            net.release_page = cls()
+        return net.release_page
+
+    def publish(self, version: str, notes: str = "修复了 Mac 上偶尔没有声音的问题。", forged: bool = False):
+        """发布一个版本：两个平台各一个安装包（内容随便，只要和清单里的大小、SHA-256 一致），清单用发布页私钥签名。
+        forged：用另一把随机私钥签（别人伪造的发布）。"""
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        files = {}
+        for os_name, ext in (("win", "msi"), ("mac", "pkg")):
+            body = f"onedesk {version} {os_name}".encode()
+            path = f"/onedesk-{version}-{os_name}.{ext}"
+            self.files[path] = body
+            files[os_name] = {"url": self.base + path, "size": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+        manifest = json.dumps({"version": version, "notes": notes, "files": files}, ensure_ascii=False).encode()
+        self.files["/update.json"] = manifest
+        key = ec.generate_private_key(ec.SECP256R1()) if forged else self._key
+        self.files["/update.json.sig"] = key.sign(manifest, ec.ECDSA(hashes.SHA256()))
+
+    def swap_packages(self, version: str):
+        """把已发布版本的安装包换成别的内容，清单和签名不动（发布页或下载途中被人换了包）。长度不变，只靠哈希才看得出来。"""
+        for path in [p for p in self.files if p.startswith(f"/onedesk-{version}-")]:
+            self.files[path] = bytes(b ^ 1 for b in self.files[path])
+
+
 class Live:
     """一台“电脑”的真实组件：组网服务进程 + 驱动扮演的主界面、后台模式、推流进程。"""
 
@@ -226,7 +291,8 @@ class Live:
         (self.dir / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready}))
         self.env = dict(os.environ, ONEDESK_DATA_DIR=str(self.dir), ONEDESK_FAKENET=net.base,
                         ONEDESK_FAKENET_TOKEN=self.node.token, ONEDESK_INSTALL_ID=self.install_id, ONEDESK_FAKE_OS=os_name,
-                        ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=VERSION_TABLE)
+                        ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=VERSION_TABLE,
+                        ONEDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, ONEDESK_UPDATE_KEY=ReleasePage.of(net).pub)
         # 推流客户端证书：每台电脑一张（主界面所在用户的目录里），这里只需要指纹
         self.cert_fp = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
         # Mac 推流进程查到的系统权限（hostctl.ReportPermissions）；新造的电脑权限齐全，刚装好的都没授权
@@ -507,6 +573,22 @@ class Live:
         if self.os == "win":
             self.start_host()
         self.start_session()
+
+    def apply_update(self) -> str:
+        """设置页点“更新”（ipc.ApplyUpdate）。成功时假安装程序随即停掉组网服务（testnet_on.go fakeInstall），
+        这里像真的安装程序那样等它退出、用同一个数据目录把新版本启动起来，后台模式和推流进程重新连上。返回错误码，成功为空。"""
+        code = self.proxy.call(self.ipc, IPC + "ApplyUpdate", {}).get("code", "")
+        if code:
+            return code
+        self.net.update(lambda: (setattr(self.node, "online", False), self.node.listen.clear()))
+        self.svc.wait(10)
+        self.net.wait_acked([n.token for n in self.net.nodes.values() if n.listen])
+        self.wait(lambda: not self.streaming, 5)
+        self._boot()
+        if self.os == "win":
+            self.start_host()
+        self.start_session()
+        return ""
 
     def banner_disconnect(self, timeout: float = 10) -> float:
         """后台模式：电脑前的人点提示条上的“断开”（ipc.EndHostedSession）。返回推流进程收到踢人指令（画面停止）用了几秒；
