@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian Desk · 安装与主界面原型</title>
+<style>
+  :root { color-scheme: light; --bg: #edf0f9; --panel: #fff; --sidebar: #f1f4fa; --glass: #f7f9ffe8; --text: #1d1d1f; --muted: #4d5666; --line: #d5ddec; --accent: #0066d6; --accent-ink: #fff; --selected: #dceaff; --wall-a: #a7c8f8; --wall-b: #dac8f5; --wall-c: #f8d5c8; --duration: 220ms; --spring: cubic-bezier(.32,.72,0,1); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Microsoft YaHei UI", system-ui, sans-serif; }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #141c2d; --panel: #253047; --sidebar: #222c40; --glass: #1e283bef; --text: #f5f5f7; --muted: #c3cde0; --line: #43516a; --accent: #98bcff; --accent-ink: #13223c; --selected: #2b4164; --wall-a: #152952; --wall-b: #352748; --wall-c: #483243; }
+  :root[data-motion="off"] { --duration: 0ms; }
+  @media (prefers-reduced-motion: reduce) { :root { --duration: 0ms; } }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { min-height: 100vh; margin: 0; color: var(--text); background: var(--bg); }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; padding: 9px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--panel); transition: background var(--duration), transform var(--duration); }
+  button:hover { background: var(--selected); }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .65; cursor: default; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px clamp(12px, 4vw, 44px); border-bottom: 1px solid var(--line); background: var(--glass); }
+  .controls div { display: flex; gap: 6px; }
+  .controls button { font-size: 13px; padding: 6px 12px; background: transparent; border-color: transparent; }
+  .controls button:hover, .controls [aria-pressed="true"] { background: var(--selected); }
+  .stage-wrap { min-height: calc(100vh - 54px); display: grid; place-items: center; padding: clamp(16px, 6vw, 72px) 16px; background: radial-gradient(ellipse at 12% 15%,var(--wall-a),transparent 63%), radial-gradient(ellipse at 86% 4%,var(--wall-b),transparent 61%), linear-gradient(145deg,var(--bg),var(--wall-c)); }
+  .window { display: grid; grid-template-columns: 250px minmax(0,1fr); overflow: hidden; width: min(100%, 970px); min-height: 526px; border: 1px solid var(--line); border-radius: 22px; background: var(--glass); backdrop-filter: blur(36px); box-shadow: 0 30px 75px #1c284b47, 0 7px 18px #1c284b24; }
+  aside { position: relative; border-right: 1px solid var(--line); background: linear-gradient(155deg,var(--selected),var(--sidebar) 56%); padding: 26px 20px; display: flex; flex-direction: column; gap: 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 670; letter-spacing: -.025em; }
+  .mark { vertical-align: middle; width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(145deg,#31517c,#15253e); box-shadow: 0 4px 12px #0e265744; color: #dbeaff; }
+  .mark.small { width: 16px; height: 16px; border-radius: 5px; }
+  .steps { margin: 0; padding: 0; list-style: none; color: var(--muted); counter-reset: step; }
+  .steps li { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 11px; counter-increment: step; transition: background var(--duration) var(--spring); }
+  .steps li::before { content: counter(step); width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; text-align: center; font-size: 12px; line-height: 20px; }
+  .steps [aria-current="step"] { color: var(--text); background: var(--selected); font-weight: 650; }
+  .steps [aria-current="step"]::before { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .muted { color: var(--muted); margin: 3px 0; }
+  main { padding: clamp(22px, 5vw, 46px); min-width: 0; display: flex; flex-direction: column; }
+  h1 { margin: 0 0 8px; font-size: clamp(25px,4vw,36px); letter-spacing: -.035em; }
+  .enter { animation: arrive var(--duration) var(--spring) both; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+  .field { display: grid; gap: 5px; margin: 16px 0; }
+  .field input, select { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; width: 100%; color: var(--text); background: var(--panel); }
+  .folder { display: flex; gap: 8px; }
+  .folder span { flex: 0 0 auto; align-self: center; }
+  .folder input { min-width: 0; }
+  .card { background: var(--sidebar); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 14px; overflow-wrap: anywhere; }
+  .card label { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .path-preview { padding: 12px 15px; border-radius: 16px; background: var(--selected); }
+  #destination { color: var(--text); font: 600 14px/1.6 "Cascadia Code", Consolas, monospace; overflow-wrap: anywhere; }
+  input[type="checkbox"], progress { accent-color: var(--accent); }
+  progress { display: block; width: 100%; height: 20px; margin: 14px 0 4px; }
+  footer { margin-top: auto; display: flex; justify-content: space-between; gap: 12px; padding-top: 22px; }
+  .primary { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 650; }
+  .primary:hover { background: var(--accent); filter: brightness(1.08); }
+  body:has(#app:not([hidden])) { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  .controls { flex: none; }
+  #app { display: block; flex: 1; width: 100%; min-height: 0; border: 0; }
+  @media (max-width: 680px) { .window { grid-template-columns: 1fr; min-height: 0; } aside { border-right: 0; border-bottom: 1px solid var(--line); gap: 10px; padding: 12px; } .steps { display: flex; flex-wrap: wrap; gap: 2px; } }
+</style>
+<div class="controls"><div aria-label="原型视图"><button id="setupView" type="button" aria-pressed="true">安装向导</button><button id="appView" type="button" aria-pressed="false">软件界面</button></div><div><button id="theme" type="button" aria-pressed="false">深色</button><button id="motion" type="button" aria-pressed="false">减少动效</button></div></div>
+<div class="stage-wrap" id="setup">
+<section id="window" class="window" aria-label="Meridian Desk">
+  <aside>
+    <div class="brand"><span id="largeMark"></span>Meridian Desk</div>
+    <ol id="steps" class="steps"><li>安装位置</li><li>启动选项</li><li>安装</li><li>完成</li></ol>
+  </aside>
+  <main>
+    <section id="location" class="stage">
+      <h1>选择安装位置</h1>
+      <label class="field">磁盘<select id="drive"><option value="D:">D: 本地磁盘 · 推荐</option><option value="C:">C: 系统盘</option></select></label>
+      <label class="field">父目录<span class="folder"><span id="prefix">D:\</span><input id="parent" value="软件"></span></label>
+      <div class="path-preview"><span class="muted">最终安装位置</span><div id="destination" aria-live="polite"></div></div>
+    </section>
+    <section id="startup" class="stage" hidden>
+      <h1>启动选项</h1><div class="card"><label><input id="autostart" type="checkbox" checked>开机自启</label><p id="startupHint" class="muted" aria-live="polite"></p></div>
+      <div class="card">安装后在桌面创建 Meridian Desk 快捷方式。</div>
+    </section>
+    <section id="installing" class="stage" hidden>
+      <h1>正在安装</h1><label for="progress">安装进度（演示）</label><progress id="progress" max="100" value="0"></progress><output id="percent" for="progress">0%</output>
+    </section>
+    <section id="complete" class="stage" hidden>
+      <h1>安装完成</h1><p class="muted">现在可以打开 Meridian Desk，或稍后从桌面启动。</p><div class="card brand"><span id="smallMark"></span>桌面图标预览</div>
+    </section>
+    <footer id="actions"><button type="button" id="back" hidden>上一步</button><span aria-hidden="true"></span><button type="button" id="next" class="primary">下一步</button></footer>
+  </main>
+</section>
+</div>
+<iframe id="app" title="Meridian Desk 软件界面 · 交互演示" hidden></iframe>
+<script>
+  const $ = id => document.getElementById(id);
+  const stages = [...document.querySelectorAll('.stage')];
+  const steps = [...$('steps').children];
+  const labels = ['下一步', '安装', '正在安装', '打开软件'];
+  let current = 0;
+
+  function mark(size) {
+    return `<svg class="mark ${size}" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="12" stroke="currentColor" stroke-width="2.8"/><path d="M15 30C14 22 18 13 25 9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><circle cx="27" cy="17" r="2.2" fill="#a1c6ff"/></svg>`;
+  }
+
+  function animate(element) {
+    element.classList.remove('enter');
+    requestAnimationFrame(() => element.classList.add('enter'));
+  }
+
+  function showStep(index) {
+    current = index;
+    stages.forEach((stage, i) => {
+      stage.hidden = i !== index;
+      if (i === index) steps[i].setAttribute('aria-current', 'step');
+      else steps[i].removeAttribute('aria-current');
+    });
+    $('back').hidden = index !== 1;
+    $('next').textContent = labels[index];
+    $('next').disabled = index === 2;
+    animate(stages[index]);
+  }
+
+  function previewPath() {
+    const path = $('parent').value.trim().replace(/^\\+|\\+$/g, '');
+    $('prefix').textContent = `${$('drive').value}\\`;
+    $('destination').textContent = [$('drive').value, ...(path ? [path] : []), 'Meridian Desk'].join('\\');
+  }
+
+  function describeStart() {
+    $('startupHint').textContent = $('autostart').checked ? '开机后后台就绪，可以接受远控。' : '开机后先在本机打开应用，才能接受远控。';
+  }
+
+  function simulateInstall() {
+    showStep(2);
+    const progress = $('progress');
+    const timer = setInterval(() => {
+      progress.value += 10;
+      $('percent').value = `${progress.value}%`;
+      if (progress.value === 100) {
+        clearInterval(timer);
+        showStep(3);
+      }
+    }, 110);
+  }
+
+  function openApp() {
+    const app = $('app');
+    $('setup').hidden = true;
+    app.hidden = false;
+    $('appView').setAttribute('aria-pressed', 'true');
+    $('setupView').setAttribute('aria-pressed', 'false');
+    if (!app.getAttribute('src')) app.src = '../../001-一体化远控/prototype/index.html';
+  }
+
+  function openSetup() {
+    $('app').hidden = true;
+    $('setup').hidden = false;
+    $('appView').setAttribute('aria-pressed', 'false');
+    $('setupView').setAttribute('aria-pressed', 'true');
+  }
+
+  function syncAppPreferences() {
+    const doc = $('app').contentDocument;
+    if (!doc?.getElementById('desk')) return;
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const theme = doc.querySelector(`[data-k="dark"] [data-v="${dark ? '1' : '0'}"]`);
+    if (theme.getAttribute('aria-pressed') !== 'true') theme.click();
+    doc.documentElement.classList.toggle('md-reduce-motion', document.documentElement.dataset.motion === 'off');
+  }
+
+  // 复用核验台的完整交互，只在本原型的 iframe 里应用品牌与少量外观调整。
+  function brandSoftwarePreview() {
+    const doc = $('app').contentDocument;
+    if (!doc?.getElementById('desk')) return;
+    const style = doc.createElement('style');
+    style.textContent = `
+      .window { border-radius: 20px; }
+      .side { padding: 14px 12px; }
+      .side h6 { display: flex; align-items: center; gap: 8px; margin: 6px 8px 15px; color: var(--t1); font-size: 13px; }
+      .side .md-icon { width: 26px; height: 26px; border-radius: 8px; flex: none; background: linear-gradient(145deg,#31517c,#15253e); color: #dbeaff; }
+      .nav { gap: 4px; }
+      .nav button { padding-block: 8px; }
+      .nav button, .nav .pill { border-radius: 10px; }
+      .nav button:hover { background: var(--sel-side); }
+      .md-reduce-motion *, .md-reduce-motion *::before, .md-reduce-motion *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .md-reduce-motion .row { opacity: 1; transform: none; }
+      @media (min-width: 761px) { .desk { padding: 48px 24px 28px; } .window { height: min(720px, calc(100vh - 76px)); min-height: min(580px, calc(100vh - 76px)); } }
+      @media (max-width: 980px) { .side h6 { justify-content: center; margin-inline: 0; } .md-name { display: none; } }
+    `;
+    doc.head.append(style);
+    doc.title = 'Meridian Desk · 软件界面';
+    doc.querySelector('.side h6').innerHTML = `${mark('md-icon')}<span class="md-name">Meridian Desk</span>`;
+    const demo = doc.getElementById('demo');
+    demo.open = false;
+    doc.querySelector('[data-k="platform"] [data-v="win"]').click();
+    syncAppPreferences();
+
+    function replaceText(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.parentElement?.closest('script, style')) return;
+        if (node.data.includes('一体远控')) node.data = node.data.replaceAll('一体远控', 'Meridian Desk');
+        return;
+      }
+      const walker = doc.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) replaceText(walker.currentNode);
+    }
+
+    replaceText(doc.body);
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'characterData') replaceText(record.target);
+        else record.addedNodes.forEach(replaceText);
+      }
+    }).observe(doc.body, { subtree: true, childList: true, characterData: true });
+  }
+
+  $('largeMark').innerHTML = mark('');
+  $('smallMark').innerHTML = mark('small');
+  $('drive').addEventListener('change', previewPath);
+  $('parent').addEventListener('input', previewPath);
+  $('autostart').addEventListener('change', describeStart);
+  $('app').addEventListener('load', brandSoftwarePreview);
+  $('appView').addEventListener('click', openApp);
+  $('setupView').addEventListener('click', openSetup);
+  $('back').addEventListener('click', () => showStep(0));
+  $('next').addEventListener('click', () => {
+    if (current === 0) showStep(1);
+    else if (current === 1) simulateInstall();
+    else if (current === 3) openApp();
+  });
+  $('theme').addEventListener('click', event => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    event.currentTarget.textContent = dark ? '浅色' : '深色';
+    event.currentTarget.setAttribute('aria-pressed', String(dark));
+    syncAppPreferences();
+  });
+  $('motion').addEventListener('click', event => {
+    const reduced = document.documentElement.dataset.motion !== 'off';
+    document.documentElement.dataset.motion = reduced ? 'off' : 'on';
+    event.currentTarget.setAttribute('aria-pressed', String(reduced));
+    syncAppPreferences();
+  });
+  previewPath();
+  describeStart();
+  showStep(0);
+  if (new URLSearchParams(location.search).get('view') === 'app') openApp();
+</script>
+</html>

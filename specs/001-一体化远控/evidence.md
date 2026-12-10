@@ -607,3 +607,11 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 
 - 实验 E8：真 Tailscale 分享后，被控端能否看到被分享人节点（`ShareeNode`）、WhoIs 能否拿到他的用户和登录名、收回后节点几秒内消失。要第二个 Tailscale 账号。
 - Mac 上的允许弹窗（顶层窗口、焦点、读屏）。
+
+## K-12 Windows 0.1.1 本机服务启动修复
+
+- 0.1.0 在用户的测试机上能启动主界面，但 Windows 服务 `onedesk` 已停止。用户提供的日志记录了 `router.New: unsupported OS "windows"`。故障记录和换机复验步骤见 `bugfix.md`。
+- `TestPlatformRouterRegistered` 在修复前失败，补平台路由注册后在 Windows 通过；macOS arm64 的服务和回归测试程序均已交叉编译，未在 macOS 执行。
+- 0.1.1 打包后运行 `python tools/test.py`，脚本退出码为 0。验收共 95 条，92 条通过、3 条待实现、0 条失败；待实现项和 0.1.0 记录一致。
+- 已生成 64.8 MB 的 `dist/onedesk-0.1.1-win-x64.msi`，签名人 `OneDesk Release`；SHA-256 `ea59da8fdabfb513471f41ed9b8f9a4db0ef23eaf44491197fcfa219f82531d4`。MSI 元数据确认版本从 0.1.0 升为 0.1.1，产品代码不同，升级代码相同。已运行打包目录中的 `onedesk-svc.exe -version`，输出 0.1.1。
+- 覆盖安装待验收。原测试机须确认服务保持 `Running`，主界面出现登录向导或设备列表。开发机保留在用的官方 Tailscale，未在上面安装修复包。

@@ -23,7 +23,7 @@ flowchart LR
 | Win 用 MSI（WiX），Mac 用 pkg；一个安装包装全部三个组件和 wintun.dll（原样分发，不改名） | 工具：打包脚本 + 文件白名单 |
 | 安装包体积 Win、Mac 各不超过 200 MB（R-001） | 工具：CI 检查产物大小 |
 | 用固定的自签名证书签名（D-09）；证书私钥只在 GitHub Actions 的加密密钥里，不进仓库 | 工具：gitleaks + 评审 |
-| Win：组网服务注册为 Windows 服务（自动启动）；Mac：组网服务注册为 LaunchDaemon，主界面为登录项 | 验收测试（R-011） |
+| Win：组网服务注册为 Windows 服务，默认开机自启，取消后由 Meridian Desk 主界面按需启动；Mac：组网服务注册为 LaunchDaemon，主界面为登录项 | 验收测试（R-011、R-022） |
 | 安装时检测 Tailscale 官方客户端，在运行就提示退出（D-11） | 验收测试 |
 | 升级前保留配置和状态文件；新版本按 schema_version 迁移（database.md） | 组件测试 + 验收测试（R-014） |
 | 每个版本都能回到上一版：保留上一版安装包，降级时配置文件只读不写（database.md） | 发布清单 |

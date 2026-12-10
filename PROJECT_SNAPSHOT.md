@@ -5,7 +5,7 @@
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
 
 ## 1. 项目是什么
-“一体远控”（工作名，代码命名待 Q10 定）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目**源码级合并**成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，家人朋友小圈子使用，不需要 RustDesk。参考资料：用户的搭建手册（下载文件夹里的 remote-control-setup(1).html）。当前阶段：**实现中（devflow 第 5 步）**：K-01～K-05、K-07～K-11、K-13 单机完成，K-12 的 Win 部分完成，真机项和 K-06 没做（见第 5 节）。
+Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目源码级合并成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，供家人朋友使用。当前需求 001 在 devflow 第 5 步：K-01～K-11、K-13 已有单机成果，K-12 已打出 Windows 0.1.0 签名包，真机验收仍在进行。需求 002（Windows 安装与品牌体验）待核验。
 
 ## 2. 技术栈与运行
 - 技术栈已确认（2026-12-08 系统层卡口）（`docs/adr/0001-技术栈.md`）：单仓多组件，`upstream/` 放三个上游分叉（git 子模块），`src/` 放自写代码，各用原生工具链从源码构建、打成一个安装包。
@@ -77,7 +77,11 @@
 - K-10 掉线和过期提醒（2026-12-10，单机完成）：`node/notice.go` 每遍发现（`Discover`）用这一遍的组网状态判：我的电脑（同用户、非分享、在对端缓存里）这次运行里见过在线、之后离线满 10 分钟（`timing.OfflineNotice`，`Clock.At` 计时器）提醒一次；本机 `net.State.KeyExpiry`（tsnode 读 `Self.KeyExpiry`，假组网 `key_expiry`）剩 ≤ 14 天提醒一次、链接 Tailscale 后台；经 `HostEvent.notice` 推给后台模式，不重放。后台模式 `AgentModel.noticeArrived` → `host/NoticeStack.qml`（右上角独立顶层窗口、排除采集、12 秒消失、最多 3 张）→ `NoticeCard.qml`；`pin_requested` 也弹“「iPhone」在请求配对”。新令牌 `color.link`、`radius.notice`、`size.notice*`、`motion.noticeLife`、`color.logoTop/Bottom`。`fake_pair.py` 加 `expire 电脑名 天数`。T-R013-1～2 绿、补充 `test_reminders_extra.py` 7 条、Go `node/notice_test.go` 4 条，全套验收 80 条通过 68、待做 12、失败 0，改坏 9 处都变红。
 - K-12 安装包、关于、自动更新（2026-12-10，Win 部分完成）：`tools/build/package_win.py` 打 WiX 4.0.4 MSI（`dist/onedesk-<版本>-win-x64.msi`，三个 exe 改名 onedesk.exe / onedesk-host.exe / onedesk-svc.exe，服务由 MSI 注册，允许降级回滚，含 wintun 0.14.1 共 64.3 MB；wintun 放 `build/wintun/`，不进仓库）；`tools/build/stamp.py` 把 `VERSION`、git 提交、`packaging/release-key.pub` 写进组网服务；`src/svc/update/` 验签过名的 `update.json`（ECDSA P-256，公钥写死）、防降级、同句柄校验后 msiexec；`node/update.go` 启动 1 分钟后、之后每天查，通知“一体远控 X 可以更新”只弹一次；`ipc.GetAbout` + `src/svc/about/third_party.json`；主界面 `AboutModel`、`UpdateCard`、`AboutSection`、侧栏角标。验收 86 条通过 76、待实现 10。剩：Mac 安装包、发布证书（用户本人）。T-R014-1 随 K-06 已通过。运维手册 `docs/system/runbook.md`。
 - K-06 分享与允许（2026-12-10，单机完成）：`src/svc/trust/`（trust.json 读写，一把按路径的锁；`always.go` 总是允许名单，先写盘再改内存）、`src/svc/history/`（history.jsonl，只记连上的会话，500 条 / 180 天）；`node/share.go`：`danger()`（不是控制台回 CONSOLE_ONLY、有人控制回 IN_SESSION，接到所有危险操作）、跳板限制 `hijackedLocked()`（被非本人控制时本机列表只剩自己，Connect / RemoteRestart / FallbackPlan 回 IN_SESSION）、收回分享 `checkShares`（节点不见隔 5 秒再确认才 ShareRevoked）、`GetShares` / `SetAlwaysAllow`（打开要对方是被分享人 `net.Node.Sharee`，否则 NOT_SHARED）/ `SharePageUrl`；状态机新事件 `AlwaysSet`（正弹窗时打开等于允许，模型加 `toggle` 故障）；`net.Who.UserLogin` 进允许弹窗；设计第 0 步“再连同一台复用会话”（`sessionTo` / `rejoin`）。主界面：`AgentModel` 的允许请求队列 + `host/AllowPrompt.qml`；`src/app/share/ShareModel` + `pages/SharePage.qml`、`share/ShareRow`、`ShareEmpty`；侧栏“分享管理”；基础组件 `OdCheckbox`、`OdTable`、`OdGroupCard`、`OdSectionTitle`。`fake_pair.py --share` 起被分享人 bob、carol。真 Tailscale 分享待实验 E8。
-- 接下来：用户在电脑前时一起做真机项：K-01 Win 控制 Mac 出画面（evidence.md「R-005」）、「K-03 / K-05 / K-09 / K-11 / K-12 还要真机验的」（K-11 要真 iPhone；K-12 要干净的 Win 电脑真装 MSI）；用户生成发布证书（`python tools/release/release_key.py new`，步骤见 `docs/system/runbook.md`「发布证书和更新清单」；签更新清单用同一脚本的 `sign`；AI 不替用户生成）。K-06 的真分享等用户的第二个 Tailscale 账号（实验 E8）。还没做的切片看 design.md「任务清单」。
+- 接下来：先查换机安装后本机服务异常，再做 K-01 Windows 控制 Mac 实际出画面及 `evidence.md` 中的各项真机验收。K-06 的真分享需第二个 Tailscale 账号（实验 E8），K-11 需真 iPhone。用户已生成发布证书，签更新清单的步骤见 `docs/system/runbook.md`。
+- Windows 0.1.0 换机反馈：用户日志确认内嵌组网未注册原生路由，服务在打开本机通道前退出。已在 `src/svc/net/tsnode` 补平台路由注册，Windows 回归由红转绿，macOS arm64 交叉编译通过。签名修复包 `dist/onedesk-0.1.1-win-x64.msi` 已生成并核对升级元数据，待原测试机覆盖安装验收，见 `specs/001-一体化远控/bugfix.md` 与 `evidence.md`。
+- 需求 002：用户已确认 Meridian Desk、原创图标、选盘、自动建应用子目录、默认桌面快捷方式、可选开机自启，以及安装向导和应用内动效。需求核验已通过，样式页、风格样张和术语表已更新。`verify-msi.ps1` 在旧包上确认新品牌、桌面快捷方式、应用子目录三项预期失败。可点击原型和设计已写入 `specs/002-Windows安装与品牌体验/`，待核验。现有 0.1.1 修复包仍是旧品牌。
+- 原型反馈：用户认为首版软件原型不如核验台旧版。002 复用 001 核验台原型的三栏、检查器、设备渲染和连接动效，应用新品牌、原创图标与侧栏细化。改版已通过 Devflow 核验。
+- 需求 002 实现：`packaging/win/` 原生 MSI 嵌入向导，`tools/build/package_win.py` 保留旧升级识别。安装选址、自启、公共桌面链接与品牌已打包。`dist/Meridian-Desk-0.1.2-win-x64.msi` 为已签名测试版，包结构、向导隔离预检、假组网主界面与 `python tools/test.py` 已验，验收 92 通过、3 待实现、0 失败。完整 MSI 尚待换机安装、重启、自启两种设置、升级与卸载，见 `specs/002-Windows安装与品牌体验/evidence.md`。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定

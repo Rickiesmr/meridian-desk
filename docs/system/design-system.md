@@ -2,7 +2,7 @@
 group: 系统层
 num: 设计
 title: 设计系统
-summary: 一体远控的视觉风格、设计令牌、动效、基础组件和体验底线。用户要求“高级感、苹果风、动效丰富”后重做；推荐风格 A「macOS Sequoia 原生」，跟随系统深浅色。令牌在 design-system/tokens.json，样张在 samples.html，样式页在 styleguide.html。
+summary: Meridian Desk 的视觉风格、设计令牌、动效、基础组件和体验底线。用户要求“高级感、苹果风、动效丰富”后重做；推荐风格 A「macOS Sequoia 原生」，跟随系统深浅色。令牌在 design-system/tokens.json，样张在 samples.html，样式页在 styleguide.html。
 产出: docs/system/design-system.md、docs/system/design-system/
 ---
 
