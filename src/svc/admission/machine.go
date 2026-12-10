@@ -61,6 +61,7 @@ const (
 type Requester struct {
 	Person PersonID
 	Name   string // 显示名，只用于显示（BUSY 的“正在被 X 控制”、提示条）
+	Login  string // 登录名（邮箱），只用于允许弹窗：显示名谁都能改，登录名冒充不了
 	Device string // 控制端电脑名
 	Owner  bool   // 和这台电脑是同一个组网账号
 	// Phone：已配对的 iPhone 开流（R-019）。它不调 RequestControl，由组网服务代它发起一次本人请求（node/pairing.go），
@@ -147,6 +148,21 @@ func (m *Machine) Attached() (Request, bool) {
 	return Request{}, false
 }
 
+// Guests 返回此刻排着、等提示条、会话中的非本人请求者（同一个人可能出现多次）。只读。
+// 组网服务拿它和“总是允许”名单一起看谁的分享被收回了（design.md「收回分享」）。
+func (m *Machine) Guests() []Requester {
+	var out []Requester
+	if m.cur != nil && !m.cur.From.Owner {
+		out = append(out, m.cur.From)
+	}
+	for _, q := range m.queue {
+		if !q.From.Owner {
+			out = append(out, q.From)
+		}
+	}
+	return out
+}
+
 // Handle 处理一个事件，返回调用方要按顺序执行的动作。
 func (m *Machine) Handle(ev Event) []Effect {
 	o := &out{before: m.askIDs()}
@@ -201,6 +217,8 @@ func (m *Machine) Handle(ev Event) []Effect {
 		}
 	case ShareRevoked:
 		m.revoke(o, e)
+	case AlwaysSet:
+		m.setAlways(o, e)
 	case AllowControlChanged:
 		m.setAllow(o, e)
 	case AgentLost:
@@ -287,7 +305,7 @@ func (m *Machine) answer(o *out, e Answered) {
 	}
 	if e.Always {
 		m.always[head.From.Person] = true
-		o.add(SetAlwaysAllow{Person: head.From.Person, On: true})
+		o.add(SetAlwaysAllow{Person: head.From.Person, Name: head.From.Name, On: true})
 	}
 	m.cur, m.how = head, HowAsked
 	m.showBanner(o, e.Now)
@@ -437,6 +455,28 @@ func (m *Machine) revoke(o *out, e ShareRevoked) {
 		m.end(o, "SHARE_REVOKED", e.Now)
 	case m.mode == Asking && headGone:
 		m.startNext(o, e.Now)
+	}
+}
+
+// setAlways 是分享管理里的“总是允许”开关。只改以后的请求：正在等提示条、会话中的那一个照旧（它的 how 不变）。
+// 例外：打开时这个人正弹着允许窗口，主人在本机打开了总是允许，等于点了允许——否则他的弹窗会从队列里消失
+// （asks 不列总是允许的人），却还占着队首空等 60 秒。关掉时他要是排在队里，轮到时照常弹窗。
+func (m *Machine) setAlways(o *out, e AlwaysSet) {
+	if m.always[e.Person] == e.On {
+		return
+	}
+	if e.On {
+		m.always[e.Person] = true
+		o.add(SetAlwaysAllow{Person: e.Person, Name: e.Name, On: true})
+	} else {
+		delete(m.always, e.Person)
+		o.add(SetAlwaysAllow{Person: e.Person, On: false})
+	}
+	if e.On && m.mode == Asking && m.queue[0].From.Person == e.Person {
+		head := m.queue[0]
+		m.queue = m.queue[1:]
+		m.cur, m.how = head, HowAlways
+		m.showBanner(o, e.Now)
 	}
 }
 

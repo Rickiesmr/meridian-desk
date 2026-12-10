@@ -355,6 +355,44 @@ func TestAlwaysAllowSkipsAsk(t *testing.T) {
 	none[Allowed](t, es) // carol 仍然要问（T-R006-5）
 }
 
+// 分享管理里打开总是允许时，这个人正弹着允许窗口：等于点了允许，直接等提示条（不能让弹窗消失后空等 60 秒）。
+func TestAlwaysSetWhileAskingLetsHimIn(t *testing.T) {
+	r := open(t)
+	r.req("b1", bob)
+	r.req("c1", carol)
+	es := r.do(AlwaysSet{Person: "u-bob", Name: "bob", On: true, Now: r.now})
+	if s := find[SetAlwaysAllow](t, es); s.Person != "u-bob" || s.Name != "bob" || !s.On {
+		t.Fatalf("要存盘：%+v", s)
+	}
+	if b := find[ShowBanner](t, es); b.ID != "b1" || r.m.Mode() != WaitBanner {
+		t.Fatalf("bob 要直接等提示条：%+v %v", b, r.m.Mode())
+	}
+	if q := find[AskQueue](t, es).Asks; len(q) != 0 {
+		t.Fatalf("carol 排在后面，还没轮到问：%+v", q)
+	}
+	r.shown("b1")
+	if _, how, _ := r.m.Controller(); how != HowAlways {
+		t.Fatalf("凭总是允许进来的：%v", how)
+	}
+}
+
+// 关掉总是允许只管以后：正在进行的会话不断；下次来要问。重复关、重复开不发存盘动作。
+func TestAlwaysOffAsksNextTime(t *testing.T) {
+	r := newRig(t, Options{AllowControl: true, AlwaysAllow: []PersonID{"u-bob"}})
+	r.session("b1", bob)
+	es := r.do(AlwaysSet{Person: "u-bob", On: false, Now: r.now})
+	none[Ended](t, es)
+	if s := find[SetAlwaysAllow](t, es); s.On {
+		t.Fatal("要存盘关掉")
+	}
+	none[SetAlwaysAllow](t, r.do(AlwaysSet{Person: "u-bob", On: false, Now: r.now}))
+	r.do(ControllerEnded{ID: "b1", Now: r.now})
+	r.do(Kicked{FP: "fp-b1", Now: r.now})
+	if q := find[AskQueue](t, r.req("b2", bob)).Asks; len(q) != 1 || r.m.Mode() != Asking {
+		t.Fatal("关掉后再连要问")
+	}
+}
+
 func TestShareRevokedEndsAndForgets(t *testing.T) {
 	r := newRig(t, Options{AllowControl: true, AlwaysAllow: []PersonID{"u-bob"}})
 	r.session("b1", Requester{Person: "u-bob", Name: "bob"})

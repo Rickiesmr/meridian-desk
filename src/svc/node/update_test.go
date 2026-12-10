@@ -15,9 +15,9 @@ import (
 
 func TestUpdateNoticeJoinsNotes(t *testing.T) {
 	for notes, want := range map[string]string{
-		"":                    "更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。",
-		"修好了画面偏移。":            "修好了画面偏移。更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。",
-		"Fixed display shift": "Fixed display shift 更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。",
+		"":                    "有新版本。更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。",
+		"修好了画面偏移。":            "新版本：修好了画面偏移。更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。",
+		"Fixed display shift": "新版本：Fixed display shift 更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。",
 	} {
 		got := updateNotice(&update.Manifest{Version: "0.2.0", Notes: notes})
 		if got.Text != want || got.Kind != "update" || got.Title != "一体远控 0.2.0 可以更新" {

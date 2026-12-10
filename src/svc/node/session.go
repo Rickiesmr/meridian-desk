@@ -25,6 +25,9 @@ type outgoing struct {
 	playing bool                      // 串流窗口最近一次回报有画面（ipc.ReportStream，R-018）；没回报过算有
 	quit    bool                      // 主界面点了断开：不再重连
 	poke    chan struct{}             // 上面两个变了，叫醒 follow
+	grant   *ipcpb.Grant              // 对方给的放行：同一台电脑再点连接时原样交给主界面（design.md「请求控制和放行」第 0 条）
+	end     *ipcpb.Result             // Connect 流的最后一条 Ended，会话结束后也告诉第 0 条接进来的那条流
+	done    chan struct{}             // 发起这次会话的 Connect 结束时关闭
 }
 
 // ---- 显示器 ----

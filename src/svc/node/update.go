@@ -53,11 +53,13 @@ func (n *Node) checkUpdate(ctx context.Context) (*update.Manifest, error) {
 	return m, nil
 }
 
-// updateNotice 是“有新版本”通知（原型 nUpdate）。正文先放发布时写的更新说明，再说设置都会保留——用户最担心更新后要重新配。
+// updateNotice 是“有新版本”通知（原型 nUpdate）。正文先说“新版本”改了什么（发布时写的更新说明；T-R014-1 按“新版本”认这条通知），
+// 再说设置都会保留——用户最担心更新后要重新配。
 func updateNotice(m *update.Manifest) *ipcpb.Notice {
-	text := "更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。"
+	const keep = "更新后设置、配对、分享和系统授权都会保留。到本机设置里点「更新」。"
+	text := "有新版本。" + keep
 	if m.Notes != "" {
-		text = m.Notes + noteSep(m.Notes) + text
+		text = "新版本：" + m.Notes + noteSep(m.Notes) + keep
 	}
 	return &ipcpb.Notice{Kind: "update", Title: fmt.Sprintf("一体远控 %s 可以更新", m.Version), Text: text}
 }
@@ -77,11 +79,11 @@ func (s *ipcServer) CheckUpdate(ctx context.Context, _ *ipcpb.Empty) (*ipcpb.Upd
 
 // ApplyUpdate 下载、校验并安装新版本。危险操作：只接受控制台会话里的主界面（单向门 U-7）。
 // 成功时安装程序已经启动；Win 上它随后会停掉并替换本服务，主界面看到连接断开、重连上新版本。
-// 跳板限制（本机被控期间回 IN_SESSION，单向门 U-10）随 K-06 接，同 UpdateSettings。
+// 危险操作：只接受控制台会话的主界面，本机被控期间回 IN_SESSION（单向门 U-7，node/share.go danger）。
 func (s *ipcServer) ApplyUpdate(ctx context.Context, _ *ipcpb.Empty) (*ipcpb.Result, error) {
 	n := s.n
-	if !n.consoleAgent(ctx) {
-		return &ipcpb.Result{Code: "CONSOLE_ONLY"}, nil
+	if code := n.danger(ctx); code != "" {
+		return &ipcpb.Result{Code: code}, nil
 	}
 	if n.o.Updater == nil {
 		return &ipcpb.Result{Code: update.ErrDisabled.Error()}, nil

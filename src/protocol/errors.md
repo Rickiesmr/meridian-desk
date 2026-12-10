@@ -31,13 +31,14 @@ flowchart LR
 | `WAITING_LOGIN` | 等待本机登录 | 登录后 | RequestControl | R-011 |
 | `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御） | R-017、D-14 |
 | `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay | R-006 第 6 条 |
-| `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作（ApplyUpdate 等） | 单向门 U-7 |
+| `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作（打开允许被控 / 兜底、回答允许弹窗、打开总是允许、输 PIN、应用更新）的调用方不是当前控制台会话里的主界面 | 单向门 U-7 |
 | `IN_SESSION` | 正在被控制，结束后再改 | 稍后 | 本机 IPC 危险操作；本机被非本人控制时的 Connect、RemoteRestart、FallbackPlan | 单向门 U-7、U-10 |
 | `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl、RequestControl 的 Ended | R-012、单向门 U-4 |
 | `HOST_ABNORMAL` | 推流服务异常 | 远程重启后 | RequestControl | R-009 |
 | `RECONNECT_TIMEOUT` | 60 秒内没能重新连上 | 是 | 串流窗口；RequestControl 的 Ended | R-018 |
 | `FALLBACK_OFF` | 那台电脑未开启兜底远程桌面：要先在那台电脑的「本机设置」里开启 | 否 | 不是错误码：FallbackPlanReply.kind = off 时界面显示这句 | R-010 |
 | `FALLBACK_UNSUPPORTED` | 不支持：系统没有远程桌面服务 | 否 | 不是错误码：FallbackPlanReply.kind = unsupported 时界面显示这句 | R-010 |
+| `NOT_SHARED` | 这台电脑没分享给这个人，不能对他打开“总是允许” | 否 | SetAlwaysAllow（打开时对方不在分享名单里，K-06） | R-006 第 3 条 |
 | `PIN_WRONG` | PIN 不正确 | 是 | SubmitPairingPin | R-019 |
 | `PAIRING_NOT_FOUND` | iPhone 没在等配对：先在 iPhone 的 Moonlight 里添加这台电脑，它显示 PIN 后再输入 | 是 | SubmitPairingPin | R-019 |
 | `ENDED_BY_HOST` | 对方断开了控制 | 是 | RequestControl 的 Ended | R-012 |
@@ -107,3 +108,23 @@ flowchart LR
 | `quality_hint` | 默认值在本机设置里改。网络慢时调低码率，字会稍微糊一点 | 画质面板底部 |
 | `quality_applying` | 正在按新画质重新连接… | 改了画质，串流窗口断开再开流时 |
 | `display_switched` | 已切到{} | 在显示器菜单里选了另一块之后；{} 是显示器名 |
+
+## 分享管理
+
+分享管理页和后台模式的允许弹窗上的文字（R-006，K-06）。`how_*` 是“最近谁连过”的“怎么进来的”一列（history.jsonl 的 how）。
+
+| 取值 | 界面文字 | 什么时候显示 |
+|---|---|---|
+| `how_own` | 本人的电脑 | 连接记录：同一个组网账号的电脑 |
+| `how_always` | 总是允许 | 连接记录：勾过“总是允许此人”，没弹窗就进来了 |
+| `how_asked` | 你点了允许 | 连接记录：电脑前的人在允许弹窗上点了允许 |
+| `how_phone` | 已配对的 iPhone | 连接记录：本机主人用 PIN 配对过的 iPhone |
+| `ask_title` | {} 想控制这台电脑 | 允许弹窗标题（原型 `.ask`）；{} 是请求者显示名 |
+| `ask_from` | {1}（{2}）用「{3}」，通过你的分享发来请求。允许后对方能看到屏幕、用键盘鼠标，你随时能断开。 | 允许弹窗正文；{1} 显示名，{2} 登录名（显示名谁都能改，登录名冒充不了），{3} 对方电脑名 |
+| `ask_always` | 总是允许此人（以后不再问，你不在也能连） | 允许弹窗的勾选框 |
+| `ask_left` | {} 秒内没人点会自动拒绝 | 允许弹窗倒计时 |
+| `ask_queue` | 还有 {1} 个请求在排队：{2} | 允许弹窗：队列里不止一个；{2} 是下一个人 |
+| `share_empty` | 这台电脑还没分享给任何人 | 分享管理页，没有被分享人时 |
+| `share_accepted` | 已接受分享，能请求控制这台电脑 | 分享管理页，每个被分享人的第二行 |
+| `share_revoke_confirm` | 收回要在 Tailscale 后台确认，点下面的按钮会打开那一页。收回后 10 秒内：{} 的列表里这台电脑消失；正在进行的控制会断开；“总是允许”一并清除 | 点“收回分享”的确认框；{} 是被分享人 |
+| `history_empty` | 还没有人连过这台电脑 | 分享管理页“最近谁连过”为空时 |

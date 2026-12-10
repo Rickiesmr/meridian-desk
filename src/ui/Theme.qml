@@ -146,6 +146,10 @@ QtObject {
     readonly property int sizeNotice: 340
     readonly property int sizeNoticeLogo: 30
     readonly property int sizeKvKey: 110
+    readonly property int sizeAsk: 400
+    readonly property int sizeAvatar: 32
+    readonly property int sizeCheckbox: 15
+    readonly property int sizeWaitbar: 4
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakCompact: 760

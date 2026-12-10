@@ -19,6 +19,7 @@
 #include "host/aboutmodel.h"
 #include "host/hostmodel.h"
 #include "session/sessionmodel.h"
+#include "share/sharemodel.h"
 #include "wizard/wizardmodel.h"
 #ifdef ONEDESK_VNC
 #include "vnc/vncsession.h"
@@ -37,6 +38,7 @@ namespace onedesk::ui {
     qmlRegisterType<app::HostModel>("onedesk.app", 1, 0, "HostModel");
     qmlRegisterType<app::AboutModel>("onedesk.app", 1, 0, "AboutModel");
     qmlRegisterType<app::WizardModel>("onedesk.app", 1, 0, "WizardModel");
+    qmlRegisterType<app::ShareModel>("onedesk.app", 1, 0, "ShareModel");
 #ifdef ONEDESK_VNC
     // 内置 VNC 查看器只在 Win 版里有（onedesk.pri）；Mac 版不会走到 builtin_vnc
     qmlRegisterType<app::VncSession>("onedesk.vnc", 1, 0, "VncSession");

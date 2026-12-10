@@ -5,7 +5,8 @@
 // 本机复制的推给控制端（K-04，D-13；只发给控制台会话里的后台模式，所以由它来做）。
 // 通知（K-10，R-013）：我的电脑掉线、本机组网登录快过期（HostEvent.notice），以及本人 iPhone 在请求配对（HostEvent.pin_requested，
 // R-019）都交给 NoticeStack 在屏幕右上角弹卡片；有新版本（K-12，R-014）也是。“去更新”“去输入 PIN”拉起主窗口停在本机设置。
-// 允许弹窗随 K-06 接。
+// 允许弹窗（K-06，R-006）：HostEvent.ask_queue 是等电脑前的人回答的请求，队首显示在 AllowPrompt 里，点允许 / 拒绝调 AnswerRequest。
+// 倒计时由组网服务掌握（60 秒到了它自己回“无人响应”并推新的队列），这里只按收到时的 seconds_left 往下数给人看。
 #pragma once
 
 #include <QObject>
@@ -29,6 +30,20 @@ namespace onedesk::app {
     Q_PROPERTY(QString since READ since NOTIFY changed)
     /// 对方掉线、正在重连（60 秒宽限）
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
+    /// 有等回答的允许请求（显示允许弹窗）
+    Q_PROPERTY(bool askVisible READ askVisible NOTIFY askChanged)
+    /// 队首请求者显示名
+    Q_PROPERTY(QString askWho READ askWho NOTIFY askChanged)
+    /// 队首请求者登录名（邮箱）
+    Q_PROPERTY(QString askLogin READ askLogin NOTIFY askChanged)
+    /// 队首请求者用的电脑
+    Q_PROPERTY(QString askFrom READ askFrom NOTIFY askChanged)
+    /// 收到队列时队首还剩几秒
+    Q_PROPERTY(int askSeconds READ askSeconds NOTIFY askChanged)
+    /// 后面还有几个在排队
+    Q_PROPERTY(int queued READ queued NOTIFY askChanged)
+    /// 排在第二的人
+    Q_PROPERTY(QString nextWho READ nextWho NOTIFY askChanged)
 
   public:
     /// 建好就开始订阅
@@ -40,6 +55,9 @@ namespace onedesk::app {
     /// 提示条上点了“断开”：结束本机被控的会话（不会扩大任何权限，design.md 风险表）
     Q_INVOKABLE void endSession();
 
+    /// 允许弹窗上点了允许 / 拒绝；always 是勾了“总是允许此人”（只在允许时有用）
+    Q_INVOKABLE void answer(bool allow, bool always);
+
     /// 通知上点了“去更新”“去输入 PIN”：拉起主窗口，直接显示本机设置（环境变量 ONEDESK_START_VIEW，见 onedeskui.cpp）
     Q_INVOKABLE void openSettings();
 
@@ -48,10 +66,19 @@ namespace onedesk::app {
     QString fromDevice() const { return m_fromDevice; }
     QString since() const { return m_since; }
     bool reconnecting() const { return m_reconnecting; }
+    bool askVisible() const { return !m_asks.isEmpty(); }
+    QString askWho() const { return m_asks.isEmpty() ? QString() : m_asks.first().who(); }
+    QString askLogin() const { return m_asks.isEmpty() ? QString() : m_asks.first().whoLogin(); }
+    QString askFrom() const { return m_asks.isEmpty() ? QString() : m_asks.first().fromDevice(); }
+    int askSeconds() const { return m_asks.isEmpty() ? 0 : int(m_asks.first().secondsLeft()); }
+    int queued() const { return m_asks.isEmpty() ? 0 : int(m_asks.size()) - 1; }
+    QString nextWho() const { return m_asks.size() < 2 ? QString() : m_asks.at(1).who(); }
 
   signals:
     /// 任一属性变了
     void changed();
+    /// 允许请求队列变了（新请求、有人回答、超时、对方取消）
+    void askChanged();
     /// 收到一条要回报的 show_banner：提示条要再画一帧，画好后调 bannerShown（提示条可能本来就显示着，不会有显示变化）
     void drawRequested();
     /// 要弹一条通知。kind：offline / key_expiry / update / pin；link 是卡片上按钮打开的网址（只有快过期时有：Tailscale 后台），可为空。
@@ -72,6 +99,7 @@ namespace onedesk::app {
     QString m_since;
     bool m_reconnecting = false;
     quint32 m_showSeq = 0;
+    QList<pb::Ask> m_asks;  // 等回答的请求，队首在弹窗里
     QSet<QString> m_reported;  // 已回报的“请求编号/显示编号”
     std::unique_ptr<QGrpcServerStream> m_stream;
     ClipboardSync m_clip;  // 会话（提示条显示着）期间同步剪贴板

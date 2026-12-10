@@ -24,6 +24,12 @@ func (n *Node) handle(ev admission.Event) []admission.Effect {
 // handleLocked 同 handle，调用方已持有 mu。
 func (n *Node) handleLocked(ev admission.Event) []admission.Effect {
 	es := n.adm.Handle(ev)
+	if h := n.hijackedLocked(); h != n.hijack {
+		// 被非本人控制开始或结束：本机的设备列表立刻收成只有本机一行、或恢复（U-10）。
+		// 先于提示条等动作发出：会话结束时后台模式看到提示条收起，列表已经恢复了
+		n.hijack = h
+		n.devSubs.send(n.deviceListLocked())
+	}
 	// 本人、总是允许的请求一进来就直接等提示条：不给控制端发“等待对方允许”，界面不会闪一下（R-005 不弹允许）
 	straight := map[admission.RequestID]bool{}
 	for _, e := range es {
@@ -61,7 +67,7 @@ func (n *Node) apply(e admission.Effect) {
 	case admission.AskQueue:
 		q := &ipcpb.AskQueue{}
 		for _, r := range e.Asks {
-			q.Asks = append(q.Asks, &ipcpb.Ask{RequestId: string(r.ID), Who: r.From.Name, WhoLogin: r.From.Name,
+			q.Asks = append(q.Asks, &ipcpb.Ask{RequestId: string(r.ID), Who: r.From.Name, WhoLogin: r.From.Login,
 				FromDevice: r.From.Device, SecondsLeft: uint32(timing.AskTimeout / time.Second)})
 		}
 		n.asks = q
@@ -75,6 +81,7 @@ func (n *Node) apply(e admission.Effect) {
 		n.banner = b
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_ShowBanner{ShowBanner: b}})
 	case admission.HideBanner:
+		n.closeHistoryLocked(e.ID)
 		n.banner = nil
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_HideBannerReason{HideBannerReason: string(e.ID)}})
 	case admission.Kick:
@@ -88,9 +95,10 @@ func (n *Node) apply(e admission.Effect) {
 		t := e.Timer
 		n.o.Clock.At(t.At, func() { n.handle(admission.TimerFired{Timer: t}) })
 	case admission.SetAlwaysAllow:
-		n.o.Log.Info("总是允许名单变化", "person", string(e.Person), "on", e.On) // 写 trust.json 在 K-06
+		n.saveAlways(e)
 	case admission.Record:
-		n.o.Log.Info("会话建立", "request", string(e.ID), "how", string(e.How)) // 写 history.jsonl 在 K-06
+		n.o.Log.Info("会话建立", "request", string(e.ID), "how", string(e.How))
+		n.openHistoryLocked(e)
 	case admission.AuthorizeReply:
 		// 由调用方（hostctl.AuthorizeStream）从返回值里取
 	}

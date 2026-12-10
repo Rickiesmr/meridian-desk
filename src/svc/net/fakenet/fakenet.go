@@ -118,13 +118,14 @@ func (n *Net) WhoIs(addr string) (onet.Who, error) {
 	var r struct {
 		UserID   string `json:"user_id"`
 		UserName string `json:"user_name"`
+		Login    string `json:"user_login"`
 		NodeID   string `json:"node_id"`
 		NodeName string `json:"node_name"`
 	}
 	if err := n.call(context.Background(), "GET", "/whois?addr="+url.QueryEscape(addr), nil, &r); err != nil {
 		return w, err
 	}
-	return onet.Who{UserID: r.UserID, UserName: r.UserName, NodeID: r.NodeID, NodeName: r.NodeName}, nil
+	return onet.Who{UserID: r.UserID, UserName: r.UserName, UserLogin: r.Login, NodeID: r.NodeID, NodeName: r.NodeName}, nil
 }
 
 // Ping 见 net.Tailnet：假组网服务器按两头有没有被挡（驱动的 block_direct）回答，并把结果记进之后下发的状态。
@@ -250,13 +251,14 @@ type wireNode struct {
 	OS       string `json:"os"`
 	Online   bool   `json:"online"`
 	Shared   bool   `json:"shared"`
+	Sharee   bool   `json:"sharee"`
 	Direct   bool   `json:"direct"`
 	Relay    string `json:"relay"`
 }
 
 func (w wireNode) node() onet.Node {
 	return onet.Node{ID: w.ID, Name: w.Name, UserID: w.UserID, UserName: w.UserName, Addr: w.Addr, OS: w.OS, Online: w.Online,
-		Shared: w.Shared, Direct: w.Direct, Relay: w.Relay}
+		Shared: w.Shared, Sharee: w.Sharee, Direct: w.Direct, Relay: w.Relay}
 }
 
 type wireSystem struct {

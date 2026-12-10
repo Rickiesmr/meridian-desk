@@ -69,6 +69,15 @@ type ShareRevoked struct {
 	Now    time.Time
 }
 
+// AlwaysSet：本机主人在分享管理里打开或关闭某人的“总是允许”（ipc.SetAlwaysAllow，打开要控制台用户，R-006 第 3 条）。
+// Name 是那个人此刻的显示名，存进 trust.json 只为界面显示。
+type AlwaysSet struct {
+	Person PersonID
+	Name   string
+	On     bool
+	Now    time.Time
+}
+
 // AllowControlChanged：「允许被控」开或关。
 type AllowControlChanged struct {
 	On  bool
@@ -114,6 +123,7 @@ func (Kicked) event()              {}
 func (HostEnded) event()           {}
 func (ControllerEnded) event()     {}
 func (ShareRevoked) event()        {}
+func (AlwaysSet) event()           {}
 func (AllowControlChanged) event() {}
 func (AgentLost) event()           {}
 func (DisplaySwitched) event()     {}
@@ -142,6 +152,8 @@ func at(ev Event) time.Time {
 	case ControllerEnded:
 		return e.Now
 	case ShareRevoked:
+		return e.Now
+	case AlwaysSet:
 		return e.Now
 	case AllowControlChanged:
 		return e.Now
@@ -234,9 +246,10 @@ type RestartHost struct{}
 // Arm：定一个计时器。
 type Arm struct{ Timer Timer }
 
-// SetAlwaysAllow：改 trust.json 的 always_allow（R-006 第 3、5 条）。
+// SetAlwaysAllow：改 trust.json 的 always_allow（R-006 第 3、5 条）。Name 是加入时的显示名（只用于界面），关闭时为空。
 type SetAlwaysAllow struct {
 	Person PersonID
+	Name   string
 	On     bool
 }
 

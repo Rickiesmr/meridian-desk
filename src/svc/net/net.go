@@ -20,9 +20,12 @@ type Node struct {
 	Addr     string // 组网地址 100.x
 	OS       string // win / mac / ios / linux……
 	Online   bool
-	Shared   bool   // 别人分享进本组网的节点（“分享给我的”，字段待实验 E8 确认）
-	Direct   bool   // 和本机之间有直连路径（tailscaled 对端状态的 CurAddr 不为空，R-008）
-	Relay    string // 中继区域名（tailscaled 的 DERP 区域）；直连时也照给，界面只在中继时显示
+	Shared   bool // 别人分享进本组网的节点（“分享给我的”，字段待实验 E8 确认）
+	// Sharee：反方向——我把本机分享给了这个节点的主人，它为了能连进来出现在我的网络图里（tailscaled 的 ShareeNode，
+	// 字段待实验 E8 确认）。分享管理页的“已分享给”就是这些节点的主人（R-006 第 1 条）。
+	Sharee bool
+	Direct bool   // 和本机之间有直连路径（tailscaled 对端状态的 CurAddr 不为空，R-008）
+	Relay  string // 中继区域名（tailscaled 的 DERP 区域）；直连时也照给，界面只在中继时显示
 }
 
 // PingResult 是一次组网 ping 的结果（R-008 的“重新检测”）。
@@ -34,10 +37,11 @@ type PingResult struct {
 
 // Who 是 WhoIs 的结果：一个组网地址背后的人和设备。
 type Who struct {
-	UserID   string
-	UserName string
-	NodeID   string
-	NodeName string
+	UserID    string
+	UserName  string
+	UserLogin string // 登录名（邮箱）：允许弹窗里和显示名一起显示，显示名可以随便改，登录名冒充不了（ipc.Ask.who_login）
+	NodeID    string
+	NodeName  string
 }
 
 // State 是某一刻的组网状态。

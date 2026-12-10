@@ -403,5 +403,15 @@ func (f *follower) setGranted(on bool) {
 
 func (f *follower) send(u *ipcpb.ConnectUpdate) error {
 	u.RequestId = f.rid
+	if g, e := u.GetGrant(), u.GetEnded(); g != nil || e != nil {
+		f.n.mu.Lock()
+		if g != nil {
+			f.o.grant = g
+		}
+		if e != nil {
+			f.o.end = e
+		}
+		f.n.mu.Unlock()
+	}
 	return f.stream.Send(u)
 }

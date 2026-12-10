@@ -29,6 +29,10 @@ namespace onedesk::app {
       qInfo() << "onedesk: 后台模式事件流断开" << status.message();
       // 组网服务不在了：它重启后会话已不存在（推流进程按 F2 停推），提示条跟着收起
       hide();
+      if (!m_asks.isEmpty()) {  // 组网服务重启后请求都没了（控制端会看到连接断开）
+        m_asks.clear();
+        emit askChanged();
+      }
       QTimer::singleShot(resubscribeMs, this, [this] { subscribe(); });
     });
   }
@@ -50,6 +54,10 @@ namespace onedesk::app {
       hide();
     } else if (e.hasClipboard() && !m_requestId.isEmpty()) {
       m_clip.write(e.clipboard().text());  // 内容不进日志
+    } else if (e.hasAskQueue()) {
+      m_asks = e.askQueue().asks();
+      qInfo() << "onedesk: 后台模式允许请求队列" << m_asks.size();
+      emit askChanged();
     } else if (e.hasNotice()) {
       const pb::Notice &n = e.notice();
       qInfo() << "onedesk: 后台模式弹通知" << n.kind();
@@ -82,6 +90,23 @@ namespace onedesk::app {
     report.setRequestId(m_requestId);
     report.setShowSeq(m_showSeq);
     whenDone(ipc().ReportBannerShown(report), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
+  }
+
+  void AgentModel::answer(bool allow, bool always) {
+    if (m_asks.isEmpty()) {
+      return;
+    }
+    pb::AnswerRequestMessage m;
+    m.setRequestId(m_asks.first().requestId());
+    m.setAllow(allow);
+    m.setAlways(allow && always);
+    // 不在本地先删：组网服务处理后推新的队列（同时回给控制端结果），以它为准
+    whenDone(ipc().AnswerRequest(m), this, [](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
+      if (r && !r->code().isEmpty()) {
+        qWarning() << "onedesk: 回答允许请求失败" << r->code();
+      }
+    });
   }
 
   void AgentModel::endSession() {

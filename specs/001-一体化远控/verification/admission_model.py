@@ -57,7 +57,7 @@ FAULTS = int(next((a.split("=", 1)[1] for a in ARGS if a.startswith("--faults=")
 
 # 只允许某一种故障（--fault=crash 等）。故障最多 1 次时，五种分开各跑一遍与一起跑覆盖完全相同，
 # 但每份的状态数小得多、能并行（run_all.py 就是这样跑的）。
-FAULT_KINDS = ("drop", "agent_die", "revoke", "off", "crash", "dup", "lock", "logout")
+FAULT_KINDS = ("drop", "agent_die", "revoke", "off", "crash", "dup", "lock", "logout", "toggle")
 ONLY_FAULT = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--fault=")), None)
 
 
@@ -472,6 +472,23 @@ def events(s):
                     h.start_next()
             h.clients = send(h.clients, "X", ("ended", "SHARE_REVOKED"))  # 目标从 X 的组网状态里消失
         emit("主人收回给 X 的分享", f)
+    if fault_ok(env, "toggle"):
+        # K-06：主人在分享管理里开 / 关 X 的总是允许（admission.AlwaysSet）。按故障计，一次运行只发生一次，状态数不翻倍。
+        # 打开时 X 正弹着允许窗口，等于点了允许（X 进等提示条）；其余只改以后的请求
+        on = "X" not in host[6]
+        def f(h, on=on):
+            h.env = h.env | {"toggle"}
+            if not on:
+                h.always = h.always - {"X"}
+                return
+            h.always = h.always | {"X"}
+            if h.mode == "asking" and h.queue[0] == "X":
+                h.queue = h.queue[1:]
+                h.mode, h.cur, h.how = "banner", "X", "always"
+                h.show("X")
+                if MUTATE or h.exc:
+                    h.to_session()
+        emit(f"主人在分享管理里{'打开' if on else '关掉'} X 的总是允许", f)
     if host[4] and fault_ok(env, "off"):
         def f(h):
             h.env = h.env | {"off"}

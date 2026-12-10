@@ -27,6 +27,14 @@
         <file>wizard/WizardSteps.qml</file>
         <file>host/AllowControlCard.qml</file>
         <file>host/SettingRow.qml</file>
+        <file>host/AllowPrompt.qml</file>
+        <file>base/OdCheckbox.qml</file>
+        <file>base/OdGroupCard.qml</file>
+        <file>base/OdSectionTitle.qml</file>
+        <file>base/OdTable.qml</file>
+        <file>pages/SharePage.qml</file>
+        <file>share/ShareRow.qml</file>
+        <file>share/ShareEmpty.qml</file>
         <file>base/OdTextField.qml</file>
         <file>vnc/VncWindow.qml</file>
         <file>base/OdSlider.qml</file>

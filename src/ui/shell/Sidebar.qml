@@ -1,5 +1,5 @@
-// 主窗口侧栏（原型 .side）：“一体远控”小标题、导航（设备 / 本机设置，选中项底下有滑块跟着动）、底部本机卡片。
-// 收起（窗口窄于 Theme.breakMedium）时只剩导航图标。分享管理随 K-06 加进导航（design.md 任务清单 K-06）。
+// 主窗口侧栏（原型 .side）：“一体远控”小标题、导航（设备 / 分享管理 / 本机设置，选中项底下有滑块跟着动）、底部本机卡片。
+// 收起（窗口窄于 Theme.breakMedium）时只剩导航图标。分享管理是 K-06 加的（R-006），顺序同原型。
 import QtQuick
 import onedesk.theme
 import "../base/icons.js" as Icons
@@ -7,7 +7,7 @@ import "../base/icons.js" as Icons
 Rectangle {
     id: root
 
-    /// 当前页：devices / settings
+    /// 当前页：devices / shares / settings
     property string current: "devices"
     /// 窗口窄于 980 时收成 64 宽，只显示图标
     property bool compact: false
@@ -58,7 +58,7 @@ Rectangle {
 
         // 选中项的底：在两项之间滑过去（design-system motion.select 的同一条 spring）
         Rectangle {
-            readonly property Item at: root.current === "settings" ? settingsItem : devicesItem
+            readonly property Item at: root.current === "settings" ? settingsItem : root.current === "shares" ? sharesItem : devicesItem
             width: parent.width
             y: at.y
             height: at.height
@@ -81,6 +81,15 @@ Rectangle {
                 compact: root.compact
                 current: root.current === "devices"
                 onClicked: root.navigated("devices")
+            }
+            NavItem {
+                id: sharesItem
+                width: parent.width
+                text: qsTr("分享管理")
+                icon: Icons.navShares
+                compact: root.compact
+                current: root.current === "shares"
+                onClicked: root.navigated("shares")
             }
             NavItem {
                 id: settingsItem

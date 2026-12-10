@@ -104,8 +104,8 @@ func (s *hostServer) PairingFinished(_ context.Context, r *hostctlpb.PairingResu
 // 没带 pairing_id 时用最近的那次配对（设置页一般带；只有一个在等时两者一样）。
 func (s *ipcServer) SubmitPairingPin(ctx context.Context, r *ipcpb.PinMessage) (*ipcpb.Result, error) {
 	n := s.n
-	if !n.consoleAgent(ctx) {
-		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil
+	if code := n.danger(ctx); code != "" {
+		return &ipcpb.Result{Code: code}, nil
 	}
 	if !pinFormat.MatchString(r.Pin) {
 		return &ipcpb.Result{Code: "PIN_WRONG"}, nil

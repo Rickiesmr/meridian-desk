@@ -25,6 +25,11 @@ iPhone 配对（K-11，R-019）：输入 `iphone add` 模拟 alice 的 iPhone �
   被控端的后台模式（`--agent`，同一个 ONEDESK_IPC）在屏幕右上角弹“「iPhone」在请求配对”（K-10）。
 掉线和过期提醒（K-10，R-013）：`drop 书房电脑` 再 `advance 601`，alice 其他电脑的后台模式弹“书房电脑 离线了”；
   `expire MacBook Pro 14` 让 MacBook Pro 的组网登录 14 天后过期，它的后台模式弹“本机的组网登录 14 天后过期”和“去后台关闭过期”。
+--share：分享与允许（K-06，R-006）——MacBook Pro 分享给了 bob 和 carol（已接受），再起 bob 的电脑、carol 的笔记本，
+  MacBook Pro 预先有 4 条连接记录。MacBook Pro 的主界面侧栏点“分享管理”看名单、“总是允许”开关和“最近谁连过”。
+  输入 `ask bob`：bob 的电脑向 MacBook Pro 请求控制，MacBook Pro 的后台模式（--agent）顶上弹允许弹窗；
+  再 `ask carol` 排在后面，弹窗底下写“还有 1 个请求在排队：carol”。允许之后被控端提示条写“bob（bob 的电脑）正在控制这台电脑”
+  （没有真推流，放行后的握手会失败，控制端那边会断开，这里只看被控端）。
 关于和自动更新（K-12，R-014、R-015）：本机设置最下面是“关于”。`release 0.2.0` 在假发布页上发新版本并把时钟拨过一天：
   后台模式弹“一体远控 0.2.0 可以更新”和“去更新”（点了拉起主窗口、停在本机设置），本机设置顶上多一张“可以更新”卡片。
   卡片上点“更新”会让那台的组网服务按假安装程序退出（验收测试里驱动会重新起它，这里不会），本脚本随之结束。
@@ -44,6 +49,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -53,7 +59,7 @@ ROOT = Path(__file__).resolve().parents[2]
 VNC_USER, VNC_PASSWORD = "dev", "dev-pass"
 sys.path.insert(0, str(ROOT / "tests" / "acceptance"))
 from fakenet import FakeNet  # noqa: E402
-from live import BIN, EXE, HOST, Proxy, ReleasePage, build, poll, read_addr  # noqa: E402
+from live import BIN, EXE, HOST, IPC, Proxy, ReleasePage, build, poll, read_addr  # noqa: E402
 
 PERMS = {"屏幕录制": "screen_recording", "辅助功能": "accessibility"}
 # --fleet 时大家说 2.0、旧电脑说 1.0：大版本 2 第一个支持它的一体远控版本假装是 0.2
@@ -61,15 +67,19 @@ FLEET_TABLE = "1=0.1;2=0.2"
 
 
 def start(net: FakeNet, name: str, os_name: str, ready: bool, owner: str = "alice", protocol: str = "",
-          filevault: bool = False, edition: str = "pro", fallback: bool = False, form: str = "") -> tuple[subprocess.Popen, Path]:
+          filevault: bool = False, edition: str = "pro", fallback: bool = False, form: str = "",
+          files: dict[str, str] | None = None) -> tuple[subprocess.Popen, Path]:
     """起一台“电脑”，默认组网账号 alice。ready：已登录、允许被控已打开；否则是刚装好的。返回进程和数据目录。
     protocol 不为空时假装说这个设备间协议版本（--fleet 的“版本过旧”，版本表 FLEET_TABLE）。
     edition：Windows 的 pro / home；fallback：兜底远程桌面开着（--fallback）。form：电脑形态 desktop / laptop / mini / imac，
-    空时 Win 按台式机、Mac 按笔记本。每 5 秒测一次延迟（列表“直连 12 毫秒”、检查器曲线）。"""
+    空时 Win 按台式机、Mac 按笔记本。每 5 秒测一次延迟（列表“直连 12 毫秒”、检查器曲线）。
+    files：起服务前先写进数据目录的文件（--share 的连接记录 history.jsonl）。"""
     node = net.add(name, owner, os_name, logged_in=ready)
     node.filevault, node.edition = filevault, edition
     d = Path(tempfile.mkdtemp(prefix="onedesk-dev-"))
     (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready, "fallback_desktop": fallback}))
+    for fname, text in (files or {}).items():
+        (d / fname).write_text(text, encoding="utf-8", newline="\n")
     env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
                ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name, ONEDESK_FAKE_FORM=form, ONEDESK_LATENCY_EVERY="5s",
                ONEDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, ONEDESK_UPDATE_KEY=ReleasePage.of(net).pub)
@@ -113,6 +123,40 @@ def fleet(net: FakeNet) -> list[subprocess.Popen]:
     imac.kill()
     net.update(lambda: (setattr(nodes["办公室 iMac"], "online", False), nodes["办公室 iMac"].listen.clear()))
     return procs
+
+
+def sample_history(now: float) -> str:
+    """--share 的 MacBook Pro 预先有的 4 条连接记录（history.jsonl 的格式，src/svc/history），旧的在前。"""
+    def at(ago_hours: float) -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - ago_hours * 3600))
+    rows = [(150, "bob", "bob 的电脑", 8 * 60, "asked"), (26, "alice", "书房电脑", 65 * 60, "own"),
+            (5, "carol", "carol 的笔记本", 40, "asked"), (2, "bob", "bob 的电脑", 23 * 60, "always")]
+    return "".join(json.dumps({"v": 1, "at": at(h), "person_id": who, "who": who, "from_device": dev, "seconds": sec, "how": how},
+                              ensure_ascii=False) + "\n" for h, who, dev, sec, how in rows)
+
+
+def ask(proxy: Proxy, ipc: str, target: str):
+    """以某台电脑的主界面身份点“连接”target（ipc.Connect 流）：打印控制端看到的等待、拒绝、放行。"""
+    found: dict[str, str] = {}
+    seen = threading.Event()
+
+    def on_list(m):
+        for d in m.get("devices", []):
+            if d.get("name") == target and not d.get("is_self"):
+                found["id"] = d["id"]
+                seen.set()
+    proxy.watch(ipc, IPC + "WatchDevices", {}, on_list)  # 设备列表只有订阅；订着不退，每次 ask 多一条，开发用无所谓
+    seen.wait(5)
+    dev = found.get("id")
+    if dev is None:
+        print(f"列表里没有 {target}", flush=True)
+        return
+    def on_msg(m):
+        for k in ("waiting_seconds_left", "refused", "grant", "ended"):
+            if k in m:
+                print(f"控制端看到：{k} {json.dumps(m[k], ensure_ascii=False) if k != 'grant' else ''}", flush=True)
+                break
+    proxy.watch(ipc, IPC + "Connect", {"device_id": dev, "stream_client_cert_sha256": secrets.token_hex(32)}, on_msg)
 
 
 def crash_host(net: FakeNet, d: Path):
@@ -175,6 +219,7 @@ def main() -> int:
     ap.add_argument("--crash", action="store_true", help="起好后马上执行一次 crash（在后台跑、没法输入时用）")
     ap.add_argument("--fleet", action="store_true", help="设备列表的全部样子：中继、版本过旧、分享来的、离线（K-02）")
     ap.add_argument("--fallback", action="store_true", help="兜底远程桌面：开了兜底的 Win 专业版、Win 家庭版（K-08）")
+    ap.add_argument("--share", action="store_true", help="分享与允许：MacBook Pro 分享给 bob、carol，ask 人名 发请求（K-06）")
     args = ap.parse_args()
     build()
     net = FakeNet()
@@ -184,6 +229,7 @@ def main() -> int:
     procs = []
     perms = {k: args.mac_perms == "all" for k in PERMS}
     mac_hostctl, mac_dir = "", None
+    guests: dict[str, str] = {}  # --share：被分享人 → 他那台的本机接口地址
 
     def report():
         proxy.call(mac_hostctl, HOST + "ReportPermissions", {PERMS[k]: v for k, v in perms.items()})
@@ -191,7 +237,8 @@ def main() -> int:
     proto = "2.0" if args.fleet else ""
     try:
         for name, os_name, role, ready in (("书房电脑", "win", "控制端", not args.fresh), ("MacBook Pro", "mac", "被控端", True)):
-            p, d = start(net, name, os_name, ready, protocol=proto)
+            files = {"history.jsonl": sample_history(time.time())} if args.share and os_name == "mac" else None
+            p, d = start(net, name, os_name, ready, protocol=proto, files=files)
             procs.append(p)
             print(f"{role}「{name}」ONEDESK_IPC={addr(d, p)}  日志 {d / 'stdout.txt'}", flush=True)
             hostctl = read_addr(d / "hostctl.addr")
@@ -214,6 +261,15 @@ def main() -> int:
                                           # 标准输入给空设备：本脚本一直同步读着自己的标准输入（管道时），子进程共用同一个管道会在启动时卡住
                                           stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr))
             print(f"工作室 iMac 的假屏幕共享：ONEDESK_VNC_ADDR=127.0.0.1:5901，账号 {VNC_USER}，密码 {VNC_PASSWORD}", flush=True)
+        if args.share:
+            mbp = next(n for n in net.nodes.values() if n.name == "MacBook Pro")
+            for who, name, form in (("bob", "bob 的电脑", ""), ("carol", "carol 的笔记本", "laptop")):
+                p, d = start(net, name, "win", True, owner=who, form=form)
+                guests[who] = addr(d, p)
+                print(f"被分享人「{name}」ONEDESK_IPC={guests[who]}", flush=True)
+                procs.append(p)
+            net.update(lambda: mbp.shared_to.update({"bob", "carol"}))
+            print("MacBook Pro 已分享给 bob、carol。输入 ask bob / ask carol 发控制请求", flush=True)
         if args.crash:
             crash_host(net, mac_dir)
         print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，crash，"
@@ -276,6 +332,8 @@ def main() -> int:
                             code = r.get("code") or "GRANT_INVALID"
                             break
                     print(f"{phone_name} {'连上了，看 MacBook Pro 的提示条' if not code else '连不上：' + code}", flush=True)
+            elif len(cmd) == 2 and cmd[0] == "ask" and cmd[1] in guests:
+                ask(proxy, guests[cmd[1]], "MacBook Pro")
             elif len(cmd) == 2 and cmd[0] == "release":
                 ReleasePage.of(net).publish(cmd[1])
                 net.advance(24 * 3600)  # 到下一次每日检查更新（timing.UpdateCheckEvery）
@@ -285,7 +343,7 @@ def main() -> int:
                 print("MacBook Pro 的推流进程连着失败 3 次，去检查器点“远程重启服务”", flush=True)
             elif cmd:
                 print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、drop / restore 电脑名、"
-                      "advance 秒数、expire 电脑名 天数、iphone add / connect [bob]、release 版本号、quit", flush=True)
+                      "advance 秒数、expire 电脑名 天数、iphone add / connect [bob]、release 版本号、ask bob / carol（--share）、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑

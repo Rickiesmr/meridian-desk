@@ -1,20 +1,16 @@
 // 已配对的 iPhone（trust.json 的 paired_phones，R-019；字段登记在 docs/system/data-dictionary.md「trust.json」）。
 //
-// trust.json 里还有总是允许名单（always_allow，K-06 才接）：这里只改 paired_phones，其余键原样写回，
-// 两个模块各管各的字段，不会互相覆盖。文件只有组网服务（SYSTEM / root）能写。
+// trust.json 里还有总是允许名单（always_allow，trust 包）：读改写都经 trust 包，同一把锁，只改 paired_phones，
+// 其余键原样写回，两个模块各管各的字段，不会互相覆盖。文件只有组网服务（SYSTEM / root）能写。
 package pairing
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
-)
 
-// trustVersion 是 trust.json 的 schema_version（data-dictionary.md 当前版本 1）。
-const trustVersion = 1
+	"onedesk/svc/trust"
+)
 
 // Phone 是一部用 PIN 配对过的 iPhone（官方 Moonlight）。连接时证书指纹和 WhoIs 用户编号都要对上（design.md 安全设计 S5）。
 type Phone struct {
@@ -35,7 +31,7 @@ type Phones struct {
 // LoadPhones 读 trust.json 的 paired_phones；文件不存在时是空的。
 func LoadPhones(path string) (*Phones, error) {
 	p := &Phones{path: path}
-	raw, err := p.readRaw()
+	raw, err := trust.Read(path)
 	if err != nil {
 		return nil, err
 	}
@@ -94,44 +90,9 @@ func (p *Phones) Remove(id string) (Phone, bool, error) {
 
 // saveLocked 先写盘再换内存里的名单：写不进去时名单不变，界面不会显示一个重启就没了的配对。
 func (p *Phones) saveLocked(list []Phone) error {
-	if p.path != "" {
-		raw, err := p.readRaw()
-		if err != nil {
-			return err
-		}
-		raw["schema_version"], _ = json.Marshal(trustVersion)
-		raw["paired_phones"], _ = json.Marshal(list)
-		b, _ := json.MarshalIndent(raw, "", "  ")
-		tmp := p.path + ".tmp"
-		if err := os.MkdirAll(filepath.Dir(p.path), 0o700); err != nil {
-			return err
-		}
-		if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, p.path); err != nil {
-			return err
-		}
+	if err := trust.Put(p.path, "paired_phones", list); err != nil {
+		return err
 	}
 	p.list = list
 	return nil
-}
-
-// readRaw 读整个 trust.json 成键值，别的模块的字段原样保留。
-func (p *Phones) readRaw() (map[string]json.RawMessage, error) {
-	raw := map[string]json.RawMessage{}
-	if p.path == "" {
-		return raw, nil
-	}
-	b, err := os.ReadFile(p.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return raw, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("trust.json 损坏 %s: %w", p.path, err)
-	}
-	return raw, nil
 }

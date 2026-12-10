@@ -102,7 +102,7 @@ func (s *peerServer) RequestControl(req *peerpb.ControlRequest, stream grpc.Serv
 	n.mu.Unlock()
 	n.handle(admission.Requested{Now: n.o.Clock.Now(), Request: admission.Request{
 		ID: id, FP: admission.CertFP(req.StreamClientCertSha256), Addr: admission.Addr(addr), Display: req.DisplayIndex,
-		From: admission.Requester{Person: admission.PersonID(who.UserID), Name: who.UserName, Device: who.NodeName,
+		From: admission.Requester{Person: admission.PersonID(who.UserID), Name: who.UserName, Login: who.UserLogin, Device: who.NodeName,
 			Owner: who.UserID == self.UserID}}})
 	// 流断了不结束会话、也不撤销请求：控制端会重连推流或调 CancelRequest（design.md 第 3 条）
 	defer func() {
@@ -238,6 +238,7 @@ func (n *Node) Discover(ctx context.Context) {
 	// 提醒在推列表之前、用这一遍的状态判：握手完了新电脑才在对端缓存里（才算“我的电脑”）；用这一遍的 st 而不是重读，
 	// 不然开机后刚握手就断网的电脑，判的时候读到的已经是离线，从没“见过它在线”，就漏了提醒（K-10 实测时的偶发失败）
 	n.checkAlerts(st)
+	n.checkShares(st)
 	n.pushDevices()
 	n.pushAccount()
 }
@@ -356,10 +357,15 @@ func (n *Node) watchStatus(ctx context.Context, id string, c peerpb.PeerClient, 
 // 都没有的不显示（iPhone、没装本软件的设备）。同一个安装编号的几个节点合成一行，在线的优先（R-004）；
 // 本机自己别的节点（重新登录后留下的旧节点）并进本机那一行。缓存只补充组网状态里还在的节点。
 func (n *Node) deviceList() *ipcpb.DeviceList {
-	st := n.o.Net.State()
-	now := n.o.Clock.Now()
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	return n.deviceListLocked()
+}
+
+// deviceListLocked 同 deviceList，调用方持有 mu。
+func (n *Node) deviceListLocked() *ipcpb.DeviceList {
+	st := n.o.Net.State()
+	now := n.o.Clock.Now()
 	l := &ipcpb.DeviceList{}
 	if !st.LoggedIn {
 		return l
@@ -367,6 +373,9 @@ func (n *Node) deviceList() *ipcpb.DeviceList {
 	l.Devices = append(l.Devices, &ipcpb.Device{Id: n.o.InstallID, Name: st.Self.Name, Group: "mine", IsSelf: true,
 		Os: n.o.OS, OsDisplay: n.o.OSDisplay, FormFactor: n.o.FormFactor, AppVersion: n.o.AppVersion, Online: true, OpenForControl: n.settings.AllowControl,
 		Label: selfLabel(n.statusLocked())})
+	if n.hijackedLocked() {
+		return l // 正被非本人控制：只给本机一行，别让控制者看到、点到主人的其他电脑（单向门 U-10）
+	}
 	rows := map[string]*ipcpb.Device{}
 	var order []string
 	for _, nd := range st.Peers {
@@ -529,11 +538,11 @@ func selfLabel(s *peerpb.Status) string {
 	return ""
 }
 
+// pushDevices 算好就发，都在 mu 里：几处同时推时，后算的不会先发。
 func (n *Node) pushDevices() {
-	l := n.deviceList()
 	n.mu.Lock()
-	n.devSubs.send(l)
-	n.mu.Unlock()
+	defer n.mu.Unlock()
+	n.devSubs.send(n.deviceListLocked())
 }
 
 // peerByDevice 找设备编号对应的在线节点。

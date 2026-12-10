@@ -67,6 +67,14 @@ const (
 	// KickAckTimeout 内推流进程没回报“已断开”，就重启推流进程（design.md「状态机验证」F1）。
 	KickAckTimeout = 5 * time.Second
 
+	// RevokeConfirm：一个人的节点从组网状态里消失后，隔这么久再看一次还不在，才算分享已收回（design.md「收回分享」）。
+	// 防止网络图一时不全（服务刚启动、tailscaled 重连）时误删“总是允许”。消失通常 1～2 秒后才看到，加上它最长约 7 秒，
+	// 满足 R-006 第 5 条的 10 秒内。
+	RevokeConfirm = 5 * time.Second
+
+	// HistoryTrimEvery：连接记录多久裁一次（启动时一次，之后每天一次，data-dictionary.md「history.jsonl」）。
+	HistoryTrimEvery = 24 * time.Hour
+
 	// RequestIDMemory 内同一请求编号重复送达只处理一次，包括已经回过拒绝的（api.md 去重规则）。
 	// 取 2 分钟：比控制端等一次请求最长的 60 秒询问加重发间隔都长。
 	RequestIDMemory = 2 * time.Minute

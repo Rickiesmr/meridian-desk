@@ -16,11 +16,13 @@ import (
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
 	"onedesk/svc/guard"
+	"onedesk/svc/history"
 	onet "onedesk/svc/net"
 	"onedesk/svc/net/tsnode"
 	"onedesk/svc/node"
 	"onedesk/svc/pairing"
 	"onedesk/svc/peercache"
+	"onedesk/svc/trust"
 	"onedesk/svc/update"
 )
 
@@ -40,6 +42,11 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	}
 	// 已配对 iPhone（R-019）：读不出来就不启动——当成空名单会让主人的 iPhone 悄悄连不上，也看不出为什么
 	phones, err := pairing.LoadPhones(filepath.Join(dir, "trust.json"))
+	if err != nil {
+		return err
+	}
+	// 总是允许名单（R-006 第 3 条）同理：坏了就不启动，不当成空名单（被分享人悄悄要重新弹窗、也看不出为什么）
+	always, err := trust.LoadAlways(filepath.Join(dir, "trust.json"))
 	if err != nil {
 		return err
 	}
@@ -66,7 +73,8 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 	n := node.New(node.Options{Net: ts, Clock: clock.Real{}, Log: log, Settings: settings, Peers: peers,
 		OSDisplay: hw.OSDisplay, FormFactor: hw.FormFactor, LatencyEvery: 5 * time.Second,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
-		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, System: guard.NewSystem(), OS: osName,
+		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, Always: always,
+		History: history.Open(filepath.Join(dir, "history.jsonl")), System: guard.NewSystem(), OS: osName,
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log),
 		About: about.New(version, commit, sourceURL, osName), Updater: upd})
 	go servePeerWhenOnline(ctx, ts, n, log)

@@ -58,13 +58,13 @@ Rectangle {
             x: (parent.width - width) / 2
             spacing: Theme.space2
 
-            GroupCard {
+            OdGroupCard {
                 visible: aboutModel.updateVersion !== ""
                 UpdateCard { width: parent.width; about: aboutModel }
             }
 
-            SectionTitle { text: qsTr("被控") }
-            GroupCard {
+            OdSectionTitle { text: qsTr("被控") }
+            OdGroupCard {
                 SettingRow {
                     width: parent.width
                     icon: Icons.allow
@@ -110,8 +110,8 @@ Rectangle {
             QualityDefaults { width: parent.width }
 
             Item { width: 1; height: Theme.space2 }
-            SectionTitle { text: qsTr("兜底远程桌面") }
-            GroupCard {
+            OdSectionTitle { text: qsTr("兜底远程桌面") }
+            OdGroupCard {
                 SettingRow {
                     width: parent.width
                     icon: Icons.fallback
@@ -143,14 +143,14 @@ Rectangle {
             }
 
             Item { width: 1; height: Theme.space2 }
-            SectionTitle { text: qsTr("iPhone 配对") }
-            GroupCard {
+            OdSectionTitle { text: qsTr("iPhone 配对") }
+            OdGroupCard {
                 PairingPinBox { host: page.host }
             }
 
             Item { width: 1; height: Theme.space2 }
-            SectionTitle { text: qsTr("关于") }
-            GroupCard {
+            OdSectionTitle { text: qsTr("关于") }
+            OdGroupCard {
                 AboutSection { about: aboutModel }
             }
 
@@ -163,34 +163,6 @@ Rectangle {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontBody
             }
-        }
-    }
-
-    // 节标题（原型 .sect > h3）
-    component SectionTitle: Text {
-        leftPadding: Theme.space1
-        topPadding: Theme.space2
-        color: Theme.text3
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontCaption
-        font.weight: Theme.weightSemibold
-        Accessible.role: Accessible.Heading
-    }
-
-    // 一节的圆角卡片（原型 .grp-card）：里面的行左右留 14、上下贴边
-    component GroupCard: Rectangle {
-        default property alias rows: inner.data
-        width: parent.width
-        height: inner.implicitHeight + Theme.space1
-        radius: Theme.radiusGroup
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.hairline
-        Column {
-            id: inner
-            x: Theme.space3 + 2
-            y: Theme.space1 / 2
-            width: parent.width - x * 2
         }
     }
 }

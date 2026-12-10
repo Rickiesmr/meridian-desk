@@ -195,6 +195,7 @@ func (n *Node) State() onet.State {
 			// “分享给我的”：别人账号的节点出现在我的组网里。ShareeNode 是反方向——我把本机分享给别人后，
 			// 对方的节点为了能连进来也出现在我的网络图里，那些不算。字段选择等实验 E8 在两个账号上确认
 			Shared: uid != selfID && !p.ShareeNode,
+			Sharee: uid != selfID && p.ShareeNode,
 			Direct: p.CurAddr != "", Relay: p.Relay})
 	}
 	return st
@@ -239,7 +240,7 @@ func (n *Node) WhoIs(addr string) (onet.Who, error) {
 	if !ok {
 		return onet.Who{}, errors.New("组网里没有这个地址")
 	}
-	return onet.Who{UserID: strconv.FormatInt(int64(u.ID), 10), UserName: u.DisplayName,
+	return onet.Who{UserID: strconv.FormatInt(int64(u.ID), 10), UserName: u.DisplayName, UserLogin: u.LoginName,
 		NodeID: string(node.StableID()), NodeName: node.Hostinfo().Hostname()}, nil
 }
 

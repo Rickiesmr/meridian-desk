@@ -21,11 +21,13 @@ import (
 	"onedesk/svc/config"
 	"onedesk/svc/daemon"
 	"onedesk/svc/guard"
+	"onedesk/svc/history"
 	onet "onedesk/svc/net"
 	"onedesk/svc/net/fakenet"
 	"onedesk/svc/node"
 	"onedesk/svc/pairing"
 	"onedesk/svc/peercache"
+	"onedesk/svc/trust"
 	"onedesk/svc/update"
 )
 
@@ -84,6 +86,10 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	if err != nil {
 		return true, err
 	}
+	always, err := trust.LoadAlways(filepath.Join(dir, "trust.json"))
+	if err != nil {
+		return true, err
+	}
 	proto, table, err := fakeProtocol()
 	if err != nil {
 		return true, err
@@ -98,6 +104,7 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	n := node.New(node.Options{Net: fn, Clock: fn.Clock(), Log: log, Settings: settings, Peers: peers, Protocol: proto, VersionTable: table,
 		SaveSettings: func(s config.Settings) error { return config.Save(filepath.Join(dir, "settings.json"), s) },
 		AppVersion:   appVersion, InstallID: os.Getenv("ONEDESK_INSTALL_ID"), OS: osName, OSDisplay: osDisplay, FormFactor: form, LatencyEvery: every, Identity: id, Phones: phones,
+		Always: always, History: history.Open(filepath.Join(dir, "history.jsonl")),
 		System: fn.System(), InsecureLocal: true, // 本机通道是回环端口，驱动扮演后台模式（design.md「验收驱动层架构」）
 		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log),
 		About: about.New(appVersion, commit, sourceURL, osName), Updater: upd})

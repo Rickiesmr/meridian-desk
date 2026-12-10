@@ -1,7 +1,7 @@
 """一条命令重跑第 4 步的全部检查（specs/001-一体化远控/design.md「状态机验证」）。
 
 做三件事，全部符合预期才退出 0：
-  1. 按当前设计（修复 F1、F2、F4、F5 全开），八种故障（含消息重复送达、锁屏、注销到登录界面）各跑一遍穷举：规则全部守住、每个状态都能回到空闲；
+  1. 按当前设计（修复 F1、F2、F4、F5 全开），九种故障（含消息重复送达、锁屏、注销到登录界面、主人改总是允许）各跑一遍穷举：规则全部守住、每个状态都能回到空闲；
   2. 每个修复单独关掉（F3“收起过期提示条”检查过不需要，没有采用，见 design.md），确认模型能抓到它防的那个问题（证明修复不是摆设、检查不是空转）；
   3. 故意改坏一处（允许后不等提示条就放行），确认检查报错。
 用法：python specs/001-一体化远控/verification/run_all.py
@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 MODEL = str(HERE / "admission_model.py")
-KINDS = ("drop", "agent_die", "revoke", "off", "crash", "dup", "lock", "logout")
+KINDS = ("drop", "agent_die", "revoke", "off", "crash", "dup", "lock", "logout", "toggle")
 ALL = "F1,F2,F4,F5"
 
 # (说明, 参数, 期望退出码, 期望输出里出现的字)

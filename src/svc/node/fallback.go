@@ -61,8 +61,11 @@ func (s *peerServer) FallbackPlan(ctx context.Context, req *peerpb.FallbackPlanR
 }
 
 // FallbackPlan 问一台电脑的兜底远程桌面怎么连（主界面点“用兜底远程桌面连接”）。
-// 跳板限制（本机正被非本人控制时回 IN_SESSION，单向门 U-10）随 K-06 接。
+// 本机正被非本人控制时回 IN_SESSION（跳板限制，单向门 U-10）。
 func (s *ipcServer) FallbackPlan(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.FallbackPlanReply, error) {
+	if s.n.hijacked() {
+		return &ipcpb.FallbackPlanReply{Code: "IN_SESSION"}, nil
+	}
 	p, ok := s.n.peerByDevice(r.Id)
 	if !ok {
 		return &ipcpb.FallbackPlanReply{Code: "UNAVAILABLE"}, nil

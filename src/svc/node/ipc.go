@@ -16,7 +16,8 @@ import (
 )
 
 // ipcServer 是给主界面（窗口和后台模式）的本机接口（ipc.proto）。K-01 只接最薄一条路要用的几个，其余回未实现。
-// 后台模式的订阅、提示条回报、允许弹窗的回答只认当前控制台会话里的主界面（node/local.go，K-05）；跳板限制（U-10）在 K-06 接。
+// 后台模式的订阅、提示条回报、允许弹窗的回答只认当前控制台会话里的主界面（node/local.go，K-05）；
+// 危险操作的前提（U-7）和被非本人控制时的跳板限制（U-10）在 node/share.go（K-06）。
 type ipcServer struct {
 	ipcpb.UnimplementedOnedeskServer
 	n *Node
@@ -88,9 +89,18 @@ func (s *ipcServer) GetSettings(context.Context, *ipcpb.Empty) (*ipcpb.Settings,
 }
 
 // UpdateSettings 改开关（只读字段忽略），存盘后立刻生效：通知准入状态机、调整防睡眠和防火墙、推状态。
-// 同时也是“去授权”对防火墙的重试（Win 的防火墙由这里重建）。“危险操作只接受控制台用户”（单向门 U-7）在 K-05 接。
-func (s *ipcServer) UpdateSettings(_ context.Context, r *ipcpb.Settings) (*ipcpb.Result, error) {
+// 同时也是“去授权”对防火墙的重试（Win 的防火墙由这里重建）。打开「允许被控」「兜底远程桌面」是危险操作（单向门 U-7，
+// node/share.go danger）：别的会话里的用户、正在远程控制本机的人都不能把门打开；关闭任何人都能做（只会缩小权限）。
+func (s *ipcServer) UpdateSettings(ctx context.Context, r *ipcpb.Settings) (*ipcpb.Result, error) {
 	n := s.n
+	n.mu.Lock()
+	opens := (r.AllowControl && !n.settings.AllowControl) || (r.FallbackDesktop && !n.settings.FallbackDesktop)
+	n.mu.Unlock()
+	if opens {
+		if code := n.danger(ctx); code != "" {
+			return &ipcpb.Result{Code: code}, nil
+		}
+	}
 	n.mu.Lock()
 	old := n.settings
 	next := old
@@ -123,12 +133,19 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 	if !ok {
 		return refuse("UNAVAILABLE", "")
 	}
+	if n.hijacked() {
+		return refuse("IN_SESSION", "") // 本机正被非本人控制，不能当跳板（单向门 U-10）
+	}
 	// 版本过旧时界面上的连接按钮本来就灰着（R-017）；这里再挡一次，两边协议不兼容就不发请求
 	if p.minApp != "" || p.upgradeSelf {
 		return refuse("VERSION_TOO_OLD", p.minApp)
 	}
+	if rid, g, cur := n.sessionTo(p.node.Addr); cur != nil {
+		return n.rejoin(stream, rid, g, cur)
+	}
 	rid := randomID()
-	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4), playing: true, poke: make(chan struct{}, 1)}
+	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4), playing: true, poke: make(chan struct{}, 1),
+		done: make(chan struct{})}
 	n.mu.Lock()
 	n.outgoing[rid] = o
 	n.mu.Unlock()
@@ -136,10 +153,44 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 		n.mu.Lock()
 		delete(n.outgoing, rid)
 		n.mu.Unlock()
+		close(o.done)
 	}()
 	// 对方的回复、对方推来的剪贴板（peer.PushClipboard 收下后放进 o.clip）都从这条流交给主界面；放行后断网由 follow 重连（R-018）
 	return n.follow(stream, rid, o, &peerpb.ControlRequest{
 		RequestId: rid, DisplayIndex: req.DisplayIndex, StreamClientCertSha256: req.StreamClientCertSha256})
+}
+
+// sessionTo 找本机发起、已经放行、还没断开的到 addr 的会话。
+func (n *Node) sessionTo(addr string) (string, *ipcpb.Grant, *outgoing) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for rid, o := range n.outgoing {
+		if o.addr == addr && o.granted && !o.quit && o.grant != nil {
+			return rid, o.grant, o
+		}
+	}
+	return "", nil, nil
+}
+
+// rejoin 是「请求控制和放行」第 0 条：已经在控制这台电脑时再点连接，不发新请求（对方会回“正在被 我 控制”），
+// 原样回那次会话的放行（同一请求编号），主界面据此把已有的串流窗口提到前面。这条流一直开到那次会话结束，
+// 最后也收到同样的 Ended，所以两次点连接的界面都知道会话结束了（T-R014-1 连续两次连接同一台电脑）。
+func (n *Node) rejoin(stream grpc.ServerStreamingServer[ipcpb.ConnectUpdate], rid string, g *ipcpb.Grant, cur *outgoing) error {
+	if err := stream.Send(&ipcpb.ConnectUpdate{RequestId: rid, Update: &ipcpb.ConnectUpdate_Grant{Grant: g}}); err != nil {
+		return err
+	}
+	select {
+	case <-stream.Context().Done():
+		return nil
+	case <-cur.done:
+	}
+	n.mu.Lock()
+	end := cur.end
+	n.mu.Unlock()
+	if end == nil {
+		end = &ipcpb.Result{}
+	}
+	return stream.Send(&ipcpb.ConnectUpdate{RequestId: rid, Update: &ipcpb.ConnectUpdate_Ended{Ended: end}})
 }
 
 // Recheck 是设备检查器里的“重新检测”（R-008）：对那台电脑做一次组网 ping，10 秒内把新的连接方式推到设备列表。
@@ -148,8 +199,11 @@ func (s *ipcServer) Recheck(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Res
 }
 
 // RemoteRestart 是检查器上的“远程重启服务”（R-009）：转给那台电脑的 peer.RemoteRestart，身份由对方按用户编号判。
-// 跳板限制（本机正被别人控制时不许把本机当跳板，单向门 U-10）随 K-06 和 Connect 一起加。
+// 本机正被非本人控制时回 IN_SESSION（跳板限制，单向门 U-10）。
 func (s *ipcServer) RemoteRestart(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Result, error) {
+	if s.n.hijacked() {
+		return &ipcpb.Result{Code: "IN_SESSION"}, nil
+	}
 	p, ok := s.n.peerByDevice(r.Id)
 	if !ok {
 		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
@@ -259,8 +313,8 @@ func (s *ipcServer) ReportBannerShown(ctx context.Context, r *ipcpb.BannerShownR
 
 // AnswerRequest 电脑前的人回答允许弹窗。危险操作：只接受当前控制台会话里的主界面（ipc.proto，单向门 U-7）。
 func (s *ipcServer) AnswerRequest(ctx context.Context, r *ipcpb.AnswerRequestMessage) (*ipcpb.Result, error) {
-	if !s.n.consoleAgent(ctx) {
-		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil
+	if code := s.n.danger(ctx); code != "" {
+		return &ipcpb.Result{Code: code}, nil
 	}
 	s.n.handle(admission.Answered{ID: admission.RequestID(r.RequestId), Allow: r.Allow, Always: r.Always, Now: s.n.o.Clock.Now()})
 	return &ipcpb.Result{}, nil
