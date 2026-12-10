@@ -81,7 +81,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - Windows 0.1.0 换机反馈：用户日志确认内嵌组网未注册原生路由，服务在打开本机通道前退出。已在 `src/svc/net/tsnode` 补平台路由注册，Windows 回归由红转绿，macOS arm64 交叉编译通过。签名修复包 `dist/onedesk-0.1.1-win-x64.msi` 已生成并核对升级元数据，待原测试机覆盖安装验收，见 `specs/001-一体化远控/bugfix.md` 与 `evidence.md`。
 - 需求 002：用户已确认 Meridian Desk、原创图标、选盘、自动建应用子目录、默认桌面快捷方式、可选开机自启，以及安装向导和应用内动效。需求核验已通过，样式页、风格样张和术语表已更新。`verify-msi.ps1` 在旧包上确认新品牌、桌面快捷方式、应用子目录三项预期失败。可点击原型和设计已写入 `specs/002-Windows安装与品牌体验/`，待核验。现有 0.1.1 修复包仍是旧品牌。
 - 原型反馈：用户认为首版软件原型不如核验台旧版。002 复用 001 核验台原型的三栏、检查器、设备渲染和连接动效，应用新品牌、原创图标与侧栏细化。改版已通过 Devflow 核验。
-- 需求 002 实现：`packaging/win/` 原生 MSI 嵌入向导，`tools/build/package_win.py` 保留旧升级识别。安装选址、自启、公共桌面链接与品牌已打包。`dist/Meridian-Desk-0.1.2-win-x64.msi` 为已签名测试版，包结构、向导隔离预检、假组网主界面与 `python tools/test.py` 已验，验收 92 通过、3 待实现、0 失败。完整 MSI 尚待换机安装、重启、自启两种设置、升级与卸载，见 `specs/002-Windows安装与品牌体验/evidence.md`。
+- 需求 002 实现：`packaging/win/` 原生 MSI 嵌入向导，`tools/build/package_win.py` 保留旧升级识别。安装选址、自启、公共桌面链接与品牌已打包。`dist/Meridian-Desk-0.1.3-win-x64.msi` 为已签名测试版（0.1.3 修向导黑底、标题不显示，并按原型用 GDI+ 重画，深浅色），包结构、向导隔离预检、假组网主界面与 `python tools/test.py` 已验，验收 92 通过、3 待实现、0 失败。完整 MSI 尚待换机安装、重启、自启两种设置、升级与卸载，见 `specs/002-Windows安装与品牌体验/evidence.md`。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定
@@ -95,6 +95,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
+- 自绘的 Win32 窗口用 `AnimateWindow(AW_BLEND)` 淡入时必须处理 `WM_PRINTCLIENT`（和 `WM_PAINT` 画同一份），否则淡入取到黑底、部分电脑淡入后一直黑（0.1.2 安装向导）。核对办法：直接发 `WM_PRINT` 截图，不要只看 PrintWindow（新系统上它取的是合成后的画面，看不出来）。
 - 推送 `.github/workflows/` 要 gh 授权带 workflow 权限（`gh auth refresh -h github.com -s workflow`，浏览器授权后还要回终端按回车）。
 - 测试和检查脚本里读写文件一律写 `encoding="utf-8"`：中文 Windows 默认 GBK、GitHub 的 Windows 机器默认 cp1252。
 - 编 Sunshine 要从 PowerShell / cmd 启动 MSYS2（`MSYSTEM=UCRT64`、`MSYS2_PATH_TYPE=inherit`，跑 `tools/build/sunshine.sh`），不要从 Git Bash 里启动：那样 USERPROFILE、APPDATA、PROCESSOR_ARCHITECTURE 传不进去，FFmpeg 下载名缺架构、npm 找不到、dotnet 装 WiX 报 path1 为空。Sunshine 配置要 .NET SDK（已装 9.0.321）和原生 Node。
@@ -128,6 +129,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-10：0.1.3 安装向导：修黑底（AnimateWindow 经 WM_PRINT 取画面、没处理 WM_PRINTCLIENT）和标题不显示，按原型用 GDI+ 重画（深浅色、开关、药丸按钮）
 - 2026-12-10：D-11 安装时检测官方 Tailscale（WiX CloseApplication 认 tailscale-ipn.exe，第一次安装才查）；用户生成发布证书后重打签名包 64.7 MB，换机测试清单在 evidence.md「K-12 换机测试清单」
 - 2026-12-10：发布证书脚本 tools/release/release_key.py（new 生成 ECDSA P-256 自签名代码签名证书 + release-key.pub；sign 签 update.json 并自验），一次性测试钥匙验过 Go 验签、certutil 读取、signtool 签名；运维手册改写
 - 2026-12-10：K-06 分享与允许：trust / history 包、收回分享 5 秒确认、危险操作 IN_SESSION、跳板限制、AlwaysSet、NOT_SHARED、复用会话；允许弹窗、分享管理页；补充测试 9 条，T-R006-1～9 和 T-R014-1 绿。
@@ -137,4 +139,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-09：K-09 断网重连：控制端判正在重连并用同一请求编号接回、被控端接回和结束原因、设备间心跳、ipc.ReportStream、重连遮罩；修 K-04 takeSession 漏洞；T-R018-1～3 绿。
 - 2026-12-09：K-13 主界面对齐原型：自己的主窗口和 Mica、侧栏、分组卡片列表、检查器渲染图和延迟曲线、设置页和向导、深色串流工具条；电脑形态和延迟采样；复盘写进 design.md，加推迟检查和原型对照工具。
 - 2026-12-09：K-04 会话功能：串流工具条（画质、切显示器、断开）、剪贴板同步、画质默认值、ReportDisplays、Sunshine 补丁 host-switch-display、moonlight 补丁 own-settings；T-R007-1～3 绿。
-- 2026-12-09：K-08b 内置 VNC 查看器：libvncclient 子模块和构建、VncSession / VncView / VncWindow、Ctrl→Command 键位、假屏幕共享和冒烟。

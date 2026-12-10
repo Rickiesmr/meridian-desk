@@ -1,12 +1,12 @@
 ---
 group: 发布
-title: Meridian Desk 0.1.2 Windows 测试包
+title: Meridian Desk 0.1.3 Windows 测试包
 summary: 测试包变更、换机核对项和回退方式。
 ---
 
 ## 交付
 
-- `dist/Meridian-Desk-0.1.2-win-x64.msi` 为 Windows x64 测试包，内部自动验收仍读取同内容的 `dist/onedesk-0.1.2-win-x64.msi`。签名使用已有 `OneDesk Release` 自签名证书。
+- `dist/Meridian-Desk-0.1.3-win-x64.msi` 为 Windows x64 测试包（65.4 MB，SHA-256 `78349178f649592207aaba2a875e5edb9f0bb5af21149f8f7b9dad076a2c1e60`），内部自动验收仍读取同内容的 `dist/onedesk-0.1.3-win-x64.msi`。0.1.3 只改安装向导：修 0.1.2 换机时向导黑底、标题和说明不显示，并按原型重画（见 evidence.md「0.1.3 安装向导重画」）。签名使用已有 `OneDesk Release` 自签名证书。
 - 新装选择父目录并预览 `Meridian Desk` 子目录。向导提供实际安装进度、返回、取消和完成反馈。桌面和开始菜单使用经线图标。开机自启默认勾选，可取消。
 - 主界面保留三栏、设备检查器和连接图，更新品牌、本机服务错误提示、侧栏和页面切换反馈。Windows 客户区动效读取系统动画设置。
 - 旧版覆盖升级沿用 MSI 升级标识、安装位置、服务身份和数据目录。旧版没有自启开关时沿用默认启用。静默升级使用安装登记值。
@@ -16,4 +16,4 @@ summary: 测试包变更、换机核对项和回退方式。
 1. 在有 D 盘的测试机执行干净安装，选择具备受保护权限的父目录。核对预览路径和实际安装路径、开始菜单和桌面入口。
 2. 对安装过程选择关闭自启。重启后核对 `Get-Service onedesk` 为手动启动且未运行，打开桌面快捷方式后服务启动，主界面出现登录向导或设备列表。启用自启的分支再独立复测。
 3. 在 0.1.1 测试机直接执行覆盖升级，核对原路径、登录状态保留且桌面只有一个入口。卸载后核对快捷方式和服务移除，用户数据按既有规则保留。
-4. 测试回退时用原 0.1.1 MSI 覆盖安装。需要排查安装失败时记录 `msiexec /i Meridian-Desk-0.1.2-win-x64.msi /l*v install.log` 的结果。
+4. 测试回退时用原 0.1.1 MSI 覆盖安装（MSI 允许降级）。需要排查安装失败时记录 `msiexec /i Meridian-Desk-0.1.3-win-x64.msi /l*v install.log` 的结果。

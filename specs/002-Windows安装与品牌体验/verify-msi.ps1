@@ -1,4 +1,4 @@
-# R-020、R-021、R-023：在安装前检查实际 MSI 的品牌和桌面入口。
+﻿# R-020、R-021、R-023：在安装前检查实际 MSI 的品牌和桌面入口。
 param([Parameter(Mandatory)][string]$Msi)
 
 $ErrorActionPreference = 'Stop'
