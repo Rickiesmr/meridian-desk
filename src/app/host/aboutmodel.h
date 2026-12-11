@@ -35,6 +35,12 @@ namespace onedesk::app {
     Q_PROPERTY(QString updateMessage READ updateMessage NOTIFY updateChanged)
     /// 上次点“更新”成功启动了安装程序
     Q_PROPERTY(bool updateOk READ updateOk NOTIFY updateChanged)
+    /// 正在问发布页有没有新版本（“关于”里的「检查更新」转圈）
+    Q_PROPERTY(bool updateChecking READ updateChecking NOTIFY updateChanged)
+    /// 查过且查成了：没有新版本时“关于”才写“已是最新”
+    Q_PROPERTY(bool updateChecked READ updateChecked NOTIFY updateChanged)
+    /// 没查成的原因（错误码对应的话）；查成了为空
+    Q_PROPERTY(QString updateProblem READ updateProblem NOTIFY updateChanged)
 
   public:
     /// 建好就读一次“关于”、查一次更新
@@ -51,11 +57,16 @@ namespace onedesk::app {
     bool updateBusy() const { return m_updateBusy; }
     QString updateMessage() const { return m_updateMessage; }
     bool updateOk() const { return m_updateOk; }
+    bool updateChecking() const { return m_updateChecking; }
+    bool updateChecked() const { return m_updateChecked; }
+    QString updateProblem() const { return m_updateProblem; }
 
     /// 重读“关于”、重查更新（设置页每次显示时调）
     Q_INVOKABLE void refresh();
     /// 点“更新”
     Q_INVOKABLE void applyUpdate();
+    /// 问组网服务有没有新版本（“关于”里的「检查更新」，2026-12-11 用户要的手动检查；正在检查或正在更新时不重复问）
+    Q_INVOKABLE void checkUpdate();
     /// 打开安装目录 licenses 文件夹（每个第三方组件的许可证原文）
     Q_INVOKABLE void openLicenses();
 
@@ -66,14 +77,14 @@ namespace onedesk::app {
     void updateChanged();
 
   private:
-    /// 问组网服务有没有新版本，有变化才发 updateChanged（正在更新时不问：版本号要留着给结果那句话用）
-    void checkUpdate();
-
     bool m_loaded = false;
     QString m_version, m_commit, m_license, m_sourceUrl, m_thirdParty;
     QString m_updateVersion, m_updateNotes, m_updateMessage;
     bool m_updateBusy = false;
     bool m_updateOk = false;
+    bool m_updateChecking = false;
+    bool m_updateChecked = false;
+    QString m_updateProblem;
   };
 
 }  // namespace onedesk::app

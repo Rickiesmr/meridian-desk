@@ -1,6 +1,7 @@
 [submodule "upstream/tailscale"]
 	path = upstream/tailscale
-	url = https://github.com/tailscale/tailscale.git
+	url = https://github.com/Rickiesmr/meridian-desk-tailscale.git
+	branch = onedesk
 [submodule "upstream/sunshine"]
 	path = upstream/sunshine
 	url = https://github.com/Rickiesmr/meridian-desk-sunshine.git

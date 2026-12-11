@@ -22,7 +22,19 @@ jobs:
         with:
           submodules: false # 只拉 tailscale，Sunshine 和 moonlight-qt 太大，测试用不到
       - name: 拉 tailscale 子模块
-        run: git submodule update --init --depth 1 upstream/tailscale
+        shell: bash
+        env:
+          UPSTREAM_TOKEN: ${{ secrets.UPSTREAM_READ_TOKEN }}
+        # 子模块指向私有仓库（upstream/PATCHES.md），自带的 GITHUB_TOKEN 读不了别的私有仓库。
+        # 配了能读它的令牌就直接拉；没配时从官方仓库拉基线标签，再打上主仓库里留的补丁副本，代码相同。
+        run: |
+          if [ -n "$UPSTREAM_TOKEN" ]; then
+            git config --global url."https://x-access-token:${UPSTREAM_TOKEN}@github.com/".insteadOf "https://github.com/"
+            git submodule update --init --depth 1 upstream/tailscale
+          else
+            git clone -q --depth 1 --branch v1.106.4 https://github.com/tailscale/tailscale.git upstream/tailscale
+            git -C upstream/tailscale -c user.name=ci -c user.email=ci@localhost am -q "$PWD"/upstream/patches/tailscale/*.patch
+          fi
       - uses: actions/setup-go@v5
         with:
           go-version-file: upstream/tailscale/go.mod

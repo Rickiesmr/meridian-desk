@@ -44,9 +44,12 @@ namespace onedesk::app {
   }
 
   void AboutModel::checkUpdate() {
-    if (m_updateBusy) {
+    // 正在更新时不问：版本号要留着给结果那句话用
+    if (m_updateBusy || m_updateChecking) {
       return;
     }
+    m_updateChecking = true;
+    emit updateChanged();
     whenDone(ipc().CheckUpdate(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto u = status.isOk() ? reply->read<pb::UpdateInfo>() : std::nullopt;
       const QString next = u && u->available() ? u->version() : QString();
@@ -54,8 +57,13 @@ namespace onedesk::app {
         m_updateVersion = next;
         m_updateNotes = u ? u->notes() : QString();
         m_updateMessage.clear();
-        emit updateChanged();
       }
+      m_updateChecking = false;
+      // 没查成要说清楚，不能写“已是最新”：装的包没带更新令牌时以前就这样误导过（2026-12-11 用户反馈）。
+      // 连不上本机服务时设置页上方已有 HostModel 的出错提示，这里只说没查成
+      m_updateChecked = u && u->code().isEmpty();
+      m_updateProblem = !u ? tr("没查成，本机服务没回应") : u->code().isEmpty() ? QString() : codeText(u->code(), QString());
+      emit updateChanged();
     });
   }
 

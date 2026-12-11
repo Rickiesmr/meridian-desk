@@ -3473,7 +3473,11 @@ type UpdateInfo struct {
 	// 新版本号；没有新版本时为空。
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	// 更新说明。
-	Notes         string `protobuf:"bytes,3,opt,name=notes,proto3" json:"notes,omitempty"`
+	Notes string `protobuf:"bytes,3,opt,name=notes,proto3" json:"notes,omitempty"`
+	// 没查成时的错误码（src/protocol/errors.md「更新」）：UPDATE_DISABLED 这个包没带自动更新、UPDATE_FETCH 连不上发布页、
+	// UPDATE_SIGNATURE 清单签名不对。查成了（有或没有新版本）时为空。设置页靠它区分“已是最新”和“没查成”（2026-12-11 用户：
+	// 装的包没带更新令牌，设置页却写“已是最新”）。
+	Code          string `protobuf:"bytes,4,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3525,6 +3529,13 @@ func (x *UpdateInfo) GetVersion() string {
 func (x *UpdateInfo) GetNotes() string {
 	if x != nil {
 		return x.Notes
+	}
+	return ""
+}
+
+func (x *UpdateInfo) GetCode() string {
+	if x != nil {
+		return x.Code
 	}
 	return ""
 }
@@ -3948,12 +3959,13 @@ const file_ipc_proto_rawDesc = "" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12\x0e\n" +
 	"\x02on\x18\x02 \x01(\bR\x02on\"\x1c\n" +
 	"\bUrlReply\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"Z\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"n\n" +
 	"\n" +
 	"UpdateInfo\x12\x1c\n" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
-	"\x05notes\x18\x03 \x01(\tR\x05notes\"\xae\x01\n" +
+	"\x05notes\x18\x03 \x01(\tR\x05notes\x12\x12\n" +
+	"\x04code\x18\x04 \x01(\tR\x04code\"\xae\x01\n" +
 	"\x05About\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06commit\x18\x02 \x01(\tR\x06commit\x12\x18\n" +

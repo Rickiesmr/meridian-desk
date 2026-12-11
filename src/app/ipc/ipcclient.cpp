@@ -64,7 +64,7 @@ namespace onedesk::app {
       {"NAME_EMPTY", QT_TRANSLATE_NOOP("codes", "名字不能为空")},
       {"NAME_TOO_LONG", QT_TRANSLATE_NOOP("codes", "名字最多 63 个字")},
       {"NOT_SHARED", QT_TRANSLATE_NOOP("codes", "这台电脑没分享给这个人，不能对他打开“总是允许”")},
-      {"UPDATE_DISABLED", QT_TRANSLATE_NOOP("codes", "这个版本是自己编的，不能自动更新：到发布页下载安装包")},
+      {"UPDATE_DISABLED", QT_TRANSLATE_NOOP("codes", "这个安装包没带自动更新：手动装一次新版本安装包，之后就能在这里一键更新")},
       {"UPDATE_SIGNATURE", QT_TRANSLATE_NOOP("codes", "更新包的签名不对，为安全起见没有安装")},
       {"UPDATE_DOWNGRADE", QT_TRANSLATE_NOOP("codes", "已经是最新版本")},
       {"UPDATE_HASH", QT_TRANSLATE_NOOP("codes", "下载的安装包和发布的不一致，为安全起见没有安装；再试一次")},

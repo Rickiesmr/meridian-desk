@@ -40,3 +40,18 @@ func TestApplyUpdateConsoleOnly(t *testing.T) {
 		t.Fatalf("不是控制台会话的主界面：应回 CONSOLE_ONLY 且不安装，得到 %v %v 装了 %v", r, err, installed)
 	}
 }
+
+// 没查成时 CheckUpdate 要写原因，设置页才不会把“这个包没带自动更新”显示成“已是最新”（2026-12-11 用户反馈）。
+func TestCheckUpdateSaysWhyNot(t *testing.T) {
+	noKey, err := update.New(update.Options{ManifestURL: "", Current: "0.1.0", OS: "win"}) // 打包时没编进令牌：清单地址为空
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, u := range map[string]*update.Updater{"没有 Updater": nil, "没有清单地址": noKey} {
+		s := &ipcServer{n: &Node{o: Options{Updater: u}}}
+		r, err := s.CheckUpdate(context.Background(), &ipcpb.Empty{})
+		if err != nil || r.Available || r.Code != "UPDATE_DISABLED" {
+			t.Errorf("%s：应回 UPDATE_DISABLED，得到 %v %v", name, r, err)
+		}
+	}
+}

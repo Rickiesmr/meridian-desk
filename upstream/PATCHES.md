@@ -21,7 +21,7 @@ libvncserver（2026-12-09 加，K-08b 内置 VNC 查看器只用其中的 libvnc
 |---|---|---|
 | sunshine | https://github.com/Rickiesmr/meridian-desk-sunshine | 我们的仓库，`onedesk` 分支 |
 | moonlight-qt | https://github.com/Rickiesmr/meridian-desk-moonlight-qt | 我们的仓库，`onedesk` 分支 |
-| tailscale | https://github.com/Rickiesmr/meridian-desk-tailscale | 还指官方仓库：没有补丁；CI 要拉它，换成私有仓库前得先给 CI 配一个能读私有仓库的令牌（用户来建） |
+| tailscale | https://github.com/Rickiesmr/meridian-desk-tailscale | 我们的仓库，`onedesk` 分支（2026-12-11 起，第一个补丁 prefer-public-ipv6）。CI 配了 `UPSTREAM_READ_TOKEN`（能读这个私有仓库的令牌，用户来建）就直接拉；没配时拉官方基线标签再打 `upstream/patches/tailscale/` 的补丁，代码相同（`.github/workflows/ci.yml`） |
 
 子模块指针已指向我们仓库里打了补丁的提交。补丁同时用 `git format-patch` 导出到 `upstream/patches/<名字>/`，主仓库里留一份可读的副本。
 换电脑：`git submodule update --init upstream/<名字>`（要有私有仓库的读权限）。
@@ -44,3 +44,4 @@ libvncserver（2026-12-09 加，K-08b 内置 VNC 查看器只用其中的 libvnc
 | moonlight-qt | `onedesk: stream-brand 串流窗口标题和图标换成 Meridian Desk`（`upstream/patches/moonlight-qt/0009-stream-brand.patch`） | `session.cpp` 串流窗口标题“电脑名 - Meridian Desk”，图标用主仓库 `src/ui/meridian.svg`（没编进我们的界面时仍用原版图标） | 002 品牌；2026-12-11 用户要求 | 否（品牌） |
 | moonlight-qt | `onedesk: single-window 主窗口每个用户只开一个`（`upstream/patches/moonlight-qt/0010-single-window.patch`） | `main.cpp` 加载主窗口前调 `onedesk::ui::claimMainWindow`，已开着就退出；锁文件和本机套接字在 `src/app/singlewindow.cpp` | R-028；2026-12-11 用户反馈 | 否（依赖我们的界面） |
 | moonlight-qt | `onedesk: agent-back 主窗口启动时把退出过的后台模式拉回来`（`upstream/patches/moonlight-qt/0011-agent-back.patch`） | `main.cpp` 普通启动拿到主窗口后调 `onedesk::ui::ensureAgentRunning`（`src/app/singlewindow.cpp`） | R-033；2026-12-11 托盘菜单退出 | 否（依赖我们的界面） |
+| tailscale | `onedesk: prefer-public-ipv6 已通的公网 IPv6 直连排在 IPv4 和非公网 IPv6 前面`（`upstream/patches/tailscale/0001-prefer-public-ipv6.patch`） | `wgengine/magicsock/endpoint.go` 的 `betterAddr`：两条都已 ping 通时，公网 IPv6 胜过 IPv4（含局域网地址）和非公网 IPv6，不比延迟；本机回环不参与 | R-008；2026-12-11 用户要求“优先 IPv6 公网”（IPv4 常走全隧道 VPN、运营商 NAT） | 否（我们的取舍，和上游按延迟选相反） |

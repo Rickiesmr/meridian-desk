@@ -64,15 +64,23 @@ func updateNotice(m *update.Manifest) *ipcpb.Notice {
 	return &ipcpb.Notice{Kind: "update", Title: fmt.Sprintf("一体远控 %s 可以更新", m.Version), Text: text}
 }
 
-// CheckUpdate 给设置页：有没有新版本、版本号、更新说明。没有 Updater、查不到、没有新版本都回“没有”，不报错：
-// 设置页只在有新版本时多显示一张卡片。
+// CheckUpdate 给设置页：有没有新版本、版本号、更新说明。没查成时 available 为 false、code 写原因（不报 gRPC 错误）：
+// 设置页“关于”里据此写“已是最新”还是为什么没查成，有新版本时顶上多一张卡片。
 func (s *ipcServer) CheckUpdate(ctx context.Context, _ *ipcpb.Empty) (*ipcpb.UpdateInfo, error) {
 	if s.n.o.Updater == nil {
-		return &ipcpb.UpdateInfo{}, nil
+		return &ipcpb.UpdateInfo{Code: update.ErrDisabled.Error()}, nil
 	}
 	m, err := s.n.checkUpdate(ctx)
-	if err != nil {
+	if errors.Is(err, update.ErrNoUpdate) {
 		return &ipcpb.UpdateInfo{}, nil
+	}
+	if err != nil {
+		for _, code := range []error{update.ErrDisabled, update.ErrSignature, update.ErrFetch} {
+			if errors.Is(err, code) {
+				return &ipcpb.UpdateInfo{Code: code.Error()}, nil
+			}
+		}
+		return &ipcpb.UpdateInfo{Code: update.ErrFetch.Error()}, nil
 	}
 	return &ipcpb.UpdateInfo{Available: true, Version: m.Version, Notes: m.Notes}, nil
 }

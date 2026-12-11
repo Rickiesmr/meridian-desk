@@ -663,6 +663,10 @@ message UpdateInfo {
   string version = 2;
   // 更新说明。
   string notes = 3;
+  // 没查成时的错误码（src/protocol/errors.md「更新」）：UPDATE_DISABLED 这个包没带自动更新、UPDATE_FETCH 连不上发布页、
+  // UPDATE_SIGNATURE 清单签名不对。查成了（有或没有新版本）时为空。设置页靠它区分“已是最新”和“没查成”（2026-12-11 用户：
+  // 装的包没带更新令牌，设置页却写“已是最新”）。
+  string code = 4;
 }
 
 // “关于”页的内容（R-015）。

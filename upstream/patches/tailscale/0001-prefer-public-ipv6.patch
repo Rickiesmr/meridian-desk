@@ -1,0 +1,106 @@
+From 260e4c0fc911768f649e75b4b64a4e18e160a3f8 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:03:37 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20prefer-public-ipv6=20=E5=B7=B2?=
+ =?UTF-8?q?=E9=80=9A=E7=9A=84=E5=85=AC=E7=BD=91=20IPv6=20=E7=9B=B4?=
+ =?UTF-8?q?=E8=BF=9E=E6=8E=92=E5=9C=A8=20IPv4=20=E5=92=8C=E9=9D=9E?=
+ =?UTF-8?q?=E5=85=AC=E7=BD=91=20IPv6=20=E5=89=8D=E9=9D=A2?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+用户 2026-12-11 要求“优先 IPv6 公网”：IPv4 多半要穿运营商 NAT、全隧道 VPN，
+路径不稳；公网 IPv6 端到端。只在已经 ping 通的路径之间比，本机回环不参与。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wgengine/magicsock/endpoint.go       | 12 ++++++++++++
+ wgengine/magicsock/magicsock_test.go | 24 +++++++++++++++++-------
+ 2 files changed, 29 insertions(+), 7 deletions(-)
+
+diff --git a/wgengine/magicsock/endpoint.go b/wgengine/magicsock/endpoint.go
+index 23fdc9782..9ec6d02bc 100644
+--- a/wgengine/magicsock/endpoint.go
++++ b/wgengine/magicsock/endpoint.go
+@@ -2112,6 +2112,13 @@ func betterAddr(a, b addrQuality) bool {
+ 		return false
+ 	}
+ 
++	// onedesk: 通的公网 IPv6 直连排在所有 IPv4（含局域网地址）和非公网 IPv6 前面，不比延迟（用户 2026-12-11
++	// 要“优先 IPv6 公网”：IPv4 多半要穿运营商 NAT、VPN，路径不稳；公网 IPv6 端到端）。这里比的都是已经 ping 通的路径。
++	// 本机回环（测试、同一台机器）不参与。
++	if pa, pb := isPublicIPv6(a.ap.Addr()), isPublicIPv6(b.ap.Addr()); pa != pb && !a.ap.Addr().IsLoopback() && !b.ap.Addr().IsLoopback() {
++		return pa
++	}
++
+ 	// Each address starts with a set of points (from 0 to 100) that
+ 	// represents how much faster they are than the highest-latency
+ 	// endpoint. For example, if a has latency 200ms and b has latency
+@@ -2353,3 +2360,8 @@ func (de *endpoint) setDERPHome(regionID uint16) {
+ 		de.c.relayManager.handleDERPHomeChange(de.publicKey, regionID)
+ 	}
+ }
++
++// isPublicIPv6 是 onedesk 加的：公网 IPv6 单播地址（不含 IPv4 映射、ULA fc00::/7、链路本地、回环）。见 betterAddr。
++func isPublicIPv6(ip netip.Addr) bool {
++	return ip.Is6() && !ip.Is4In6() && ip.IsGlobalUnicast() && !ip.IsPrivate()
++}
+diff --git a/wgengine/magicsock/magicsock_test.go b/wgengine/magicsock/magicsock_test.go
+index 8fdbefddc..84dd5867e 100644
+--- a/wgengine/magicsock/magicsock_test.go
++++ b/wgengine/magicsock/magicsock_test.go
+@@ -2064,16 +2064,16 @@ func TestBetterAddr(t *testing.T) {
+ 			b:    al(publicV6, 100*ms),
+ 			want: false,
+ 		},
+-		// But not if IPv4 is much faster:
++		// onedesk: public IPv6 wins even if IPv4 is much faster:
+ 		{
+ 			a:    al(publicV6, 100*ms),
+ 			b:    al(publicV4, 30*ms),
+-			want: false,
++			want: true,
+ 		},
+ 		{
+ 			a:    al(publicV4, 30*ms),
+ 			b:    al(publicV6, 100*ms),
+-			want: true,
++			want: false,
+ 		},
+ 		// If addresses are equal, prefer larger MTU
+ 		{
+@@ -2081,17 +2081,27 @@ func TestBetterAddr(t *testing.T) {
+ 			b:    almtu(publicV4, 30*ms, 0),
+ 			want: true,
+ 		},
+-		// Private IPs are preferred over public IPs even if the public
+-		// IP is IPv6.
++		// onedesk: public IPv6 is preferred over private IPv4 and ULA IPv6.
+ 		{
+ 			a:    al("192.168.0.1:555", 100*ms),
+ 			b:    al("[2001::5]:123", 101*ms),
+-			want: true,
++			want: false,
+ 		},
+ 		{
+ 			a:    al("[2001::5]:123", 101*ms),
+ 			b:    al("192.168.0.1:555", 100*ms),
+-			want: false,
++			want: true,
++		},
++		{
++			a:    al("[2001::5]:123", 150*ms),
++			b:    al("[fd89:1a8a:8888:9999:aaaa:bbbb:cccc:dddd]:555", 100*ms),
++			want: true,
++		},
++		// ...but loopback still wins.
++		{
++			a:    al("[::1]:555", 100*ms),
++			b:    al("[2001::5]:123", 100*ms),
++			want: true,
+ 		},
+ 
+ 		// Link-local unicast addresses are preferred over other
+-- 
+2.52.0.windows.1
+
