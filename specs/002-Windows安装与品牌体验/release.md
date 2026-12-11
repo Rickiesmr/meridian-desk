@@ -6,6 +6,7 @@ summary: 测试包变更、换机核对项和回退方式。
 
 ## 交付
 
+- `dist/Meridian-Desk-0.1.13-win-x64.msi` 为 Windows x64 测试包（2026-12-11，剪贴板同步截图；“从对方拿文件”改成面板里 Ctrl+V 才列出；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `0db04e370f4c45651d8339b6f204f8e068254c893b2dd7902adeb193bcaf6887`）
 - `dist/Meridian-Desk-0.1.12-win-x64.msi` 为 Windows x64 测试包（2026-12-11，修装完打开两次：主窗口每个用户只开一个；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `e179788a71e93faaa74245d454dcdc4d42dffb0b042426d246e6fa6c4dc824c3`）
 - `dist/Meridian-Desk-0.1.11-win-x64.msi` 为 Windows x64 测试包（2026-12-11，串流窗口标题和图标换成 Meridian Desk；邀请链接识别放宽；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `511f10477fa707abd089858f49a712cc8a41e1e595b587333533d52c1232b4ee`）
 - `dist/Meridian-Desk-0.1.10-win-x64.msi` 为 Windows x64 测试包（2026-12-11，发送浮窗进推流画面、控制者自己能点「下载」；文件传输面板点别处就收；工具条面板弹出动画、全屏 / 最小化窗框过渡；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `2f9412db32b92b2dc6465203e3ae06fe52f16a41fd7ca037860efac6f15ba180`）
