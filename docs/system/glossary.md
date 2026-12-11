@@ -39,6 +39,8 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 控制者显示名 | `controlled_by`、`who` | 提示条、占用提示里“谁在控制”的写法：人名用组网账号的显示名，提示条上再带控制端电脑名，例“alice（书房电脑）正在控制这台电脑”；占用提示只写人名，例“正在被 bob 控制” | 只写电脑名、写 IP | R-006、R-012；2026-12-08 第 2 步测试评审 |
 | 直连 / 中继 | `Link.kind`：`direct` / `relay` | 两台电脑之间的数据是点对点走，还是经 Tailscale 的中继服务器转发 | P2P / 转发 | R-008 |
 | 防窥模式 | `PrivacyCover`、`CodeRain`（`src/ui/host/`）；设置 `host/privacyCover` | 被控时这台电脑每块屏幕盖上满屏代码的「AI 操作中」画面，电脑前的人看不到对方在做什么，控制的人不受影响 | 隐私屏、黑屏模式 | R-037 |
+| 推流程序（Mac） | `Meridian Desk Host.app`，包标识 `com.onedesk.host`，程序 `onedesk-host`；放在 `Meridian Desk.app/Contents/Helpers/` | Mac 上被控时采集画面、注入键盘鼠标的程序。屏幕录制、辅助功能授权给它，系统设置的列表里显示这个名字 | Sunshine、助手程序 | R-038、R-040 |
+| Mac 安装包 | `dist/Meridian-Desk-<版本>-mac-arm64.pkg`，`tools/build/package_mac.sh`，`packaging/mac/` | 只给 M 芯片、macOS 27.2 以上的 .pkg，装到「应用程序」，装完自动打开首次向导 | dmg、安装镜像 | R-038 |
 | 换端口重新打洞 | `node.relayWatch`（`src/svc/node/repunch.go`）、`net.Tailnet.Repunch`、`net.Node.PublicV6`；Tailscale 补丁 repunch-port | 某台电脑连续 3 分钟以上走中继、两头都有公网 IPv6 时，组网服务换一个本地端口重新打洞，绕开路上路由器坏掉的连接记录 | 重连、重启网络 | R-008 |
 | 推流服务 | `onedesk-host` | 被控端负责采集画面声音、编码发出的部分（源自 Sunshine） | Sunshine（代码和文档里不再直接用上游名称指功能） | R-009 |
 | 守护 | `daemon`（模块 `src/svc/daemon/`） | 监控推流服务、异常时自动重启的部分 | 看门狗 | R-009 |
