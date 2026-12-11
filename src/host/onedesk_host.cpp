@@ -20,6 +20,12 @@
 #include "hostctl.qpb.h"
 #include "hostctl_client.grpc.qpb.h"
 
+#ifdef __APPLE__
+  #include "onedesk_host_mac.h"
+
+  #include <csignal>
+#endif
+
 namespace onedesk::host {
 
   namespace pb = onedesk::hostctl::v1;
@@ -32,6 +38,9 @@ namespace onedesk::host {
     // 多久重新列一次显示器（插拔、改分辨率后控制端的显示器菜单要跟上）。只在没人推流时真列（见 list_displays），
     // Win 上每次要试一遍桌面复制，几十毫秒，10 秒一次不显眼
     constexpr auto displays_poll = 10s;
+    // Mac 多久查一次屏幕录制、辅助功能（需求 003）：和主界面 HostModel 的 2 秒轮询一样，用户在系统设置里一打开开关，
+    // 向导最多 4 秒打勾
+    constexpr auto permissions_poll = 2s;
 
     struct state_t {
       std::thread thread;
@@ -44,6 +53,8 @@ namespace onedesk::host {
       std::mutex displays_mu;  // reported 在内部线程里写，capture_position 在 Sunshine 的 HTTP 线程里读
       std::vector<display_t> reported;  // 上次组网服务收下的显示器列表
       bool reported_ok = false;  // 这次订阅后组网服务收过列表没有（组网服务重启后要重报）
+      int perms_reported = -1;  // 上次组网服务收下的权限（两位：屏幕录制、辅助功能），-1 表示这次订阅后还没报过
+      bool screen_at_start = true;  // 推流进程启动时有没有屏幕录制权限（Sunshine 只在启动时查一次）
     };
 
     state_t &st() {
@@ -120,6 +131,39 @@ namespace onedesk::host {
       });
     }
 
+#ifdef __APPLE__
+    /// 查一次本进程的屏幕录制、辅助功能，变了（或这次订阅后还没报过）就报给组网服务（hostctl.ReportPermissions）。在内部线程里调用。
+    /// 启动时没有屏幕录制、现在有了：Sunshine 启动时没拿到权限就不采集（platform/macos/misc.mm 的 init），
+    /// 报完就按 Ctrl+C 的路子正常退出，组网服务的守护 1 秒后重新拉起，新进程就能采集了。用户不用自己重启什么。
+    void report_permissions() {
+      auto &s = st();
+      if (!s.subscribed) {
+        return;
+      }
+      const bool screen = mac::screen_recording();
+      const bool ax = mac::accessibility();
+      const int now = (screen ? 1 : 0) | (ax ? 2 : 0);
+      if (now == s.perms_reported) {
+        return;
+      }
+      pb::Permissions msg;
+      msg.setScreenRecording(screen);
+      msg.setAccessibility(ax);
+      when_done(s.client->ReportPermissions(msg), [now, screen](QGrpcCallReply *, const QGrpcStatus &status) {
+        if (!status.isOk()) {
+          return;  // 下次再报
+        }
+        auto &s = st();
+        s.perms_reported = now;
+        log(std::string("已回报权限：屏幕录制=") + (screen ? "有" : "没有") + " 辅助功能=" + ((now & 2) ? "有" : "没有"));
+        if (screen && !s.screen_at_start) {
+          log("屏幕录制刚授权，重启推流进程让采集生效");
+          std::raise(SIGINT);
+        }
+      });
+    }
+#endif
+
     void on_commands_finished() {
       auto &s = st();
       bool was = s.subscribed.exchange(false);
@@ -127,6 +171,7 @@ namespace onedesk::host {
         std::lock_guard lock(s.displays_mu);
         s.reported_ok = false;  // 组网服务可能重启了，订阅上后重报
       }
+      s.perms_reported = -1;
       if (was && s.cb.lost) {
         s.cb.lost();  // F2：组网服务不在了，就不能还有画面在推
       }
@@ -174,6 +219,9 @@ namespace onedesk::host {
           log("hostctl 指令流已订阅");
           st().subscribed = true;
           report_displays();
+#ifdef __APPLE__
+          report_permissions();
+#endif
         }
       });
     }
@@ -195,6 +243,11 @@ namespace onedesk::host {
     auto &s = st();
     std::call_once(s.once, [&] {
       s.cb = std::move(cb);
+#ifdef __APPLE__
+      // Sunshine 在这之前已经查过一次屏幕录制（platf::init），这里同一时刻再查，结果相同
+      s.screen_at_start = mac::screen_recording();
+      mac::register_in_settings();
+#endif
       std::promise<void> ready;
       auto ready_f = ready.get_future();
       s.thread = std::thread([&ready] {
@@ -210,6 +263,11 @@ namespace onedesk::host {
         auto *poll = new QTimer(s.ctx);
         QObject::connect(poll, &QTimer::timeout, s.ctx, [] { report_displays(); });
         poll->start(displays_poll);
+#ifdef __APPLE__
+        auto *perms = new QTimer(s.ctx);
+        QObject::connect(perms, &QTimer::timeout, s.ctx, [] { report_permissions(); });
+        perms->start(permissions_poll);
+#endif
         ready.set_value();  // 这之后 ctx 可用，别的线程才能往里投递
         app.exec();
       });

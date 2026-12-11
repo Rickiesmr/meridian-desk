@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mac 安装包的安装器界面（需求 003）：只装一个组件、不让用户选位置（装到「应用程序」）；只给 M 芯片；最低系统版本见 package_mac.sh 的 MIN_OS。
+     @VERSION@、@MIN_OS@ 由 tools/build/package_mac.sh 换成 VERSION。 -->
+<installer-gui-script minSpecVersion="2">
+    <title>Meridian Desk</title>
+    <options customize="never" require-scripts="true" hostArchitectures="arm64"/>
+    <domains enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MIN_OS@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <pkg-ref id="com.onedesk.meridian.pkg" version="@VERSION@" onConclusion="none">component.pkg</pkg-ref>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.onedesk.meridian.pkg"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.onedesk.meridian.pkg" visible="false">
+        <pkg-ref id="com.onedesk.meridian.pkg"/>
+    </choice>
+</installer-gui-script>

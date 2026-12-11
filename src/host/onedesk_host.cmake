@@ -19,6 +19,11 @@ function(onedesk_host_add target)
         # 静态库的 PRIVATE 依赖仍会作为“只链接”传给最终的 exe。头文件 onedesk_host.h 里没有 Qt 类型，不需要 Qt 的头文件路径。
         target_link_libraries(onedesk_host PRIVATE Qt6::Core Qt6::Network Qt6::Protobuf Qt6::Grpc)
         target_compile_definitions(onedesk_host INTERFACE ONEDESK_HOST=1)
+        if(APPLE)
+            # 推流进程自己查、自己登记屏幕录制和辅助功能（需求 003）：只用 C 接口，所以是 .cpp
+            target_sources(onedesk_host PRIVATE "${ONEDESK_HOST_DIR}/onedesk_host_mac.cpp" "${ONEDESK_HOST_DIR}/onedesk_host_mac.h")
+            target_link_libraries(onedesk_host PRIVATE "-framework ApplicationServices" "-framework CoreGraphics" "-framework CoreFoundation")
+        endif()
     endif()
     target_link_libraries(${target} onedesk_host)  # 老式写法，和 Sunshine 一致
 endfunction()

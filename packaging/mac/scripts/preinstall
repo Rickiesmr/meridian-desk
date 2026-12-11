@@ -1,0 +1,14 @@
+#!/bin/sh
+# Mac 安装包的安装前脚本（需求 003）：覆盖安装时先停掉旧版本的三个组件，免得新文件被正在跑的旧程序占着。
+# 第一次装时这些都不存在，每一步失败都忽略。以 root 运行。
+APP="/Applications/Meridian Desk.app"
+uid=$(stat -f %u /dev/console)
+if [ "$uid" != 0 ]; then
+  launchctl bootout "gui/$uid/com.onedesk.agent" 2>/dev/null
+  launchctl bootout "gui/$uid/com.onedesk.host" 2>/dev/null
+fi
+killall "Meridian Desk" 2>/dev/null
+if [ -x "$APP/Contents/MacOS/onedesk-svc" ]; then
+  "$APP/Contents/MacOS/onedesk-svc" uninstall 2>/dev/null
+fi
+exit 0
