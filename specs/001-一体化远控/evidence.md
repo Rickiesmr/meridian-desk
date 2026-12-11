@@ -918,3 +918,19 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 `python tools/check/all.py` 通过；`python tools/test.py` 验收 147 条：通过 142、待实现 4、失败 1——`test_reminders_extra.OfflineRules.test_offline_computer_itself_gets_nothing`（组网服务掉线提醒，这次没改到）单独连跑 3 次都通过，前一轮整套也通过，记为整套跑时偶发的时序问题。用户确认 Rickie 上 DESKTOP-4L4MS43 显示直连。
 
 中继的结论（Rickie 在家、DESKTOP-4L4MS43 在 23 楼公司）：用户转来 23 楼的检查——23 楼路由器（OpenWrt，开着流量卸载）上 Rickie 和楼里电脑之间 41641↔41641 的连接记录卡在“未回复 + 已卸载”：回包其实在走，连接跟踪却没登记，路由器的防火墙因此把 Rickie 发进来的包当成没人请求过的拒掉（Rickie 收到的 ICMP 错误就是它）。22:44:51 删掉这些记录后，DESKTOP 和 Rickie 之间重建的连接两个方向都在走，23 楼看到每秒几百个包的远程画面走直连。原因不在我们的代码，也不在两台电脑的防火墙；固定端口加流量卸载会让坏掉的记录一直被刷新、永不过期。复发时在 23 楼路由器上删 41641 的连接记录，或给 41641 加免卸载规则。
+
+## 2026-12-11 长时间中继自动换端口重新打洞；「检查更新」提示改正（0.1.19）
+
+| 验收点 | 结果 | 证据 |
+|---|---|---|
+| 某台在线电脑连续中继满 3 分钟、两头都有公网 IPv6，换一次本地端口；换过还中继不再为它换 | 通过 | `src/svc/node/repunch_test.go` 的 `TestRelayWatchDue`：每 5 秒一轮假采样，第一次换端口正好在 3 分钟；之后一小时都不再为它换 |
+| 直连过一次后再卡住可以再换，两次至少隔 10 分钟；中间直连一下重新计时；没有新采样、对方或本机没有公网 IPv6、对方离线都不换 | 通过 | 同一个测试的其余五个子项 |
+| 换了端口以后，Tailscale 之后的重新配置不把端口改回 41641 | 通过 | Tailscale 补丁里的 `TestUserspaceEngineSetListenPortSurvivesReconfig`（真 magicsock 绑真端口）；故意去掉“记住端口”那一行，测试变红，恢复后变绿 |
+| 公网 IPv6 判断：私有、链路本地、IPv4 映射都不算 | 通过 | `src/svc/net/tsnode/publicv6_test.go` |
+| 官方基线打上 `upstream/patches/tailscale/` 三个补丁，和我们 fork 的代码一字不差 | 通过 | 临时工作区里 `git am` 三个补丁后和 fork 的提交比较，没有差异 |
+| 真实网络里路由器连接记录卡死时，换端口后变直连 | 没实测 | 23 楼路由器的坏记录已经删掉，现在 Rickie 到 DESKTOP-4L4MS43 是直连，复现不了；装 0.1.19 后再碰到长时间中继，组网服务日志会有“换本地端口重新打洞”一行（电脑名和新端口，没有地址），据此看换完有没有直连 |
+| 没开通自动更新的安装包上，「检查更新」的说法 | 改了文字 | 原话“手动装一次新版本，之后就能一键更新”不对；改成“这个安装包没开通自动更新：新版本先手动安装；装上开通了自动更新的安装包以后，这里才能一键更新”（`src/app/ipc/ipcclient.cpp`、`src/protocol/errors.md`）。开通要发布仓库令牌，见 `docs/system/runbook.md`「发布仓库令牌」；发布仓库现在还没有任何版本 |
+
+`python tools/check/all.py` 通过；`python tools/test.py` 验收 147 条：通过 143、待实现 4、失败 0（第一遍是两个新测试文件缺开头注释，补上后检查通过）。
+
+安装包 `dist/Meridian-Desk-0.1.19-win-x64.msi`：签名、`verify-msi.ps1` 通过，SHA-256 `4fba6619952ab90bd7253453ddb1a4875552aeb28ea56db52e84d0faa0caacfe`。第一个编进发布仓库令牌的包：打包前用令牌访问 GitHub 核对，发布仓库 200、源码仓库 404；包里的 `onedesk-svc.exe` 带令牌（只比对有没有，不打印），验收测试构建不带；构建日志里没有令牌。发布仓库还没有版本，「检查更新」要等第一次 `tools/release/publish.py` 之后才查得到新版本。`go test ./...`（`src/svc`）全过。
