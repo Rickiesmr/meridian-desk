@@ -25,6 +25,9 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 远程协助剪贴板识别 | `InviteWatcher.enabledPref`（`share/clipboardInvite`） | 本机设置开关，默认开：复制到别人发来的邀请链接时，主界面顶上提示一键接受 | 剪贴板检测 | R-029 |
 | 代理软件的虚拟网卡 | `Account.proxy_tun`、`guard.ProxyTun`、`ProxyTunNotice` | Clash Verge（mihomo）、sing-box、v2rayN 等开 TUN 模式时建的网卡，会把远程连接送进代理；设备页提醒绕开 | TUN、虚拟网卡模式 | R-030 |
 | 复制绕开设置 | `ProxyTunNotice.bypass` | 一段让组网地址（100.64.0.0/10）和 Meridian Desk 直连的代理软件设置，用户自己粘进代理软件 | 一键修复 | R-030 |
+| 发送浮窗 | `FileDropPad`、`FileSender`、ipc `SendFileChunk` | 被控时屏幕右侧的小卡片，把文件拖进去就发给正在控制的人 | 文件传输窗 | R-031 |
+| 被控时拖拽文件显示发送浮窗 | `host/dropSendPad`（`AssistSettings`） | 本机设置开关，默认开 | — | R-031 |
+| 收到文件 | `FileReceiver`、`FileToast`、peer `PushFileChunk`、`ConnectUpdate.file_chunk` | 控制端会话中自动存进「下载」，串流画面右下角提示 | 下载 | R-031 |
 | 登录名 | `UserLogin` / `who_login` | 组网账号的登录名（邮箱）；允许弹窗里和显示名一起写，显示名能改、登录名冒充不了 | 用户名 | K-06 |
 | 跳板限制 | `hijacked`（`node/share.go`） | 被非本人（不含已配对 iPhone）控制时，本机只列自己、不能连别的电脑、不能远程重启或兜底别的电脑，防止借这台电脑去碰主人的其他电脑 | 横向移动 | 单向门 U-10、K-06 |
 | 会话 | `session` | 一次从连上到断开的远程控制 | 连接（连接指网络层面） | R-007 |

@@ -643,3 +643,16 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 - T-R030-2：开发版主界面接 `tools/dev/fake_pair.py` 的假组网，给书房电脑的数据目录写 `以太网、Mihomo` 两块网卡，设备页列表顶上出橙底提醒（`evidence/r030-proxy-tun-notice.png`）。点「复制绕开设置」按钮变“已复制”，剪贴板是 11 行设置、含 route-exclude-address 和 `PROCESS-NAME,onedesk-svc.exe,DIRECT`；点「已设置好，不再提示」提醒消失，关掉主界面重开仍不出。测完把开发机设置文件里测试留下的“不再提示”记录删了。
 - 没验的：真装 Clash Verge Rev 开 TUN 后网卡名是不是 Mihomo、粘贴设置后是否恢复直连（开发机没装 Clash，不替用户装），要在开着 Clash 的那台电脑上验；Mac 不检测。
 - `python tools/check/all.py`、`python tools/proto.py`、`go test ./...` 退出码 0；`python tools/test.py` 全部通过（验收 106 条：通过 103、待实现 3、失败 0）。
+
+## 2026-12-11 R-031 被控时拖文件发给控制端
+
+- T-R031-1、T-R031-2：`tests/acceptance/test_send_file.py` 6 条全过（3 MB 多块原样到达、两个文件按顺序、名字带路径只留文件名、断开后和没会话时回“没有进行中的会话”、超过 2 GB 一个字节都不发）。实现前跑是 6 条报错（没有 SendFileChunk）。改坏检查：去掉文件名清洗，“名字带路径”那条变红，改回全绿。`go test ./node` 另测了文件名（冒号、非法字符、结尾的点、超长按字符截）和块检查（越界、最后一块标错、空文件）。
+- T-R031-3（开发机真程序，假组网 `tools/dev/fake_pair.py`，控制端主界面开 `ONEDESK_FAKE_STREAM`，被控端后台模式 `--agent`）：用脚本开一个小窗做真拖放（OLE DoDragDrop + 模拟鼠标），拖到被控端发送浮窗上：
+  - 3 MB 的文件存进控制端「下载」（这台电脑的下载文件夹是 D:\Data\下载，程序按系统设置找到的），内容逐字节一样，带 `Zone.Identifier`（ZoneId=3），没有留下 .part；
+  - 同一个文件再拖三次，存成“名字 (1)/(2)/(3).bin”；
+  - 控制端右下角提示“收到 文件名 / 已存进「下载」/ 打开文件夹”（`evidence/r031-file-toast.png`）；
+  - 拖 300 MB 的文件，发的过程中在被控端提示条点“断开”：发着时「下载」里有 .part，断开 3 秒后 .part 被删、没有留下任何文件；
+  - 主界面本机设置关掉「被控时拖拽文件显示发送浮窗」后再连，被控端只有提示条、没有发送浮窗。
+  - 测完删了测试文件，把开发机设置文件里测试改的开关删了（这份设置和装好的正式版共用）。
+- 没验的：发送浮窗的样子（它是透明顶层窗口，PrintWindow 截出来是黑的；按屏幕区域截会截到用户自己的窗口，为了隐私停了；离线预览脚本三次没跑起来，按规则停下），要用户看一眼；拖文件夹提示先压缩、“打开文件夹”按钮没点；两台真电脑之间（含中继）的速度没测；Mac 没测。
+- `python tools/check/all.py`、`python tools/proto.py`、`go test ./...` 退出码 0；`python tools/test.py` 全部通过（验收 112 条：通过 109、待实现 3、失败 0）。
