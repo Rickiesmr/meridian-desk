@@ -54,7 +54,7 @@ flowchart LR
 | `FILE_GONE` | 对方已经移除了这个文件 | 否 | ipc.DownloadFile、ipc.FetchFile、peer.RequestFile：要下载的文件已经不在对方的“文件传输”清单里（控制端移除了，或被控端会话已换） | R-035 |
 | `TOO_MANY_FILES` | 最多放 50 个文件，先移除一些 | 否 | ipc.OfferFiles、peer.OfferFiles：放上去的文件超过 50 个 | R-035 |
 | `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
-| `UPDATE_DISABLED` | 这个安装包没带自动更新：手动装一次新版本安装包，之后就能在这里一键更新 | 否 | CheckUpdate、ApplyUpdate（没有发布证书公钥的开发构建，或打包时没编进发布仓库令牌） | R-014 |
+| `UPDATE_DISABLED` | 这个安装包没开通自动更新：新版本先手动安装；装上开通了自动更新的安装包以后，这里才能一键更新 | 否 | CheckUpdate、ApplyUpdate（没有发布证书公钥的开发构建，或打包时没编进发布仓库令牌） | R-014 |
 | `UPDATE_SIGNATURE` | 更新包的签名不对，为安全起见没有安装 | 否 | CheckUpdate、ApplyUpdate | R-014、单向门 U-8 |
 | `UPDATE_DOWNGRADE` | 已经是最新版本 | 否 | ApplyUpdate（发布页上的版本不比本机新，含旧版本回放） | R-014、单向门 U-8 |
 | `UPDATE_HASH` | 下载的安装包和发布的不一致，为安全起见没有安装；再试一次 | 是 | ApplyUpdate | R-014、单向门 U-8 |

@@ -4,6 +4,7 @@ package node
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 
@@ -19,6 +20,7 @@ const latencySamples = 12
 func (n *Node) sampleLatency(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
+	var relay relayWatch // 长时间中继换端口（repunch.go），只在这个协程里用
 	for {
 		select {
 		case <-ctx.Done():
@@ -66,5 +68,22 @@ func (n *Node) sampleLatency(ctx context.Context, every time.Duration) {
 		}
 		wg.Wait()
 		n.pushDevices()
+		n.mu.Lock()
+		pings := maps.Clone(n.pings)
+		n.mu.Unlock()
+		if p, ok := relay.due(n.o.Clock.Now(), n.o.Net.State().Self, nodes, pings); ok {
+			n.repunch(p)
+		}
 	}
+}
+
+// repunch 为一直中继的 p 换本地端口重新打洞（repunch.go），记一行日志：用户问“为什么又直连了 / 为什么断了几秒”时看得到。
+func (n *Node) repunch(p onet.Node) {
+	port, err := n.o.Net.Repunch()
+	if err != nil {
+		n.o.Log.Warn("换端口重新打洞失败", "for", p.Name, "err", err)
+		return
+	}
+	n.o.Log.Info("到这台电脑连续中继 3 分钟以上、两头都有公网 IPv6，换本地端口重新打洞（路上路由器的连接记录可能坏了）",
+		"for", p.Name, "port", port)
 }

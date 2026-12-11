@@ -155,6 +155,15 @@ func (n *Net) SetName(ctx context.Context, name string) error {
 	return n.call(ctx, "POST", "/rename", map[string]string{"name": name}, nil)
 }
 
+// Repunch 见 net.Tailnet：转给假组网服务器的 /repunch。验收测试的假状态里没有公网 IPv6，换端口不会被触发；服务器没有这个接口时返回错误。
+func (n *Net) Repunch() (uint16, error) {
+	var r struct {
+		Port uint16 `json:"port"`
+	}
+	err := n.call(context.Background(), "POST", "/repunch", nil, &r)
+	return r.Port, err
+}
+
 // Listen 在本机回环地址上开一个端口，向服务器登记成组网地址上的 port。
 func (n *Net) Listen(port int) (stdnet.Listener, error) {
 	l, err := stdnet.Listen("tcp", "127.0.0.1:0")
@@ -259,11 +268,12 @@ type wireNode struct {
 	Sharee   bool   `json:"sharee"`
 	Direct   bool   `json:"direct"`
 	Relay    string `json:"relay"`
+	PublicV6 bool   `json:"public_v6"`
 }
 
 func (w wireNode) node() onet.Node {
 	return onet.Node{ID: w.ID, Name: w.Name, UserID: w.UserID, UserName: w.UserName, Addr: w.Addr, OS: w.OS, Online: w.Online,
-		Shared: w.Shared, Sharee: w.Sharee, Direct: w.Direct, Relay: w.Relay}
+		Shared: w.Shared, Sharee: w.Sharee, Direct: w.Direct, Relay: w.Relay, PublicV6: w.PublicV6}
 }
 
 type wireSystem struct {

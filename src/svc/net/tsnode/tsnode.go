@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	stdnet "net"
 	"net/netip"
 	"path/filepath"
@@ -60,6 +61,7 @@ const ListenPort = 41641
 // Node 是跑起来的内嵌 tailscaled。
 type Node struct {
 	lb     *ipnlocal.LocalBackend
+	eng    wgengine.Engine // 换端口（Repunch）要直接找引擎：Tailscale 补丁 repunch-port 加的 SetListenPort
 	notify onet.Notifier
 
 	mu       sync.Mutex
@@ -82,7 +84,8 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 	dialer := &tsdial.Dialer{Logf: logf}
 	dialer.SetBus(sys.Bus.Get())
 	sys.Set(dialer)
-	if err := createEngine(logf, sys); err != nil {
+	eng, err := createEngine(logf, sys)
+	if err != nil {
 		return nil, err
 	}
 
@@ -106,7 +109,7 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 	if runtime.GOOS == "windows" {
 		keepLogin(lb, st, logf)
 	}
-	n := &Node{lb: lb}
+	n := &Node{lb: lb, eng: eng}
 	go lb.WatchNotifications(ctx, ipn.NotifyInitialState, nil, func(r *ipn.Notify) bool {
 		if r.BrowseToURL != nil {
 			n.mu.Lock()
@@ -129,7 +132,7 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 }
 
 // createEngine 照 tailscaled.go tryEngine 的系统网卡分支。
-func createEngine(logf logger.Logf, sys *tsd.System) error {
+func createEngine(logf logger.Logf, sys *tsd.System) (wgengine.Engine, error) {
 	conf := wgengine.Config{
 		ListenPort:    ListenPort,
 		NetMon:        sys.NetMon.Get(),
@@ -144,29 +147,29 @@ func createEngine(logf logger.Logf, sys *tsd.System) error {
 	dev, devName, err := tstun.New(logf, TunName())
 	if err != nil {
 		tstun.Diagnose(logf, TunName(), err)
-		return fmt.Errorf("建组网网卡 %q：%w", TunName(), err)
+		return nil, fmt.Errorf("建组网网卡 %q：%w", TunName(), err)
 	}
 	conf.Tun = dev
 	r, err := router.New(logf, dev, sys.NetMon.Get(), sys.HealthTracker.Get(), sys.Bus.Get())
 	if err != nil {
 		dev.Close()
-		return fmt.Errorf("router.New: %w", err)
+		return nil, fmt.Errorf("router.New: %w", err)
 	}
 	d, err := dns.NewOSConfigurator(logf, sys.HealthTracker.Get(), sys.Bus.Get(), sys.PolicyClientOrDefault(), sys.ControlKnobs(), devName)
 	if err != nil {
 		dev.Close()
 		r.Close()
-		return fmt.Errorf("dns.NewOSConfigurator: %w", err)
+		return nil, fmt.Errorf("dns.NewOSConfigurator: %w", err)
 	}
 	conf.DNS, conf.Router = d, r
 	sys.Set(conf.Router)
 	e, err := wgengine.NewUserspaceEngine(logf, conf)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	sys.Set(e)
 	sys.NetstackRouter.Set(true) // Win、Mac 上子网路由交给 netstack（照 handleSubnetsInNetstack）；我们不用子网路由
-	return nil
+	return e, nil
 }
 
 // State 见 net.Tailnet。
@@ -189,7 +192,7 @@ func (n *Node) State() onet.State {
 	name, login := user(selfID)
 	st.LoginName = login
 	st.Self = onet.Node{ID: string(s.Self.ID), Name: s.Self.HostName, UserID: strconv.FormatInt(selfID, 10), UserName: name,
-		Addr: v4(s.Self.TailscaleIPs), OS: s.Self.OS, Online: true}
+		Addr: v4(s.Self.TailscaleIPs), OS: s.Self.OS, Online: true, PublicV6: publicV6(s.Self.Addrs)}
 	if s.Self.KeyExpiry != nil {
 		st.KeyExpiry = *s.Self.KeyExpiry
 	}
@@ -202,9 +205,40 @@ func (n *Node) State() onet.State {
 			// 对方的节点为了能连进来也出现在我的网络图里，那些不算。字段选择等实验 E8 在两个账号上确认
 			Shared: uid != selfID && !p.ShareeNode,
 			Sharee: uid != selfID && p.ShareeNode,
-			Direct: p.CurAddr != "", Relay: p.Relay})
+			Direct: p.CurAddr != "", Relay: p.Relay, PublicV6: publicV6(p.Addrs)})
 	}
 	return st
+}
+
+// publicV6 看对外公布的直连地址（ip:port）里有没有公网 IPv6：全球单播、不是 fc00::/7、不是 IPv4 映射。
+func publicV6(addrs []string) bool {
+	for _, s := range addrs {
+		ap, err := netip.ParseAddrPort(s)
+		if err != nil {
+			continue
+		}
+		a := ap.Addr()
+		if a.Is6() && !a.Is4In6() && a.IsGlobalUnicast() && !a.IsPrivate() {
+			return true
+		}
+	}
+	return false
+}
+
+// Repunch 见 net.Tailnet：在 49152～65535 里挑一个和现在、和 41641 都不同的端口交给引擎（补丁 repunch-port 让它在之后的
+// 重新配置里保持住）。挑的端口被占时 magicsock 自己退到系统给的随机端口，返回的是实际绑上的端口。
+func (n *Node) Repunch() (uint16, error) {
+	e, ok := n.eng.(interface{ SetListenPort(uint16) })
+	if !ok {
+		return 0, errors.New("组网引擎不支持换端口（缺 Tailscale 补丁 repunch-port）")
+	}
+	cur := n.lb.MagicConn().LocalPort()
+	port := cur
+	for port == cur || port == ListenPort {
+		port = uint16(49152 + rand.IntN(16384))
+	}
+	e.SetListenPort(port)
+	return n.lb.MagicConn().LocalPort(), nil
 }
 
 func v4(ips []netip.Addr) string {

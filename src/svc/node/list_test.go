@@ -35,6 +35,7 @@ func (s *stubNet) SetName(_ context.Context, name string) error {
 	s.st.Self.Name = name
 	return nil
 }
+func (s *stubNet) Repunch() (uint16, error) { return 50000, nil }
 func (s *stubNet) Ping(context.Context, string) (onet.PingResult, error) {
 	return onet.PingResult{Direct: true, Latency: 8 * time.Millisecond}, nil
 }

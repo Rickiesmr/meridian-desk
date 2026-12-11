@@ -26,6 +26,9 @@ type Node struct {
 	Sharee bool
 	Direct bool   // 和本机之间有直连路径（tailscaled 对端状态的 CurAddr 不为空，R-008）
 	Relay  string // 中继区域名（tailscaled 的 DERP 区域）；直连时也照给，界面只在中继时显示
+	// PublicV6：它对外公布的直连地址里有公网 IPv6（2000::/3）。两头都有时打洞本该通，长时间中继多半是路上某台路由器
+	// 的连接记录坏了，值得换端口重打（node/repunch.go）。
+	PublicV6 bool
 }
 
 // PingResult 是一次组网 ping 的结果（R-008 的“重新检测”）。
@@ -77,6 +80,10 @@ type Tailnet interface {
 	// SetName 改本机在组网里的机器名（R-027）：别的节点和 Tailscale 后台看到的名字跟着变（后台手动改过名的除外）。
 	// 调用方已检查过名字（node/rename.go）。
 	SetName(ctx context.Context, name string) error
+	// Repunch 换一个本地 UDP 端口重新打洞，返回新端口。到某台电脑的这条连接（两头地址和端口）在路上某台路由器的
+	// 连接记录里坏了时（2026-12-11 Rickie 到 23 楼：OpenWrt 流量卸载下记录卡在“未回复”），新端口就是一条新连接。
+	// 换的那几秒所有直连重新建立；重启组网服务后回到 41641。
+	Repunch() (uint16, error)
 }
 
 // Notifier 帮实现者做 Changed：每次 Notify 关闭当前通道并换一个新的。

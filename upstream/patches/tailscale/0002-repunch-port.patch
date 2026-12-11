@@ -1,0 +1,97 @@
+From 2f18fbf2108fdac235c127d105d1c35be54668bf Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 23:20:18 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20repunch-port=20=E5=BC=95=E6=93=8E?=
+ =?UTF-8?q?=E5=8F=AF=E4=BB=A5=E6=8D=A2=E9=A6=96=E9=80=89=E6=9C=AC=E5=9C=B0?=
+ =?UTF-8?q?=E7=AB=AF=E5=8F=A3=EF=BC=8C=E4=B9=8B=E5=90=8E=E7=9A=84=E9=87=8D?=
+ =?UTF-8?q?=E6=96=B0=E9=85=8D=E7=BD=AE=E4=B8=8D=E6=94=B9=E5=9B=9E=E5=8E=BB?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wgengine/userspace.go      | 16 ++++++++++++++++
+ wgengine/userspace_test.go | 39 ++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 55 insertions(+)
+
+diff --git a/wgengine/userspace.go b/wgengine/userspace.go
+index 107f4c8e0..d7db59df4 100644
+--- a/wgengine/userspace.go
++++ b/wgengine/userspace.go
+@@ -804,6 +804,22 @@ func (e *userspaceEngine) ResetAndStop() (*Status, error) {
+ 	return e.getStatus()
+ }
+ 
++// SetListenPort changes the preferred local UDP port for magicsock and keeps it
++// across later Reconfig calls (which otherwise reset it to the configured port).
++//
++// onedesk: repunch-port. A router whose connection tracking entry for this exact
++// 5-tuple got stuck (seen with OpenWrt flow offloading: the entry stayed
++// "unreplied + offloaded" and kept being refreshed by our own pings) rejects
++// every packet of that tuple forever. Moving to a new local port gives a fresh
++// tuple; the embedding service calls this when one peer stays relayed while
++// others are direct. The port goes back to the configured one on restart.
++func (e *userspaceEngine) SetListenPort(port uint16) {
++	e.wgLock.Lock()
++	e.confListenPort = port
++	e.wgLock.Unlock()
++	e.magicConn.SetPreferredPort(port)
++}
++
+ func (e *userspaceEngine) Reconfig(cfg *wgcfg.Config, routerCfg *router.Config, dnsCfg *dns.Config) error {
+ 	if routerCfg == nil {
+ 		panic("routerCfg must not be nil")
+diff --git a/wgengine/userspace_test.go b/wgengine/userspace_test.go
+index 7dba7513c..8c9a9223e 100644
+--- a/wgengine/userspace_test.go
++++ b/wgengine/userspace_test.go
+@@ -227,6 +227,45 @@ func TestUserspaceEnginePortReconfig(t *testing.T) {
+ }
+ 
+ // Test that enabling and disabling peer path MTU discovery works correctly.
++// onedesk: repunch-port. A port set with SetListenPort must survive later
++// Reconfig calls; otherwise the next netmap update moves back to the stuck tuple.
++func TestUserspaceEngineSetListenPortSurvivesReconfig(t *testing.T) {
++	var knobs controlknobs.Knobs
++	bus := eventbustest.NewBus(t)
++	ht := health.NewTracker(bus)
++	reg := new(usermetric.Registry)
++	e, err := NewFakeUserspaceEngine(t.Logf, 0, &knobs, ht, reg, bus)
++	if err != nil {
++		t.Fatal(err)
++	}
++	ue := e.(*userspaceEngine)
++	t.Cleanup(ue.Close)
++	cfg := &wgcfg.Config{
++		Addresses: []netip.Prefix{netip.PrefixFrom(netaddr.IPv4(100, 100, 99, 1), 32)},
++	}
++	if err := ue.Reconfig(cfg, &router.Config{}, &dns.Config{}); err != nil {
++		t.Fatal(err)
++	}
++	var want uint16
++	for range 100 {
++		want = uint16(49152 + rand.Intn(16000))
++		ue.SetListenPort(want)
++		if ue.magicConn.LocalPort() == want {
++			break
++		}
++	}
++	if got := ue.magicConn.LocalPort(); got != want {
++		t.Fatalf("SetListenPort: local port %d, want %d", got, want)
++	}
++	cfg.Addresses = append(cfg.Addresses, netip.PrefixFrom(netaddr.IPv4(100, 100, 99, 2), 32)) // make Reconfig see a change
++	if err := ue.Reconfig(cfg, &router.Config{}, &dns.Config{}); err != nil {
++		t.Fatal(err)
++	}
++	if got := ue.magicConn.LocalPort(); got != want {
++		t.Errorf("after Reconfig: local port %d, want %d (SetListenPort was undone)", got, want)
++	}
++}
++
+ func TestUserspaceEnginePeerMTUReconfig(t *testing.T) {
+ 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+ 		t.Skipf("skipping on %q; peer MTU not supported", runtime.GOOS)
+-- 
+2.52.0.windows.1
+

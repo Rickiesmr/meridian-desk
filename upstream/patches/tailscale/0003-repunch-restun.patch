@@ -1,0 +1,32 @@
+From fdd25c8127b052b54a6ac46a49df9bc6fe15af80 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 23:21:22 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20repunch-restun=20=E6=8D=A2=E7=AB=AF?=
+ =?UTF-8?q?=E5=8F=A3=E5=90=8E=E7=AB=8B=E5=88=BB=E9=87=8D=E6=96=B0=E5=85=AC?=
+ =?UTF-8?q?=E5=B8=83=E7=9B=B4=E8=BF=9E=E5=9C=B0=E5=9D=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wgengine/userspace.go | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/wgengine/userspace.go b/wgengine/userspace.go
+index d7db59df4..435f2bfc1 100644
+--- a/wgengine/userspace.go
++++ b/wgengine/userspace.go
+@@ -818,6 +818,9 @@ func (e *userspaceEngine) SetListenPort(port uint16) {
+ 	e.confListenPort = port
+ 	e.wgLock.Unlock()
+ 	e.magicConn.SetPreferredPort(port)
++	// onedesk: repunch-restun. SetPreferredPort does not re-announce endpoints; without this, peers keep
++	// probing the old port until the next periodic STUN (up to ~26s).
++	e.magicConn.ReSTUN("set-listen-port")
+ }
+ 
+ func (e *userspaceEngine) Reconfig(cfg *wgcfg.Config, routerCfg *router.Config, dnsCfg *dns.Config) error {
+-- 
+2.52.0.windows.1
+
