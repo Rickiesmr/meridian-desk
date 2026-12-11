@@ -24,6 +24,7 @@
 #include "host/hostmodel.h"
 #include "session/sessionmodel.h"
 #include "agent/filesender.h"
+#include "agent/trayicon.h"
 #include "share/clipboardwatch.h"
 #include "share/sharemodel.h"
 #include "wizard/wizardmodel.h"
@@ -123,6 +124,7 @@ namespace onedesk::ui {
         app::excludeFromCapture(w);
       }
     }
+    app::TrayIcon tray;  // R-033：通知区域图标跟着后台模式，进程在它就在
     return app.exec();
   }
 

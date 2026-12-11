@@ -40,6 +40,7 @@ HEADERS += \
     $$ONEDESK_ROOT/src/app/session/filereceiver.h \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.h \
     $$ONEDESK_ROOT/src/app/agent/filesender.h \
+    $$ONEDESK_ROOT/src/app/agent/trayicon.h \
     $$ONEDESK_ROOT/src/app/host/hostmodel.h \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.h \
     $$ONEDESK_ROOT/src/app/host/captureguard.h     $$ONEDESK_ROOT/src/app/share/sharemodel.h $$ONEDESK_ROOT/src/app/share/clipboardwatch.h \
@@ -57,6 +58,7 @@ SOURCES += \
     $$ONEDESK_ROOT/src/app/session/filereceiver.cpp \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.cpp \
     $$ONEDESK_ROOT/src/app/agent/filesender.cpp \
+    $$ONEDESK_ROOT/src/app/agent/trayicon.cpp \
     $$ONEDESK_ROOT/src/app/host/hostmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/captureguard.cpp     $$ONEDESK_ROOT/src/app/share/sharemodel.cpp $$ONEDESK_ROOT/src/app/share/clipboardwatch.cpp \
@@ -67,7 +69,7 @@ SOURCES += \
 macx: OBJECTIVE_SOURCES += $$ONEDESK_ROOT/src/app/host/captureguard_mac.mm
 macx: LIBS += -framework AppKit
 win32 {
-    LIBS += -luser32 -ldwmapi -ladvapi32
+    LIBS += -luser32 -ldwmapi -ladvapi32 -lshell32
     RC_FILE = $$ONEDESK_ROOT/packaging/win/meridian.rc
 }
 
