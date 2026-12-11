@@ -707,3 +707,18 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 - `tools/check/all.py`、`go test ./...`、`python tools/test.py`（114 条：111 通过、3 待实现、0 失败）通过；重打 `dist/Meridian-Desk-0.1.7-win-x64.msi`（58.7 MB，SHA-256 `c28c9960…d6f9`），三个程序的文件说明、版本和签名人都对，`verify-msi.ps1` 通过，两条“升级时结束旧程序”还在。
 - 没验的：装上新包后两台电脑互连（要用户装）。
 
+## 2026-12-11 修：串流工具条“最小化 / 全屏”弹出替身窗口；控制端复制的粘贴不过去
+
+用户在公司电脑控制家里电脑时报告：点“最小化”弹出“Rickie（开发用替身画面）”，点“全屏 / 窗口”整屏被它半透明盖住、像卡死；控制端复制的文字在被控端粘贴不了。
+
+- 替身窗口：`FakeStreamWindow` 只给开发用假组网，但真串流时也建着（只是不显示），它监听工具条的窗口动作并调用 `showMinimized` / `showMaximized`，把自己显示了出来。修法：只在它正显示时才响应（`src/ui/session/FakeStreamWindow.qml`）。
+  - 实测（`qml -platform offscreen` 加载 SessionLayer 的替身部分，发“全屏”“最小化”两个动作，数可见的替身窗口）：旧代码真串流 0→1（复现），新代码真串流 0→0；假组网模式新旧都是 1→1（开发用替身照常）。
+- 剪贴板：原来只在会话中“剪贴板变了”才推，连接前复制的文字推不过去；被控端写剪贴板时若被别的程序占着，Qt 重试几下就放弃且不报错。修法：
+  - 拿到授权开流时先推一次控制端当前剪贴板（`ClipboardSync::pushCurrent`，`src/app/session/sessionmodel.cpp`）；
+  - 写入后读回核对，不对就隔 300 毫秒重写，最多 10 次（`ClipboardSync::tryWrite`）；
+  - 组网服务记每一段的结果（不在会话中 / 连不上对方 / 对方没收 / 已转给对方 / 收到并交给后台模式），只记字数（`src/svc/node/session.go`）。
+  - 实测（开发机，假组网 `tools/dev/fake_pair.py` + 开发版主界面、`ONEDESK_FAKE_STREAM=1`、被控端后台模式 `--agent`）：连接前在控制端复制 21 个字的标记文字，点连接后被控端后台模式日志“写入对方复制的文字，字数 21 试了 1 次”。修之前第一次连接时本机剪贴板被占，日志只有 Qt 的“Unable to obtain clipboard”，没有写入记录——这就是重试要解决的情况。测完清空剪贴板（测前本来是空的），测试进程按进程号结束。
+- 检查和测试：`tools/check/all.py` 通过；`go test ./...` 通过；验收 `tests/acceptance/run.py` 114 条：通过 111、待实现 3、失败 0。`tools/test.py` 整套跑了两次，各有一条按时间等待的用例没等到（T-R004-1 设备分组、另一次 T-R028-2 升级后重开），单独各跑 3 次都通过，改动没碰它们的逻辑（组网服务只加了日志），记为负载下的时间抖动。
+- 重打 0.1.7：`dist/Meridian-Desk-0.1.7-win-x64.msi` 58.7 MB，SHA-256 `981e7b82…b18810`；verify-msi 通过，ProductVersion 0.1.7，结束旧程序两行（onedesk.exe、onedesk-host.exe，属性 32）在；三个程序的说明和版本、签名证书 83C3…9692 不变。
+- 真机两台互连还要用户装新包实测。
+
