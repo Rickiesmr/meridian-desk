@@ -33,6 +33,9 @@ namespace onedesk::app {
         m_asks.clear();
         emit askChanged();
       }
+      // 换一条新连接再订阅：2026-12-11 组网服务重启（升级）后，后台模式在旧连接上重订阅一直没到达服务（服务那边一条
+      // 订阅记录都没有），提示条就再也画不出来。主界面不需要：升级时它会被关掉、装完重开
+      resetIpcChannel();
       QTimer::singleShot(resubscribeMs, this, [this] { subscribe(); });
     });
   }

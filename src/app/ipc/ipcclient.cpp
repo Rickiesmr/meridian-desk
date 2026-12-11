@@ -21,13 +21,17 @@ namespace onedesk::app {
   }
 
   pb::Onedesk::Client &ipc() {
-    // 挂在 QCoreApplication 下，进程退出时随它释放；连不上时每次调用各自失败，QtGrpc 下次调用会重连
+    // 挂在 QCoreApplication 下，进程退出时随它释放；连不上时每次调用各自失败
     static auto *client = [] {
       auto *c = new pb::Onedesk::Client(QCoreApplication::instance());
       c->attachChannel(std::make_shared<QGrpcHttp2Channel>(QUrl(ipcUrl())));
       return c;
     }();
     return *client;
+  }
+
+  void resetIpcChannel() {
+    ipc().attachChannel(std::make_shared<QGrpcHttp2Channel>(QUrl(ipcUrl())));
   }
 
   QString codeText(const QString &code, const QString &detail) {

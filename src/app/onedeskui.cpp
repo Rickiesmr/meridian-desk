@@ -3,6 +3,7 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QFileInfo>
 #include <QIcon>
 #include <QLockFile>
 #include <QOperatingSystemVersion>
@@ -31,6 +32,7 @@
 #include "vnc/vncview.h"
 #endif
 #ifdef Q_OS_WIN
+#include <windows.h>
 #include <dwmapi.h>
 #endif
 
@@ -55,6 +57,34 @@ namespace onedesk::ui {
     qmlRegisterSingletonInstance("onedesk.app", 1, 0, "SessionModel", new app::SessionModel(QCoreApplication::instance()));
   }
 
+  namespace {
+    /// 结束占着“只开一个后台模式”锁的旧后台模式，结束了返回 true。只认我们自己的程序：同名的 onedesk.exe，
+    /// 或被安装程序挪进 Config.Msi 的旧程序（升级时在跑的旧文件被改名成 *.rbf 放在那里）。
+    bool endOldAgent(qint64 pid) {
+#ifdef Q_OS_WIN
+      if (pid <= 0 || pid == QCoreApplication::applicationPid()) return false;
+      const HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+      if (!h) return false;
+      wchar_t buf[MAX_PATH * 4]{};
+      DWORD n = ARRAYSIZE(buf);
+      bool ours = false;
+      if (QueryFullProcessImageNameW(h, 0, buf, &n)) {
+        const QFileInfo image(QString::fromWCharArray(buf, int(n)));
+        const QString self = QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+        ours = image.fileName().compare(self, Qt::CaseInsensitive) == 0 ||
+               image.absolutePath().endsWith(QStringLiteral("/Config.Msi"), Qt::CaseInsensitive);
+      }
+      bool ended = ours && TerminateProcess(h, 0);
+      if (ended) WaitForSingleObject(h, 3000);
+      CloseHandle(h);
+      return ended;
+#else
+      Q_UNUSED(pid);
+      return false;  // Mac 的后台模式由 launchd 管，只会有一个
+#endif
+    }
+  }  // namespace
+
   bool isAgentMode(const QStringList &args) {
     return args.contains("--agent");
   }
@@ -65,8 +95,19 @@ namespace onedesk::ui {
     // 两个都订阅就会画两条提示条。锁文件在用户自己的临时目录里，进程退出（含崩溃）后锁自动失效。
     QLockFile single(QDir::temp().filePath("onedesk-agent.lock"));
     if (!single.tryLock(0)) {
-      qInfo() << "onedesk: 这个会话已经有后台模式在跑，退出";
-      return 0;
+      // 组网服务只在“几秒内没有后台模式来订阅”时才拉起后台模式（带 --replace，svc node.ensureAgent），所以占着位置的那个
+      // 是坏的：2026-12-11 升级后旧后台模式和组网服务的连接断了一直没连回来，却占着位置，新拉起的进来就退出，
+      // 别的电脑连这台一直报“提示条没能显示”。这时结束旧的、自己顶上；登录自启（不带 --replace）照旧让位。
+      qint64 pid = 0;
+      QString host, name;
+      if (app.arguments().contains("--replace") && single.getLockInfo(&pid, &host, &name) && endOldAgent(pid)) {
+        single.tryLock(3000);
+      }
+      if (!single.isLocked()) {
+        qInfo() << "onedesk: 这个会话已经有后台模式在跑，退出";
+        return 0;
+      }
+      qInfo() << "onedesk: 结束了占着位置的旧后台模式" << pid << "，由这个接管";
     }
     registerTypes();
     app.setQuitOnLastWindowClosed(false);  // 提示条收起时窗口全隐藏，进程要继续等下一次会话

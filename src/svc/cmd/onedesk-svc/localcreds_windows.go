@@ -131,9 +131,11 @@ func commandPath(cmd string) string {
 // agentLauncher 返回 node.Options.LaunchAgent：用控制台会话用户的令牌启动登记的主界面（--agent）。
 // 刚登录时系统按 Run 自启要等桌面起来、还有启动延迟，赶不上提示条 3 秒补出（D-16）；后台模式自己只留一个实例，
 // 之后 Run 再拉起的那个会自己退出（src/app/onedeskui.cpp）。
+// 带 --replace：组网服务只在屏幕前有人、几秒内却没有后台模式来订阅时才拉（node.ensureAgent），这时占着“只开一个”
+// 位置的旧后台模式已经和服务断了线（2026-12-11 升级后遇到），新拉起的要结束它接管，而不是自己退出。
 func agentLauncher(log *slog.Logger) func() {
 	return func() {
-		if err := launchUI("--agent"); err != nil {
+		if err := launchUI("--agent --replace"); err != nil {
 			log.Warn("把后台模式拉进控制台会话失败，等系统登录自启", "err", err)
 		}
 	}

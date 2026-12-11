@@ -22,6 +22,9 @@ namespace onedesk::app {
   /// 整个进程共用的客户端：一条 HTTP/2 连接，流和一元调用复用。只在主线程用。
   pb::Onedesk::Client &ipc();
 
+  /// 给共用客户端换一条新连接。组网服务重启后旧连接上的订阅可能再也到不了服务（2026-12-11），订阅断开时调。
+  void resetIpcChannel();
+
   /// 一元调用结束时在 ctx 所在线程调 f(reply, status)，然后释放 reply；ctx 先销毁则不调。
   /// lambda 不能持有 reply 自己的 shared_ptr（循环引用会永不释放，推流进程那边踩过，见 src/host/onedesk_host.cpp）。
   template<class F>
