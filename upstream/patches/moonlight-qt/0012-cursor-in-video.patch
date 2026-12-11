@@ -1,0 +1,39 @@
+From d150a1896ce66de5e9e498122980a2b0af1633c4 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 00:26:52 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20cursor-in-video=20=E5=85=89=E6=A0=87?=
+ =?UTF-8?q?=E5=9C=A8=E7=94=BB=E9=9D=A2=E9=87=8C=E6=97=B6=E5=8F=AA=E6=98=BE?=
+ =?UTF-8?q?=E7=A4=BA=E5=AF=B9=E9=9D=A2=E7=9A=84=EF=BC=8C=E7=A7=BB=E5=87=BA?=
+ =?UTF-8?q?=E7=94=BB=E9=9D=A2=E5=86=8D=E6=98=BE=E7=A4=BA=E6=9C=AC=E6=9C=BA?=
+ =?UTF-8?q?=E7=9A=84?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/streaming/input/input.cpp | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+index a2f2c581..4efc0fc1 100644
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -22,9 +22,11 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
+       m_FakeMouseCaptureActive(false),
+       m_KeyboardCaptureActive(false),
+       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
+-      // onedesk: 远程桌面（绝对鼠标）时默认显示本机光标：被控电脑没接鼠标等情况下 Windows 不画光标，画面里就没有鼠标
+-      // （2026-12-11 用户反馈互联网远程看不到鼠标）；本机光标也不受网络延迟影响。Ctrl+Alt+Shift+C 仍可切换。
+-      m_MouseCursorCapturedVisibilityState(prefs.absoluteMouseMode ? SDL_ENABLE : SDL_DISABLE),
++      // onedesk: cursor-in-video. 光标在画面里时只显示对面画进画面的光标，移出画面（黑边、工具条——工具条是我们自己的
++      // 窗口）时显示本机光标（mouse.cpp 按进出画面切换）。2026-12-12 用户问“为什么远程的时候会显示两个鼠标”，选了这样改；
++      // 取代 show-cursor 的“默认显示本机光标”。代价（已告诉用户）：被控电脑没接鼠标时 Windows 不画光标，画面里会看不到鼠标，
++      // 这时按 Ctrl+Alt+Shift+C 显示本机光标。
++      m_MouseCursorCapturedVisibilityState(SDL_DISABLE),
+       m_LongPressTimer(0),
+       m_StreamWidth(streamWidth),
+       m_StreamHeight(streamHeight),
+-- 
+2.52.0.windows.1
+

@@ -31,6 +31,8 @@ Window {
     property bool flashing
     /// 收成右边的小方块；新会话开始时回到展开
     property bool collapsed
+    /// 用户把小方块上下拖过的距离（相对屏幕正中，像素）。只在后台模式这次运行里记着
+    property real centerOffset
 
     readonly property bool hovering: drop.containsDrag || tab.containsDrag || flashing
 
@@ -41,7 +43,9 @@ Window {
     width: collapsed ? tab.width : agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3
     height: collapsed ? tab.height : card.height
     x: Screen.virtualX + Screen.width - width - Theme.space4
-    y: Screen.virtualY + (Screen.height - height) / 2
+    // 跟着小方块：展开后发送图标同一高度、「收起」落在小方块原处（用户 12-12：“为什么再次点击图标会位移”）
+    y: Screen.virtualY + Math.max(0, Math.min(Screen.height - height, (Screen.height - tab.height) / 2 + centerOffset
+        + (collapsed ? 0 : (tab.height - Theme.sizeIconBox * 3 / 4) / 2 - Theme.space3)))
 
     Settings {
         id: prefs
@@ -87,6 +91,7 @@ Window {
         accepting: root.enabledNow
         onExpandRequested: root.collapsed = false
         onDropped: urls => sender.send(urls)
+        onMoveBy: dy => root.centerOffset = Math.max(-(Screen.height - height) / 2, Math.min((Screen.height - height) / 2, root.centerOffset + dy))
     }
 
     Rectangle {

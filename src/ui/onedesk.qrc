@@ -41,6 +41,9 @@
         <file>host/FileDropTab.qml</file>
         <file>host/PadFoldButton.qml</file>
         <file>host/SendTile.qml</file>
+        <file>host/PrivacyCover.qml</file>
+        <file>host/CodeRain.qml</file>
+        <file>host/gocode.js</file>
         <file>host/SharedFileList.qml</file>
         <file>base/OdCheckbox.qml</file>
         <file>base/OdGroupCard.qml</file>

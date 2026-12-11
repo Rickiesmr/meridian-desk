@@ -9,6 +9,7 @@
 #include <QOperatingSystemVersion>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QStyleHints>
 #include <QThread>
 #include <QTimer>
@@ -124,8 +125,35 @@ namespace onedesk::ui {
       // 通知窗口（NoticeStack）也不进推流画面：被分享人控制时不该看到主人别的电脑掉线、配对这类提醒（K-10）；允许弹窗同理。
       // 例外是发送浮窗（FileDropPad）：控制者要能在远程画面里自己点「下载」拿走文件传输面板上的文件，
       // 被控电脑前没人时文件才传得过去（用户 2026-12-11 截图问“等对方下载什么时候”，同意按推荐改）。
+      // 防窥画面（R-037）：系统接受了“采集时跳过”才让它显示（captureExcluded），不然控制的人只会看到满屏代码。
+      // 以后新插的屏幕会多出防窥窗口，屏幕变化时再补一遍。
+      auto guardCovers = [banner] {
+        for (auto *w : banner->findChildren<QWindow *>(QStringLiteral("privacyCover"))) {
+          if (w->property("captureExcluded").toBool()) continue;
+          w->setProperty("captureExcluded", app::excludeFromCapture(w));
+          if (w->property("odLogHooked").toBool()) continue;  // 重试排除时不重复挂日志
+          w->setProperty("odLogHooked", true);
+          QObject::connect(w, &QWindow::visibleChanged, w, [w](bool on) {
+            if (!on) return;
+            qInfo() << "onedesk: 防窥画面盖上" << w->screen()->name() << app::captureState(w);
+            if (auto *q = qobject_cast<QQuickWindow *>(w); q && !qEnvironmentVariableIsEmpty("ONEDESK_GRAB_PAD")) {
+              // 开发验证用（同发送浮窗）：用 Qt 自己截这张防窥画面，不截屏幕
+              QTimer::singleShot(1500, q, [q] {
+                q->grabWindow().scaled(q->width() / 2, q->height() / 2, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                    .save(QDir(qEnvironmentVariable("ONEDESK_GRAB_PAD")).filePath(QStringLiteral("cover-%1x%2.png").arg(q->width()).arg(q->height())));
+              });
+            }
+          });
+        }
+      };
+      guardCovers();
+      QObject::connect(&app, &QGuiApplication::screenAdded, banner, [guardCovers] {
+        QTimer::singleShot(0, guardCovers);  // 等 Instantiator 按新屏幕建好窗口
+      });
       for (auto *w : banner->findChildren<QWindow *>()) {
-        if (w->objectName() != QStringLiteral("fileDropPad")) {
+        if (w->objectName() == QStringLiteral("privacyCover")) {
+          continue;  // 上面处理过
+        } else if (w->objectName() != QStringLiteral("fileDropPad")) {
           app::excludeFromCapture(w);
         } else if (auto *pad = qobject_cast<QQuickWindow *>(w); pad && !qEnvironmentVariableIsEmpty("ONEDESK_GRAB_PAD")) {
           // 开发验证用（2026-12-11 收起发送浮窗）：发送浮窗是透明顶层窗口，外部 PrintWindow 截出来是黑的、按屏幕截又会截到别的窗口，
@@ -136,7 +164,9 @@ namespace onedesk::ui {
             pad->setProperty("odGrabPending", true);
             QTimer::singleShot(600, pad, [pad, dir] {
               if (pad->isVisible()) {
-                pad->grabWindow().save(QDir(dir).filePath(QStringLiteral("pad-%1x%2.png").arg(pad->width()).arg(pad->height())));
+                // 文件名带窗口位置：验展开、收起时位置对不对（2026-12-12 小方块挪动、展开不跳）
+                pad->grabWindow().save(QDir(dir).filePath(QStringLiteral("pad-%1x%2-at-%3,%4.png")
+                    .arg(pad->width()).arg(pad->height()).arg(pad->x()).arg(pad->y())));
               }
               QTimer::singleShot(600, pad, [pad] { pad->setProperty("odGrabPending", false); });
             });

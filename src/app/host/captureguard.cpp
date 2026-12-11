@@ -28,4 +28,20 @@ namespace onedesk::app {
   }
 #endif
 
+  QString captureState(QWindow *window) {
+#ifdef Q_OS_WIN
+    const auto hwnd = reinterpret_cast<HWND>(window->winId());
+    DWORD affinity = 0;
+    GetWindowDisplayAffinity(hwnd, &affinity);
+    const auto ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    return QStringLiteral("采集排除=%1 鼠标穿透=%2 不抢焦点=%3")
+        .arg(affinity == WDA_EXCLUDEFROMCAPTURE ? QStringLiteral("是") : QStringLiteral("否（0x%1）").arg(affinity, 0, 16))
+        .arg((ex & WS_EX_TRANSPARENT) && (ex & WS_EX_LAYERED) ? QStringLiteral("是") : QStringLiteral("否"))
+        .arg(ex & WS_EX_NOACTIVATE ? QStringLiteral("是") : QStringLiteral("否"));
+#else
+    Q_UNUSED(window)
+    return {};
+#endif
+  }
+
 }  // namespace onedesk::app

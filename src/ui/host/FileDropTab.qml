@@ -1,5 +1,7 @@
 // 被控端发送浮窗收起后的小方块（用户 2026-12-11：“这个无法收起来”）：贴在屏幕右边，发送图标，
 // 对方放上来文件时右上角红底写个数。点它展开；收起时也能往它上面拖文件（和展开的卡片一样交给 FileSender）。
+// 按住上下拖可以挪位置（用户 2026-12-12：“这个图标做小点，以及支持上下移动”）：只上下、不离开右边，免得挡住
+// 右边中间的东西又拖丢；移动超过一点点才算拖，松开时不算点击。
 import QtQuick
 import onedesk.theme
 
@@ -19,8 +21,10 @@ Rectangle {
     signal expandRequested()
     /// 拖进来的文件，交给 FileSender 发
     signal dropped(var urls)
+    /// 按住往上（负）或往下（正）拖了 dy 像素：浮窗跟着挪
+    signal moveBy(real dy)
 
-    width: Theme.sizeIconBox + Theme.space2 * 2
+    width: Theme.sizeIconBox  // 只比发送图标大一圈（原来 54，用户嫌大）
     height: width
     radius: Theme.radiusGroup
     color: hovering ? Theme.tintBlue : Theme.card
@@ -53,9 +57,25 @@ Rectangle {
         }
     }
     MouseArea {
+        /// 上一次的屏幕纵坐标：浮窗自己在动，窗口里的坐标不可靠
+        property real lastY
+        /// 这次按下后已经拖过：松开不算点击
+        property bool dragging
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.expandRequested()
+        cursorShape: dragging ? Qt.SizeVerCursor : Qt.PointingHandCursor
+        onPressed: mouse => {
+            lastY = mapToGlobal(mouse.x, mouse.y).y
+            dragging = false
+        }
+        onPositionChanged: mouse => {
+            const y = mapToGlobal(mouse.x, mouse.y).y
+            if (!dragging && Math.abs(y - lastY) < Theme.space1)
+                return
+            dragging = true
+            root.moveBy(y - lastY)
+            lastY = y
+        }
+        onClicked: if (!dragging) root.expandRequested()
     }
     DropArea {
         id: drop

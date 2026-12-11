@@ -80,6 +80,15 @@ QtObject {
     readonly property color streamSpinTrack: dark ? "#40FFFFFF" : "#40FFFFFF"
     readonly property color streamCanvas: dark ? "#000000" : "#000000"
     readonly property color streamGlow: dark ? "#290A84FF" : "#290A84FF"
+    readonly property color coverCanvas: dark ? "#0B1220" : "#0B1220"
+    readonly property color coverPill: dark ? "#E60B1220" : "#E60B1220"
+    readonly property color coverPillBorder: dark ? "#3358A6FF" : "#3358A6FF"
+    readonly property color coverText: dark ? "#C9D1D9" : "#C9D1D9"
+    readonly property color coverKeyword: dark ? "#FF7B72" : "#FF7B72"
+    readonly property color coverString: dark ? "#A5D6FF" : "#A5D6FF"
+    readonly property color coverFunc: dark ? "#D2A8FF" : "#D2A8FF"
+    readonly property color coverComment: dark ? "#6E7681" : "#6E7681"
+    readonly property color coverNumber: dark ? "#79C0FF" : "#79C0FF"
 
     // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）
     readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"
@@ -174,6 +183,7 @@ QtObject {
     readonly property int durationBreathe: 2400
     readonly property int durationSpin: 800
     readonly property int durationNoticeLife: 12000
+    readonly property int durationCodeLine: 350
     readonly property var springCurve: [0.32, 0.72, 0, 1, 1, 1]
     readonly property var easeCurve: [0.25, 0.1, 0.25, 1, 1, 1]
 }

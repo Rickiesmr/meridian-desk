@@ -13,4 +13,8 @@ namespace onedesk::app {
   /// 让这个窗口不出现在屏幕采集里。窗口要已经创建（有平台窗口），在显示前调。返回系统是否接受。
   bool excludeFromCapture(QWindow *window);
 
+  /// 一句话描述这个窗口在系统里的采集和输入状态（Win：显示亲和性、是否鼠标穿透、是否不抢焦点），写日志用；
+  /// 防窥画面（R-037）显示时记一行，出了“控制的人看到代码”“点不动”这类问题时能对证。其他平台返回空。
+  QString captureState(QWindow *window);
+
 }  // namespace onedesk::app
