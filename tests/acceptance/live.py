@@ -85,7 +85,7 @@ def _texts():
     for line in md.splitlines():
         if line.startswith("## "):
             section = line[3:].strip()
-        m = re.match(r"\|\s*`([A-Za-z_]+)`\s*\|\s*([^|]+?)\s*\|", line)
+        m = re.match(r"\|\s*`([A-Za-z0-9_]+)`\s*\|\s*([^|]+?)\s*\|", line)
         if m and section == "错误码":
             codes[m[1]] = m[2]
         elif m and section == "状态标签":
@@ -111,7 +111,7 @@ def _section(title: str) -> dict:
     for line in md.splitlines():
         if line.startswith("## "):
             inside = line[3:].strip() == title
-        m = re.match(r"\|\s*`([A-Za-z_]+)`\s*\|\s*([^|]+?)\s*\|", line)
+        m = re.match(r"\|\s*`([A-Za-z0-9_]+)`\s*\|\s*([^|]+?)\s*\|", line)
         if m and inside:
             out[m[1]] = m[2]
     return out
@@ -303,7 +303,8 @@ class Live:
     """一台“电脑”的真实组件：组网服务进程 + 驱动扮演的主界面、后台模式、推流进程。"""
 
     def __init__(self, net: FakeNet, proxy: Proxy, name: str, owner: str, os_name: str, ready: bool,
-                 protocol: str = "1.0", filevault: bool = False, edition: str = "pro", displays: int = 1):
+                 protocol: str = "1.0", filevault: bool = False, edition: str = "pro", displays: int = 1,
+                 ipv6: bool = True):
         self.net, self.proxy, self.os = net, proxy, os_name
         self.node = net.add(name, owner, os_name, logged_in=ready)
         self.node.filevault, self.node.edition = filevault, edition
@@ -313,7 +314,9 @@ class Live:
         self.env = dict(os.environ, ONEDESK_DATA_DIR=str(self.dir), ONEDESK_FAKENET=net.base,
                         ONEDESK_FAKENET_TOKEN=self.node.token, ONEDESK_INSTALL_ID=self.install_id, ONEDESK_FAKE_OS=os_name,
                         ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=VERSION_TABLE,
-                        ONEDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, ONEDESK_UPDATE_KEY=ReleasePage.of(net).pub)
+                        ONEDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, ONEDESK_UPDATE_KEY=ReleasePage.of(net).pub,
+                        # 公网直连（R-036）：有公网 IPv6 时组网服务拿回环 ::1 当公网地址，没有时设 none
+                        ONEDESK_FAKE_IPV6="::1" if ipv6 else "none")
         # 推流客户端证书：每台电脑一张（主界面所在用户的目录里），这里只需要指纹
         self.cert_fp = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
         # Mac 推流进程查到的系统权限（hostctl.ReportPermissions）；新造的电脑权限齐全，刚装好的都没授权

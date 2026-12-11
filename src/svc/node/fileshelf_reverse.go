@@ -39,6 +39,10 @@ func (n *Node) offerHostFiles(ctx context.Context, r *ipcpb.FileOffers, addr str
 		msg.Offers = append(msg.Offers, &peerpb.FileOffer{OfferId: f.OfferId, Name: fileName(f.Name), Size: f.Size})
 	}
 	n.mu.Lock()
+	if n.directSessionLocked() {
+		n.mu.Unlock()
+		return &ipcpb.Result{Code: "DIRECT_ONE_WAY"}, nil // 公网直连的控制端没有入口（R-036）
+	}
 	n.hostOffers = ids
 	n.mu.Unlock()
 	conn, err := n.dialPeer(addr)

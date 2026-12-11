@@ -29,6 +29,8 @@ Window {
     property bool windowed
     /// FileShelf（SessionModel.shelf）：文件传输面板放上去的文件
     property var shelf
+    /// 用连接码连的（R-036）：不能传文件，没有“文件传输”
+    property bool direct
     /// 点了“按新画质重新连接”
     signal qualityRequested(int width, int height, int fps, int bitrateKbps)
     /// 在显示器菜单里选了另一块
@@ -77,6 +79,7 @@ Window {
     }
     DropArea {  // 拖着文件经过工具条：展开文件传输面板，松手就放上去（R-035）
         anchors.fill: parent
+        enabled: !root.direct
         onEntered: d => {
             root.panel = "files"
             d.accepted = d.hasUrls
@@ -127,6 +130,7 @@ Window {
             onQualityClicked: root.panel = root.panel === "quality" ? "" : "quality"
             onDisplayClicked: root.panel = root.panel === "display" ? "" : "display"
             fileCount: root.shelf ? root.shelf.files.length : 0
+            files: !root.direct
             onFilesClicked: root.panel = root.panel === "files" ? "" : "files"
             onWindowClicked: root.windowToggleRequested()
             onMinimizeClicked: {

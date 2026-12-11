@@ -60,6 +60,8 @@ namespace onedesk::app {
     Q_PROPERTY(bool windowed READ windowed NOTIFY changed)
     /// 串流工具条“文件传输”面板放上去的文件（FileShelf，R-035）；会话结束清空
     Q_PROPERTY(QObject *shelf READ shelf CONSTANT)
+    /// 这次是用连接码连的（公网直连，R-036）：不能传文件，工具条不显示“文件传输”
+    Q_PROPERTY(bool direct READ direct NOTIFY changed)
 
   public:
     /// 连接进行到的步骤
@@ -78,6 +80,8 @@ namespace onedesk::app {
 
     /// 连接一台电脑（推主显示器）。device 是 DevicesModel.device(id)：拿它的显示器列表和连接方式给工具条。已有连接时忽略。
     Q_INVOKABLE void connectTo(const QString &deviceId, const QString &deviceName, const QVariantMap &device = {});
+    /// 设备页「用连接码连接」：对方分享管理页上的连接码和 PIN（R-036）。对方的名字等放行时才知道（Grant.host_name）。
+    Q_INVOKABLE void connectDirect(const QString &code, const QString &pin);
 
     /// 串流工具条“显示器”菜单：让对方推另一块显示器（不重开流）。结果经 notice 告诉工具条
     Q_INVOKABLE void switchDisplay(int index);
@@ -130,6 +134,7 @@ namespace onedesk::app {
     bool dropped() const { return m_dropped; }
     /// 见 shelf 属性
     QObject *shelf() { return &m_shelf; }
+    bool direct() const { return m_direct; }
     /// 开发用替身画面是否打开（见 fakeStream 属性）
     bool fakeStream() const;
 
@@ -191,6 +196,9 @@ namespace onedesk::app {
     QVariantList m_displays;
     int m_display = 0;
     QString m_linkKind;
+    bool m_direct = false;
+    /// connectTo、connectDirect 共用：清掉上次的状态进“已发请求”，发 ipc.Connect 并跟着它的回音
+    void start(const pb::ConnectRequest &req, const QString &deviceName, const QVariantMap &device, bool direct);
     int m_latencyMs = 0;
     /// 按对方当前显示器的原生分辨率设这次连接的画质（matchDisplay 开着时，放行后开流前调）
     void applyNativeQuality();

@@ -16,12 +16,22 @@ import (
 // TailnetRange 是组网地址段：推流和设备间协议只放行它。
 const TailnetRange = "100.64.0.0/10"
 
+// PublicV6Range 是公网 IPv6 单播段（2000::/3）：公网直连只对它开，不顺带放开 IPv4 和内网地址。
+const PublicV6Range = "2000::/3"
+
+// DirectPort 是公网直连入口的端口（同 direct.Port；guard 不依赖 direct 包，这里再写一次）。
+const DirectPort = 47911
+
 // 规则名（Win 防火墙里看得到）。只用英文：netsh 的输出随系统语言变，按名字找。
 const (
 	RulePeer        = "onedesk-peer-tcp"
 	RuleStreamTCP   = "onedesk-stream-tcp"
 	RuleStreamUDP   = "onedesk-stream-udp"
 	RuleFallbackTCP = "onedesk-fallback-tcp"
+	// 公网直连（R-036）：入口和推流端口对公网 IPv6 开放。只在开着公网直连时建；谁能连由入口的 PIN、证书和推流授权钩子管
+	RuleDirectTCP       = "onedesk-direct-tcp"
+	RuleDirectStreamTCP = "onedesk-direct-stream-tcp"
+	RuleDirectStreamUDP = "onedesk-direct-stream-udp"
 )
 
 // 推流端口：Sunshine 以 47989 为基准的固定偏移（HTTPS -5、HTTP 0、RTSP +21；视频 +9、控制 +10、音频 +11、麦克风 +13）。
@@ -74,6 +84,14 @@ func FirewallFor(edition string, s config.Settings, ownPeers []string) Firewall 
 		f.Rules = append(f.Rules,
 			Rule{Name: RuleStreamTCP, Proto: "TCP", Ports: StreamTCP, From: []string{TailnetRange}},
 			Rule{Name: RuleStreamUDP, Proto: "UDP", Ports: StreamUDP, From: []string{TailnetRange}})
+	}
+	if s.DirectOn {
+		f.Rules = append(f.Rules, Rule{Name: RuleDirectTCP, Proto: "TCP", Ports: []int{DirectPort}, From: []string{PublicV6Range}})
+		if s.AllowControl {
+			f.Rules = append(f.Rules,
+				Rule{Name: RuleDirectStreamTCP, Proto: "TCP", Ports: StreamTCP, From: []string{PublicV6Range}},
+				Rule{Name: RuleDirectStreamUDP, Proto: "UDP", Ports: StreamUDP, From: []string{PublicV6Range}})
+		}
 	}
 	if s.FallbackDesktop && FallbackSupported(edition) {
 		f.FallbackService = true

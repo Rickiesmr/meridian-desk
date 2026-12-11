@@ -23,6 +23,8 @@ Rectangle {
     property bool windowed
     /// 文件传输面板里放了几个文件：按钮上带个数
     property int fileCount
+    /// 显示“文件传输”按钮（公网直连的会话不能传文件，R-036）
+    property bool files: true
     /// 点了“画质”
     signal qualityClicked()
     /// 点了显示器按钮
@@ -89,6 +91,7 @@ Rectangle {
         OdButton {
             kind: "hud"
             small: true
+            visible: root.files
             text: root.fileCount > 0 ? qsTr("文件传输 %1").arg(root.fileCount) : qsTr("文件传输")
             Accessible.description: qsTr("放文件给对方下载：拖进来或按 Ctrl+V")
             onClicked: root.filesClicked()

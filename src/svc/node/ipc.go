@@ -129,6 +129,9 @@ func (s *ipcServer) UpdateSettings(ctx context.Context, r *ipcpb.Settings) (*ipc
 // Connect 控制一台电脑：转成对方的 peer.RequestControl，把对方的回复原样转给主界面（design.md 第 1～3 条）。
 func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreamingServer[ipcpb.ConnectUpdate]) error {
 	n := s.n
+	if req.DirectCode != "" {
+		return n.connectDirect(req, stream) // 用连接码连（R-036，node/direct.go）
+	}
 	p, ok := n.peerByDevice(req.DeviceId)
 	refuse := func(code, detail string) error {
 		return stream.Send(&ipcpb.ConnectUpdate{Update: &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: code, Detail: detail}}})

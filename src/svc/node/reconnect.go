@@ -284,7 +284,7 @@ func (f *follower) onPeer(e peerEvent) (done bool, err error) {
 	case *peerpb.ControlUpdate_Allowed:
 		f.setGranted(true)
 		out.Update = &ipcpb.ConnectUpdate_Grant{Grant: &ipcpb.Grant{GrantToken: u.Allowed.GrantToken,
-			StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem}}
+			StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem, HostName: u.Allowed.HostName}}
 	case *peerpb.ControlUpdate_Refused:
 		out.Update = &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: u.Refused.Code, Detail: u.Refused.Detail}}
 	case *peerpb.ControlUpdate_Ended:

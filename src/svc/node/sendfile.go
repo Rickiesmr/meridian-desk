@@ -106,6 +106,10 @@ func (s *ipcServer) SendFileChunk(ctx context.Context, r *ipcpb.FileChunk) (*ipc
 	if o, mine := n.outgoing[r.RequestId]; mine && o.granted && !o.quit {
 		addr = o.addr
 	} else if cur, ok := n.adm.Session(); ok && string(cur.ID) == r.RequestId {
+		if cur.From.Direct {
+			n.mu.Unlock()
+			return &ipcpb.Result{Code: "DIRECT_ONE_WAY"}, nil // 公网直连的控制端没有入口，发不过去（R-036）
+		}
 		addr, host = string(cur.Addr), true
 	}
 	n.mu.Unlock()

@@ -9,10 +9,12 @@ package node
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"log/slog"
 	stdnet "net"
+	"net/netip"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -108,6 +110,11 @@ type Options struct {
 	// HostChanged 在推流进程状态变了、状态已推给别的电脑之后调用，pid 是在跑的进程号（没在跑为 0）。
 	// 只有验收测试构建设：把进程号写进数据目录，驱动据此结束进程、判断是否在跑。
 	HostChanged func(pid int)
+	// PublicIPv6 找本机公网固定 IPv6 地址（R-036 公网直连的入口开在它上面，direct.PublicIPv6）；为空时当作没有。
+	// 验收测试构建用回环 ::1 扮演（testnet_on.go）。
+	PublicIPv6 func() (netip.Addr, bool)
+	// DirectPort 是公网直连入口的端口：发布构建 direct.Port（47911）；验收测试构建 0（随机，一台机器上跑好几台“电脑”）。
+	DirectPort int
 	// About 是“关于”页的内容（R-015），入口程序按构建时写进来的版本号、提交哈希组好。
 	About about.Info
 	// Updater 检查和安装新版本（R-014）。为空时不检查（单元测试）；开发构建有 Updater，但没有发布证书公钥，每次回“不检查”。
@@ -162,12 +169,16 @@ type Node struct {
 
 	// updateNotified 是已经弹过“有新版本”通知的版本号（update.go，R-014）：同一个版本只弹一次
 	updateNotified string
+
+	dir         directState            // 被控端：公网直连入口（R-036，node/direct.go）
+	directPeers map[string]*tls.Config // 控制端：用连接码连过的地址 → 按证书指纹核对的 TLS（dialPeer 据此不经组网）
 }
 
 // control 是被控端一条 RequestControl 流。
 type control struct {
-	ch   chan *peerpb.ControlUpdate
-	addr string // 控制端组网地址：CancelRequest、EndSession 只认它
+	ch     chan *peerpb.ControlUpdate
+	addr   string // 控制端组网地址：CancelRequest、EndSession 只认它
+	direct bool   // 经公网直连入口来的（R-036）：放行时给公网地址的推流端点
 }
 
 // New 返回一台还没开始服务的 Node。
@@ -194,6 +205,7 @@ func New(o Options) *Node {
 		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, samples: map[string][]uint32{}, restarts: map[string]bool{}, switches: map[string]bool{},
 		phones: o.Phones, pinWait: map[string]chan string{}, records: map[admission.RequestID]openRecord{},
 		missing: map[admission.PersonID]time.Time{}}
+	n.dir.poke = make(chan struct{}, 1)
 	var always []admission.PersonID
 	for _, p := range o.Always.List() {
 		always = append(always, admission.PersonID(p.PersonID))
@@ -337,6 +349,7 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 	go n.watchSystem(ctx)
 	go n.ensureAgent(ctx)
 	go n.reopenAfterUpdate()
+	go n.runDirect(ctx)
 	return serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})
 }
 
@@ -369,6 +382,9 @@ func serve(ctx context.Context, m map[*grpc.Server]stdnet.Listener) error {
 
 // dialPeer 连另一台电脑的设备间协议。传输是组网（WireGuard 已加密），所以 gRPC 本身不加 TLS（peer.proto 开头）。
 func (n *Node) dialPeer(addr string) (*grpc.ClientConn, error) {
+	if conn, ok, err := n.directDial(addr); ok { // 用连接码连的那台（R-036）：经公网 TLS
+		return conn, err
+	}
 	return grpc.NewClient("passthrough:///"+addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		// 只在有流开着时发心跳：会话的 RequestControl 流靠它及时发现断网（R-018）

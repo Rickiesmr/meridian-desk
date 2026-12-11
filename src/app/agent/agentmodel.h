@@ -49,6 +49,8 @@ namespace onedesk::app {
     Q_PROPERTY(QString askLogin READ askLogin NOTIFY askChanged)
     /// 队首请求者用的电脑
     Q_PROPERTY(QString askFrom READ askFrom NOTIFY askChanged)
+    /// 队首请求是经公网直连来的（R-036）：名字是对方自报的，弹窗要提醒核实
+    Q_PROPERTY(bool askDirect READ askDirect NOTIFY askChanged)
     /// 收到队列时队首还剩几秒
     Q_PROPERTY(int askSeconds READ askSeconds NOTIFY askChanged)
     /// 后面还有几个在排队
@@ -86,6 +88,7 @@ namespace onedesk::app {
     QString askWho() const { return m_asks.isEmpty() ? QString() : m_asks.first().who(); }
     QString askLogin() const { return m_asks.isEmpty() ? QString() : m_asks.first().whoLogin(); }
     QString askFrom() const { return m_asks.isEmpty() ? QString() : m_asks.first().fromDevice(); }
+    bool askDirect() const { return !m_asks.isEmpty() && m_asks.first().direct(); }
     int askSeconds() const { return m_asks.isEmpty() ? 0 : int(m_asks.first().secondsLeft()); }
     int queued() const { return m_asks.isEmpty() ? 0 : int(m_asks.size()) - 1; }
     QString nextWho() const { return m_asks.size() < 2 ? QString() : m_asks.at(1).who(); }

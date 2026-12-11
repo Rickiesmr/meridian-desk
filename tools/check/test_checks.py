@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import comments, contrast, data_dict, deferrals, listen_addr, log_secrets, qml_imports, tokens, upstream_patches  # noqa: E401,E402
+import comments, contrast, data_dict, deferrals, error_texts, listen_addr, log_secrets, qml_imports, tokens, upstream_patches  # noqa: E401,E402
 from commit_msg import check_message  # noqa: E402
 from _common import ROOT  # noqa: E402
 
@@ -60,6 +60,18 @@ class CheckDemos(unittest.TestCase):
         self.assertClean(comments)
         self.t.write("src/ui/base/OdButton.qml", "// 按钮。\nItem {\n    property int size\n}\n")
         self.assertCatches(comments)
+
+    def test_error_texts(self):
+        md = "## 错误码\n\n| 码 | 文字 |\n|---|---|\n| `BUSY` | 正在被 %1 控制 |\n| `NO_IPV6` | 没有公网 IPv6 |\n\n## 状态标签\n| `X` | y |\n"
+        self.t.write("src/protocol/errors.md", md)
+        self.t.write("src/app/ipc/ipcclient.cpp", '{"BUSY", QT_TRANSLATE_NOOP("codes", "正在被 %1 控制")},\n')
+        self.assertCatches(error_texts)  # 缺 NO_IPV6
+        self.t.write("src/app/ipc/ipcclient.cpp", '{"BUSY", QT_TRANSLATE_NOOP("codes", "正在被控制")},\n'
+                     '{"NO_IPV6", QT_TRANSLATE_NOOP("codes", "没有公网 IPv6")},\n')
+        self.assertCatches(error_texts)  # BUSY 文字不一样
+        self.t.write("src/app/ipc/ipcclient.cpp", '{"BUSY", QT_TRANSLATE_NOOP("codes", "正在被 %1 控制")},\n'
+                     '{"NO_IPV6", QT_TRANSLATE_NOOP("codes", "没有公网 IPv6")},\n')
+        self.assertClean(error_texts)
 
     def test_listen_addr(self):
         self.t.write("src/svc/peer/p.go", '// 协议。\npackage peer\nfunc f() { net.Listen("tcp", ":47990") }\n')

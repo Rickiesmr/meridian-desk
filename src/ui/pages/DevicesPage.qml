@@ -1,6 +1,6 @@
 // 设备页（design.md 3b DevicesPage；原型 .view.devices；R-002、R-004、R-005、R-008）：左边是设备列表（标题“设备”、搜索、
 // 分段、按组的卡片），右边是选中那台的检查器（窗口窄于 Theme.breakWide 时检查器 320）。点一行选中，在检查器里连接
-// （不输 PIN）。放在 Shell 里，向导和串流层也在 Shell；“打开本机设置”经 settingsRequested 让 Shell 切页。
+// （不输 PIN）。标题行「用连接码连接」连不在组网里的电脑（R-036 公网直连）。放在 Shell 里，向导和串流层也在 Shell；“打开本机设置”经 settingsRequested 让 Shell 切页。
 import QtQuick
 import onedesk.theme
 import onedesk.app
@@ -57,7 +57,25 @@ Item {
         Accessible.role: Accessible.Heading
     }
 
+    OdButton {
+        small: true
+        text: qsTr("用连接码连接")
+        anchors.right: search.left
+        anchors.rightMargin: Theme.space2
+        anchors.verticalCenter: title.verticalCenter
+        onClicked: directDialog.open()
+    }
+
+    DirectConnectDialog {
+        id: directDialog
+        onConnectRequested: (code, pin) => {
+            page.connectingDevice = ""
+            SessionModel.connectDirect(code, pin)
+        }
+    }
+
     OdSearchField {
+        id: search
         width: Theme.sizeSearch
         placeholder: qsTr("搜索电脑")
         anchors.right: mid.right

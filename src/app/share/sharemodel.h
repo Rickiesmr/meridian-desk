@@ -2,12 +2,16 @@
 // 读 ipc.GetShares：这台电脑分享给了谁（来自组网状态，不存 Tailscale API 密钥，D-S2-6）、每人的“总是允许”、最近的连接记录。
 // 分享和收回都在 Tailscale 后台做（ipc.SharePageUrl 给出本机那一页），软件只管“总是允许”开关。
 // 页面显示期间每 5 秒重读一次：对方接受分享、收回分享都在后台发生，这里没有推送。
+// 公网直连（R-036）也在这一页：开关、连接码、PIN（复制、换一个）、开不起来的原因、经它勾过总是允许的人（可取消）。
 #pragma once
 
 #include <QDateTime>
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
+#include <QVariantMap>
+
+#include "../ipc/ipcclient.h"
 
 namespace onedesk::app {
 
@@ -24,6 +28,10 @@ namespace onedesk::app {
     Q_PROPERTY(QVariantList shares READ shares NOTIFY changed)
     /// 最近谁连过，新的在前：[{when, who, from, duration, how}]，都是排好版的文字
     Q_PROPERTY(QVariantList history READ history NOTIFY changed)
+    /// 公网直连：{on, code, pin, address, problem}；problem 是开不起来的原因（界面文字），正常为空
+    Q_PROPERTY(QVariantMap direct READ direct NOTIFY changed)
+    /// 经公网直连来、勾过“总是允许”的人：[{personId, name}]
+    Q_PROPERTY(QVariantList directPeople READ directPeople NOTIFY changed)
 
   public:
     /// 建好先不读：页面显示（active）时才读、才轮询
@@ -36,6 +44,8 @@ namespace onedesk::app {
     QString error() const { return m_error; }
     QVariantList shares() const { return m_shares; }
     QVariantList history() const { return m_history; }
+    QVariantMap direct() const { return m_direct; }
+    QVariantList directPeople() const { return m_directPeople; }
 
     /// 重读
     Q_INVOKABLE void refresh();
@@ -43,6 +53,12 @@ namespace onedesk::app {
     Q_INVOKABLE void setAlwaysAllow(const QString &personId, bool on);
     /// 在浏览器打开 Tailscale 后台本机的分享页（分享、收回都在那里做）
     Q_INVOKABLE void openSharePage();
+    /// 拨了「公网直连」开关（打开要在这台电脑前、且没被控制，否则 direct.problem 里写原因）
+    Q_INVOKABLE void setDirect(bool on);
+    /// PIN 旁边的「换一个」
+    Q_INVOKABLE void newDirectPin();
+    /// 「复制」：把连接码或 PIN 放进剪贴板
+    Q_INVOKABLE void copy(const QString &text);
 
     /// 连接记录的时间：“今天 09:12”“昨天 20:41”“12 月 5 日 15:02”（本地时区）
     static QString formatWhen(const QString &rfc3339, const QDateTime &now);
@@ -61,6 +77,10 @@ namespace onedesk::app {
     QString m_error;
     QVariantList m_shares;
     QVariantList m_history;
+    QVariantMap m_direct;
+    QVariantList m_directPeople;
+    /// 按组网服务回的 DirectInfo 更新 direct、directPeople
+    void takeDirect(const pb::DirectInfo &d);
   };
 
 }  // namespace onedesk::app

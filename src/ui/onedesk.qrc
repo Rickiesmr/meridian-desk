@@ -11,6 +11,7 @@
         <file>base/OdSearchField.qml</file>
         <file>devices/DeviceRow.qml</file>
         <file>devices/RequestWaitCard.qml</file>
+        <file>devices/DirectConnectDialog.qml</file>
         <file>devices/ProxyTunNotice.qml</file>
         <file>devices/DeviceInspector.qml</file>
         <file>devices/DeviceName.qml</file>
@@ -45,6 +46,7 @@
         <file>pages/SharePage.qml</file>
         <file>share/ShareRow.qml</file>
         <file>share/ThisDeviceCard.qml</file>
+        <file>share/DirectCard.qml</file>
         <file>share/InviteSteps.qml</file>
         <file>share/InviteBanner.qml</file>
         <file>share/InviteWatcher.qml</file>

@@ -18,7 +18,8 @@ const ClipboardLimit = 1024 * 1024
 
 // outgoing 是控制端一条还开着的 Connect（本机发起的一次请求）。
 type outgoing struct {
-	addr    string                    // 对端组网地址：Cancel、Disconnect、切显示器、剪贴板都转给它
+	addr    string                    // 对端组网地址：Cancel、Disconnect、切显示器、剪贴板都转给它；公网直连时是“[v6]:端口”
+	direct  bool                      // 用连接码连的（R-036）
 	granted bool                      // 收到放行后才算会话中，之前对方推来的剪贴板不收
 	clip    chan *ipcpb.ClipboardText // 对方推来的剪贴板，Connect 流转给发起这次会话的主界面
 	seq     uint64                    // 收到的对方剪贴板最大序号：乱序到达的旧内容丢掉
@@ -129,6 +130,10 @@ func (s *ipcServer) PushClipboard(ctx context.Context, r *ipcpb.ClipboardText) (
 	} else if cur, ok := n.adm.Session(); ok && string(cur.ID) == r.RequestId {
 		// 被控端往控制端推：只接受当前控制台会话里的后台模式（和提示条同一个来源），别的会话里的程序不能替电脑前的人复制
 		addr, granted = string(cur.Addr), true
+		if cur.From.Direct {
+			n.mu.Unlock()
+			return &ipcpb.Result{Code: "DIRECT_ONE_WAY"}, nil // 公网直连的控制端没有入口，推不过去（R-036）
+		}
 	}
 	n.mu.Unlock()
 	if !mine && granted && !n.consoleAgent(ctx) {

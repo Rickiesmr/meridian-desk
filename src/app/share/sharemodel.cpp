@@ -1,9 +1,11 @@
 // 分享管理页视图模型的实现（sharemodel.h）。“怎么进来的”文字和 src/protocol/errors.md「分享管理」的 how_* 逐条对应。
 #include "sharemodel.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QGuiApplication>
 #include <QUrl>
 
 #include "../ipc/ipcclient.h"
@@ -63,10 +65,54 @@ namespace onedesk::app {
         m_history.append(QVariantMap {{"when", formatWhen(h.at(), now)}, {"who", h.who()}, {"from", h.fromDevice()},
                                       {"duration", formatDuration(h.seconds())}, {"how", howText(h.how())}});
       }
+      takeDirect(s->direct());
       m_loaded = true;
       m_error.clear();
       emit changed();
     });
+  }
+
+  void ShareModel::takeDirect(const pb::DirectInfo &d) {
+    QString problem;
+    if (d.hasResult() && !d.result().code().isEmpty()) {
+      problem = codeText(d.result().code(), {});  // 打开被拒（不在电脑前、正被控制）
+    } else if (!d.problem().isEmpty()) {
+      problem = codeText(d.problem(), {});
+    }
+    m_direct = QVariantMap {{"on", d.on()}, {"code", d.connectCode()}, {"pin", d.pin()}, {"address", d.address()}, {"problem", problem}};
+    m_directPeople.clear();
+    for (const pb::Share &p : d.people()) {
+      m_directPeople.append(QVariantMap {{"personId", p.personId()}, {"name", p.displayName()}});
+    }
+  }
+
+  void ShareModel::setDirect(bool on) {
+    pb::DirectSwitch m;
+    m.setOn(on);
+    whenDone(ipc().SetDirect(m), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto d = status.isOk() ? reply->read<pb::DirectInfo>() : std::nullopt;
+      if (d) {
+        takeDirect(*d);
+      } else {
+        m_error = codeText(QStringLiteral("UNAVAILABLE"), {});
+      }
+      emit changed();  // 被拒时开关要弹回去：QML 按 direct.on 重画
+    });
+  }
+
+  void ShareModel::newDirectPin() {
+    pb::DirectSwitch m;
+    m.setNewPin(true);
+    whenDone(ipc().SetDirect(m), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      if (auto d = status.isOk() ? reply->read<pb::DirectInfo>() : std::nullopt) {
+        takeDirect(*d);
+        emit changed();
+      }
+    });
+  }
+
+  void ShareModel::copy(const QString &text) {
+    QGuiApplication::clipboard()->setText(text);  // 内容不进日志
   }
 
   void ShareModel::setAlwaysAllow(const QString &personId, bool on) {

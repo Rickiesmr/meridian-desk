@@ -15,6 +15,7 @@ import (
 	"onedesk/svc/about"
 	"onedesk/svc/clock"
 	"onedesk/svc/config"
+	"onedesk/svc/direct"
 	"onedesk/svc/guard"
 	"onedesk/svc/history"
 	onet "onedesk/svc/net"
@@ -81,7 +82,8 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		History: history.Open(filepath.Join(dir, "history.jsonl")), System: guard.NewSystem(), OS: osName,
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log),
 		About: about.New(version, commit, sourceURL, osName), Updater: upd, OfficialClient: guard.OfficialClientRunning,
-		ProxyTun: guard.ProxyTun, Updated: node.VersionChanged(dir, version), OpenUI: uiLauncher(log)})
+		ProxyTun: guard.ProxyTun, Updated: node.VersionChanged(dir, version), OpenUI: uiLauncher(log),
+		PublicIPv6: direct.PublicIPv6, DirectPort: direct.Port}) // 公网直连（R-036）
 	go servePeerWhenOnline(ctx, ts, n, log)
 	return n.ServeLocal(ctx, ipcLn, hostLn)
 }

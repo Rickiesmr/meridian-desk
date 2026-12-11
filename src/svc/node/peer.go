@@ -22,11 +22,15 @@ import (
 // peerServer 是设备间协议的服务端（peer.proto）。身份一律按 TCP 对端地址 WhoIs，消息里不带身份。
 type peerServer struct {
 	peerpb.UnimplementedPeerServer
-	n *Node
+	n      *Node
+	direct bool // 公网直连入口上的（R-036）：按 TLS 客户端证书认人，不 WhoIs
 }
 
 // caller 返回调用方的组网地址和 WhoIs 结果。
 func (s *peerServer) caller(ctx context.Context) (string, onet.Who, error) {
+	if s.direct {
+		return directCaller(ctx)
+	}
 	p, ok := grpcpeer.FromContext(ctx)
 	if !ok {
 		return "", onet.Who{}, status.Error(codes.Unauthenticated, "没有对端地址")
@@ -97,13 +101,25 @@ func (s *peerServer) RequestControl(req *peerpb.ControlRequest, stream grpc.Serv
 		n.mu.Unlock()
 		return stream.Send(&peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: code}}})
 	}
-	n.controls[id] = &control{ch: ch, addr: addr}
 	self := n.o.Net.State().Self
+	from := admission.Requester{Person: admission.PersonID(who.UserID), Name: who.UserName, Login: who.UserLogin, Device: who.NodeName,
+		Owner: who.UserID == self.UserID}
+	if s.direct {
+		n.mu.Unlock()
+		var code string
+		if from, code = n.admitDirect(req, who); code != "" {
+			return stream.Send(&peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: code}}})
+		}
+		n.mu.Lock()
+		if _, dup := n.controls[id]; dup {
+			n.mu.Unlock()
+			return status.Error(codes.AlreadyExists, "同一请求编号的流已经开着")
+		}
+	}
+	n.controls[id] = &control{ch: ch, addr: addr, direct: s.direct}
 	n.mu.Unlock()
 	n.handle(admission.Requested{Now: n.o.Clock.Now(), Request: admission.Request{
-		ID: id, FP: admission.CertFP(req.StreamClientCertSha256), Addr: admission.Addr(addr), Display: req.DisplayIndex,
-		From: admission.Requester{Person: admission.PersonID(who.UserID), Name: who.UserName, Login: who.UserLogin, Device: who.NodeName,
-			Owner: who.UserID == self.UserID}}})
+		ID: id, FP: admission.CertFP(req.StreamClientCertSha256), Addr: admission.Addr(addr), Display: req.DisplayIndex, From: from}})
 	// 流断了不结束会话、也不撤销请求：控制端会重连推流或调 CancelRequest（design.md 第 3 条）
 	defer func() {
 		n.mu.Lock()

@@ -66,6 +66,7 @@ flowchart LR
 | `CERT_MISMATCH` | 对方的证书和连接码对不上：可能连错了电脑，或有人冒充 | 否 | 本机 ipc.Connect（公网直连）：TLS 握手时对方证书指纹和连接码里的不一样 | R-036 |
 | `DIRECT_UNREACHABLE` | 连不上对方：对方没开公网直连，或者光猫、路由器挡住了；两边都要有公网 IPv6 | 是 | 本机 ipc.Connect（公网直连）：8 秒内连不上连接码里的地址 | R-036 |
 | `NO_IPV6` | 这台电脑没有公网 IPv6 地址：光猫或路由器没开 IPv6，或运营商没给 | 是 | 本机 ipc.GetShares 的 direct.problem：开着公网直连但找不到公网 IPv6 固定地址 | R-036 |
+| `DIRECT_ONE_WAY` | 公网直连时不能传文件，这台电脑复制的文字也同步不过去 | 否 | 被控端往控制端推剪贴板、发文件、放上文件，被控端要向控制端要文件（会话是公网直连的） | R-036 |
 | `DIRECT_LISTEN_FAILED` | 公网直连的端口 47911 被别的程序占着 | 是 | 本机 ipc.GetShares 的 direct.problem：在公网地址上开入口失败 | R-036 |
 | `INTERNAL` | 出了点问题，日志已记下；重试或重启Meridian Desk | 是 | 所有 | — |
 

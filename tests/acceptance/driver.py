@@ -198,6 +198,14 @@ class Attempt:
 
 
 @dataclass
+class DirectCard:
+    """分享管理页“公网直连”一节（R-036）：连接码、PIN，没开起来时的原因（界面文字，正常为空）。"""
+    code: str
+    pin: str
+    problem: str = ""
+
+
+@dataclass
 class Notice:
     """软件弹出的提醒或通知（R-013、R-014）。"""
     text: str
@@ -826,6 +834,65 @@ class Computer:
         return [{"who": h.get("who", ""), "from": h.get("from_device", ""), "seconds": h.get("seconds", 0),
                  "how": live.SHARE_TEXT["how_" + h.get("how", "")]} for h in r.get("history", [])]
 
+    # —— R-036 公网直连 ——
+    def _direct(self, body: dict) -> DirectCard:
+        lv = self.live
+        r = lv.proxy.call(lv.ipc, live.IPC + "SetDirect", body)
+        code = (r.get("result") or {}).get("code", "")
+        problem = live.code_text(code) if code else (live.code_text(r["problem"]) if r.get("problem") else "")
+        card = DirectCard(code=r.get("connect_code", ""), pin=r.get("pin", ""), problem=problem)
+        if card.code:
+            self.fleet._direct[_code_port(card.code)] = self  # 用连接码连时，驱动按端口认出是哪台（扮演它的推流进程）
+        return card
+
+    def direct_on(self) -> DirectCard:
+        """分享管理页打开「公网直连」（已经开着就是看一眼），返回那一节上的连接码、PIN 和问题。"""
+        if self.live is None:
+            return pending("打开公网直连")
+        return self._direct({"on": True})
+
+    def direct_off(self):
+        """关掉「公网直连」。"""
+        if self.live is None:
+            return pending("关公网直连")
+        self._direct({"on": False})
+
+    def direct_new_pin(self) -> str:
+        """点 PIN 旁边的「换一个」，返回新 PIN。"""
+        if self.live is None:
+            return pending("换公网直连 PIN")
+        return self._direct({"new_pin": True}).pin
+
+    def direct_people(self) -> list[str]:
+        """“公网直连”一节里勾过总是允许的人（显示名）。"""
+        if self.live is None:
+            return pending("读公网直连的人")
+        r = self.live.proxy.call(self.live.ipc, live.IPC + "GetShares")
+        return [p["display_name"] for p in (r.get("direct") or {}).get("people", [])]
+
+    def direct_forget(self, name: str):
+        """在“公网直连”一节里点某人的「取消」（关掉他的总是允许：ipc.SetAlwaysAllow on=false）。"""
+        if self.live is None:
+            return pending("取消公网直连的人")
+        lv = self.live
+        r = lv.proxy.call(lv.ipc, live.IPC + "GetShares")
+        pid = next(p["person_id"] for p in (r.get("direct") or {}).get("people", []) if p["display_name"] == name)
+        r = lv.proxy.call(lv.ipc, live.IPC + "SetAlwaysAllow", {"person_id": pid, "on": False})
+        assert not r.get("code"), f"SetAlwaysAllow 回了 {r}"
+
+    def connect_direct(self, code: str, pin: str) -> Attempt:
+        """设备页「用连接码连接」：填连接码和 PIN，点连接。"""
+        if self.live is None:
+            return pending("用连接码连接")
+        return _connect(self, self.fleet._direct.get(_code_port(code)), direct=(code, pin))
+
+    def allow_prompt_note(self, requester: str) -> str:
+        """允许弹窗上请求者名字下面那一行（组网里的是登录名；公网直连的是“公网直连（证书 xxxxxxxx）”）。"""
+        if self.live is None:
+            return pending("读允许弹窗")
+        with self.live.lock:
+            return next(a.get("who_login", "") for a in self.live.asks if a.get("who") == requester)
+
     def try_enable_fallback(self) -> str:
         """在本机设置打开兜底远程桌面，返回出错时的界面文字（被控期间不行，U-7），成功为空。"""
         if self.live is None:
@@ -947,19 +1014,21 @@ class Fleet:
     _net: object = field(default=None, repr=False)
     _proxy: object = field(default=None, repr=False)
     _advanced: list = field(default_factory=list, repr=False)  # （推进时刻，秒数）
+    _direct: dict = field(default_factory=dict, repr=False)  # 公网直连入口端口 → 那台电脑（R-036）
 
     def computer(self, name: str, owner: str, os: str = "win", *, ready: bool = True,
                  edition: str = "pro", filevault: bool = False, protocol: str = "1.0",
-                 displays: int = 1, extra_node: bool = False) -> Computer:
+                 displays: int = 1, extra_node: bool = False, ipv6: bool = True) -> Computer:
         """加一台电脑。owner 是组网账号；edition 只对 Windows 有意义（pro / home）；
-        extra_node：这台电脑同时装了官方 Tailscale 客户端，在组网里多出一个节点（R-004 补充说明）。"""
+        extra_node：这台电脑同时装了官方 Tailscale 客户端，在组网里多出一个节点（R-004 补充说明）。
+        ipv6：这台电脑有没有公网 IPv6 地址（R-036 公网直连；假组网里用回环 ::1 扮演）。"""
         # 还没接的特性（家庭版、多显示器）照旧待实现，不悄悄当成默认值
         if DRY_RUN:
             return pending("在假组网里加一台电脑")
         self._ensure_net()
         c = Computer(self, name, owner, os, ready=ready, filevault=filevault)
         c.live = live.Live(self._net, self._proxy, name, owner, os, ready, protocol=protocol, filevault=filevault,
-                           edition=edition, displays=displays)
+                           edition=edition, displays=displays, ipv6=ipv6)
         if extra_node:  # 官方客户端的节点：同名、同账号、在线，但上面没有一体远控，设备间协议端口没人听
             self._net.add(name, owner, os, online=True)
         self.computers.append(c)
@@ -1228,6 +1297,33 @@ def _placeholder(frame):
 import live  # noqa: E402  放在最后：只有接上真实组件的动作才用到它
 
 
+def _code_bytes(code: str) -> bytes | None:
+    """解连接码（R-036，格式见 src/svc/direct/code.go）：MD1 加 34 字节的 base32；解不开为 None。"""
+    s = code.upper().replace("-", "").replace(" ", "")
+    if not s.startswith("MD1"):
+        return None
+    s = s[3:]
+    try:
+        b = base64.b32decode(s + "=" * (-len(s) % 8))
+    except ValueError:
+        return None
+    return b if len(b) == 34 else None
+
+
+def _code_port(code: str) -> int:
+    b = _code_bytes(code)
+    return int.from_bytes(b[16:18], "big") if b else 0
+
+
+def forge_fingerprint(code: str) -> str:
+    """同一个地址、端口，换掉证书指纹的连接码：扮演有人把码改成了指向冒充者（或抄错了一台电脑的指纹）。"""
+    b = bytearray(_code_bytes(code))
+    for i in range(18, 34):
+        b[i] ^= 0x5A
+    s = base64.b32encode(bytes(b)).decode().rstrip("=")
+    return "MD1-" + "-".join(s[i:i + 5] for i in range(0, len(s), 5))
+
+
 def _wait_asks_told(lv, timeout: float = 5):
     """等被控端 lv 上“等待对方允许”的控制端都知道了结果：还在弹窗队列里的不算。被允许的要等它开上流，
     因此被结束的（T-R006-7 回“正在被 X 控制”）要等那条消息到——它们走各自控制端的流，比被控端的弹窗队列晚到。"""
@@ -1240,18 +1336,25 @@ def _wait_asks_told(lv, timeout: float = 5):
         time.sleep(0.05)
 
 
-def _connect(me: Computer, target: Computer) -> Attempt:
+def _connect(me: Computer, target: Computer | None, direct: tuple[str, str] | None = None) -> Attempt:
     """控制端主界面点连接：ipc.Connect；拿到放行码后由“串流窗口”带放行码向被控端推流进程开流
-    （被控端推流进程由驱动扮演，调被控端的 hostctl.AuthorizeStream，和推流补丁 host-authorize-hook 走同一个接口）。"""
-    a, mine, lv = Attempt(connected=False), me.live, target.live
+    （被控端推流进程由驱动扮演，调被控端的 hostctl.AuthorizeStream，和推流补丁 host-authorize-hook 走同一个接口）。
+    direct 是（连接码，PIN）：用连接码连（R-036），不看设备列表；target 是驱动按连接码认出的那台（码是乱写的时为 None）。"""
+    a, mine = Attempt(connected=False), me.live
+    lv = target.live if target else None
     a._mine, a._host = mine, lv
-    with lv.lock:
-        lv.attempts.append(a)  # 被控端点“断开”时，驱动要等到控制端这边也看到会话结束
-    device = next((d["id"] for d in mine.settled_devices() if d["name"] == target.name and not d.get("is_self")), None)
-    if device is None:
-        a.message = "列表里没有这台电脑"
-        return a
-    a._device_id = device
+    if lv is not None:
+        with lv.lock:
+            lv.attempts.append(a)  # 被控端点“断开”时，驱动要等到控制端这边也看到会话结束
+    if direct:
+        body = {"direct_code": direct[0], "pin": direct[1], "stream_client_cert_sha256": mine.cert_fp}
+    else:
+        device = next((d["id"] for d in mine.settled_devices() if d["name"] == target.name and not d.get("is_self")), None)
+        if device is None:
+            a.message = "列表里没有这台电脑"
+            return a
+        a._device_id = device
+        body = {"device_id": device, "stream_client_cert_sha256": mine.cert_fp}
     with mine.lock:
         mine.peer_offers = []  # 新的一次会话：面板“从对方拿文件”是空的（主界面换会话编号时清空，R-035）
     t0, decided = time.monotonic(), threading.Event()
@@ -1306,7 +1409,8 @@ def _connect(me: Computer, target: Computer) -> Attempt:
 
     def open_stream(quality: dict, grant: str | None) -> bool:
         """串流窗口按画质开流；被控端推流进程问组网服务放不放行，放行就按回复里的显示器采集。"""
-        body = {"client_cert_sha256": mine.cert_fp, "client_address": mine.node.addr, "is_launch": True}
+        # 推流补丁报的是对方的源地址：公网直连时是控制端的公网 IPv6（假组网里两台都在本机回环 ::1 上）
+        body = {"client_cert_sha256": mine.cert_fp, "client_address": "::1" if direct else mine.node.addr, "is_launch": True}
         if grant:
             body["grant_token"] = grant
         r = lv.proxy.call(lv.hostctl, live.HOST + "AuthorizeStream", body)
@@ -1332,16 +1436,18 @@ def _connect(me: Computer, target: Computer) -> Attempt:
 
     a._launch = open_stream
     a._relaunch = lambda: open_stream(live.moonlight_defaults(), None)
-    mine.proxy.watch(mine.ipc, live.IPC + "Connect", {"device_id": device, "stream_client_cert_sha256": mine.cert_fp}, on_msg)
+    mine.proxy.watch(mine.ipc, live.IPC + "Connect", body, on_msg)
     # 被控端的提示条回报被攒着（并发测试）时不会马上有结果：提示条一显示就把活的 Attempt 交给用例
     deadline = time.monotonic() + 15
     while not decided.wait(0.05) and time.monotonic() < deadline:
+        if lv is None:
+            continue
         with lv.lock:
             if lv.held_reports and lv.banner and lv.banner.get("from_device") == me.name:
                 break
     # 控制端收到“等待对方允许”时，被控端的弹窗队列是另一条流推给驱动的，可能晚一点到：
     # 等它出现再返回，用例紧接着读 allow_prompts() 才不会偶尔读到空（满载跑全套时见过）
-    if a.message == "等待对方允许":
+    if a.message == "等待对方允许" and lv is not None:
         with lv.lock:
             lv.lock.wait_for(lambda: any(x.get("who") == me.owner for x in lv.asks), timeout=5)
     return a

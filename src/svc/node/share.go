@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"onedesk/svc/admission"
+	"onedesk/svc/direct"
 	"onedesk/svc/history"
 	onet "onedesk/svc/net"
 	"onedesk/svc/protocol/ipcpb"
@@ -115,11 +116,13 @@ func (n *Node) checkShares(st onet.State) {
 	}
 	watch := map[admission.PersonID]bool{}
 	for _, p := range n.o.Always.List() {
-		watch[admission.PersonID(p.PersonID)] = true
+		if !direct.IsPerson(p.PersonID) { // 经公网直连来的人本来就不在组网里，不能当成“收回了分享”（R-036）
+			watch[admission.PersonID(p.PersonID)] = true
+		}
 	}
 	n.mu.Lock()
 	for _, r := range n.adm.Guests() {
-		if !r.Phone {
+		if !r.Phone && !r.Direct {
 			watch[r.Person] = true
 		}
 	}
@@ -178,6 +181,9 @@ func (s *ipcServer) GetShares(context.Context, *ipcpb.Empty) (*ipcpb.Shares, err
 		out.History = append(out.History, &ipcpb.HistoryEntry{At: r.At, Who: r.Who, FromDevice: r.FromDevice,
 			Seconds: uint32(r.Seconds), How: r.How})
 	}
+	n.mu.Lock()
+	out.Direct = n.directInfoLocked()
+	n.mu.Unlock()
 	return out, nil
 }
 

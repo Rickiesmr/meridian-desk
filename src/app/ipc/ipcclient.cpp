@@ -71,6 +71,20 @@ namespace onedesk::app {
       {"UPDATE_FETCH", QT_TRANSLATE_NOOP("codes", "连不上发布页或下载中断，检查网络后再试")},
       {"UNAVAILABLE", QT_TRANSLATE_NOOP("codes", "连不上那台电脑的Meridian Desk")},
       {"INTERNAL", QT_TRANSLATE_NOOP("codes", "出了点问题，日志已记下；重试或重启Meridian Desk")},
+      {"PAIRING_NOT_FOUND", QT_TRANSLATE_NOOP("codes", "iPhone 没在等配对：先在 iPhone 的 Moonlight 里添加这台电脑，它显示 PIN 后再输入")},
+      {"TOO_LARGE", QT_TRANSLATE_NOOP("codes", "复制的内容太大，只同步了前 1 MB")},
+      {"FILE_GONE", QT_TRANSLATE_NOOP("codes", "对方已经移除了这个文件")},
+      {"TOO_MANY_FILES", QT_TRANSLATE_NOOP("codes", "最多放 50 个文件，先移除一些")},
+      {"NO_DISPLAY", QT_TRANSLATE_NOOP("codes", "那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选")},
+      // 公网直连（R-036）
+      {"CODE_INVALID", QT_TRANSLATE_NOOP("codes", "连接码不对：请让对方重新复制一次")},
+      {"DIRECT_PIN_WRONG", QT_TRANSLATE_NOOP("codes", "PIN 不对，请向对方再确认一遍")},
+      {"PIN_LOCKED", QT_TRANSLATE_NOOP("codes", "PIN 输错太多次，对方的 PIN 已经换了，10 分钟后再试")},
+      {"CERT_MISMATCH", QT_TRANSLATE_NOOP("codes", "对方的证书和连接码对不上：可能连错了电脑，或有人冒充")},
+      {"DIRECT_UNREACHABLE", QT_TRANSLATE_NOOP("codes", "连不上对方：对方没开公网直连，或者光猫、路由器挡住了；两边都要有公网 IPv6")},
+      {"NO_IPV6", QT_TRANSLATE_NOOP("codes", "这台电脑没有公网 IPv6 地址：光猫或路由器没开 IPv6，或运营商没给")},
+      {"DIRECT_ONE_WAY", QT_TRANSLATE_NOOP("codes", "公网直连时不能传文件，这台电脑复制的文字也同步不过去")},
+      {"DIRECT_LISTEN_FAILED", QT_TRANSLATE_NOOP("codes", "公网直连的端口 47911 被别的程序占着")},
     };
     const char *t = texts.value(code, texts.value("INTERNAL"));
     QString s = QCoreApplication::translate("codes", t);

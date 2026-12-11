@@ -2,6 +2,7 @@
 // 用户 2026-12-11：原来的“打开分享页”看不懂，要像 UU 远程。顶上「本设备」卡（名字、地址、允许别人控制、「邀请别人控制」），
 // 下面三步说清邀请怎么做（分享仍在 Tailscale 里做：软件不存 API 密钥，D-S2-6，用户选继续用 Tailscale）；
 // “已分享给”名单，每人一个“总是允许”开关和“收回分享”；“最近谁连过”连接记录表（只记连上了的，新的在前，最多 50 条）。
+// 「本设备」卡下面是「公网直连」卡（R-036：不用 Tailscale，连接码 + PIN）。
 // 数据在 ShareModel，页面显示时每 5 秒重读（对方接受、收回都发生在 Tailscale 后台，没有推送）。
 import QtQuick
 import onedesk.theme
@@ -69,6 +70,8 @@ Rectangle {
                     page.inviteOpened()
                 }
             }
+
+            DirectCard { shares: shares }
 
             OdSectionTitle { text: qsTr("怎么邀请别人") }
             InviteSteps {}

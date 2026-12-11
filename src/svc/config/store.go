@@ -24,6 +24,8 @@ type Settings struct {
 	NoSleepOnPower bool `json:"no_sleep_on_power"`
 	// InstallID 是安装编号（UUID v4），首次启动生成；同一台电脑的多个组网节点据此合成一行（R-004）。
 	InstallID string `json:"install_id"`
+	// DirectOn 对应分享管理页「公网直连」开关（R-036），默认关。旧设置文件没有这个字段，读出来就是关。
+	DirectOn bool `json:"direct_on"`
 }
 
 // Defaults 是首次安装时的设置：默认不允许被控，由首次向导打开，避免装上就被人连；

@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	stdnet "net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -111,7 +112,9 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 		// 本机网卡由驱动写进 fake-adapters.txt（driver.py set_adapters，R-030），不看开发机自己的网卡；问得勤些，用例不用干等
 		ProxyTun: func() string { return guard.MatchProxyTun(fakeAdapters(dir)) }, LocalEvery: 300 * time.Millisecond,
 		// 更新装完重新打开主界面（R-028）：驱动扮演主界面，打开一次就在 ui-opened 里记一行，驱动数行数
-		Updated: node.VersionChanged(dir, appVersion), OpenUI: uiOpenedFile(filepath.Join(dir, "ui-opened"), log)})
+		Updated: node.VersionChanged(dir, appVersion), OpenUI: uiOpenedFile(filepath.Join(dir, "ui-opened"), log),
+		// 公网直连（R-036）：假组网里的“公网 IPv6 地址”是回环 ::1，入口端口随机；驱动设 ONEDESK_FAKE_IPV6=none 扮演没有公网 IPv6
+		PublicIPv6: fakePublicIPv6})
 	nd.Store(n)
 	// 节点建好（防睡眠已按设置声明）再开端口、写地址文件：驱动看到地址时这台电脑的状态已经是对的
 	peerLn, err := fn.Listen(onet.PeerPort)
@@ -128,6 +131,15 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 	}
 	log.Info("假组网模式启动", "ipc", ipcLn.Addr().String(), "hostctl", hostLn.Addr().String())
 	return true, n.Serve(ctx, peerLn, ipcLn, hostLn)
+}
+
+// fakePublicIPv6 是验收测试构建的“本机公网 IPv6”：默认回环 ::1（真的 TLS 监听，同一台机器上的另一台“电脑”连得进来），
+// ONEDESK_FAKE_IPV6=none 时没有。
+func fakePublicIPv6() (netip.Addr, bool) {
+	if os.Getenv("ONEDESK_FAKE_IPV6") == "none" {
+		return netip.Addr{}, false
+	}
+	return netip.IPv6Loopback(), true
 }
 
 // localListen 监听回环地址随机端口，地址写进 file（先写临时文件再改名，驱动不会读到半截）。

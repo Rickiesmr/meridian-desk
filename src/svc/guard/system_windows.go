@@ -145,7 +145,7 @@ func (s *windowsSystem) KeepAwake(on bool) error {
 }
 
 // ourRules 是本软件会建的全部规则名：want 里没有的就删掉（关了允许被控撤推流端口、关了兜底撤 3389）。
-var ourRules = []string{RulePeer, RuleStreamTCP, RuleStreamUDP, RuleFallbackTCP}
+var ourRules = []string{RulePeer, RuleStreamTCP, RuleStreamUDP, RuleFallbackTCP, RuleDirectTCP, RuleDirectStreamTCP, RuleDirectStreamUDP}
 
 // Firewall 用 netsh 建、删入站规则。规则名只用英文：netsh 的输出随系统语言变，这里只看退出码。
 // 组网服务启动后第一次调用时 s.fw 是空的，所有规则删掉重建：上次运行留下的兜底规则可能放行着已经不是本人的电脑。

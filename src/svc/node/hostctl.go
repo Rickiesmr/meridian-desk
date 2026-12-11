@@ -3,6 +3,7 @@ package node
 
 import (
 	"context"
+	"net/netip"
 
 	"google.golang.org/grpc"
 
@@ -19,7 +20,11 @@ type hostServer struct {
 
 // AuthorizeStream 由准入状态机判定（放行码、会话绑定的指纹和地址，design.md 第 4、5 条）。
 func (s *hostServer) AuthorizeStream(_ context.Context, r *hostctlpb.AuthorizeStreamRequest) (*hostctlpb.AuthorizeStreamReply, error) {
-	es := s.n.handle(admission.Authorize{FP: admission.CertFP(r.ClientCertSha256), Addr: admission.Addr(r.ClientAddress),
+	addr := r.ClientAddress
+	if a, err := netip.ParseAddr(addr); err == nil {
+		addr = a.Unmap().String() // 公网直连（R-036）的 IPv6 地址写法和入口记下的一致：不带方括号、压缩零、IPv4 映射还原
+	}
+	es := s.n.handle(admission.Authorize{FP: admission.CertFP(r.ClientCertSha256), Addr: admission.Addr(addr),
 		Grant: admission.GrantToken(r.GrantToken), Launch: r.IsLaunch, Now: s.n.o.Clock.Now()})
 	reply := &hostctlpb.AuthorizeStreamReply{Code: "GRANT_INVALID"}
 	for _, e := range es {

@@ -95,8 +95,12 @@ Window {
                     Text {
                         id: detail
                         width: parent.width
-                        text: qsTr("%1（%2）用「%3」，通过你的分享发来请求。允许后对方能看到屏幕、用键盘鼠标，你随时能断开。")
-                              .arg(prompt.agent.askWho).arg(prompt.agent.askLogin).arg(prompt.agent.askFrom)
+                        // 公网直连（R-036）的名字是对方自己填的，没经 Tailscale 核实：提醒确认是自己给过连接码和 PIN 的人
+                        text: prompt.agent.askDirect
+                              ? qsTr("“%1”是对方自己填的名字，%2，用「%3」。确认是你给过连接码和 PIN 的人再允许。允许后对方能看到屏幕、用键盘鼠标，你随时能断开。")
+                                .arg(prompt.agent.askWho).arg(prompt.agent.askLogin).arg(prompt.agent.askFrom)
+                              : qsTr("%1（%2）用「%3」，通过你的分享发来请求。允许后对方能看到屏幕、用键盘鼠标，你随时能断开。")
+                                .arg(prompt.agent.askWho).arg(prompt.agent.askLogin).arg(prompt.agent.askFrom)
                         color: Theme.text2
                         wrapMode: Text.Wrap
                         lineHeight: 1.25

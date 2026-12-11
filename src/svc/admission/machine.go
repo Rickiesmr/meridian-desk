@@ -67,6 +67,9 @@ type Requester struct {
 	// Phone：已配对的 iPhone 开流（R-019）。它不调 RequestControl，由组网服务代它发起一次本人请求（node/pairing.go），
 	// 规则和本人电脑完全一样（不问、先等提示条），只有连接记录里写“phone”。Phone 为真时 Owner 一定为真。
 	Phone bool
+	// Direct：经公网直连入口来的（R-036）。Person 是“direct:”加证书指纹，名字和电脑名是对方自报的；Owner 一定为假。
+	// 准入规则和组网里的被分享人一样（问、总是允许），只是不会因为“从组网里消失”被当成收回分享。
+	Direct bool
 }
 
 // Request 是一次请求控制。

@@ -188,10 +188,24 @@ namespace onedesk::app {
   }
 
   void SessionModel::connectTo(const QString &deviceId, const QString &deviceName, const QVariantMap &device) {
+    pb::ConnectRequest req;
+    req.setDeviceId(deviceId);
+    start(req, deviceName, device, false);
+  }
+
+  void SessionModel::connectDirect(const QString &code, const QString &pin) {
+    pb::ConnectRequest req;
+    req.setDirectCode(code.trimmed());
+    req.setPin(pin.trimmed());
+    start(req, tr("对方的电脑"), {{"linkKind", QStringLiteral("direct")}}, true);  // 公网直连就是直连，不经中继
+  }
+
+  void SessionModel::start(const pb::ConnectRequest &request, const QString &deviceName, const QVariantMap &device, bool direct) {
     if (m_phase != Idle && m_phase != Failed) {
       return;
     }
     m_phase = Asking;
+    m_direct = direct;
     m_deviceName = deviceName;
     m_displays = device.value("displays").toList();
     m_display = 0;
@@ -210,8 +224,7 @@ namespace onedesk::app {
     m_queuePosition = 0;
     emit changed();
 
-    pb::ConnectRequest req;
-    req.setDeviceId(deviceId);
+    pb::ConnectRequest req = request;
     req.setStreamClientCertSha256(clientCertSha256());
     m_stream = ipc().Connect(req);
     auto *stream = m_stream.get();
@@ -287,6 +300,9 @@ namespace onedesk::app {
   }
 
   void SessionModel::onGrant(const pb::Grant &g) {
+    if (!g.hostName().isEmpty()) {
+      m_deviceName = g.hostName();  // 用连接码连的：被控端放行时报上自己的名字（R-036）
+    }
     m_savedQuality = quality();  // 默认值；下面跟随屏幕、会话中调画质改的都只是这次，endStreaming 改回去
     if (matchDisplay()) {
       applyNativeQuality();

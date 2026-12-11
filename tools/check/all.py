@@ -5,10 +5,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import comments, contrast, data_dict, deferrals, listen_addr, log_secrets, qml_imports, tokens, upstream_patches  # noqa: E401,E402
+import comments, contrast, data_dict, deferrals, error_texts, listen_addr, log_secrets, qml_imports, tokens, upstream_patches  # noqa: E401,E402
 from _common import ROOT  # noqa: E402
 
-CHECKS = [comments, contrast, data_dict, deferrals, listen_addr, log_secrets, qml_imports, tokens, upstream_patches]
+CHECKS = [comments, contrast, data_dict, deferrals, error_texts, listen_addr, log_secrets, qml_imports, tokens, upstream_patches]
 
 
 def main(argv: list[str]) -> int:

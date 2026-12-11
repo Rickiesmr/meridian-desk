@@ -56,9 +56,13 @@ func (n *Node) apply(e admission.Effect) {
 			SecondsLeft: uint32(timing.AskTimeout / time.Second), QueuePosition: uint32(e.Position - 1)}}}, false)
 	case admission.Allowed:
 		self := n.o.Net.State().Self
-		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Allowed{Allowed: &peerpb.Allowed{
-			GrantToken: string(e.Grant), StreamEndpoint: hostPort(self.Addr, StreamPort),
-			StreamServerCertPem: n.o.Identity.CertPEM}}}, false) // 控制端没配对过，靠它钉证书（实验 E5）
+		a := &peerpb.Allowed{GrantToken: string(e.Grant), StreamEndpoint: hostPort(self.Addr, StreamPort),
+			StreamServerCertPem: n.o.Identity.CertPEM} // 控制端没配对过，靠它钉证书（实验 E5）
+		if c, ok := n.controls[e.To]; ok && c.direct && n.dir.srv != nil {
+			// 公网直连（R-036）：推流也走公网地址；控制端没有设备列表，告诉它这台叫什么
+			a.StreamEndpoint, a.HostName = hostPort(n.dir.addr.String(), StreamPort), self.Name
+		}
+		n.sendControl(e.To, &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Allowed{Allowed: a}}, false)
 	case admission.Refused:
 		// 被控端日志里要看得出为什么没连上（2026-12-11：用户只看到控制端报 BANNER_FAILED，被控端没有任何记录）
 		n.o.Log.Info("请求没放行", "request", string(e.To), "code", e.Code, "agents", n.agents)
@@ -71,7 +75,7 @@ func (n *Node) apply(e admission.Effect) {
 		q := &ipcpb.AskQueue{}
 		for _, r := range e.Asks {
 			q.Asks = append(q.Asks, &ipcpb.Ask{RequestId: string(r.ID), Who: r.From.Name, WhoLogin: r.From.Login,
-				FromDevice: r.From.Device, SecondsLeft: uint32(timing.AskTimeout / time.Second)})
+				FromDevice: r.From.Device, SecondsLeft: uint32(timing.AskTimeout / time.Second), Direct: r.From.Direct})
 		}
 		n.asks = q
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_AskQueue{AskQueue: q}})

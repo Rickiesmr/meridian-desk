@@ -266,6 +266,8 @@ func (s *ipcServer) DownloadFile(r *ipcpb.FileRequest, stream grpc.ServerStreami
 	switch {
 	case !ok || string(cur.ID) != r.RequestId:
 		return end("NOT_IN_SESSION")
+	case cur.From.Direct:
+		return end("DIRECT_ONE_WAY") // 要向控制端要文件，公网直连的控制端没有入口（R-036）
 	case !n.consoleAgent(ctx):
 		return end("PERMISSION_DENIED")
 	case offer == nil:
