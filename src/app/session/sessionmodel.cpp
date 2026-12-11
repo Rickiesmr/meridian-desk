@@ -287,6 +287,7 @@ namespace onedesk::app {
       m_phase = Streaming;
       m_streamUp = true;
       m_clip.setRequestId(m_requestId);
+      m_clip.pushCurrent();
       emit changed();
       return;
     }
@@ -309,6 +310,7 @@ namespace onedesk::app {
         self->m_app = p.app;
         self->m_phase = Streaming;
         self->m_clip.setRequestId(self->m_requestId);
+        self->m_clip.pushCurrent();  // 连接前复制的文字也带过去
         self->startSession();
       });
     });

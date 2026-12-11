@@ -130,17 +130,22 @@ func (s *ipcServer) PushClipboard(ctx context.Context, r *ipcpb.ClipboardText) (
 		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil
 	}
 	if !granted {
+		n.o.Log.Info("剪贴板没转出去：不在会话中", "request", r.RequestId)
 		return &ipcpb.Result{Code: "NOT_IN_SESSION"}, nil
 	}
 	conn, err := n.dialPeer(addr)
 	if err != nil {
+		n.o.Log.Info("剪贴板没转出去：连不上对方", "request", r.RequestId, "err", err)
 		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
 	}
 	defer conn.Close()
 	ack, err := peerpb.NewPeerClient(conn).PushClipboard(ctx, msg)
 	if err != nil {
+		n.o.Log.Info("剪贴板没转出去：对方没收", "request", r.RequestId, "err", err)
 		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
 	}
+	// 只记字数和结果，内容不进日志（tools/check/log_secrets.py）；用户报“复制的粘贴不了”时按这几条查断在哪一段
+	n.o.Log.Info("剪贴板已转给对方", "request", r.RequestId, "from_controller", mine, "chars", utf8.RuneCountInString(text), "code", ack.Code)
 	if ack.Code == "" && cut {
 		return &ipcpb.Result{Code: "TOO_LARGE"}, nil // 不是失败：已同步前 1 MB，界面据此提示（errors.md）
 	}
@@ -171,6 +176,7 @@ func (s *peerServer) PushClipboard(ctx context.Context, r *peerpb.ClipboardText)
 		n.clipSeq = r.Seq
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_Clipboard{Clipboard: &ipcpb.ClipboardText{
 			Text: r.Text, Seq: r.Seq, RequestId: string(cur.ID), Truncated: r.Truncated}}})
+		n.o.Log.Info("收到控制端复制的文字，交给后台模式写入", "request", cur.ID, "agents", n.agents)
 		return &peerpb.Ack{}, nil
 	}
 	for rid, o := range n.outgoing {
@@ -188,5 +194,6 @@ func (s *peerServer) PushClipboard(ctx context.Context, r *peerpb.ClipboardText)
 		}
 		return &peerpb.Ack{}, nil
 	}
+	n.o.Log.Info("收到的剪贴板不是会话另一端发来的，没写入", "from", addr)
 	return &peerpb.Ack{Code: "NOT_IN_SESSION"}, nil
 }

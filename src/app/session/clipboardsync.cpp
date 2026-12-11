@@ -2,7 +2,9 @@
 #include "clipboardsync.h"
 
 #include <QClipboard>
+#include <QDebug>
 #include <QGuiApplication>
+#include <QTimer>
 
 #include "../ipc/ipcclient.h"
 
@@ -23,7 +25,36 @@ namespace onedesk::app {
 
   void ClipboardSync::write(const QString &text) {
     m_last = text;
-    QGuiApplication::clipboard()->setText(text);
+    m_pending = text;
+    m_tries = 0;
+    tryWrite();
+  }
+
+  void ClipboardSync::tryWrite() {
+    // 剪贴板同一时刻只能被一个程序打开：别的程序（剪贴板历史、远程工具）正占着时，Qt 重试几下就放弃、也不报错，
+    // 对方复制的文字就丢了（2026-12-11 实测本机剪贴板被占了几秒，Qt 日志“Unable to obtain clipboard”）。
+    // 写完读回来核对，不对就隔 300 毫秒再写，最多 10 次（3 秒）；期间又来了新的就只写新的
+    QClipboard *clipboard = QGuiApplication::clipboard();
+    clipboard->setText(m_pending);
+    if (clipboard->text() == m_pending) {
+      qInfo() << "onedesk: 写入对方复制的文字，字数" << m_pending.size() << "试了" << m_tries + 1 << "次";  // 只记字数
+      m_pending.clear();
+      return;
+    }
+    if (++m_tries >= 10) {
+      qWarning() << "onedesk: 对方复制的文字没写进去（被别的程序占着），字数" << m_pending.size();
+      m_pending.clear();
+      return;
+    }
+    QTimer::singleShot(300, this, [this] {
+      if (!m_pending.isEmpty()) {
+        tryWrite();
+      }
+    });
+  }
+
+  void ClipboardSync::pushCurrent() {
+    onChanged();
   }
 
   void ClipboardSync::onChanged() {
@@ -41,6 +72,9 @@ namespace onedesk::app {
       auto r = reply->read<pb::Result>();
       if (status.isOk() && r && r->code() == QLatin1String("TOO_LARGE")) {
         emit truncated();
+      } else if (!status.isOk() || !r || !r->code().isEmpty()) {
+        // 记下哪一段没过去（结果码），内容不记；用户报同步不了时按它查
+        qInfo() << "onedesk: 复制的文字没同步过去" << (r ? r->code() : status.message());
       }
       // 其他失败（会话刚结束、对方不在）不打扰用户：剪贴板同步是顺带的，失败只是这一次没同步
     });
