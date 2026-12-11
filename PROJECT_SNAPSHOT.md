@@ -106,7 +106,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 
 ## 7. 已知问题与坑
 - Windows 上内置 Tailscale 不开“无人值守”（`ForceDaemon`）时，组网服务每次重启都丢登录；`net/tsnode` `keepLogin` 启动时切回上次账号并打开它，别删。
-- 全隧道 VPN（如 Windows 自带 IKEv2，`SplitTunneling: False`）会让组网的 IPv4 流量走 VPN，打洞不通就走中继；Windows 在这种模式下拦掉所有不走 VPN 的外网 IPv4，软件绕不开（2026-12-11 实测，用户选不改 VPN）。这时只能靠公网 IPv6 直连，0.1.16 起已通的公网 IPv6 优先（Tailscale 补丁 prefer-public-ipv6）。Rickie 到 DESKTOP-4L4MS43 现在仍常显示中继：本机日志里 IPv6 直连每 2～3 分钟断一次再接上，原因要看对方的 svc.log；中继下开流靠 0.1.17 的 Sunshine 补丁（握手等 30 秒）。
+- 全隧道 VPN（如 Windows 自带 IKEv2，`SplitTunneling: False`）会让组网的 IPv4 流量走 VPN，打洞不通就走中继；Windows 在这种模式下拦掉所有不走 VPN 的外网 IPv4，软件绕不开（2026-12-11 实测，用户选不改 VPN）。这时只能靠公网 IPv6 直连，0.1.16 起已通的公网 IPv6 优先（Tailscale 补丁 prefer-public-ipv6）。Rickie 到 DESKTOP-4L4MS43（公司）是中继：两边日志看，DESKTOP 发往 Rickie 的探测从没收到回音，Rickie 到公司别的机器、庞胖胖到 DESKTOP 的 IPv6 直连都正常，代码自 0.1.6 没改过选路，下一步看 DESKTOP 的入站策略（evidence.md 0.1.17 节）；中继下开流靠 0.1.17 的 Sunshine 补丁（握手等 30 秒）。
 - 后台模式靠临时目录里的锁只留一个；断了线的旧后台模式会占着位置。组网服务拉起的后台模式带 `--replace` 会结束旧的接管（onedeskui.cpp），登录自启的不带。任务管理器里的名字来自打包时 `tools/build/winres.py` 写的版本信息（主界面自己的 meridian.rc 只放图标，开发版没有版本信息）。
 - 静默升级（msiexec /qn）不会结束在跑的程序，只把文件挪进 Config.Msi：旧后台模式不被服务认（提示条没能显示）、旧推流进程抢端口（没认出这台电脑）。0.1.7 起安装包结束 onedesk.exe 和 onedesk-host.exe，组网服务启动时也先结束残留推流进程；从 0.1.6 及以前升上来的那一次仍可能残留，重启电脑即可。
 - 安装位置检查（`packaging/win/install_paths.cpp`）：第二块硬盘根目录默认给已验证用户“修改”，根目录本身只拦删下级、改权限、改所有者；安装文件夹必须靠 `package_win.py` 里的 PermissionEx 断开继承，删了它装到 D 盘会在安装时第二道检查失败。

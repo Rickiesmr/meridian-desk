@@ -894,7 +894,10 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 
 没验的：真机上被控端装 0.1.17 后经中继开流成功（要 DESKTOP-4L4MS43 装新版本）；升级时不再弹向导（要真装包）。
 
-为什么 Rickie 到 DESKTOP-4L4MS43 是中继（本机这边查到的）：
-- 0.1.6 之后改过的代码里，没有一处碰“选哪条路”或“直连 / 中继”的判定（`git diff a2cd4e7 HEAD` 看过 `node/peer.go`、`node/latency.go`、`net/tsnode`、`guard`、`cmd/onedesk-svc`）；只有 0.1.16 的 IPv6 优先，它只在已通的路里排先后。
-- Rickie 的服务日志（18:40 起，0.1.15 和 0.1.16 一样）：到 DESKTOP 每 2～3 分钟重新确认一次公网 IPv6 直连，从没走过局域网 IPv4；界面每 5 秒一次的组网 ping 大多由中继先回，所以显示中继。
-- Rickie 开着全隧道 VPN（用户说一直开着），出外网的 IPv4 走 VPN；庞胖胖走局域网 192.168 直连 3 毫秒。DESKTOP 的 IPv6 和 Rickie 不在同一个前缀里。要定论得看 DESKTOP 那台的 `C:\ProgramData\onedesk\logs\svc.log`（0.1.14 起记了 now using、netcheck: report）。
+为什么 Rickie 到 DESKTOP-4L4MS43 是中继（两边的服务日志都看过，用户 12-11 发来 DESKTOP 的 svc.log；Rickie 和庞胖胖在家，DESKTOP 在公司）：
+- 认节点：按“对方用的地址是不是这台自己报的地址”对上，Rickie 日志里的 ztrEd 是 DESKTOP；HFxxu 两边都有，是公司的另一台机器（之前当成 DESKTOP 是认错了）。
+- Rickie 到 DESKTOP 只在 18:11:38 直连过一次（正好是 DESKTOP 服务刚重启、先往外发过包），之后再没有；DESKTOP 日志里从没出现过 Rickie 的节点，也就是 DESKTOP 发往 Rickie 的探测一次都没收到回音。
+- 同一时间：Rickie 到公司的 HFxxu 走公网 IPv6 直连正常；在家的庞胖胖到 DESKTOP 走公网 IPv6 直连 8 毫秒。所以不是哪一台的 IPv6 整体不通，只是 Rickie 和 DESKTOP 这一对打不通。
+- Rickie 的 IPv4 出口和 DESKTOP 的公网 IPv4 完全相同（全隧道 VPN 从公司出去），IPv4 只能靠公司路由器回环转发，打不通；IPv4 走 VPN 到 DESKTOP 的内网地址也不通（公司网关都 ping 不到）。
+- 代码不是原因：0.1.6 到 0.1.15 的 Tailscale 都是 v1.106.4 原样，组网设置（端口、ShieldsUp、路由）没改过；0.1.16 的 IPv6 优先只在通的路里排先后。Rickie 本机防火墙放行组网服务；有一条 codex_sandbox_offline_block_inbound 拦截规则，只作用于 Codex 沙箱账户，组网服务（SYSTEM）不受影响。
+- 还没查到的：DESKTOP 那台的入站策略（第三方安全软件、拦截规则）。现有日志只记“换了路”，不记每次探测成没成，定不到是哪一跳丢的。
