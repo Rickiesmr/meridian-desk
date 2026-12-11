@@ -122,6 +122,9 @@ flowchart TD
 | `ProxyTunNotice` | `devices/` | `adapter: string`（`WizardModel.proxyTun`） | `copied`；QtCore Settings `devices/settledAdapter`（点过不再提示的网卡名） | `ClipboardWatch.copy` | 无。设备页列表顶上的橙底提醒：本机开着代理软件虚拟网卡，「复制绕开设置」「已设置好，不再提示」，R-030 |
 | `FileDropPad` | `host/` | `agent: AgentModel` | `enabledNow`（每次会话开始重读 onedesk.ini 的 `host/dropSendPad`）、拖进来时高亮 | `FileSender`（C++，`src/app/agent/`） | 无。被控端屏幕右侧的发送浮窗：拖文件进来逐个发给控制端，显示进度、已发送、错误，R-031 |
 | `FileToast` | `session/` | 无 | `show(name, folderUrl)`，8 秒后自己收起 | 无 | 无。控制端串流时右下角“收到 文件名”+「打开文件夹」，R-031；文件由 `FileReceiver`（C++，`src/app/session/`）写进「下载」 |
+| `ToolbarPanels` | `session/` | `panel: string`、`quality`、`displays`、`currentDisplay`、`shelf: FileShelf` | 无 | `QualityPanel`、`DisplayMenu`、`FileShelfPanel` | `qualityApplied`、`displayPicked`、`closeRequested`。串流工具条下方展开的面板，三选一（从 `StreamToolbar` 拆出，R-035） |
+| `FileShelfPanel` | `session/` | `shelf: FileShelf` | `nothingToPaste`；拖进来时高亮 | `ShelfRow`、`FileShelf`（C++，`src/app/session/`） | `closeRequested()`。串流工具条「文件传输」面板：拖文件、Ctrl+V 或「粘贴」放上，列出、可移除；对方正在下载时写一行；点到别处不收（要从资源管理器拖），拖着文件经过收起的工具条会自动展开，R-035 |
+| `SharedFileList` | `host/` | `offers: AgentModel.offers`、`fetcher: FileFetcher` | 无 | `OdButton` | 无。被控端发送浮窗下半截“对方放上来的文件”：每个「下载」、进度、“已存进「下载」”和「打开文件夹」；发送浮窗开关关着时有文件也出来，R-035 |
 | `AssistSettings` | `host/` | `invites` | QtCore Settings `host/dropSendPad`（默认开） | `SettingRow` | 无。本机设置「远程协助」一节：剪贴板识别（R-029）、被控时拖拽文件显示发送浮窗（R-031） |
 | `LoginWaiting` | `wizard/` | `account: WizardModel` | `now`（每秒刷新倒计时）、复制后“已复制”2 秒 | `OdButton` | 无。向导第 1 步等浏览器授权时的卡片：三步说明、还剩几分几秒、再打开 / 复制登录链接 / 取消；WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`，R-032 |
 | ~~`FallbackDialog`~~ | — | K-08 没做成对话框：矩阵结果只有一句话，写在检查器的 `note` 里；能连时 `DevicesModel.fallbackConnect` 直接调起系统程序（Win `mstsc /v:地址`、Mac `vnc://地址`），要装 Windows App 时同时打开下载页。做内置 VNC 查看器（D-12）时再看要不要窗口 | — | — | — |

@@ -6,7 +6,7 @@ summary: 测试包变更、换机核对项和回退方式。
 
 ## 交付
 
-- `dist/Meridian-Desk-0.1.7-win-x64.msi` 为 Windows x64 测试包（58.8 MB，SHA-256 `af17e8dfa7c9d586c9708506905f4dcbfd8b3be1334077dab904fdab2b07fcd6`，发布证书 83C3…9692 签名），内部自动验收仍读取同内容的 `dist/onedesk-0.1.7-win-x64.msi`。**这个包没有编进发布仓库令牌**（本机没有 `ONEDESK_UPDATE_TOKEN`），装好后不会自动查到以后的版本，要手动装下一版；建好令牌后重打一次即可（docs/system/runbook.md「发布仓库令牌」）。
+- `dist/Meridian-Desk-0.1.7-win-x64.msi` 为 Windows x64 测试包（2026-12-11 重打，含 R-035 串流工具条文件传输；58.8 MB，SHA-256 `54a0987a1362aea307fa23fc0747151227676f70894bb327e6661fb03a11df8a`，发布证书 83C3…9692 签名），内部自动验收仍读取同内容的 `dist/onedesk-0.1.7-win-x64.msi`。**这个包没有编进发布仓库令牌**（本机没有 `ONEDESK_UPDATE_TOKEN`），装好后不会自动查到以后的版本，要手动装下一版；建好令牌后重打一次即可（docs/system/runbook.md「发布仓库令牌」）。
 - 0.1.7（2026-12-11）：
   - 分享管理改成「本设备」卡 + 三步说明；复制到远程协助邀请链接时主界面顶上提示一键接受，本机设置可关（R-029）。
   - 本机开着 Clash / mihomo、sing-box 等代理软件的虚拟网卡时，设备页顶上提醒并能复制绕开设置（R-030）。

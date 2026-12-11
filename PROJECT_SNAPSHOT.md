@@ -88,6 +88,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - R-029（2026-12-11，0.1.7）：分享管理改成「本设备」卡 + 三步说明（`src/ui/share/ThisDeviceCard.qml`、`InviteSteps.qml`）；剪贴板识别邀请链接 `share/InviteWatcher.qml` + 规则 `share/invite.js`（验收用 Node 跑）+ C++ `src/app/share/clipboardwatch.*`；本机设置「远程协助剪贴板识别」默认开。
 - R-030（2026-12-11，0.1.7）：组网服务每 3 秒按网卡名认代理软件虚拟网卡（`src/svc/guard/proxytun.go`），经 `Account.proxy_tun` 推给主界面，设备页顶上提醒 + 复制绕开设置（`src/ui/devices/ProxyTunNotice.qml`）。Mac 不检测；没在真装 Clash 的电脑上验。
 - R-031（2026-12-11，0.1.7）：被控时发送浮窗（`src/ui/host/FileDropPad.qml` + `src/app/agent/filesender.*`）把文件按 1 MB 一块经 ipc `SendFileChunk` → peer `PushFileChunk` → 控制端 Connect 流 `file_chunk` → `src/app/session/filereceiver.*` 写进「下载」（.part 改名、重名加 (1)、Zone.Identifier）。规则在 `src/svc/node/sendfile.go`。开关 `host/dropSendPad` 在本机设置「远程协助」（`src/ui/host/AssistSettings.qml`）。
+- R-035（2026-12-11，0.1.7）：串流工具条「文件传输」面板（`src/ui/session/FileShelfPanel.qml`、`ToolbarPanels.qml` + `src/app/session/fileshelf.*`）：只把清单经 ipc/peer `OfferFiles` 同步给被控端，被控端发送浮窗（`src/ui/host/SharedFileList.qml` + `src/app/agent/filefetcher.*`）点下载开 ipc `DownloadFile` 流 → peer `RequestFile` → 控制端 Connect 流 `file_wanted` → 主界面用 `SendFileChunk` 按块发 → 被控端 `PushFileChunk` 按传输编号认出是自己要的。被控端只收自己点了下载的；会话结束（收起提示条）清空。规则在 `src/svc/node/fileshelf.go`。待定：分享管理改 PIN 关联（要服务器或存 API 密钥，和 D-S2-6 冲突，等用户定）。
 - R-032（2026-12-11，0.1.7）：向导第 1 步等浏览器授权时的等待卡片 `src/ui/wizard/LoginWaiting.qml`（三步、倒计时、再打开 / 复制链接 / 取消），WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`。登录仍在系统浏览器。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
@@ -142,6 +143,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：R-035 串流工具条「文件传输」：控制端拖进来 / Ctrl+V 放上文件，被控端发送浮窗里点下载（ipc.OfferFiles、DownloadFile，peer.OfferFiles、RequestFile，`node/fileshelf.go`、`src/app/session/fileshelf.*`、`src/app/agent/filefetcher.*`），会话结束两边清空；复制文件时剪贴板不再同步路径文字。分享管理改 PIN 关联待用户定方案。
 - 2026-12-11：R-033 通知区域图标（`src/app/agent/trayicon.*`）、R-034 安装向导“安装明细”；修后台模式断线后崩溃（换连接改到回调之后）。
 - 2026-12-11：修真串流时工具条“最小化 / 全屏”弹出开发用替身窗口、像卡死；修连接前复制的文字粘贴不过去、被控端剪贴板被占时丢字；剪贴板各段记日志（只记字数）；重打 0.1.7。
 - 2026-12-11：修重装后仍“提示条没能显示”：组网服务拉起的后台模式接管断线的旧后台模式、断线换新连接；三个程序写上 Meridian Desk 的版本信息；重打 0.1.7。
@@ -151,4 +153,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：R-028 装完重新打开主界面（版本变了才开）、安装包升级时结束旧程序、发布脚本 publish.py。
 - 2026-12-11：R-031 被控时拖文件发给控制端：发送浮窗、按块转发、控制端存进下载；本机设置加开关。
 - 2026-12-11：R-030 本机开着 Clash 等代理软件的虚拟网卡时设备页提醒，给出绕开设置；账号状态加 proxy_tun。
-- 2026-12-11：R-029 分享管理改成本设备卡 + 三步说明，剪贴板识别别人发来的邀请链接一键接受；仓库改名 meridian-desk；定继续用 Tailscale 服务。
