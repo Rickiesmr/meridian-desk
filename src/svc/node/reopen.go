@@ -26,12 +26,38 @@ func VersionChanged(dir, version string) bool {
 	return err == nil && strings.TrimSpace(string(b)) != version
 }
 
-// reopenAfterUpdate 刚升级过（Options.Updated）而且屏幕前有人登录时打开一次主界面（Options.OpenUI）。
-// 登录界面上没人时不开：等用户登录后自己打开，不在下次登录时突然弹出来。
+// reopenMarkFile 是托盘菜单「重启」前主窗口开着时留下的标记（数据目录里），下次启动打开主界面后删掉。
+const reopenMarkFile = "reopen-ui"
+
+// WriteReopenMark 留下“重启后打开主界面”的标记。写不进去只是重启后不自动打开，不影响重启。
+func WriteReopenMark(dir string) {
+	_ = config.WriteFileAtomic(filepath.Join(dir, reopenMarkFile), []byte("1"))
+}
+
+// TakeReopenMark 有标记就删掉并返回 true（只打开一次）。
+func TakeReopenMark(dir string) bool {
+	return os.Remove(filepath.Join(dir, reopenMarkFile)) == nil
+}
+
+// restartMarkFile 是「重启」（托盘菜单或远程）前留下的标记，下次启动换掉后台模式后删掉。
+const restartMarkFile = "restart-agent"
+
+// WriteRestartMark 留下“重启后换掉后台模式”的标记。
+func WriteRestartMark(dir string) {
+	_ = config.WriteFileAtomic(filepath.Join(dir, restartMarkFile), []byte("1"))
+}
+
+// TakeRestartMark 有标记就删掉并返回 true（只生效一次）。
+func TakeRestartMark(dir string) bool {
+	return os.Remove(filepath.Join(dir, restartMarkFile)) == nil
+}
+
+// reopenAfterUpdate 刚升级过（Options.Updated）或托盘菜单「重启」前主窗口开着（Options.ReopenUI），而且屏幕前有人登录时
+// 打开一次主界面（Options.OpenUI）。登录界面上没人时不开：等用户登录后自己打开，不在下次登录时突然弹出来。
 func (n *Node) reopenAfterUpdate() {
-	if !n.o.Updated || n.o.OpenUI == nil || !n.guard.Snapshot().ConsoleUser {
+	if !(n.o.Updated || n.o.ReopenUI) || n.o.OpenUI == nil || !n.guard.Snapshot().ConsoleUser {
 		return
 	}
-	n.o.Log.Info("更新装好了，重新打开主界面", "version", n.o.AppVersion)
+	n.o.Log.Info("重新打开主界面", "version", n.o.AppVersion, "updated", n.o.Updated, "restarted", n.o.ReopenUI)
 	n.o.OpenUI()
 }

@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"log/slog"
 	stdnet "net"
+	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"onedesk/svc/about"
@@ -52,7 +54,7 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		return err
 	}
 	ts, err := tsnode.Start(ctx, tsnode.Options{StateDir: filepath.Join(dir, "tailscale"),
-		Logf: func(f string, a ...any) { log.Debug(fmt.Sprintf(f, a...), "from", "tailscaled") }})
+		Logf: tailscaledLog(log)})
 	if err != nil {
 		return err
 	}
@@ -83,6 +85,16 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log),
 		About: about.New(version, commit, sourceURL, osName), Updater: upd, OfficialClient: guard.OfficialClientRunning,
 		ProxyTun: guard.ProxyTun, Updated: node.VersionChanged(dir, version), OpenUI: uiLauncher(log),
+		// 托盘菜单「重启」：直接退出，不报“已停止”，系统服务管理器当作意外退出、按恢复操作 5 秒后拉起（service_windows.go）；
+		// Mac 的 launchd KeepAlive 同理
+		ReopenUI: node.TakeReopenMark(dir), AgentRestart: node.TakeRestartMark(dir), Restart: func(reopenUI bool) {
+			node.WriteRestartMark(dir)
+			if reopenUI {
+				node.WriteReopenMark(dir)
+			}
+			log.Info("按托盘菜单重启组网服务，退出等系统重新拉起")
+			os.Exit(3)
+		},
 		PublicIPv6: direct.PublicIPv6, DirectPort: direct.Port}) // 公网直连（R-036）
 	go servePeerWhenOnline(ctx, ts, n, log)
 	return n.ServeLocal(ctx, ipcLn, hostLn)
@@ -135,4 +147,24 @@ func uuid4() string {
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// pathLogMarks 是 tailscaled 日志里和“直连还是中继”有关的几类行：选定 / 换了到某台电脑的路径（now using）、
+// 本机网络探测结果（netcheck report：UDP 通不通、NAT 是否随目的地变端口、IPv6）、本机对外地址变了、换了常用中继。
+// 用户 2026-12-11 两次问“为什么变中继了”，日志里却什么都没有（tailscaled 的日志原来全按调试级别丢掉）。
+var pathLogMarks = []string{"now using", "netcheck: report", "endpoints changed", "home is now derp"}
+
+// tailscaledLog 把 tailscaled 的日志交给服务日志：pathLogMarks 那几类按 INFO 写进 svc.log，其余按调试级别（平时不写）。
+// 这几类行里有本机和对方的外网地址，只留在本机日志文件里，用户排查时自己看或发来。
+func tailscaledLog(log *slog.Logger) func(string, ...any) {
+	return func(f string, a ...any) {
+		line := fmt.Sprintf(f, a...)
+		for _, m := range pathLogMarks {
+			if strings.Contains(line, m) {
+				log.Info(line, "from", "tailscaled")
+				return
+			}
+		}
+		log.Debug(line, "from", "tailscaled")
+	}
 }

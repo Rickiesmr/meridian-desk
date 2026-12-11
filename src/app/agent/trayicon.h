@@ -18,6 +18,11 @@ namespace onedesk::app {
 
     /// 打开主界面：已经开着就提到前面，没开就启动一个（主界面和后台模式是同一个程序，不带 --agent 就是主界面）
     static void openMainWindow();
+    /// 托盘菜单「重启」：确认后关主窗口、请组网服务重启（ipc.RestartService），成功就自己退出，等新组网服务拉起；
+    /// owner 是菜单所属的隐藏窗口（HWND），确认框挂在它上面
+    static void restart(void *owner);
+    /// 托盘菜单「退出」：确认后关主窗口、自己退出。再打开主窗口时会把后台模式拉回来
+    static void quit(void *owner);
 
   private:
     void *m_window = nullptr;  // 接收图标消息的隐藏窗口（HWND）

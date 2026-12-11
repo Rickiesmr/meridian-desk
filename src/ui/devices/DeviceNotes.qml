@@ -54,7 +54,7 @@ Column {
 
     OdCallout {
         visible: root.has && root.device.group === "shared"
-        body: root.has ? qsTr("%1 分享给你的电脑：你能请求控制，但远程重启服务和兜底远程桌面只有电脑主人能用，也看不到 %1 的其他电脑。")
+        body: root.has ? qsTr("%1 分享给你的电脑：你能请求控制，但远程重启软件和兜底远程桌面只有电脑主人能用，也看不到 %1 的其他电脑。")
                          .arg(root.device.ownerName || qsTr("对方")) : ""
     }
 

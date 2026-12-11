@@ -260,6 +260,9 @@ message EndSessionRequest {
 message RemoteRestartRequest {
   // 请求编号，重复送达只重启一次。
   string request_id = 1;
+  // 重启对方整个 Meridian Desk（推流进程、组网服务、后台程序），不只推流进程（用户 2026-12-11：“远程重启服务要的是
+  // 远程重启软件”）。0.1.14 起的控制端总是带上；不认这个字段的旧版本照旧只重启推流进程。
+  bool whole = 2;
 }
 
 // Rename 的请求（R-027）。

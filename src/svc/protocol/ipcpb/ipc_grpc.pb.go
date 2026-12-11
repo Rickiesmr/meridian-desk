@@ -33,6 +33,7 @@ const (
 	Onedesk_Logout_FullMethodName            = "/onedesk.ipc.v1.Onedesk/Logout"
 	Onedesk_WatchDevices_FullMethodName      = "/onedesk.ipc.v1.Onedesk/WatchDevices"
 	Onedesk_Recheck_FullMethodName           = "/onedesk.ipc.v1.Onedesk/Recheck"
+	Onedesk_RestartService_FullMethodName    = "/onedesk.ipc.v1.Onedesk/RestartService"
 	Onedesk_Connect_FullMethodName           = "/onedesk.ipc.v1.Onedesk/Connect"
 	Onedesk_Cancel_FullMethodName            = "/onedesk.ipc.v1.Onedesk/Cancel"
 	Onedesk_Disconnect_FullMethodName        = "/onedesk.ipc.v1.Onedesk/Disconnect"
@@ -81,6 +82,10 @@ type OnedeskClient interface {
 	WatchDevices(ctx context.Context, in *Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DeviceList], error)
 	// Recheck 重新检测一台电脑的直连 / 中继，10 秒内从 WatchDevices 推送新结果。
 	Recheck(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error)
+	// RestartService 托盘菜单「重启」（2026-12-11 用户要求）：组网服务回成功后退出，由系统服务管理器几秒后重新拉起
+	// （Win 服务恢复操作、Mac launchd），起来后照常拉后台模式；reopen_ui 时还重新打开主界面。
+	// 只认控制台会话里的后台模式，别的回 PERMISSION_DENIED；这个构建不能自己重启时回 UNAVAILABLE。
+	RestartService(ctx context.Context, in *RestartRequest, opts ...grpc.CallOption) (*Result, error)
 	// ---- 控制别人（R-005、R-006、R-007、R-018） ----
 	// Connect 请求控制一台电脑；流里推送等待、放行、拒绝；放行后主界面用放行码打开串流窗口。
 	Connect(ctx context.Context, in *ConnectRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectUpdate], error)
@@ -231,6 +236,16 @@ func (c *onedeskClient) Recheck(ctx context.Context, in *DeviceRef, opts ...grpc
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
 	err := c.cc.Invoke(ctx, Onedesk_Recheck_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *onedeskClient) RestartService(ctx context.Context, in *RestartRequest, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, Onedesk_RestartService_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -562,6 +577,10 @@ type OnedeskServer interface {
 	WatchDevices(*Empty, grpc.ServerStreamingServer[DeviceList]) error
 	// Recheck 重新检测一台电脑的直连 / 中继，10 秒内从 WatchDevices 推送新结果。
 	Recheck(context.Context, *DeviceRef) (*Result, error)
+	// RestartService 托盘菜单「重启」（2026-12-11 用户要求）：组网服务回成功后退出，由系统服务管理器几秒后重新拉起
+	// （Win 服务恢复操作、Mac launchd），起来后照常拉后台模式；reopen_ui 时还重新打开主界面。
+	// 只认控制台会话里的后台模式，别的回 PERMISSION_DENIED；这个构建不能自己重启时回 UNAVAILABLE。
+	RestartService(context.Context, *RestartRequest) (*Result, error)
 	// ---- 控制别人（R-005、R-006、R-007、R-018） ----
 	// Connect 请求控制一台电脑；流里推送等待、放行、拒绝；放行后主界面用放行码打开串流窗口。
 	Connect(*ConnectRequest, grpc.ServerStreamingServer[ConnectUpdate]) error
@@ -664,6 +683,9 @@ func (UnimplementedOnedeskServer) WatchDevices(*Empty, grpc.ServerStreamingServe
 }
 func (UnimplementedOnedeskServer) Recheck(context.Context, *DeviceRef) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method Recheck not implemented")
+}
+func (UnimplementedOnedeskServer) RestartService(context.Context, *RestartRequest) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method RestartService not implemented")
 }
 func (UnimplementedOnedeskServer) Connect(*ConnectRequest, grpc.ServerStreamingServer[ConnectUpdate]) error {
 	return status.Error(codes.Unimplemented, "method Connect not implemented")
@@ -842,6 +864,24 @@ func _Onedesk_Recheck_Handler(srv interface{}, ctx context.Context, dec func(int
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OnedeskServer).Recheck(ctx, req.(*DeviceRef))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Onedesk_RestartService_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RestartRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).RestartService(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_RestartService_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).RestartService(ctx, req.(*RestartRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1347,6 +1387,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Recheck",
 			Handler:    _Onedesk_Recheck_Handler,
+		},
+		{
+			MethodName: "RestartService",
+			Handler:    _Onedesk_RestartService_Handler,
 		},
 		{
 			MethodName: "Cancel",

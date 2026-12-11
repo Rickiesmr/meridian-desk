@@ -604,6 +604,12 @@ func (s *peerServer) RemoteRestart(ctx context.Context, req *peerpb.RemoteRestar
 	n.mu.Unlock()
 	if !dup {
 		n.host.RemoteRestart()
+		// 整个软件重启（2026-12-11 起）：推流进程照旧先重启（T-R009 验的那一段），回了成功再让组网服务退出、
+		// 由系统拉起，新组网服务替换掉后台模式（Options.AgentRestart）。这个构建不能自己重启时只重启推流进程
+		if req.Whole && n.o.Restart != nil {
+			n.o.Log.Info("主人要求远程重启整个软件")
+			time.AfterFunc(500*time.Millisecond, func() { n.o.Restart(false) })
+		}
 	}
 	return &peerpb.Ack{}, nil
 }

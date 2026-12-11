@@ -89,7 +89,7 @@ namespace onedesk::app {
     Q_INVOKABLE QString idAt(int row) const;
     /// 检查器上的“重新检测”（ipc.Recheck，R-008）：组网服务 ping 一次，新的连接方式随设备列表推回来
     Q_INVOKABLE void recheck(const QString &id);
-    /// 检查器上的“远程重启服务”（ipc.RemoteRestart，R-009）：只重启那台电脑的推流进程；结果用 actionFinished 报
+    /// 检查器上的“远程重启软件”（ipc.RemoteRestart，R-009；2026-12-11 起重启那台电脑上整个 Meridian Desk）；结果用 actionFinished 报
     Q_INVOKABLE void remoteRestart(const QString &id);
     /// 检查器上改名（ipc.RenameDevice，R-027）：改的是组网里的机器名，新名字随设备列表推回来；结果用 actionFinished 报
     Q_INVOKABLE void rename(const QString &id, const QString &name);

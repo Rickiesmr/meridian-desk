@@ -1220,7 +1220,10 @@ func (x *EndSessionRequest) GetRequestId() string {
 type RemoteRestartRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 请求编号，重复送达只重启一次。
-	RequestId     string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// 重启对方整个 Meridian Desk（推流进程、组网服务、后台程序），不只推流进程（用户 2026-12-11：“远程重启服务要的是
+	// 远程重启软件”）。0.1.14 起的控制端总是带上；不认这个字段的旧版本照旧只重启推流进程。
+	Whole         bool `protobuf:"varint,2,opt,name=whole,proto3" json:"whole,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1260,6 +1263,13 @@ func (x *RemoteRestartRequest) GetRequestId() string {
 		return x.RequestId
 	}
 	return ""
+}
+
+func (x *RemoteRestartRequest) GetWhole() bool {
+	if x != nil {
+		return x.Whole
+	}
+	return false
 }
 
 // Rename 的请求（R-027）。
@@ -1960,10 +1970,11 @@ const file_peer_proto_rawDesc = "" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"2\n" +
 	"\x11EndSessionRequest\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\"5\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\"K\n" +
 	"\x14RemoteRestartRequest\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\"#\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
+	"\x05whole\x18\x02 \x01(\bR\x05whole\"#\n" +
 	"\rRenameRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\":\n" +
 	"\x13FallbackPlanRequest\x12#\n" +

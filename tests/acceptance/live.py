@@ -640,6 +640,12 @@ class Live:
         f = self.dir / "ui-opened"
         return len(f.read_text(encoding="utf-8").splitlines()) if f.exists() else 0
 
+    def restarts_requested(self) -> list[str]:
+        """组网服务被要求自己重启的记录（托盘菜单「重启」、主人远程重启软件）：假构建不真退出，每次在数据目录的
+        restart-requested 里记一行 reopen_ui（testnet_on.go）。"""
+        f = self.dir / "restart-requested"
+        return f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+
     def apply_update(self) -> str:
         """设置页点“更新”（ipc.ApplyUpdate）。成功时假安装程序随即停掉组网服务（testnet_on.go fakeInstall），
         这里像真的安装程序那样等它退出、用同一个数据目录把新版本启动起来，后台模式和推流进程重新连上。返回错误码，成功为空。"""

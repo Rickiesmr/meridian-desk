@@ -34,7 +34,7 @@ Row {
     readonly property bool broken: !!device.hostAbnormal && !!device.canRestart
     readonly property var menuItems: [
         device.online ? { key: "recheck", text: qsTr("重新检测"), hint: qsTr("重新 ping 一次，看能不能改成直连") } : null,
-        device.canRestart && !broken ? { key: "restart", text: qsTr("远程重启服务"), hint: qsTr("只重启推流服务，不重启电脑") } : null,
+        device.canRestart && !broken ? { key: "restart", text: qsTr("远程重启软件"), hint: qsTr("重启那台电脑上的 Meridian Desk，不重启电脑") } : null,
         device.canRestart ? { key: "fallback", text: qsTr("用兜底远程桌面连接"), hint: qsTr("推流服务修不好时用系统自带的远程桌面") } : null
     ].filter(x => x)
 
@@ -44,7 +44,7 @@ Row {
         id: main
         width: root.width - (second.visible ? second.width + root.spacing : 0) - (more.visible ? more.width + root.spacing : 0)
         kind: "primary"
-        text: root.self ? qsTr("打开本机设置") : root.broken ? qsTr("远程重启服务")
+        text: root.self ? qsTr("打开本机设置") : root.broken ? qsTr("远程重启软件")
             : root.device.group === "shared" ? qsTr("请求控制") : qsTr("连接")
         enabled: root.self || root.broken || !!root.device.canConnect
         loading: root.broken ? root.acting === "restart" : root.connecting

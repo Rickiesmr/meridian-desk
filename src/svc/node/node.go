@@ -102,6 +102,14 @@ type Options struct {
 	LaunchAgent func()
 	// Updated：这次启动前装过新版本（VersionChanged）。和 OpenUI 一起用：更新装完重新打开主界面（R-028，node/reopen.go）。
 	Updated bool
+	// AgentRestart：这次启动是「重启」要求的（托盘菜单或主人远程重启，TakeRestartMark）：起来后不管有没有后台模式
+	// 都拉一个新的（带 --replace 换掉旧的），整个软件才算重启过。
+	AgentRestart bool
+	// ReopenUI：这次启动是托盘菜单「重启」要求的、重启前主窗口开着（TakeReopenMark）。和 OpenUI 一起用，同 Updated。
+	ReopenUI bool
+	// Restart 让组网服务退出、由系统服务管理器重新拉起（托盘菜单「重启」，ipc.RestartService）；reopenUI 时先留下
+	// 标记，下次启动打开主界面。为空时这个构建不能重启（回 UNAVAILABLE）。
+	Restart func(reopenUI bool)
 	// OpenUI 把主界面（不是后台模式）拉进当前控制台会话。为空时不开（Mac 由安装包自己打开；验收测试构建记进数据目录给驱动看）。
 	OpenUI func()
 	// LaunchHost 拉起一次推流进程，交给守护（daemon.Supervisor，R-009）。为空时不守护，状态一直报“正常运行”
@@ -294,7 +302,7 @@ func (n *Node) ensureAgent(ctx context.Context) {
 	case <-time.After(agentStartGrace):
 	}
 	n.mu.Lock()
-	need := n.console != guard.ConsoleNoUser && n.agents == 0
+	need := n.console != guard.ConsoleNoUser && (n.agents == 0 || n.o.AgentRestart)
 	n.mu.Unlock()
 	if need {
 		n.o.LaunchAgent()

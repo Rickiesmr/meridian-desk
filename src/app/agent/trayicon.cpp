@@ -7,6 +7,9 @@
 #include <QFileInfo>
 #include <QProcess>
 
+#include "../ipc/ipcclient.h"
+#include "../onedeskui.h"
+
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
@@ -20,6 +23,8 @@ namespace onedesk::app {
     constexpr UINT trayMessage = WM_APP + 1;
     constexpr UINT iconId = 1;
     constexpr UINT openCommand = 1;
+    constexpr UINT restartCommand = 2;
+    constexpr UINT quitCommand = 3;
     constexpr UINT_PTR retryTimer = 1;
     constexpr wchar_t windowClass[] = L"MeridianDeskTray";
     // 资源管理器（任务栏）重启后广播这条消息，图标要重新加；它只发给顶层窗口，所以隐藏窗口不能是 HWND_MESSAGE
@@ -104,7 +109,11 @@ namespace onedesk::app {
       AppendMenuW(menu, MF_STRING, openCommand, L"打开 Meridian Desk");
       SetMenuDefaultItem(menu, openCommand, FALSE);
       AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-      // 不放“退出”：后台模式要画被控提示条（R-012），退出了组网服务几秒后也会再拉起，给了按钮反而让人以为关掉了
+      // 「重启」「退出」是用户 2026-12-11 要的。退出后这台电脑不能被控（被控提示条由后台模式画，R-012），
+      // 再打开 Meridian Desk 时主窗口把后台模式拉回来（ensureAgentRunning）
+      AppendMenuW(menu, MF_STRING, restartCommand, L"重启");
+      AppendMenuW(menu, MF_STRING, quitCommand, L"退出");
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
       AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, L"正在后台运行");
       SetForegroundWindow(hwnd);  // 不先这样，点菜单外面时菜单不收起（TrackPopupMenu 文档里的要求）
       const UINT align = GetSystemMetrics(SM_MENUDROPALIGNMENT) ? TPM_RIGHTALIGN : TPM_LEFTALIGN;
@@ -113,6 +122,8 @@ namespace onedesk::app {
       PostMessageW(hwnd, WM_NULL, 0, 0);
       DestroyMenu(menu);
       if (chosen == openCommand) TrayIcon::openMainWindow();
+      if (chosen == restartCommand) TrayIcon::restart(hwnd);
+      if (chosen == quitCommand) TrayIcon::quit(hwnd);
     }
 
     LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -180,6 +191,46 @@ namespace onedesk::app {
     }
   }
 
+  namespace {
+    bool confirm(HWND owner, const wchar_t *text) {
+      return MessageBoxW(owner, text, L"Meridian Desk", MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST) == IDYES;
+    }
+  }  // namespace
+
+  void TrayIcon::restart(void *owner) {
+    const HWND hwnd = static_cast<HWND>(owner);
+    if (!confirm(hwnd, L"重启 Meridian Desk：组网服务、后台程序和主窗口都重新启动，大约 10 秒后恢复。\n"
+                       L"正在进行的远程控制会断开，也会重新尝试直连。\n\n要重启吗？")) {
+      return;
+    }
+    const bool wasOpen = onedesk::ui::quitMainWindow();
+    pb::RestartRequest req;
+    req.setReopenUi(wasOpen);
+    whenDone(ipc().RestartService(req), qApp, [hwnd, wasOpen](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = reply->read<pb::Result>();
+      if (status.isOk() && r && r->code().isEmpty()) {
+        qInfo() << "onedesk: 组网服务要重启了，后台模式先退出，等它起来后再被拉起";
+        QCoreApplication::quit();
+        return;
+      }
+      const QString why = r ? codeText(r->code()) : status.message();
+      qWarning() << "onedesk: 重启组网服务没成功" << (r ? r->code() : status.message());
+      const std::wstring text = (QStringLiteral("没能重启：") + why).toStdWString();
+      MessageBoxW(hwnd, text.c_str(), L"Meridian Desk", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+      if (wasOpen) TrayIcon::openMainWindow();
+    });
+  }
+
+  void TrayIcon::quit(void *owner) {
+    if (!confirm(static_cast<HWND>(owner), L"退出后，这台电脑暂时不能被远程控制，正在进行的远程控制也会断开。\n"
+                                           L"再打开 Meridian Desk 就恢复。\n\n要退出吗？")) {
+      return;
+    }
+    onedesk::ui::quitMainWindow();
+    qInfo() << "onedesk: 托盘菜单退出";
+    QCoreApplication::quit();
+  }
+
   void TrayIcon::openMainWindow() {
     if (const HWND main = findMainWindow()) {
       ShowWindow(main, IsIconic(main) ? SW_RESTORE : SW_SHOW);
@@ -198,6 +249,8 @@ namespace onedesk::app {
   TrayIcon::TrayIcon() = default;
   TrayIcon::~TrayIcon() = default;
   void TrayIcon::openMainWindow() {}
+  void TrayIcon::restart(void *) {}
+  void TrayIcon::quit(void *) {}
 #endif
 
 }  // namespace onedesk::app

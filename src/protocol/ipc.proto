@@ -27,6 +27,10 @@ service Onedesk {
   rpc WatchDevices(Empty) returns (stream DeviceList);
   // Recheck 重新检测一台电脑的直连 / 中继，10 秒内从 WatchDevices 推送新结果。
   rpc Recheck(DeviceRef) returns (Result);
+  // RestartService 托盘菜单「重启」（2026-12-11 用户要求）：组网服务回成功后退出，由系统服务管理器几秒后重新拉起
+  // （Win 服务恢复操作、Mac launchd），起来后照常拉后台模式；reopen_ui 时还重新打开主界面。
+  // 只认控制台会话里的后台模式，别的回 PERMISSION_DENIED；这个构建不能自己重启时回 UNAVAILABLE。
+  rpc RestartService(RestartRequest) returns (Result);
 
   // ---- 控制别人（R-005、R-006、R-007、R-018） ----
   // Connect 请求控制一台电脑；流里推送等待、放行、拒绝；放行后主界面用放行码打开串流窗口。
@@ -229,6 +233,12 @@ message Link {
   string reason = 4;
   // 最近一分钟的延迟采样（毫秒，旧的在前，每 5 秒一个，最多 12 个），检查器画延迟曲线；没采到时为空。
   repeated uint32 latency_samples = 5;
+}
+
+// 托盘菜单「重启」的参数。
+message RestartRequest {
+  // 重启前主窗口开着：组网服务重新起来后把主界面打开。
+  bool reopen_ui = 1;
 }
 
 // 指向列表里的一台电脑。

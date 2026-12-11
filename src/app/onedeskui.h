@@ -31,6 +31,13 @@ namespace onedesk::ui {
   /// 主窗口每个用户只开一个：已经开着时叫它到前面并返回 false，调用方退出（singlewindow.cpp）
   bool claimMainWindow(QQmlApplicationEngine &engine);
 
+  /// 托盘菜单「重启」「退出」时关掉本用户开着的主窗口（经 claimMainWindow 开的本机套接字发“quit”）。
+  /// 返回 true 表示主窗口开着、已经叫它退出
+  bool quitMainWindow();
+
+  /// 主窗口启动时调：这个用户会话里没有后台模式（托盘菜单「退出」过）就拉一个，这台电脑才重新能被控
+  void ensureAgentRunning();
+
   /// 主窗口加载之后调：Windows 11 上给窗口铺 Mica 材质、标题栏跟随系统深浅色
   void decorateMainWindow(QQmlApplicationEngine &engine);
 

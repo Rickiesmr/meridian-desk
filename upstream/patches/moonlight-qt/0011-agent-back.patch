@@ -1,0 +1,35 @@
+From fadcd30d1701254222b7698acd523100f4dcc6d2 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 18:05:14 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20agent-back=20=E4=B8=BB=E7=AA=97?=
+ =?UTF-8?q?=E5=8F=A3=E5=90=AF=E5=8A=A8=E6=97=B6=E6=8A=8A=E9=80=80=E5=87=BA?=
+ =?UTF-8?q?=E8=BF=87=E7=9A=84=E5=90=8E=E5=8F=B0=E6=A8=A1=E5=BC=8F=E6=8B=89?=
+ =?UTF-8?q?=E5=9B=9E=E6=9D=A5?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+托盘菜单「退出」后后台模式不在，这台电脑不能被控；再打开主窗口时调 onedesk::ui::ensureAgentRunning
+（主仓库 src/app/singlewindow.cpp）把它拉回来（用户 2026-12-11 要托盘菜单加重启和退出）。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/main.cpp | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/app/main.cpp b/app/main.cpp
+index 749406fc..2779f1a1 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -1064,6 +1064,8 @@ int main(int argc, char *argv[])
+         // onedesk: 主窗口每个用户只开一个（升级后组网服务重开一次、安装向导「打开软件」又开一次）：已开着就叫它到前面、这个退出
+         if (onedeskWindow && !onedesk::ui::claimMainWindow(engine))
+             return 0;
++        if (onedeskWindow)
++            onedesk::ui::ensureAgentRunning();
+         if (onedeskWindow) {
+             onedesk::ui::prepareMainWindow(engine);
+         }
+-- 
+2.52.0.windows.1
+

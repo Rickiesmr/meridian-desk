@@ -958,6 +958,18 @@ class Computer:
         r = self.live.proxy.call(self.live.ipc, live.IPC + "CheckUpdate")
         return r.get("version", "") if r.get("available") else ""
 
+    def service_restarts(self) -> list[str]:
+        """这台电脑的组网服务被要求重启了几次，每次带 reopen_ui（"true" / "false"）。"""
+        if self.live is None:
+            return pending("组网服务重启记录")
+        return self.live.restarts_requested()
+
+    def tray_restart(self) -> str:
+        """被控端后台模式在托盘菜单点「重启」（ipc.RestartService，假构建不校验调用方）。返回结果码，空是成功。"""
+        if self.live is None:
+            return pending("托盘菜单重启")
+        return self.live.proxy.call(self.live.ipc, live.IPC + "RestartService", {"reopen_ui": True}).get("code", "")
+
     def main_window_opened(self) -> int:
         """组网服务替屏幕前的人打开过几次主界面（R-028：更新装完重新打开）。"""
         if self.live is None:

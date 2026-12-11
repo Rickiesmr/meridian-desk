@@ -6,7 +6,9 @@
 // 快速切换用户时两个用户的主窗口互不干扰。放弃“后来者找到窗口句柄直接 SetForegroundWindow”：切不了页面，Mac 上也没有。
 #include "onedeskui.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QProcess>
 #include <QDebug>
 #include <QDir>
 #include <QLocalServer>
@@ -50,6 +52,29 @@ namespace onedesk::ui {
 
   }  // namespace
 
+  bool quitMainWindow() {
+    QLocalSocket socket;
+    socket.connectToServer(serverName());
+    if (!socket.waitForConnected(500)) {
+      return false;
+    }
+    socket.write("quit\n");
+    socket.waitForBytesWritten(1000);
+    socket.disconnectFromServer();
+    return true;
+  }
+
+  void ensureAgentRunning() {
+    // 后台模式占着用户临时目录里的锁（onedeskui.cpp runAgent）；占得上就说明没有，马上放开、拉一个
+    QLockFile probe(QDir::temp().filePath(QStringLiteral("onedesk-agent.lock")));
+    if (!probe.tryLock(0)) {
+      return;
+    }
+    probe.unlock();
+    qInfo() << "onedesk: 这个会话没有后台模式（托盘菜单退出过），拉一个";
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--agent")});
+  }
+
   bool claimMainWindow(QQmlApplicationEngine &engine) {
     static QLockFile lock(QDir::temp().filePath(QStringLiteral("onedesk-main.lock")));
     const QString view = qEnvironmentVariable("ONEDESK_START_VIEW", QStringLiteral("devices"));
@@ -91,8 +116,14 @@ namespace onedesk::ui {
       while (QLocalSocket *socket = server->nextPendingConnection()) {
         QObject::connect(socket, &QLocalSocket::readyRead, &engine, [socket, &engine] {
           if (socket->canReadLine()) {
-            bringForward(engine, QString::fromUtf8(socket->readLine()).trimmed());
+            const QString what = QString::fromUtf8(socket->readLine()).trimmed();
             socket->disconnectFromServer();
+            if (what == QStringLiteral("quit")) {
+              qInfo() << "onedesk: 托盘菜单要求主窗口退出";
+              QCoreApplication::quit();  // 正在控制别人时串流也随进程结束（托盘菜单的确认框写明会断开）
+            } else {
+              bringForward(engine, what);
+            }
           }
         });
         QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);

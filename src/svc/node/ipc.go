@@ -199,6 +199,22 @@ func (n *Node) rejoin(stream grpc.ServerStreamingServer[ipcpb.ConnectUpdate], ri
 	return stream.Send(&ipcpb.ConnectUpdate{RequestId: rid, Update: &ipcpb.ConnectUpdate_Ended{Ended: end}})
 }
 
+// RestartService 见 ipc.proto（托盘菜单「重启」）。只认控制台会话里的后台模式：别的程序不能让这台电脑断网、断开远控。
+// 先回成功再退出，后台模式据此自己退出，等新组网服务起来后照常被拉起（ensureAgent）。
+func (s *ipcServer) RestartService(ctx context.Context, r *ipcpb.RestartRequest) (*ipcpb.Result, error) {
+	n := s.n
+	if !n.consoleAgent(ctx) {
+		n.o.Log.Warn("重启组网服务被拒：不是控制台会话里的后台模式", "caller", callerInfo(ctx))
+		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil
+	}
+	if n.o.Restart == nil {
+		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
+	}
+	n.o.Log.Info("托盘菜单要求重启组网服务", "reopen_ui", r.ReopenUi)
+	time.AfterFunc(500*time.Millisecond, func() { n.o.Restart(r.ReopenUi) }) // 让回复先送到
+	return &ipcpb.Result{}, nil
+}
+
 // Recheck 是设备检查器里的“重新检测”（R-008）：对那台电脑做一次组网 ping，10 秒内把新的连接方式推到设备列表。
 func (s *ipcServer) Recheck(ctx context.Context, r *ipcpb.DeviceRef) (*ipcpb.Result, error) {
 	return &ipcpb.Result{Code: s.n.recheck(ctx, r.Id)}, nil
@@ -219,7 +235,7 @@ func (s *ipcServer) RemoteRestart(ctx context.Context, r *ipcpb.DeviceRef) (*ipc
 		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
 	}
 	defer conn.Close()
-	ack, err := peerpb.NewPeerClient(conn).RemoteRestart(ctx, &peerpb.RemoteRestartRequest{RequestId: randomID()})
+	ack, err := peerpb.NewPeerClient(conn).RemoteRestart(ctx, &peerpb.RemoteRestartRequest{RequestId: randomID(), Whole: true})
 	if err != nil {
 		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
 	}

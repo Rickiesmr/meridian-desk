@@ -507,7 +507,7 @@ namespace onedesk::app {
       }
     }
     if (label == "host_abnormal") {
-      lines << tr("那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看");
+      lines << tr("那台电脑的推流服务反复退出，已停止自动重启。点“远程重启软件”再试一次；还不行要到那台电脑前看看");
     }
     if (label == "version_too_old") {
       lines << (d.upgradeSelf() ? tr("本机需要升级：在设置里检查更新") : tr("那台电脑上的Meridian Desk需要升级：在那台电脑的设置里检查更新"));

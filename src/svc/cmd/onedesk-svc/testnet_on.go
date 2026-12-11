@@ -113,6 +113,8 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 		ProxyTun: func() string { return guard.MatchProxyTun(fakeAdapters(dir)) }, LocalEvery: 300 * time.Millisecond,
 		// 更新装完重新打开主界面（R-028）：驱动扮演主界面，打开一次就在 ui-opened 里记一行，驱动数行数
 		Updated: node.VersionChanged(dir, appVersion), OpenUI: uiOpenedFile(filepath.Join(dir, "ui-opened"), log),
+		// 托盘菜单「重启」：测试构建不真退出（没有服务管理器来拉），在 restart-requested 里记一行给驱动看
+		Restart: func(reopenUI bool) { appendLine(filepath.Join(dir, "restart-requested"), fmt.Sprint(reopenUI), log) },
 		// 公网直连（R-036）：假组网里的“公网 IPv6 地址”是回环 ::1，入口端口随机；驱动设 ONEDESK_FAKE_IPV6=none 扮演没有公网 IPv6
 		PublicIPv6: fakePublicIPv6})
 	nd.Store(n)
@@ -293,4 +295,15 @@ func uiOpenedFile(path string, log *slog.Logger) func() {
 		defer f.Close()
 		_, _ = f.WriteString("opened\n")
 	}
+}
+
+// appendLine 在 path 末尾加一行（驱动数行数、读内容）。
+func appendLine(path, line string, log *slog.Logger) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		log.Warn("记一行失败", "path", path, "err", err)
+		return
+	}
+	defer f.Close()
+	_, _ = f.WriteString(line + "\n")
 }
