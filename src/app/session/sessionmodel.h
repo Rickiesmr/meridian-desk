@@ -15,6 +15,7 @@
 
 #include "../ipc/ipcclient.h"
 #include "clipboardsync.h"
+#include "filereceiver.h"
 #include "streaming/session.h"
 
 namespace onedesk::app {
@@ -136,6 +137,8 @@ namespace onedesk::app {
     void streamReady(const QString &appName);
     /// 工具条上要短暂显示的一句话（切到了哪块显示器、剪贴板只同步了前 1 MB、切换失败的原因）
     void notice(const QString &text);
+    /// 被控端拖来的文件收完了（R-031）：串流画面右下角提示“收到 名字”，folderUrl 给“打开文件夹”
+    void fileReceived(const QString &name, const QString &folderUrl);
 
   private:
     /// 串流中才把窗口动作交给 moonlight（或替身画面）；返回 false 表示现在没有串流窗口可动
@@ -189,6 +192,7 @@ namespace onedesk::app {
     QVariantMap m_savedQuality;  // 开流前的画质默认值；调过画质的话会话结束时恢复
     bool m_saveDefaults = false;  // 会话中在本机设置改了默认值：会话结束恢复后存盘
     ClipboardSync m_clip;
+    FileReceiver m_files;  // 会话中被控端拖来的文件，存进「下载」（R-031）
   };
 
   /// 本机推流客户端证书（moonlight 的 IdentityManager，每个系统用户一张）的 SHA-256 指纹，小写十六进制；

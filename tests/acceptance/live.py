@@ -80,7 +80,7 @@ def _start(args, **kw) -> subprocess.Popen:
 
 def _texts():
     md = (ROOT / "src" / "protocol" / "errors.md").read_text(encoding="utf-8")
-    codes, labels, inspector, stream, share = {}, {}, {}, {}, {}
+    codes, labels, inspector, stream, share, send = {}, {}, {}, {}, {}, {}
     section = None
     for line in md.splitlines():
         if line.startswith("## "):
@@ -96,10 +96,12 @@ def _texts():
             stream[m[1]] = m[2]
         elif m and section == "分享管理":
             share[m[1]] = m[2]
-    return codes, labels, inspector, stream, share
+        elif m and section == "发送浮窗":
+            send[m[1]] = m[2]
+    return codes, labels, inspector, stream, share, send
 
 
-CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT, STREAM_TEXT, SHARE_TEXT = _texts()
+CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT, STREAM_TEXT, SHARE_TEXT, SEND_TEXT = _texts()
 
 
 def moonlight_defaults() -> dict:
@@ -314,6 +316,9 @@ class Live:
         self.capture = 0  # 推流进程正在采集的显示器编号（Sunshine 同一时间只采一块）
         self.clip = ""  # 这台电脑的系统剪贴板（主界面、后台模式写入；用户复制）
         self.clip_seq = 0  # 本机发出的剪贴板序号（主界面、后台模式各自单调递增，这里合用一个）
+        self.downloads: list = []  # 主界面会话中收下的文件（R-031）：（文件名，内容）
+        self.partial: dict = {}  # 还没收完的：传输编号 → 已收到的字节
+        self.last_banner_rid = ""  # 最近一次提示条的会话编号（会话断开后发送浮窗里还拖得进来）
         self.held_kicks: list[str] | None = None  # 不为 None 时踢人指令攒着不执行（T-C4-1）
         self.held_reports: list[dict] | None = None  # 不为 None 时提示条回报攒着不发（T-C4-3）
         self.pairings: dict[str, tuple[str, str]] = {}  # 推流进程正在做的 PIN 配对：配对编号 →（iPhone 上显示的 PIN，手机证书指纹）
@@ -423,6 +428,7 @@ class Live:
             b = m["show_banner"]
             with self.lock:
                 self.banner = b
+                self.last_banner_rid = b["request_id"]
                 self.lock.notify_all()
             report = {"request_id": b["request_id"], "show_seq": b.get("show_seq", 0)}
             with self.lock:

@@ -116,6 +116,7 @@ type Node struct {
 
 	official atomic.Bool  // 上次问到的“官方客户端在跑”（node/official.go）
 	proxyTun atomic.Value // 上次问到的代理软件虚拟网卡名（string，node/official.go）
+	sends    fileSends    // 本机被控时正在发给控制端的文件（R-031，node/sendfile.go）
 
 	mu       sync.Mutex
 	adm      *admission.Machine

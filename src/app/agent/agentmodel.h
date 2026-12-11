@@ -20,6 +20,8 @@ namespace onedesk::app {
   /// 给 QML 后台模式用：当前要不要显示提示条、显示什么。
   class AgentModel: public QObject {
     Q_OBJECT
+    /// 当前被控会话的请求编号（发送浮窗按它发，R-031）；没被控时为空
+    Q_PROPERTY(QString requestId READ requestId NOTIFY changed)
     /// 要显示提示条（本机正被控制或在重连宽限里）
     Q_PROPERTY(bool bannerVisible READ bannerVisible NOTIFY changed)
     /// 控制者显示名
@@ -62,6 +64,7 @@ namespace onedesk::app {
     Q_INVOKABLE void openSettings();
 
     bool bannerVisible() const { return !m_requestId.isEmpty(); }
+    QString requestId() const { return m_requestId; }
     QString who() const { return m_who; }
     QString fromDevice() const { return m_fromDevice; }
     QString since() const { return m_since; }

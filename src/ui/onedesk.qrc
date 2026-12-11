@@ -34,6 +34,8 @@
         <file>host/AllowControlCard.qml</file>
         <file>host/SettingRow.qml</file>
         <file>host/AllowPrompt.qml</file>
+        <file>host/AssistSettings.qml</file>
+        <file>host/FileDropPad.qml</file>
         <file>base/OdCheckbox.qml</file>
         <file>base/OdGroupCard.qml</file>
         <file>base/OdSectionTitle.qml</file>
@@ -53,6 +55,7 @@
         <file>session/SessionLayer.qml</file>
         <file>session/StreamToolbar.qml</file>
         <file>session/StreamBar.qml</file>
+        <file>session/FileToast.qml</file>
         <file>session/DisplayMenu.qml</file>
         <file>session/StreamLoading.qml</file>
         <file>session/QualityPanel.qml</file>

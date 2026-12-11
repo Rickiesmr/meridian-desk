@@ -39,6 +39,7 @@ const (
 	Onedesk_ReportStream_FullMethodName      = "/onedesk.ipc.v1.Onedesk/ReportStream"
 	Onedesk_SwitchDisplay_FullMethodName     = "/onedesk.ipc.v1.Onedesk/SwitchDisplay"
 	Onedesk_PushClipboard_FullMethodName     = "/onedesk.ipc.v1.Onedesk/PushClipboard"
+	Onedesk_SendFileChunk_FullMethodName     = "/onedesk.ipc.v1.Onedesk/SendFileChunk"
 	Onedesk_RemoteRestart_FullMethodName     = "/onedesk.ipc.v1.Onedesk/RemoteRestart"
 	Onedesk_RenameDevice_FullMethodName      = "/onedesk.ipc.v1.Onedesk/RenameDevice"
 	Onedesk_FallbackPlan_FullMethodName      = "/onedesk.ipc.v1.Onedesk/FallbackPlan"
@@ -89,6 +90,9 @@ type OnedeskClient interface {
 	SwitchDisplay(ctx context.Context, in *SwitchDisplayRequest, opts ...grpc.CallOption) (*Result, error)
 	// PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
 	PushClipboard(ctx context.Context, in *ClipboardText, opts ...grpc.CallOption) (*Result, error)
+	// SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
+	// 只收当前控制台会话里的后台模式、只发给提示条上那次会话的控制端。错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_TOO_LARGE、TRANSFER_BROKEN、UNAVAILABLE，控制端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
+	SendFileChunk(ctx context.Context, in *FileChunk, opts ...grpc.CallOption) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -272,6 +276,16 @@ func (c *onedeskClient) PushClipboard(ctx context.Context, in *ClipboardText, op
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
 	err := c.cc.Invoke(ctx, Onedesk_PushClipboard_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *onedeskClient) SendFileChunk(ctx context.Context, in *FileChunk, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, Onedesk_SendFileChunk_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -488,6 +502,9 @@ type OnedeskServer interface {
 	SwitchDisplay(context.Context, *SwitchDisplayRequest) (*Result, error)
 	// PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
 	PushClipboard(context.Context, *ClipboardText) (*Result, error)
+	// SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
+	// 只收当前控制台会话里的后台模式、只发给提示条上那次会话的控制端。错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_TOO_LARGE、TRANSFER_BROKEN、UNAVAILABLE，控制端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
+	SendFileChunk(context.Context, *FileChunk) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(context.Context, *DeviceRef) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -572,6 +589,9 @@ func (UnimplementedOnedeskServer) SwitchDisplay(context.Context, *SwitchDisplayR
 }
 func (UnimplementedOnedeskServer) PushClipboard(context.Context, *ClipboardText) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method PushClipboard not implemented")
+}
+func (UnimplementedOnedeskServer) SendFileChunk(context.Context, *FileChunk) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method SendFileChunk not implemented")
 }
 func (UnimplementedOnedeskServer) RemoteRestart(context.Context, *DeviceRef) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoteRestart not implemented")
@@ -818,6 +838,24 @@ func _Onedesk_PushClipboard_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(OnedeskServer).PushClipboard(ctx, req.(*ClipboardText))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Onedesk_SendFileChunk_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileChunk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).SendFileChunk(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_SendFileChunk_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).SendFileChunk(ctx, req.(*FileChunk))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1159,6 +1197,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PushClipboard",
 			Handler:    _Onedesk_PushClipboard_Handler,
+		},
+		{
+			MethodName: "SendFileChunk",
+			Handler:    _Onedesk_SendFileChunk_Handler,
 		},
 		{
 			MethodName: "RemoteRestart",

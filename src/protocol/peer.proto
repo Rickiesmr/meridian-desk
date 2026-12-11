@@ -61,6 +61,9 @@ service Peer {
   // 只在会话中、只文本、不超过 1 MB；内容不落盘、不进日志。
   // 接收方只认会话的另一端（按 WhoIs 节点）：被控端只收当前控制端的，控制端只收自己正在控制的那台的，否则 NOT_IN_SESSION。
   rpc PushClipboard(ClipboardText) returns (Ack);
+  // PushFileChunk 会话中被控端把电脑前的人拖进发送浮窗的文件一块一块发给控制端（R-031）。只有这一个方向：
+  // 接收方只认自己正在控制的那台（按 WhoIs 节点），否则 NOT_IN_SESSION；块必须接着上一块，否则 TRANSFER_BROKEN。
+  rpc PushFileChunk(FileChunk) returns (Ack);
 }
 
 // 协议版本。
@@ -301,6 +304,22 @@ message ClipboardText {
   uint64 seq = 2;
   // 发送方截断过。接收方照常写入、回成功；发送方自己的界面提示“只同步了前 1 MB”（errors.md TOO_LARGE 的文字）。
   bool truncated = 3;
+}
+
+// 被控时拖去发给控制端的文件的一块（R-031，同 ipc.FileChunk，不带会话编号：接收方按来源节点认会话）。
+message FileChunk {
+  // 传输编号（发送方生成，同一文件各块相同）。
+  string transfer_id = 1;
+  // 文件名，不带路径。
+  string name = 2;
+  // 文件总字节数，≤ 2 GB。
+  uint64 size = 3;
+  // 这一块在文件里的起点。
+  uint64 offset = 4;
+  // 这一块的内容，≤ 1 MB。
+  bytes data = 5;
+  // 最后一块。
+  bool last = 6;
 }
 
 // 通用确认。

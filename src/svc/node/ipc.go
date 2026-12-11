@@ -147,7 +147,7 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 		return n.rejoin(stream, rid, g, cur)
 	}
 	rid := randomID()
-	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4), playing: true, poke: make(chan struct{}, 1),
+	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4), file: make(chan *ipcpb.FileChunk), playing: true, poke: make(chan struct{}, 1),
 		done: make(chan struct{})}
 	n.mu.Lock()
 	n.outgoing[rid] = o

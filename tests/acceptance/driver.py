@@ -18,6 +18,7 @@
 """
 from __future__ import annotations
 
+import base64
 import collections
 import hashlib
 import json
@@ -32,6 +33,7 @@ from pathlib import Path
 # 干跑模式：运行器在 --expect-red 卡口里打开，让 pending() 返回占位值而不是抛错，
 # 这样能把用例从头执行到尾，查出测试代码自己的错（拼错动作名、对 None 调方法）。
 DRY_RUN = False
+FILE_CHUNK = 1 << 20  # 发送浮窗一块的大小（ipc.proto FileChunk.data ≤ 1 MB）
 PROXY_TUN_EVERY = 0.3  # 验收构建里组网服务检测虚拟网卡的间隔（秒，src/svc/cmd/onedesk-svc/testnet_on.go LocalEvery；真机 3 秒）
 
 
@@ -492,6 +494,40 @@ class Computer:
         live.poll(lambda: target.live.host_pid() != 0, 5)
         self.live.settled_devices()  # 对方推来的新状态（标记消失）到了列表再返回
         return live.INSPECTOR_TEXT["remote_restarted"]
+
+    def drag_send(self, name: str, data: bytes = b"", *, size: int | None = None) -> str:
+        """被控端：往发送浮窗拖一个文件（R-031）。后台模式按 1 MB 一块经本机组网服务发给提示条上那次会话的控制端，
+        上一块回成功才发下一块；返回浮窗上的结果文字：“已发送”或错误码对应的文字。
+        会话已经断开时用最后一次提示条的会话编号（浮窗还没收起时拖进来的），组网服务据此回“没有进行中的会话”。
+        size 是文件大小，不给就是 len(data)；测超大文件时只给大小、不真造数据。"""
+        if self.live is None:
+            return pending("往发送浮窗拖文件")
+        lv = self.live
+        with lv.lock:
+            rid = lv.banner["request_id"] if lv.banner else lv.last_banner_rid
+        total = len(data) if size is None else size
+        tid, off = secrets.token_hex(8), 0
+        while True:
+            piece = data[off:off + FILE_CHUNK]
+            last = off + len(piece) >= total
+            r = lv.proxy.call(lv.ipc, live.IPC + "SendFileChunk", {
+                "request_id": rid or secrets.token_hex(8), "transfer_id": tid, "name": name, "size": total,
+                "offset": off, "data": base64.b64encode(piece).decode(), "last": last})
+            if r.get("code"):
+                return live.code_text(r["code"])
+            off += len(piece)
+            if last:
+                return live.SEND_TEXT["sent"]
+
+    def received_files(self) -> list[tuple[str, bytes]]:
+        """控制端主界面会话中收下的文件，按收完的先后：（文件名，内容）（R-031）。存进「下载」时的重名处理在真机验（T-R031-3）。"""
+        if self.live is None:
+            return pending("读收到的文件")
+        lv = self.live
+        # 组网服务把最后一块交进 Connect 流就回成功，主界面（驱动）读流是另一个线程：等手上没有拼到一半的再读
+        lv.wait(lambda: not lv.partial, 5)
+        with lv.lock:
+            return list(lv.downloads)
 
     def set_adapters(self, names: list[str]):
         """这台电脑现在开着哪些网卡（R-030）。写进数据目录的 fake-adapters.txt，组网服务每轮检测时读它
@@ -1071,6 +1107,14 @@ def _connect(me: Computer, target: Computer) -> Attempt:
         elif m.get("clipboard"):  # 发起这次会话的主界面把对方复制的文字写进本机剪贴板（D-13）
             with mine.lock:
                 mine.clip = m["clipboard"].get("text", "")
+                mine.lock.notify_all()
+        elif m.get("file_chunk"):  # 被控端拖来的文件（R-031）：主界面按块拼起来，最后一块到了算收下
+            fc = m["file_chunk"]
+            with mine.lock:
+                part = mine.partial.setdefault(fc["transfer_id"], bytearray())
+                part += base64.b64decode(fc.get("data", ""))
+                if fc.get("last"):
+                    mine.downloads.append((fc["name"], bytes(mine.partial.pop(fc["transfer_id"]))))
                 mine.lock.notify_all()
 
     def open_stream(quality: dict, grant: str | None) -> bool:

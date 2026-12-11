@@ -55,6 +55,8 @@ namespace onedesk::app {
       {"RATE_LIMITED", QT_TRANSLATE_NOOP("codes", "请求太频繁，稍后再试")},
       {"GRANT_INVALID", QT_TRANSLATE_NOOP("codes", "放行已失效，请重新连接")},
       {"NOT_IN_SESSION", QT_TRANSLATE_NOOP("codes", "没有进行中的会话")},
+      {"FILE_TOO_LARGE", QT_TRANSLATE_NOOP("codes", "文件太大，一次最多发 2 GB")},
+      {"TRANSFER_BROKEN", QT_TRANSLATE_NOOP("codes", "文件没发完，传输断了，请重新拖一次")},
       {"NAME_EMPTY", QT_TRANSLATE_NOOP("codes", "名字不能为空")},
       {"NAME_TOO_LONG", QT_TRANSLATE_NOOP("codes", "名字最多 63 个字")},
       {"NOT_SHARED", QT_TRANSLATE_NOOP("codes", "这台电脑没分享给这个人，不能对他打开“总是允许”")},

@@ -22,6 +22,8 @@ type outgoing struct {
 	granted bool                      // 收到放行后才算会话中，之前对方推来的剪贴板不收
 	clip    chan *ipcpb.ClipboardText // 对方推来的剪贴板，Connect 流转给发起这次会话的主界面
 	seq     uint64                    // 收到的对方剪贴板最大序号：乱序到达的旧内容丢掉
+	file    chan *ipcpb.FileChunk     // 对方拖来的文件块（R-031，peer.PushFileChunk 收下后放进来），Connect 流转给主界面
+	recv    map[string]uint64         // 正在收的文件：传输编号 → 下一块的起点（node/sendfile.go）
 	playing bool                      // 串流窗口最近一次回报有画面（ipc.ReportStream，R-018）；没回报过算有
 	quit    bool                      // 主界面点了断开：不再重连
 	poke    chan struct{}             // 上面两个变了，叫醒 follow

@@ -5,10 +5,12 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QFileInfo>
 #include <QSettings>
 #include <QSslCertificate>
 #include <QThreadPool>
 #include <QTimer>
+#include <QUrl>
 
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
@@ -99,6 +101,12 @@ namespace onedesk::app {
   SessionModel::SessionModel(QObject *parent):
       QObject(parent) {
     connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
+    connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path) {
+      emit fileReceived(name, QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString());
+    });
+    connect(&m_files, &FileReceiver::failed, this, [this](const QString &name) {
+      emit notice(tr("「%1」没能存进「下载」：看看磁盘空间").arg(name));
+    });
     m_downTick = new QTimer(this);
     m_downTick->setInterval(1000);
     connect(m_downTick, &QTimer::timeout, this, [this] {
@@ -238,6 +246,10 @@ namespace onedesk::app {
         if (u.clipboard().truncated()) {
           emit notice(codeText("TOO_LARGE"));  // 对方复制的超过 1 MB，这边只拿到前 1 MB
         }
+      }
+    } else if (u.hasFileChunk()) {
+      if (m_phase == Streaming) {  // 组网服务只在会话中交来；串流窗口已经关了（正在收尾）就不收
+        m_files.accept(u.fileChunk());
       }
     } else if (u.hasReconnecting()) {
       if (m_phase != Streaming) {
@@ -496,6 +508,7 @@ namespace onedesk::app {
     m_windowed = false;
     m_minimized = false;
     m_clip.setRequestId({});
+    m_files.abortAll();  // 没收完的不留半截（R-031）
     m_relaunching = false;
     m_streamUp = false;
     stopReconnect();

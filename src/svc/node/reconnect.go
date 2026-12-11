@@ -216,6 +216,11 @@ func (f *follower) run() error {
 				return err
 			}
 			continue
+		case c := <-f.o.file: // 被控端拖来的文件块（R-031）：交给主界面，它收下了 PushFileChunk 才回
+			if err := f.send(&ipcpb.ConnectUpdate{Update: &ipcpb.ConnectUpdate_FileChunk{FileChunk: c}}); err != nil {
+				return err
+			}
+			continue
 		case e := <-f.events:
 			if e.gen != f.gen {
 				e.link.close() // 旧的拨号结果、旧流的迟到消息

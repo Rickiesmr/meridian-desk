@@ -1510,6 +1510,97 @@ func (x *ClipboardText) GetTruncated() bool {
 	return false
 }
 
+// 被控时拖去发给控制端的文件的一块（R-031，同 ipc.FileChunk，不带会话编号：接收方按来源节点认会话）。
+type FileChunk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 传输编号（发送方生成，同一文件各块相同）。
+	TransferId string `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	// 文件名，不带路径。
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// 文件总字节数，≤ 2 GB。
+	Size uint64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	// 这一块在文件里的起点。
+	Offset uint64 `protobuf:"varint,4,opt,name=offset,proto3" json:"offset,omitempty"`
+	// 这一块的内容，≤ 1 MB。
+	Data []byte `protobuf:"bytes,5,opt,name=data,proto3" json:"data,omitempty"`
+	// 最后一块。
+	Last          bool `protobuf:"varint,6,opt,name=last,proto3" json:"last,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileChunk) Reset() {
+	*x = FileChunk{}
+	mi := &file_peer_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileChunk) ProtoMessage() {}
+
+func (x *FileChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileChunk.ProtoReflect.Descriptor instead.
+func (*FileChunk) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *FileChunk) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileChunk) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileChunk) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileChunk) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *FileChunk) GetLast() bool {
+	if x != nil {
+		return x.Last
+	}
+	return false
+}
+
 // 通用确认。
 type Ack struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1521,7 +1612,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_peer_proto_msgTypes[21]
+	mi := &file_peer_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1533,7 +1624,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[21]
+	mi := &file_peer_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1546,7 +1637,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{21}
+	return file_peer_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Ack) GetCode() string {
@@ -1655,7 +1746,15 @@ const file_peer_proto_rawDesc = "" +
 	"\rClipboardText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1c\n" +
-	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\x19\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\x94\x01\n" +
+	"\tFileChunk\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\x12\x16\n" +
+	"\x06offset\x18\x04 \x01(\x04R\x06offset\x12\x12\n" +
+	"\x04data\x18\x05 \x01(\fR\x04data\x12\x12\n" +
+	"\x04last\x18\x06 \x01(\bR\x04last\"\x19\n" +
 	"\x03Ack\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code*\x8f\x01\n" +
 	"\tHostState\x12\x1a\n" +
@@ -1671,7 +1770,7 @@ const file_peer_proto_rawDesc = "" +
 	"\x13FALLBACK_KIND_MSTSC\x10\x03\x12\"\n" +
 	"\x1eFALLBACK_KIND_NEED_WINDOWS_APP\x10\x04\x12\x1d\n" +
 	"\x19FALLBACK_KIND_UNSUPPORTED\x10\x05\x12\x15\n" +
-	"\x11FALLBACK_KIND_OFF\x10\x062\xc9\x06\n" +
+	"\x11FALLBACK_KIND_OFF\x10\x062\x8c\a\n" +
 	"\x04Peer\x12C\n" +
 	"\x05Hello\x12\x1d.onedesk.peer.v1.HelloRequest\x1a\x1b.onedesk.peer.v1.HelloReply\x12G\n" +
 	"\tGetStatus\x12!.onedesk.peer.v1.GetStatusRequest\x1a\x17.onedesk.peer.v1.Status\x12K\n" +
@@ -1684,7 +1783,8 @@ const file_peer_proto_rawDesc = "" +
 	"\x06Rename\x12\x1e.onedesk.peer.v1.RenameRequest\x1a\x14.onedesk.peer.v1.Ack\x12X\n" +
 	"\fFallbackPlan\x12$.onedesk.peer.v1.FallbackPlanRequest\x1a\".onedesk.peer.v1.FallbackPlanReply\x12L\n" +
 	"\rSwitchDisplay\x12%.onedesk.peer.v1.SwitchDisplayRequest\x1a\x14.onedesk.peer.v1.Ack\x12E\n" +
-	"\rPushClipboard\x12\x1e.onedesk.peer.v1.ClipboardText\x1a\x14.onedesk.peer.v1.AckB\x1dZ\x1bonedesk/svc/protocol/peerpbb\x06proto3"
+	"\rPushClipboard\x12\x1e.onedesk.peer.v1.ClipboardText\x1a\x14.onedesk.peer.v1.Ack\x12A\n" +
+	"\rPushFileChunk\x12\x1a.onedesk.peer.v1.FileChunk\x1a\x14.onedesk.peer.v1.AckB\x1dZ\x1bonedesk/svc/protocol/peerpbb\x06proto3"
 
 var (
 	file_peer_proto_rawDescOnce sync.Once
@@ -1699,7 +1799,7 @@ func file_peer_proto_rawDescGZIP() []byte {
 }
 
 var file_peer_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_peer_proto_goTypes = []any{
 	(HostState)(0),               // 0: onedesk.peer.v1.HostState
 	(FallbackKind)(0),            // 1: onedesk.peer.v1.FallbackKind
@@ -1724,7 +1824,8 @@ var file_peer_proto_goTypes = []any{
 	(*FallbackPlanReply)(nil),    // 20: onedesk.peer.v1.FallbackPlanReply
 	(*SwitchDisplayRequest)(nil), // 21: onedesk.peer.v1.SwitchDisplayRequest
 	(*ClipboardText)(nil),        // 22: onedesk.peer.v1.ClipboardText
-	(*Ack)(nil),                  // 23: onedesk.peer.v1.Ack
+	(*FileChunk)(nil),            // 23: onedesk.peer.v1.FileChunk
+	(*Ack)(nil),                  // 24: onedesk.peer.v1.Ack
 }
 var file_peer_proto_depIdxs = []int32{
 	2,  // 0: onedesk.peer.v1.HelloRequest.protocol_version:type_name -> onedesk.peer.v1.ProtocolVersion
@@ -1748,19 +1849,21 @@ var file_peer_proto_depIdxs = []int32{
 	19, // 18: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
 	21, // 19: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
 	22, // 20: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
-	4,  // 21: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
-	6,  // 22: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
-	6,  // 23: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
-	9,  // 24: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
-	23, // 25: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
-	23, // 26: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
-	23, // 27: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
-	23, // 28: onedesk.peer.v1.Peer.Rename:output_type -> onedesk.peer.v1.Ack
-	20, // 29: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
-	23, // 30: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
-	23, // 31: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
-	21, // [21:32] is the sub-list for method output_type
-	10, // [10:21] is the sub-list for method input_type
+	23, // 21: onedesk.peer.v1.Peer.PushFileChunk:input_type -> onedesk.peer.v1.FileChunk
+	4,  // 22: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
+	6,  // 23: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
+	6,  // 24: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
+	9,  // 25: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
+	24, // 26: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
+	24, // 27: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
+	24, // 28: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
+	24, // 29: onedesk.peer.v1.Peer.Rename:output_type -> onedesk.peer.v1.Ack
+	20, // 30: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
+	24, // 31: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
+	24, // 32: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
+	24, // 33: onedesk.peer.v1.Peer.PushFileChunk:output_type -> onedesk.peer.v1.Ack
+	22, // [22:34] is the sub-list for method output_type
+	10, // [10:22] is the sub-list for method input_type
 	10, // [10:10] is the sub-list for extension type_name
 	10, // [10:10] is the sub-list for extension extendee
 	0,  // [0:10] is the sub-list for field type_name
@@ -1784,7 +1887,7 @@ func file_peer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_peer_proto_rawDesc), len(file_peer_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   22,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

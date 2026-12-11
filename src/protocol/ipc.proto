@@ -41,6 +41,9 @@ service Onedesk {
   rpc SwitchDisplay(SwitchDisplayRequest) returns (Result);
   // PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
   rpc PushClipboard(ClipboardText) returns (Result);
+  // SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
+  // 只收当前控制台会话里的后台模式、只发给提示条上那次会话的控制端。错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_TOO_LARGE、TRANSFER_BROKEN、UNAVAILABLE，控制端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
+  rpc SendFileChunk(FileChunk) returns (Result);
   // RemoteRestart 远程重启对方推流服务（R-009）。
   rpc RemoteRestart(DeviceRef) returns (Result);
   // RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -251,6 +254,8 @@ message ConnectUpdate {
     Reconnecting reconnecting = 8;
     // 重连成功：画面和到对方的连接都恢复了。
     Empty resumed = 9;
+    // 会话中被控端拖来的文件的一块（R-031），按顺序到；发起这次会话的主界面写进「下载」，最后一块到了改成正式文件名。
+    FileChunk file_chunk = 10;
   }
   // 带 waiting_seconds_left 时：前面还有几个请求在排队（来自 peer Waiting.queue_position）。
   uint32 queue_position = 7;
@@ -308,6 +313,24 @@ message ClipboardText {
   string request_id = 3;
   // 截断过（同 peer.ClipboardText.truncated），发送方界面据此提示。
   bool truncated = 4;
+}
+
+// 被控时拖去发给控制端的文件的一块（R-031）。
+message FileChunk {
+  // 属于哪次会话：后台模式发时是提示条上的 request_id；控制端主界面收到时是它发起的那次。
+  string request_id = 1;
+  // 这个文件的传输编号（发送方生成，同一文件各块相同）。
+  string transfer_id = 2;
+  // 文件名，不带路径；组网服务两端都只留最后一段。
+  string name = 3;
+  // 文件总字节数，≤ 2 GB。
+  uint64 size = 4;
+  // 这一块在文件里的起点，必须接着上一块。
+  uint64 offset = 5;
+  // 这一块的内容，≤ 1 MB。
+  bytes data = 6;
+  // 最后一块：offset + len(data) == size。
+  bool last = 7;
 }
 
 // FallbackPlan 的回复：兜底远程桌面怎么连（R-010）。

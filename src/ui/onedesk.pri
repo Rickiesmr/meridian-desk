@@ -37,7 +37,9 @@ HEADERS += \
     $$ONEDESK_ROOT/src/app/devices/devicesmodel.h \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.h \
     $$ONEDESK_ROOT/src/app/session/clipboardsync.h \
+    $$ONEDESK_ROOT/src/app/session/filereceiver.h \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.h \
+    $$ONEDESK_ROOT/src/app/agent/filesender.h \
     $$ONEDESK_ROOT/src/app/host/hostmodel.h \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.h \
     $$ONEDESK_ROOT/src/app/host/captureguard.h     $$ONEDESK_ROOT/src/app/share/sharemodel.h $$ONEDESK_ROOT/src/app/share/clipboardwatch.h \
@@ -52,7 +54,9 @@ SOURCES += \
     $$ONEDESK_ROOT/src/app/devices/devicesmodel.cpp \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.cpp \
     $$ONEDESK_ROOT/src/app/session/clipboardsync.cpp \
+    $$ONEDESK_ROOT/src/app/session/filereceiver.cpp \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.cpp \
+    $$ONEDESK_ROOT/src/app/agent/filesender.cpp \
     $$ONEDESK_ROOT/src/app/host/hostmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/captureguard.cpp     $$ONEDESK_ROOT/src/app/share/sharemodel.cpp $$ONEDESK_ROOT/src/app/share/clipboardwatch.cpp \

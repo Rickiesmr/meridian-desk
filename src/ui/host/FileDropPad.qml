@@ -1,0 +1,133 @@
+// 被控端的发送浮窗（R-031；用户 2026-12-11：“被控时拖拽文件显示发送浮窗，开启后，可在被控时向主控端发送文件”）。
+// 本机正被控制、本机设置「被控时拖拽文件显示发送浮窗」开着时，屏幕右侧竖着居中一张小卡片；电脑前的人把文件拖进来，
+// 就逐个发给正在控制的人（FileSender → 组网服务 → 控制端存进「下载」）。和提示条一样是独立顶层窗口：无边框、总在最前、
+// 不进任务栏、不抢焦点（拖放不需要焦点）；关不掉，要关去本机设置。开关存在 onedesk.ini 的 host/dropSendPad，主界面改了
+// 这里每次会话开始时重读（后台模式和主界面是两个进程，Settings 不会自己同步）。
+import QtQuick
+import QtQuick.Window
+import QtCore
+import onedesk.theme
+import onedesk.app
+import "../base"
+import "../base/icons.js" as Icons
+
+Window {
+    id: root
+
+    /// AgentModel：会话编号、控制者名字
+    property var agent
+    /// 这次会话开始时读到的开关
+    property bool enabledNow: true
+    /// 上次看到的会话编号：AgentModel 的属性都用 changed 通知，靠它认出“换了一次会话”
+    property string seenId
+
+    readonly property bool hovering: drop.containsDrag
+
+    transientParent: null
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+    color: "transparent"
+    visible: agent.bannerVisible && enabledNow
+    width: Theme.sizeNotice * 2 / 3
+    height: card.height
+    x: Screen.virtualX + Screen.width - width - Theme.space4
+    y: Screen.virtualY + (Screen.height - height) / 2
+
+    Settings {
+        id: prefs
+        category: "host"
+    }
+    Connections {
+        target: root.agent
+        function onChanged() {
+            if (root.agent.requestId === root.seenId)
+                return
+            root.seenId = root.agent.requestId
+            prefs.sync()
+            root.enabledNow = String(prefs.value("dropSendPad", true)) !== "false"
+        }
+    }
+    FileSender {
+        id: sender
+        requestId: root.agent.requestId
+    }
+
+    Rectangle {
+        id: card
+        width: parent.width
+        height: col.implicitHeight + Theme.space3 * 2
+        radius: Theme.radiusGroup
+        color: root.hovering ? Theme.tintBlue : Theme.card
+        border.width: root.hovering ? Theme.space1 / 2 : 1
+        border.color: root.hovering ? Theme.accent : Theme.hairline
+        Behavior on color { ColorAnimation { duration: Theme.durationFast } }
+
+        Column {
+            id: col
+            x: Theme.space3
+            y: Theme.space3
+            width: parent.width - Theme.space3 * 2
+            spacing: Theme.space1
+
+            Row {
+                spacing: Theme.space2
+                Rectangle {
+                    width: Theme.sizeIconBox * 3 / 4
+                    height: width
+                    radius: Theme.radiusButton
+                    color: Theme.tileBlue
+                    OdIcon {
+                        anchors.centerIn: parent
+                        path: Icons.download
+                        color: Theme.textOnAccent
+                        rotation: 180  // 往外发：下载图标倒过来
+                    }
+                }
+                Text {
+                    width: col.width - Theme.sizeIconBox * 3 / 4 - Theme.space2
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: sender.state === "sending" ? qsTr("正在发送 %1").arg(sender.name)
+                        : sender.state === "sent" ? qsTr("已发送") + "  " + sender.name
+                        : qsTr("发送文件")
+                    elide: Text.ElideMiddle
+                    color: Theme.text1
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontFootnote
+                    font.weight: Theme.weightSemibold
+                }
+            }
+            Text {
+                width: parent.width
+                text: sender.state === "error" ? sender.message
+                    : sender.state === "sending" ? qsTr("%1%").arg(Math.floor(sender.progress * 100))
+                        + (sender.queued > 0 ? qsTr("，还有 %1 个").arg(sender.queued) : "")
+                    : qsTr("拖文件到这里，发给 %1").arg(root.agent.who)
+                wrapMode: Text.Wrap
+                color: sender.state === "error" ? Theme.red : Theme.text2
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
+            }
+            Rectangle {  // 进度条：只在发的时候
+                visible: sender.state === "sending"
+                width: parent.width
+                height: Theme.space1
+                radius: height / 2
+                color: Theme.hairline
+                Rectangle {
+                    width: parent.width * sender.progress
+                    height: parent.height
+                    radius: parent.radius
+                    color: Theme.accent
+                }
+            }
+        }
+
+        DropArea {
+            id: drop
+            anchors.fill: parent
+            onDropped: d => {
+                sender.send(d.urls)
+                d.acceptProposedAction()
+            }
+        }
+    }
+}

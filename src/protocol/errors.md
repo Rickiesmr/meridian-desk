@@ -29,7 +29,7 @@ flowchart LR
 | `NOT_OPEN` | 未开放控制 | 否 | RequestControl | R-004 |
 | `MISSING_PERMISSION` | 那台电脑缺少系统权限 | 否 | RequestControl | R-003 |
 | `WAITING_LOGIN` | 等待本机登录 | 登录后 | RequestControl | R-011 |
-| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御） | R-017、D-14 |
+| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御）；ipc.SendFileChunk：控制端是 0.1.7 之前的版本、收不了文件（R-031） | R-017、D-14 |
 | `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay、Rename | R-006 第 6 条、R-027 |
 | `NAME_EMPTY` | 名字不能为空 | 否 | RenameDevice、Rename | R-027 |
 | `NAME_TOO_LONG` | 名字最多 63 个字 | 否 | RenameDevice、Rename | R-027（Tailscale 机器名的上限） |
@@ -48,7 +48,9 @@ flowchart LR
 | `RATE_LIMITED` | 请求太频繁，稍后再试 | 稍后 | RequestControl | 安全设计 |
 | `GRANT_INVALID` | 放行已失效，请重新连接 | 是 | AuthorizeStream、RequestControl 的 Ended（放行码 60 秒没用） | 安全设计 |
 | `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | ipc.PushClipboard：截断后照常同步了前 1 MB，回它让发送方界面显示这句（不算失败）；peer.PushClipboard：收到超过 1 MB 的（对方没截断），不写入 | 单向门 U-9 |
-| `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard（含不是会话另一端发来的）、SwitchDisplay | D-13 |
+| `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard、SendFileChunk / PushFileChunk（含不是会话另一端发来的）、SwitchDisplay | D-13 |
+| `FILE_TOO_LARGE` | 文件太大，一次最多发 2 GB | 否 | ipc.SendFileChunk、peer.PushFileChunk：文件声明的大小超过 2 GB，或一块超过 1 MB；发送前就拒，不发数据 | R-031 |
+| `TRANSFER_BROKEN` | 文件没发完，传输断了，请重新拖一次 | 是 | ipc.SendFileChunk、peer.PushFileChunk：块的起点和上一块对不上、没见过的传输编号、接收方的主界面没在收 | R-031 |
 | `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
 | `UPDATE_DISABLED` | 这个版本是自己编的，不能自动更新：到发布页下载安装包 | 否 | ApplyUpdate（没有发布证书公钥的开发构建） | R-014 |
 | `UPDATE_SIGNATURE` | 更新包的签名不对，为安全起见没有安装 | 否 | ApplyUpdate | R-014、单向门 U-8 |
@@ -131,3 +133,16 @@ flowchart LR
 | `share_accepted` | 已接受分享，能请求控制这台电脑 | 分享管理页，每个被分享人的第二行 |
 | `share_revoke_confirm` | 收回要在 Tailscale 后台确认，点下面的按钮会打开那一页。收回后 10 秒内：{} 的列表里这台电脑消失；正在进行的控制会断开；“总是允许”一并清除 | 点“收回分享”的确认框；{} 是被分享人 |
 | `history_empty` | 还没有人连过这台电脑 | 分享管理页“最近谁连过”为空时 |
+
+## 发送浮窗
+
+被控时拖文件发给控制端（R-031）：被控端发送浮窗和控制端收到提示上的文字。出错时浮窗显示错误码的文字。
+
+| 取值 | 界面文字 | 什么时候显示 |
+|---|---|---|
+| `hint` | 拖文件到这里，发给 {} | 被控端：会话中浮窗的平时样子，{} 是控制者显示名 |
+| `sending` | 正在发送 {} | 被控端：正在发的文件名 |
+| `sent` | 已发送 | 被控端：一个文件发完 |
+| `folder` | 文件夹发不了，请先压缩成一个文件 | 被控端：拖进来的是文件夹 |
+| `received` | 收到 {} | 控制端：串流画面右下角，{} 是文件名；按钮“打开文件夹” |
+

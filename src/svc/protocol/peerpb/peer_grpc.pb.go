@@ -47,6 +47,7 @@ const (
 	Peer_FallbackPlan_FullMethodName   = "/onedesk.peer.v1.Peer/FallbackPlan"
 	Peer_SwitchDisplay_FullMethodName  = "/onedesk.peer.v1.Peer/SwitchDisplay"
 	Peer_PushClipboard_FullMethodName  = "/onedesk.peer.v1.Peer/PushClipboard"
+	Peer_PushFileChunk_FullMethodName  = "/onedesk.peer.v1.Peer/PushFileChunk"
 )
 
 // PeerClient is the client API for Peer service.
@@ -84,6 +85,9 @@ type PeerClient interface {
 	// 只在会话中、只文本、不超过 1 MB；内容不落盘、不进日志。
 	// 接收方只认会话的另一端（按 WhoIs 节点）：被控端只收当前控制端的，控制端只收自己正在控制的那台的，否则 NOT_IN_SESSION。
 	PushClipboard(ctx context.Context, in *ClipboardText, opts ...grpc.CallOption) (*Ack, error)
+	// PushFileChunk 会话中被控端把电脑前的人拖进发送浮窗的文件一块一块发给控制端（R-031）。只有这一个方向：
+	// 接收方只认自己正在控制的那台（按 WhoIs 节点），否则 NOT_IN_SESSION；块必须接着上一块，否则 TRANSFER_BROKEN。
+	PushFileChunk(ctx context.Context, in *FileChunk, opts ...grpc.CallOption) (*Ack, error)
 }
 
 type peerClient struct {
@@ -222,6 +226,16 @@ func (c *peerClient) PushClipboard(ctx context.Context, in *ClipboardText, opts 
 	return out, nil
 }
 
+func (c *peerClient) PushFileChunk(ctx context.Context, in *FileChunk, opts ...grpc.CallOption) (*Ack, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ack)
+	err := c.cc.Invoke(ctx, Peer_PushFileChunk_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PeerServer is the server API for Peer service.
 // All implementations must embed UnimplementedPeerServer
 // for forward compatibility.
@@ -257,6 +271,9 @@ type PeerServer interface {
 	// 只在会话中、只文本、不超过 1 MB；内容不落盘、不进日志。
 	// 接收方只认会话的另一端（按 WhoIs 节点）：被控端只收当前控制端的，控制端只收自己正在控制的那台的，否则 NOT_IN_SESSION。
 	PushClipboard(context.Context, *ClipboardText) (*Ack, error)
+	// PushFileChunk 会话中被控端把电脑前的人拖进发送浮窗的文件一块一块发给控制端（R-031）。只有这一个方向：
+	// 接收方只认自己正在控制的那台（按 WhoIs 节点），否则 NOT_IN_SESSION；块必须接着上一块，否则 TRANSFER_BROKEN。
+	PushFileChunk(context.Context, *FileChunk) (*Ack, error)
 	mustEmbedUnimplementedPeerServer()
 }
 
@@ -299,6 +316,9 @@ func (UnimplementedPeerServer) SwitchDisplay(context.Context, *SwitchDisplayRequ
 }
 func (UnimplementedPeerServer) PushClipboard(context.Context, *ClipboardText) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method PushClipboard not implemented")
+}
+func (UnimplementedPeerServer) PushFileChunk(context.Context, *FileChunk) (*Ack, error) {
+	return nil, status.Error(codes.Unimplemented, "method PushFileChunk not implemented")
 }
 func (UnimplementedPeerServer) mustEmbedUnimplementedPeerServer() {}
 func (UnimplementedPeerServer) testEmbeddedByValue()              {}
@@ -505,6 +525,24 @@ func _Peer_PushClipboard_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Peer_PushFileChunk_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileChunk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeerServer).PushFileChunk(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Peer_PushFileChunk_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeerServer).PushFileChunk(ctx, req.(*FileChunk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Peer_ServiceDesc is the grpc.ServiceDesc for Peer service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -547,6 +585,10 @@ var Peer_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PushClipboard",
 			Handler:    _Peer_PushClipboard_Handler,
+		},
+		{
+			MethodName: "PushFileChunk",
+			Handler:    _Peer_PushFileChunk_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
