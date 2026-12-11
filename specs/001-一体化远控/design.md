@@ -130,7 +130,7 @@ flowchart TD
 | `AssistSettings` | `host/` | `invites` | QtCore Settings `host/dropSendPad`（默认开） | `SettingRow` | 无。本机设置「远程协助」一节：剪贴板识别（R-029）、被控时拖拽文件显示发送浮窗（R-031） |
 | `LoginWaiting` | `wizard/` | `account: WizardModel` | `now`（每秒刷新倒计时）、复制后“已复制”2 秒 | `OdButton` | 无。向导第 1 步等浏览器授权时的卡片：三步说明、还剩几分几秒、再打开 / 复制登录链接 / 取消；WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`，R-032 |
 | ~~`FallbackDialog`~~ | — | K-08 没做成对话框：矩阵结果只有一句话，写在检查器的 `note` 里；能连时 `DevicesModel.fallbackConnect` 直接调起系统程序（Win `mstsc /v:地址`、Mac `vnc://地址`），要装 Windows App 时同时打开下载页。做内置 VNC 查看器（D-12）时再看要不要窗口 | — | — | — |
-| `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块时不显示菜单）、`currentDisplay: int`、`quality: Quality`、`reconnecting`（K-09：状态写“正在重连”，橙） | 展开着的面板（画质 / 显示器）、提示文字 | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`disconnectRequested()`；方法 `showNotice(text)`。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04。2026-12-11：条身拆成 `StreamBar`、显示器菜单拆成 `DisplayMenu`；加 `windowed`、`windowToggleRequested()`、`minimizeRequested()`；平时收起只露把手（`reveal` 动画），面板打开时拿激活、失去激活收回 |
+| `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块时不显示菜单）、`currentDisplay: int`、`quality: Quality`、`reconnecting`（K-09：状态写“正在重连”，橙） | 展开着的面板（画质 / 显示器）、提示文字 | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`disconnectRequested()`；方法 `showNotice(text)`；`direct`（R-036 公网直连会话，不显示「文件传输」、不接拖放）。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04。2026-12-11：条身拆成 `StreamBar`、显示器菜单拆成 `DisplayMenu`；加 `windowed`、`windowToggleRequested()`、`minimizeRequested()`；平时收起只露把手（`reveal` 动画），面板打开时拿激活、失去激活收回 |
 | `QualityPanel` | `session/` | `quality: Quality`、`nativeRes`（那台电脑当前显示器的“宽x高”，列在分辨率第一项） | 面板里正在选的分辨率、帧率、码率 | `StreamToolbar` | `applied(w, h, fps, kbps)`（点“按新画质重新连接”） |
 | `StreamLoading` | `session/` | `stage`（moonlight 原文阶段名）、`running` | 无 | `SessionModel.deviceName` | 无。画面出来前的等待页（moonlight `StreamSegue` 载入它）：本机和那台电脑之间的经线、流动光点、准备 / 协商 / 接通三段进度，接通变绿；2026-12-11 用户要求不沿用 moonlight 的转圈 |
 | `SessionLayer` | `session/` | `stack`（设备页所在的页面栈） | 无 | `SessionModel` | 无。放行后把 moonlight 的 `StreamSegue` 推上页面栈、串流中显示 `StreamToolbar`、开发时显示 `FakeStreamWindow`；从 `DevicesPage` 拆出（页面 200 行上限），K-04 |
@@ -139,6 +139,8 @@ flowchart TD
 | `FakeStreamWindow` | `session/`（开发用） | `deviceName`、`displayName`、`quality` | 无 | `SessionModel` | `closeRequested()`。假组网里没有推流进程，`ONEDESK_IPC` + `ONEDESK_FAKE_STREAM=1` 时代替串流窗口，验工具条，K-04 |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
 | `SharePage` | `pages/` | `selfName` | 无 | `ShareModel`（自己建，页面显示时 `active`，每 5 秒重读） | 无。三节：“分享这台电脑”（打开分享页）、“已分享给”（`ShareRow`，空时 `ShareEmpty`）、“最近谁连过”（`OdTable`），K-06。R-029 改版：加 `address`、`host`、`inviteOpened()`；顶上换成 `ThisDeviceCard` + `InviteSteps` |
+| `DirectCard` | `share/` | `shares: ShareModel` | 开着且有连接码时显示码和 PIN；开不起来时红字写原因 | `SharePage` | 无。「公网直连」卡：开关（`ShareModel.setDirect`）、连接码和 PIN 各带「复制」、「换一个」PIN、经公网直连总是允许的人（「取消」），R-036 |
+| `DirectConnectDialog` | `devices/` | 无 | 无 | `DevicesPage` | `connectRequested(code, pin)`。设备页「用连接码连接」小窗：填连接码和 PIN，之后进度在设备页底部等待卡，R-036 |
 | `ThisDeviceCard` | `share/` | `name`、`address`、`host: HostModel` | 无 | `SharePage` | `inviteRequested()`。“本设备”标题 + 「允许别人控制」开关（HostModel.allowControl）、本机名字大字、组网地址、「邀请别人控制」按钮，R-029 |
 | `InviteSteps` | `share/` | 无 | 三张卡等高（`tallest`） | 无 | 无。邀请别人的三步，R-029 |
 | `InviteWatcher` | `share/` | `enabledPref`（「远程协助剪贴板识别」，QtCore Settings `share/clipboardInvite`，默认开） | `found`（认到的邀请） | `ClipboardWatch`（C++，`src/app/share/`）、`invite.js` | 方法 `markOwnShare()`。剪贴板变了或窗口回前台时用 `invite.js` 判断，处理过的码记在 `share/handledInvite`，点邀请的时间记在 `share/ownShareAt`，R-029 |
@@ -160,6 +162,8 @@ flowchart TD
 ### 视图模型（`src/app/<模块>/`，C++，只经 `src/app/ipc/` 调组网服务）
 
 `DevicesModel`（订阅 `WatchDevices`）、`SessionModel`（控制端的请求和会话）、`ShareModel`（分享名单、总是允许、记录）、`HostModel`（本机设置、权限、配对、组网账号、关于、更新）、`WizardModel`、`AgentModel`（后台模式：订阅 `WatchHost`，驱动提示条和允许弹窗）。只在 Win 版：`VncSession`（内置 VNC 查看器的一次连接，`src/app/vnc/`，不经组网服务，直接连对方组网地址的 5900）和画面控件 `VncView`（K-08b）。
+
+R-036 公网直连（`docs/adr/0002-公网直连.md`）在视图模型上的改动：`ShareModel` 加 `direct`、`directPeople`、`setDirect(on)`、`newDirectPin()`、`copy(text)`（ipc.SetDirect，GetShares.direct）；`SessionModel` 加 `connectDirect(code, pin)` 和 `direct`（直连会话工具条不显示「文件传输」），放行时用 `Grant.host_name` 当对方名字；`AgentModel` 加 `askDirect`（允许弹窗提醒名字是对方自报的）。主界面错误码文字表 `src/app/ipc/ipcclient.cpp` 由检查 `tools/check/error_texts.py` 保证和 errors.md 一致。
 
 ### 界面状态和设计系统的对应
 

@@ -33,6 +33,7 @@ flowchart LR
 | `schema_version` | 整数 | 文件格式版本，加字段时加 1 | ≥ 1 | R-014 |
 | `allow_control` | 布尔 | 「允许被控」开关；默认关，首次向导里打开 | true / false | R-003 |
 | `fallback_desktop` | 布尔 | 「兜底远程桌面」开关 | true / false | R-010 |
+| `direct_on` | 布尔 | 「公网直连」开关（分享管理页）；默认关。开着时在本机公网 IPv6 的 47911 端口开入口，PIN 只在内存、不存盘 | true / false | R-036 |
 | `no_sleep_on_power` | 布尔 | 「接电源时不睡眠」开关；默认开 | true / false | R-016 |
 | `install_id` | 字符串 | 安装编号，首次启动生成，重装前不变；同一台电脑的多个组网节点据此合成一行 | UUID v4 | R-004 |
 
@@ -49,7 +50,7 @@ flowchart LR
 |---|---|---|---|---|
 | `schema_version` | 整数 | 文件格式版本 | ≥ 1 | R-014 |
 | `always_allow` | 数组 | 「总是允许」的人（被分享的人请求时不弹询问；收回分享时清除） | 见下 | R-006 第 3、5 条 |
-| `always_allow[].person_id` | 字符串 | 那个人的 Tailscale 用户编号（单向门 U-3） | 数字字符串 | R-006 |
+| `always_allow[].person_id` | 字符串 | 那个人的 Tailscale 用户编号（单向门 U-3）；经公网直连来的人是“direct:”加他客户端证书 SHA-256 的前 8 字节十六进制 | 数字字符串，或 `direct:` 加 16 位十六进制 | R-006、R-036 |
 | `always_allow[].display_name` | 字符串 | 加入时的显示名，只用于界面 | 任意 | R-006 |
 | `always_allow[].since` | 时间 | 加入时间 | RFC 3339 | R-006 |
 | `paired_phones` | 数组 | 用 PIN 配对过的 iPhone（官方 Moonlight） | 见下 | R-019 |
@@ -83,7 +84,7 @@ flowchart LR
 |---|---|---|---|---|
 | `v` | 整数 | 这一行的格式版本 | ≥ 1 | R-014 |
 | `at` | 时间 | 会话开始时间 | RFC 3339 | R-006 |
-| `person_id` | 字符串 | 控制者的 Tailscale 用户编号 | 数字字符串 | R-006 |
+| `person_id` | 字符串 | 控制者的 Tailscale 用户编号；公网直连的同上为 `direct:…` | 数字字符串，或 `direct:` 加 16 位十六进制 | R-006、R-036 |
 | `who` | 字符串 | 控制者显示名（记录时的名字） | 任意 | R-006 |
 | `from_device` | 字符串 | 控制端设备名 | 任意 | R-006 |
 | `seconds` | 整数 | 会话时长（秒） | ≥ 0 | R-006 |
@@ -134,4 +135,5 @@ flowchart LR
 | 版本 | 日期 | 改动 |
 |---|---|---|
 | 1（未发布，设计中） | 2026-12-08 | 第 3 步设计：settings.json 加 no_sleep_on_power、install_id；新增 trust.json、history.jsonl、peers.json、ui.json；设计评审后 trust.json 去掉 stream_certs、paired_phones 加 person_id |
+| 1 | 2026-12-11 | settings.json 加 direct_on；trust.json、history.jsonl 的 person_id 可以是 `direct:…`（R-036 公网直连，旧版本读到不认识的编号只当普通字符串） |
 | 1 | 2026-12-08 | 初版：allow_control、fallback_desktop |
