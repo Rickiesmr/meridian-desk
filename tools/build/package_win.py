@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -56,7 +57,7 @@ PRODUCT_ICON = ROOT / "packaging" / "win" / "meridian.ico"
 
 # D-11：官方 Tailscale 的窗口程序（任务栏图标）。系统服务 tailscaled.exe 不算，理由见文件开头
 OFFICIAL_GUI = "tailscale-ipn.exe"
-OFFICIAL_PROMPT = ("检测到 Tailscale 官方客户端正在运行。它和一体远控用同一段组网地址，同时开着两边都会断线。"
+OFFICIAL_PROMPT = ("检测到 Tailscale 官方客户端正在运行。它和 Meridian Desk 用同一段组网地址，同时开着两边都会断线。"
                    "请在任务栏右下角的 Tailscale 图标上右键，选“Exit”退出，再点“重试”。点“取消”这次不安装；点“忽略”照样装，但两边会抢着连线，不建议。")
 
 # 升级码：同一个产品的所有版本共用，MajorUpgrade 靠它认出旧版本。发布后永远不能改（改了新旧版本会并排装两份）
@@ -100,7 +101,7 @@ def stage_ui(seen):
     exe = rel / "Moonlight.exe"
     if not exe.exists():
         raise SystemExit(f"没有 {exe}：先运行 tools/build/moonlight.cmd")
-    shutil.copy2(exe, STAGE / COMPONENTS["主界面"])  # 改名：任务管理器、HKLM Run 里看到的是一体远控
+    shutil.copy2(exe, STAGE / COMPONENTS["主界面"])  # 改名：任务管理器、HKLM Run 里看到的是 Meridian Desk
     seen[COMPONENTS["主界面"]] = exe
     copy(rel / "AntiHooking.dll", STAGE, seen)
     for dll in sorted((ROOT / "upstream/moonlight-qt/libs/windows/lib/x64").glob("*.dll")):
@@ -315,8 +316,12 @@ def util_ext() -> Path:
 
 
 def stamp_source_url() -> str:
+    # 按正则取：gofmt 会随同组变量名的长短改对齐空格（加 updateURL 后从两个空格变成三个，0.1.7 打包时踩到）
     src = (ROOT / "src/svc/cmd/onedesk-svc/main.go").read_text(encoding="utf-8")
-    return src.split('sourceURL  = "')[1].split('"')[0]
+    m = re.search(r'\bsourceURL\s*=\s*"([^"]+)"', src)
+    if not m:
+        raise SystemExit("main.go 里找不到 sourceURL")
+    return m.group(1)
 
 
 def ensure_wix():
@@ -331,6 +336,9 @@ def main():
     ap.add_argument("--allow-missing-wintun", action="store_true", help="没有 wintun.dll 也打（只用来看体积和安装流程）")
     args = ap.parse_args()
     version = stamp.version()
+    if not os.environ.get("ONEDESK_UPDATE_TOKEN", "").strip():
+        # 没有令牌编出来的组网服务读不了私有发布仓库，当开发构建：装好后永远查不到新版本（R-028）。不拦，测试包照样能打
+        print("注意：没设 ONEDESK_UPDATE_TOKEN，这个包装好后不会自动更新（docs/system/runbook.md「发布仓库令牌」）", flush=True)
     run(["cmd", "/d", "/c", ROOT / "tools" / "build" / "meridian_installer.cmd"])
     if STAGE.exists():
         shutil.rmtree(STAGE)
