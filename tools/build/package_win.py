@@ -39,6 +39,7 @@ from xml.sax.saxutils import quoteattr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stamp  # noqa: E402
+import winres  # noqa: E402
 
 ROOT = stamp.ROOT
 BUILD = ROOT / "build"
@@ -135,6 +136,9 @@ def stage_host(seen):
     if not exe.exists():
         raise SystemExit(f"没有 {exe}：先运行 tools/build/sunshine.sh")
     shutil.copy2(exe, STAGE / COMPONENTS["推流"])
+    # 去掉 MinGW 留在文件末尾的调试信息和符号表（约 20 MB）：写版本信息用的 UpdateResourceW 会把文件末尾这段丢掉、只剩一半
+    # （节名还指着已经没了的字符串表），不如先按规矩剥干净。安装包里不需要调试符号，排查用 build/sunshine 里的原文件。
+    run([MSYS_BIN / "strip.exe", "--strip-all", STAGE / COMPONENTS["推流"]])
     seen[COMPONENTS["推流"]] = exe
     todo, done = [exe], set()
     while todo:  # 按导入表找齐 MSYS2 的 DLL；系统自带的（System32 里有的）不带
@@ -183,6 +187,15 @@ def sign(files: list[Path]):
     if not tool:
         raise SystemExit("设了签名指纹但找不到 signtool（Windows SDK）")
     run([tool, "sign", "/sha1", thumb, "/fd", "sha256", *files])
+
+
+def stamp_versions(version: str):
+    """三个程序写上 Meridian Desk 的版本信息（任务管理器显示的名字，tools/build/winres.py），要在签名前。"""
+    rc = next(iter(sorted(Path(r"C:\Program Files (x86)\Windows Kits\10\bin").glob("*/x64/rc.exe"), reverse=True)), None)
+    if not rc:
+        raise SystemExit("找不到 rc.exe（Windows SDK）：写不了程序的版本信息")
+    for name in COMPONENTS.values():
+        winres.stamp(STAGE / name, rc, version)
 
 
 def wix_id(prefix: str, rel: str) -> str:
@@ -353,6 +366,7 @@ def main():
     stage_host(seen)
     with_wintun = stage_wintun(seen, args.allow_missing_wintun)
     stage_licenses(seen, with_wintun)
+    stamp_versions(version)
     sign([INSTALLER_UI, *(STAGE / n for n in COMPONENTS.values())])
     ensure_wix()
     src = BUILD / "package" / "win" / "onedesk.wxs"
