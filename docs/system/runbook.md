@@ -35,13 +35,17 @@ flowchart LR
    - `%USERPROFILE%\onedesk-release\onedesk-release.pfx`：ECDSA P-256 私钥 + 10 年自签名代码签名证书（主题 `CN=OneDesk Release`），**立刻另存一份备份**（U 盘、密码管理器）；丢了以后已装的电脑都收不到自动更新，Mac 的授权也要重新给；
    - `packaging/release-key.pub`：公钥（PKIX DER 的 base64，一行），**提交进仓库**。没有这个文件时编出来的是“开发构建”：能用，但不自动更新（`UPDATE_DISABLED`）。已有这个文件时脚本拒绝重新生成。
 2. **导入 Windows 证书库**（signtool 用）：`certutil -user -p "<密码>" -importPFX "%USERPROFILE%\onedesk-release\onedesk-release.pfx" NoRoot`；打包前设 `$env:ONEDESK_SIGN_THUMBPRINT = "<new 打印的指纹>"`。自签名证书签出来，Windows 显示“发布者未知 / 根证书不受信任”，这是 D-09 接受的（首次打开的绕过办法写在发布说明里）。Mac 上把同一个 `.pfx` 导入钥匙串给 `codesign` 用，随 Mac 安装包做。CI 要用时 `.pfx` 和密码放 GitHub Actions 的加密机密。
-3. **每次发布写 `update.json`**：`{"version": "0.2.0", "notes": "一句话更新说明。", "files": {"win": {"url": "https://…/onedesk-0.2.0-win-x64.msi", "size": 字节数, "sha256": "小写十六进制"}, "mac": {…}}}`，然后 `python tools/release/release_key.py sign update.json`：用私钥对它的 SHA-256 做 ECDSA 签名（ASN.1 DER）写出 `update.json.sig`，并用 `packaging/release-key.pub` 验一遍（验不过不写）。两个文件和安装包一起传到发布页（`https://github.com/Rickiesmr/meridian-desk/releases/latest/download/`，仓库要公开）。
+3. **每次发布**：打好签名的安装包后运行 `python tools/release/publish.py --notes "一句话更新说明。"`（要 GitHub CLI `gh` 已登录、能写发布仓库）。它：
+   - 检查发布仓库 `Rickiesmr/meridian-desk-releases` 是私有的、还没有这个版本的发布，安装包签过名；
+   - 在 `dist\release-<版本>\` 写 `update.json`（`{"version", "notes", "files": {"win": {"url", "size", "sha256"}, "mac": …}}`，url 只用来认文件名），调 `release_key.py sign` 签名（这里输私钥密码）；
+   - 建发布 `v<版本>` 标成 Latest，传安装包、`update.json`、`update.json.sig`，再按组网服务的读法读回“最新发布”，核对标签、文件和清单原文。
+   加 `--dry-run` 只写清单和签名、不上传；Mac 的包用 `--pkg` 一起发。
 4. 签好以后不要再改 `update.json` 的任何一个字节（空格也不行），否则签名对不上，所有电脑都会拒绝这次更新（`UPDATE_SIGNATURE`）。
 
 ## 安装、升级、回滚
 
 - **安装**：双击 MSI（要管理员）。装到 `C:\Program Files\OneDesk\`；注册系统服务 `onedesk`（自动启动，崩溃后 5 秒重启）；HKLM Run 写 `onedesk-agent`，任何用户登录后起后台模式；开始菜单“一体远控”。
-- **升级**：主人在本机设置点“更新”（或直接装新版本的 MSI）。安装程序先卸旧版再装新版，`C:\ProgramData\onedesk\` 里的设置、配对、状态都保留。
+- **升级**：主人在本机设置点“更新”（或直接装新版本的 MSI）。安装程序先结束正在运行的主界面和后台模式，卸旧版再装新版，`C:\ProgramData\onedesk\` 里的设置、配对、状态都保留；新的组网服务起来后发现版本变了，屏幕前有人就重新打开主界面（R-028）。
 - **回滚**：装上一版的 MSI 即可（MSI 允许降级）；配置文件由旧版本只读不写（docs/standards/database.md）。自动更新永远不会降级。
 - **卸载**：设置 → 应用 → 一体远控 → 卸载。服务和登录自启都会删掉；`C:\ProgramData\onedesk\` 留着（重装后不用重新登录组网），要彻底清除手动删。
 

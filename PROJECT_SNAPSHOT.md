@@ -81,10 +81,10 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - Windows 0.1.0 换机反馈：用户日志确认内嵌组网未注册原生路由，服务在打开本机通道前退出。已在 `src/svc/net/tsnode` 补平台路由注册，Windows 回归由红转绿，macOS arm64 交叉编译通过。签名修复包 `dist/onedesk-0.1.1-win-x64.msi` 已生成并核对升级元数据，待原测试机覆盖安装验收，见 `specs/001-一体化远控/bugfix.md` 与 `evidence.md`。
 - 需求 002：用户已确认 Meridian Desk、原创图标、选盘、自动建应用子目录、默认桌面快捷方式、可选开机自启，以及安装向导和应用内动效。需求核验已通过，样式页、风格样张和术语表已更新。`verify-msi.ps1` 在旧包上确认新品牌、桌面快捷方式、应用子目录三项预期失败。可点击原型和设计已写入 `specs/002-Windows安装与品牌体验/`，待核验。现有 0.1.1 修复包仍是旧品牌。
 - 原型反馈：用户认为首版软件原型不如核验台旧版。002 复用 001 核验台原型的三栏、检查器、设备渲染和连接动效，应用新品牌、原创图标与侧栏细化。改版已通过 Devflow 核验。
-- R-027 改名（2026-12-11）：`ipc.RenameDevice` / `peer.Rename`（只认同一用户编号）→ `node/rename.go` → `Tailnet.SetName`（tsnode 改 tailscaled `Hostname` 偏好）；界面 `src/ui/devices/DeviceName.qml`（铅笔、输入框、✓）。R-028 设置里一键更新：代码有 R-014 的检查下载验签安装，卡在更新清单所在仓库 Rickiesmr/meridian-desk 是私有的、没有发布（永远 404），等用户定公开发布位置。
+- R-027 改名（2026-12-11）：`ipc.RenameDevice` / `peer.Rename`（只认同一用户编号）→ `node/rename.go` → `Tailnet.SetName`（tsnode 改 tailscaled `Hostname` 偏好）；界面 `src/ui/devices/DeviceName.qml`（铅笔、输入框、✓）。R-028 设置里一键更新：从私有发布仓库 `Rickiesmr/meridian-desk-releases` 用编进去的只读令牌取；安装包升级 / 卸载时结束旧的 `onedesk.exe`，新组网服务按数据目录 `last-version` 发现版本变了就以登录用户身份打开主界面（`src/svc/node/reopen.go`）；发布用 `tools/release/publish.py`（本人运行、输私钥密码）。
 - 需求 002 实现：`packaging/win/` 原生 MSI 嵌入向导，`tools/build/package_win.py` 保留旧升级识别。安装选址、自启、公共桌面链接与品牌已打包。`dist/Meridian-Desk-0.1.6-win-x64.msi` 为已签名测试版（0.1.3 修向导黑底并按原型重画；0.1.4 非系统盘能装、首次向导重排加动效；0.1.5 组网网卡自己的编号、画质跟随被控屏幕、绝对鼠标和本机光标、自己的串流等待页、被控端提示条诊断日志；0.1.6 检查器里改电脑名并同步成 Tailscale 机器名 R-027），包结构、向导隔离预检、假组网主界面与 `python tools/test.py` 已验，验收 99 条：96 通过、3 待实现（Mac 安装包、提示条两条）、0 失败。完整 MSI 尚待换机安装、重启、自启两种设置、升级与卸载，见 `specs/002-Windows安装与品牌体验/evidence.md`。
 - 2026-12-11 界面反馈一批（未打包，下一版 0.1.7）：串流工具条点别处收回、平时收起只露把手、加“窗口 / 全屏”“最小化”（moonlight 补丁 0008）；侧栏改版（彩色图标块、浮起选中卡）和底部一键收起（QtCore Settings 记在本机，默认张开）；图标换亮（`src/ui/meridian.svg`、`packaging/win/meridian.ico`）；「防止电脑休眠（强烈推荐开启）」改名。证据见 001 evidence.md 末节。
-- 用户新提、还没做：R-028 更新装完自动重开主界面、发布脚本。已定：继续用 Tailscale 服务、不自建 Headscale；分享用简化页面，不存 API 密钥。
+- 已定：继续用 Tailscale 服务、不自建 Headscale；分享用简化页面，不存 API 密钥。
 - R-029（2026-12-11，未打包）：分享管理改成「本设备」卡 + 三步说明（`src/ui/share/ThisDeviceCard.qml`、`InviteSteps.qml`）；剪贴板识别邀请链接 `share/InviteWatcher.qml` + 规则 `share/invite.js`（验收用 Node 跑）+ C++ `src/app/share/clipboardwatch.*`；本机设置「远程协助剪贴板识别」默认开。
 - R-030（2026-12-11，未打包）：组网服务每 3 秒按网卡名认代理软件虚拟网卡（`src/svc/guard/proxytun.go`），经 `Account.proxy_tun` 推给主界面，设备页顶上提醒 + 复制绕开设置（`src/ui/devices/ProxyTunNotice.qml`）。Mac 不检测；没在真装 Clash 的电脑上验。
 - R-031（2026-12-11，未打包）：被控时发送浮窗（`src/ui/host/FileDropPad.qml` + `src/app/agent/filesender.*`）把文件按 1 MB 一块经 ipc `SendFileChunk` → peer `PushFileChunk` → 控制端 Connect 流 `file_chunk` → `src/app/session/filereceiver.*` 写进「下载」（.part 改名、重名加 (1)、Zone.Identifier）。规则在 `src/svc/node/sendfile.go`。开关 `host/dropSendPad` 在本机设置「远程协助」（`src/ui/host/AssistSettings.qml`）。
@@ -139,6 +139,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：R-028 装完重新打开主界面（版本变了才开）、安装包升级时结束旧程序、发布脚本 publish.py。
 - 2026-12-11：R-031 被控时拖文件发给控制端：发送浮窗、按块转发、控制端存进下载；本机设置加开关。
 - 2026-12-11：R-030 本机开着 Clash 等代理软件的虚拟网卡时设备页提醒，给出绕开设置；账号状态加 proxy_tun。
 - 2026-12-11：R-029 分享管理改成本设备卡 + 三步说明，剪贴板识别别人发来的邀请链接一键接受；仓库改名 meridian-desk；定继续用 Tailscale 服务。
@@ -148,4 +149,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-10：0.1.4：第二块硬盘根目录的“已验证用户：修改”不再导致拒装，安装文件夹用 PermissionEx 设独立权限，选位置失败改成页面内提示；首次向导居中排版、主图、换步动效
 - 2026-12-10：0.1.3 安装向导：修黑底（AnimateWindow 经 WM_PRINT 取画面、没处理 WM_PRINTCLIENT）和标题不显示，按原型用 GDI+ 重画（深浅色、开关、药丸按钮）
 - 2026-12-10：D-11 安装时检测官方 Tailscale（WiX CloseApplication 认 tailscale-ipn.exe，第一次安装才查）；用户生成发布证书后重打签名包 64.7 MB，换机测试清单在 evidence.md「K-12 换机测试清单」
-- 2026-12-10：发布证书脚本 tools/release/release_key.py（new 生成 ECDSA P-256 自签名代码签名证书 + release-key.pub；sign 签 update.json 并自验），一次性测试钥匙验过 Go 验签、certutil 读取、signtool 签名；运维手册改写
