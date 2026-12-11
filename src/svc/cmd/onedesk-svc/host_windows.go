@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -28,7 +29,48 @@ func hostLauncher(log *slog.Logger) daemon.Launcher {
 		log.Warn("没找到推流程序，不守护推流进程（开发时手动起）", "path", path)
 		return nil
 	}
+	// 推流进程只能有一个、而且要是这个组网服务拉起的：上一个组网服务（崩溃、被安装程序停掉）留下的推流进程
+	// 认不了这个服务放行的连接，还占着一部分端口，新拉起的那个抢不到 —— 控制端就报“那台电脑没有认出这台电脑”
+	// （2026-12-11 用户从公司电脑连家里电脑时遇到：0.1.5 的推流进程在升级到 0.1.6 后还在跑，和新的各占一半端口）。
+	// 指令流断了时旧推流进程已经断开全部客户端（F2），结束它不会多断掉谁。
+	if n, err := endProcesses(filepath.Base(path)); err != nil {
+		log.Warn("结束上一个组网服务留下的推流进程失败", "err", err)
+	} else if n > 0 {
+		log.Warn("结束了上一个组网服务留下的推流进程", "count", n)
+	}
 	return func() (daemon.Process, error) { return launchInConsole(path) }
+}
+
+// endProcesses 结束所有映像名为 name 的进程（不分大小写，不管路径：安装程序换文件时会把在跑的旧程序挪进 Config.Msi），
+// 返回结束了几个。只在组网服务启动、还没拉起自己的推流进程时调。
+func endProcesses(name string) (int, error) {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return 0, fmt.Errorf("列进程：%w", err)
+	}
+	defer windows.CloseHandle(snap)
+	var errs []error
+	n := 0
+	e := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
+		if !strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), name) || e.ProcessID == uint32(os.Getpid()) {
+			continue
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, e.ProcessID)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("打开进程 %d：%w", e.ProcessID, err))
+			continue
+		}
+		if err := windows.TerminateProcess(h, 1); err != nil {
+			errs = append(errs, fmt.Errorf("结束进程 %d：%w", e.ProcessID, err))
+		} else {
+			// 等它真的退出、放开端口，再拉起新的；最多等 5 秒
+			_, _ = windows.WaitForSingleObject(h, 5000)
+			n++
+		}
+		windows.CloseHandle(h)
+	}
+	return n, errors.Join(errs...)
 }
 
 func launchInConsole(path string) (daemon.Process, error) {
