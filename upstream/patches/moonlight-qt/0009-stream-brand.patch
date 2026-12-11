@@ -1,0 +1,54 @@
+From 1dab788ac885621343954a8654624ab289b6c046 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 16:04:01 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20stream-brand=20=E4=B8=B2=E6=B5=81?=
+ =?UTF-8?q?=E7=AA=97=E5=8F=A3=E6=A0=87=E9=A2=98=E5=92=8C=E5=9B=BE=E6=A0=87?=
+ =?UTF-8?q?=E6=8D=A2=E6=88=90=20Meridian=20Desk?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+串流窗口左上角原来是“电脑名 - Moonlight”和 Moonlight 图标（用户 2026-12-11 要换成我们自己的）。
+图标取主仓库 src/ui/onedesk.qrc 的 meridian.svg，没编进我们的界面时仍用原版图标。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/streaming/session.cpp | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 4456765e..1d9900f3 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -36,6 +36,7 @@
+ #include <QCoreApplication>
+ #include <QThreadPool>
+ #include <QSvgRenderer>
++#include <QFile>
+ #include <QPainter>
+ #include <QImage>
+ #include <QGuiApplication>
+@@ -1853,7 +1854,8 @@ void Session::exec()
+ #ifdef Q_OS_DARWIN
+     std::string windowName = QString(m_Computer->name).toStdString();
+ #else
+-    std::string windowName = QString(m_Computer->name + " - Moonlight").toStdString();
++    // onedesk: 串流窗口标题写我们的产品名（用户 2026-12-11：左上角不要 moonlight 的名字）
++    std::string windowName = QString(m_Computer->name + " - Meridian Desk").toStdString();
+ #endif
+ 
+     m_Window = SDL_CreateWindow(windowName.c_str(),
+@@ -1888,7 +1890,9 @@ void Session::exec()
+ 
+     m_InputHandler->setWindow(m_Window);
+ 
+-    QSvgRenderer svgIconRenderer(QString(":/res/moonlight.svg"));
++    // onedesk: 串流窗口图标用我们的（主仓库 src/ui/onedesk.qrc）；没编进我们的界面时仍用原版图标
++    QSvgRenderer svgIconRenderer(QFile::exists(":/onedesk/meridian.svg") ? QString(":/onedesk/meridian.svg")
++                                                                         : QString(":/res/moonlight.svg"));
+     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
+     svgImage.fill(0);
+ 
+-- 
+2.52.0.windows.1
+
