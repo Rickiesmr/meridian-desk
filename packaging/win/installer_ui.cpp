@@ -13,7 +13,9 @@
 #include <gdiplus.h>
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <filesystem>
+#include <mutex>
 #include <thread>
 
 namespace {
@@ -22,6 +24,7 @@ constexpr UINT beginInstall = WM_APP + 1;
 constexpr UINT progressChanged = WM_APP + 2;
 constexpr UINT installFinished = WM_APP + 3;
 constexpr UINT installProblem = WM_APP + 4;
+constexpr UINT detailsChanged = WM_APP + 5;
 enum Control { browse = 101, back, next, cancel, launchApp, toggle };
 
 // Layout in 96-DPI pixels; the client area matches the prototype's window proportions.
@@ -71,6 +74,13 @@ struct Wizard {
     HICON mark = nullptr;
     HICON cardMark = nullptr;
     UINT dpi = 96;
+    // R-034 安装明细。Windows Installer 的线程写、界面线程画，所以用锁护着；界面只在收到 detailsChanged 时重画
+    mutable std::mutex detailLock;
+    std::deque<std::wstring> finished;  // 做完的步骤，最近的在最后
+    std::wstring current;               // 正在做的步骤（用户看得懂的中文）
+    std::wstring currentAction;         // 它对应的 Windows Installer 动作名，决定动作数据（文件名等）要不要显示
+    std::wstring detail;                // 正在复制的文件、正在启动的服务
+    std::atomic<bool> repaintQueued{false};
 };
 
 Wizard* active = nullptr;
@@ -162,6 +172,126 @@ void paintRail(const Wizard& w, gp::Graphics& g, float height) {
     }
 }
 
+// R-034：Windows Installer 动作名 → 安装明细里的步骤名。没列的动作（内部计算、登记 GUID 这类）不显示：
+// 用户只需要知道“在干嘛”，不需要几十个英文动作名。几个相邻动作说的是同一件事时用同一个名字，明细里只占一行。
+// GenerateScript 是 Windows Installer 先把要做的事排成脚本（这时还没动文件），真正执行时每个动作会再来一次。
+struct StepName {
+    const wchar_t* action;
+    const wchar_t* text;
+};
+constexpr StepName stepNames[]{
+    {L"AppSearch", L"检查这台电脑"}, {L"FindRelatedProducts", L"检查这台电脑"}, {L"LaunchConditions", L"检查这台电脑"},
+    {L"ResolveOptions", L"确认安装位置和启动选项"}, {L"CostInitialize", L"计算需要的磁盘空间"},
+    {L"FileCost", L"计算需要的磁盘空间"}, {L"CostFinalize", L"计算需要的磁盘空间"},
+    {L"InstallValidate", L"检查要替换的文件"}, {L"RemoveExistingProducts", L"卸载旧版本"},
+    {L"InstallInitialize", L"准备安装"}, {L"GenerateScript", L"准备安装"},
+    {L"StopServices", L"停止后台服务"}, {L"DeleteServices", L"移除旧的后台服务"},
+    {L"RemoveRegistryValues", L"清理旧的设置"}, {L"RemoveShortcuts", L"移除旧的快捷方式"},
+    {L"RemoveFiles", L"移除旧文件"}, {L"RemoveFolders", L"移除旧文件"}, {L"CreateFolders", L"创建安装文件夹"},
+    {L"SecureInstallFolder", L"检查安装位置的权限"}, {L"InstallFiles", L"复制程序文件"},
+    {L"WriteRegistryValues", L"写入安装信息"}, {L"InstallServices", L"登记后台服务"},
+    {L"ConfigureAutoStart", L"设置开机自启"}, {L"StartServices", L"启动后台服务"},
+    {L"CreateShortcuts", L"创建快捷方式"}, {L"RegisterUser", L"登记到“已安装的应用”"},
+    {L"RegisterProduct", L"登记到“已安装的应用”"}, {L"PublishFeatures", L"登记到“已安装的应用”"},
+    {L"PublishProduct", L"登记到“已安装的应用”"}, {L"InstallFinalize", L"完成安装"},
+    {L"Rollback", L"撤销本次更改"},
+};
+
+const wchar_t* stepName(const std::wstring& action) {
+    // WiX 的“结束正在运行的程序”动作名带平台后缀（Wix4CloseApplications_X64）；它同时检查官方 Tailscale 客户端
+    if (action.rfind(L"Wix4CloseApplications", 0) == 0) return L"检查正在运行的程序";
+    for (const auto& s : stepNames)
+        if (action == s.action) return s.text;
+    return nullptr;
+}
+
+// 这些动作的动作数据第 1 栏是文件名、服务名或快捷方式名，值得显示；其他动作的是注册表路径或英文说明，不显示
+bool showsDetail(const std::wstring& action) {
+    for (const wchar_t* a : {L"InstallFiles", L"RemoveFiles", L"StopServices", L"StartServices", L"InstallServices",
+                             L"DeleteServices", L"CreateShortcuts", L"RemoveShortcuts"})
+        if (action == a) return true;
+    return false;
+}
+
+constexpr size_t finishedShown = 3;  // 卡片里放得下 3 行做完的 + 当前一步和它的文件名
+
+void queueRepaint(Wizard& w) {
+    // 复制文件时动作数据一秒几十条，只在上一次重画已经做了之后再排一次
+    if (w.window && !w.repaintQueued.exchange(true)) PostMessageW(w.window, detailsChanged, 0, 0);
+}
+
+/// 一个动作开始：认识的就成为“当前一步”，上一步挪进做完的列表。在 Windows Installer 的线程上调。
+void noteAction(Wizard& w, const std::wstring& action) {
+    const wchar_t* text = stepName(action);
+    if (!text) return;
+    {
+        std::lock_guard lock(w.detailLock);
+        if (w.current != text) {
+            if (!w.current.empty()) w.finished.push_back(w.current);
+            // 同一步后来又做了一次（先排脚本、再执行）：只留最新的位置，免得明细里出现两行一样的
+            w.finished.erase(std::remove(w.finished.begin(), w.finished.end(), std::wstring(text)), w.finished.end());
+            while (w.finished.size() > finishedShown) w.finished.pop_front();
+            w.current = text;
+        }
+        w.currentAction = action;
+        w.detail.clear();
+    }
+    queueRepaint(w);
+}
+
+/// 当前动作的动作数据第 1 栏（文件名等）。在 Windows Installer 的线程上调。
+void noteDetail(Wizard& w, std::wstring data) {
+    const auto bar = data.find(L'|');  // 文件表里的名字是“短名|长名”
+    if (bar != std::wstring::npos) data = data.substr(bar + 1);
+    {
+        std::lock_guard lock(w.detailLock);
+        if (!showsDetail(w.currentAction) || w.detail == data) return;
+        w.detail = std::move(data);
+    }
+    queueRepaint(w);
+}
+
+void checkMark(gp::Graphics& g, gp::RectF r, const gp::Color& c, float width) {
+    // 画出来的勾：微软雅黑里没有 ✓，GDI+ 又不换字体，写字符会变成方框
+    gp::Pen pen(c, width);
+    pen.SetLineJoin(gp::LineJoinRound);
+    pen.SetStartCap(gp::LineCapRound);
+    pen.SetEndCap(gp::LineCapRound);
+    const gp::PointF points[]{{r.X + r.Width * 0.18f, r.Y + r.Height * 0.52f}, {r.X + r.Width * 0.42f, r.Y + r.Height * 0.76f},
+                              {r.X + r.Width * 0.84f, r.Y + r.Height * 0.26f}};
+    g.DrawLines(&pen, points, 3);
+}
+
+// 进度条下面的“安装明细”卡片：做完的步骤打勾（灰），当前一步加粗带圆点，下面一行是正在处理的文件
+void paintDetails(const Wizard& w, gp::Graphics& g) {
+    const Palette& c = *w.colors;
+    std::deque<std::wstring> finished;
+    std::wstring current, detail;
+    {
+        std::lock_guard lock(w.detailLock);
+        finished = w.finished;
+        current = w.current;
+        detail = w.detail;
+    }
+    const float x = contentX, top = 214;
+    roundedRect(g, box(w, x, top, contentW, 176), pf(w, 16), c.sidebar, &c.line);
+    label(w, g, L"安装明细", box(w, x + 18, top + 12, 200, 20), 12.5f, false, c.muted);
+    float y = top + 38;
+    for (const auto& step : finished) {
+        checkMark(g, box(w, x + 18, y + 4, 16, 16), c.accent, pf(w, 1.8f));
+        label(w, g, step.c_str(), box(w, x + 42, y, contentW - 60, 24), 13.5f, false, c.muted, gp::StringAlignmentNear,
+              gp::StringAlignmentCenter, true);
+        y += 24;
+    }
+    gp::SolidBrush dot(c.accent);
+    g.FillEllipse(&dot, box(w, x + 22, y + 8, 8, 8));
+    label(w, g, current.empty() ? L"正在准备…" : current.c_str(), box(w, x + 42, y, contentW - 60, 24), 14, true, c.text,
+          gp::StringAlignmentNear, gp::StringAlignmentCenter, true);
+    if (!detail.empty())
+        label(w, g, detail.c_str(), box(w, x + 42, y + 24, contentW - 60, 22), 12.5f, false, c.muted,
+              gp::StringAlignmentNear, gp::StringAlignmentCenter, true);
+}
+
 void paintPage(const Wizard& w, gp::Graphics& g) {
     const Palette& c = *w.colors;
     const float a = w.enter, rise = (1.f - w.enter) * 5.f;  // prototype: opacity 0 → 1, translateY 5px → 0
@@ -186,7 +316,7 @@ void paintPage(const Wizard& w, gp::Graphics& g) {
         label(w, g, L"安装后在桌面创建 Meridian Desk 快捷方式。", box(w, x + 18, 200 + rise, contentW - 36, 56), 14, false,
               fade(c.muted, a), gp::StringAlignmentNear, gp::StringAlignmentCenter);
     } else if (w.step == 2) {
-        label(w, g, w.rollingBack ? L"正在撤销本次更改，请稍候…" : L"正在部署程序和本机服务，进度来自 Windows Installer。",
+        label(w, g, w.rollingBack ? L"正在撤销本次更改，请稍候…" : L"正在部署程序和本机服务，下面是正在做的步骤。",
               box(w, x, 96 + rise, contentW, 48), 14.5f, false, fade(c.muted, a));
         roundedRect(g, box(w, x, 168, contentW, 8), pf(w, 4), c.selected);
         const float filled = contentW * std::clamp(w.progress, 0, 1000) / 1000.f;
@@ -194,6 +324,7 @@ void paintPage(const Wizard& w, gp::Graphics& g) {
         wchar_t percent[8]{};
         wsprintfW(percent, L"%d%%", w.progress / 10);
         label(w, g, percent, box(w, x, 184, contentW, 22), 13, false, c.muted, gp::StringAlignmentFar);
+        paintDetails(w, g);
     } else {
         const wchar_t* body = w.succeeded ? L"现在可以打开 Meridian Desk，也可以稍后从桌面启动。"
                               : w.error.empty() ? L"未能完成安装。你可以关闭向导，查看 Windows Installer 的提示。" : w.error.c_str();
@@ -456,6 +587,10 @@ LRESULT CALLBACK windowProcedure(HWND hwnd, UINT message, WPARAM key, LPARAM dat
             DestroyWindow(hwnd);
         }
         return 0;
+    case detailsChanged:
+        w.repaintQueued = false;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
     case progressChanged:
         w.progress = static_cast<int>(key);
         InvalidateRect(hwnd, nullptr, FALSE);
@@ -538,6 +673,13 @@ void runWizard(Wizard& w) {
     CoUninitialize();
 }
 
+std::wstring recordText(MSIHANDLE record, UINT field) {
+    if (MsiRecordGetFieldCount(record) < field || MsiRecordIsNull(record, field)) return {};
+    wchar_t text[512]{};
+    DWORD size = ARRAYSIZE(text);
+    return MsiRecordGetStringW(record, field, text, &size) == ERROR_SUCCESS ? text : std::wstring{};
+}
+
 void updateProgress(Wizard& w, MSIHANDLE record) {
     const int operation = MsiRecordGetInteger(record, 1);
     const int ticks = MsiRecordGetInteger(record, 2);
@@ -608,8 +750,10 @@ extern "C" __declspec(dllexport) INT __stdcall EmbeddedUIHandler(UINT type, MSIH
     Wizard& w = *active;
     switch (type & 0xff000000) {
     case INSTALLMESSAGE_PROGRESS: updateProgress(w, record); break;
+    case INSTALLMESSAGE_ACTIONSTART: noteAction(w, recordText(record, 1)); break;
     case INSTALLMESSAGE_ACTIONDATA:
         if (w.increment) { w.done += w.backwards ? -w.increment : w.increment; if (w.total > 0) PostMessageW(w.window, progressChanged, MulDiv(std::clamp(w.done, 0, w.total), 1000, w.total), 0); }
+        noteDetail(w, recordText(record, 1));
         break;
     case INSTALLMESSAGE_FATALEXIT: w.fatal = true; break;
     case INSTALLMESSAGE_INSTALLEND: {
