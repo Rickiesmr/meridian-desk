@@ -127,6 +127,20 @@ namespace onedesk::ui {
       for (auto *w : banner->findChildren<QWindow *>()) {
         if (w->objectName() != QStringLiteral("fileDropPad")) {
           app::excludeFromCapture(w);
+        } else if (auto *pad = qobject_cast<QQuickWindow *>(w); pad && !qEnvironmentVariableIsEmpty("ONEDESK_GRAB_PAD")) {
+          // 开发验证用（2026-12-11 收起发送浮窗）：发送浮窗是透明顶层窗口，外部 PrintWindow 截出来是黑的、按屏幕截又会截到别的窗口，
+          // 设了这个目录就用 Qt 自己的 grabWindow 只截这张卡片，按尺寸存一张（展开、收起各一张）。平时不设，不截。
+          const QString dir = qEnvironmentVariable("ONEDESK_GRAB_PAD");
+          QObject::connect(pad, &QQuickWindow::frameSwapped, pad, [pad, dir] {
+            if (pad->property("odGrabPending").toBool()) return;
+            pad->setProperty("odGrabPending", true);
+            QTimer::singleShot(600, pad, [pad, dir] {
+              if (pad->isVisible()) {
+                pad->grabWindow().save(QDir(dir).filePath(QStringLiteral("pad-%1x%2.png").arg(pad->width()).arg(pad->height())));
+              }
+              QTimer::singleShot(600, pad, [pad] { pad->setProperty("odGrabPending", false); });
+            });
+          });
         }
       }
     }

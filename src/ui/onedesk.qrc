@@ -38,6 +38,9 @@
         <file>host/AllowPrompt.qml</file>
         <file>host/AssistSettings.qml</file>
         <file>host/FileDropPad.qml</file>
+        <file>host/FileDropTab.qml</file>
+        <file>host/PadFoldButton.qml</file>
+        <file>host/SendTile.qml</file>
         <file>host/SharedFileList.qml</file>
         <file>base/OdCheckbox.qml</file>
         <file>base/OdGroupCard.qml</file>

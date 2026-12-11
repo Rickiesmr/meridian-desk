@@ -7,13 +7,13 @@
 // 开关关着时卡片只显示这一截，有文件才出来。对方新放上文件时卡片闪三下（用户 2026-12-11 要被控端浮窗更显眼）。
 // 会话中在本机复制的文件对方可以下载（R-035 反方向，AgentModel.shelf）：卡片上写一行，让电脑前的人知道。
 // 和提示条不同，这张卡片进推流画面（onedeskui.cpp 按 objectName 放过）：控制者自己也能点「下载」，被控电脑前没人时文件也传得过去。
+// 可以收起（用户 2026-12-11：“这个无法收起来”）：收成屏幕右边的小方块（FileDropTab），照样能拖、会闪；每次新会话重新展开。
 import QtQuick
 import QtQuick.Window
 import QtCore
 import onedesk.theme
 import onedesk.app
 import "../base"
-import "../base/icons.js" as Icons
 
 Window {
     id: root
@@ -29,15 +29,17 @@ Window {
     property var seenOffers: []
     /// 闪的亮半拍
     property bool flashing
+    /// 收成右边的小方块；新会话开始时回到展开
+    property bool collapsed
 
-    readonly property bool hovering: drop.containsDrag || flashing
+    readonly property bool hovering: drop.containsDrag || tab.containsDrag || flashing
 
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
     visible: agent.bannerVisible && (enabledNow || agent.offers.length > 0 || agent.shelf.files.length > 0)
-    width: agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3
-    height: card.height
+    width: collapsed ? tab.width : agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3
+    height: collapsed ? tab.height : card.height
     x: Screen.virtualX + Screen.width - width - Theme.space4
     y: Screen.virtualY + (Screen.height - height) / 2
 
@@ -55,6 +57,7 @@ Window {
             if (root.agent.requestId === root.seenId)
                 return
             root.seenId = root.agent.requestId
+            root.collapsed = false
             prefs.sync()
             root.enabledNow = String(prefs.value("dropSendPad", true)) !== "false"
         }
@@ -76,8 +79,19 @@ Window {
         requestId: root.agent.requestId
     }
 
+    FileDropTab {  // 收起后的小方块
+        id: tab
+        visible: root.collapsed
+        hovering: root.hovering
+        offers: root.agent.offers.length
+        accepting: root.enabledNow
+        onExpandRequested: root.collapsed = false
+        onDropped: urls => sender.send(urls)
+    }
+
     Rectangle {
         id: card
+        visible: !root.collapsed
         width: parent.width
         height: col.implicitHeight + Theme.space3 * 2
         radius: Theme.radiusGroup
@@ -96,20 +110,9 @@ Window {
             Row {
                 visible: root.enabledNow
                 spacing: Theme.space2
-                Rectangle {
-                    width: Theme.sizeIconBox * 3 / 4
-                    height: width
-                    radius: Theme.radiusButton
-                    color: Theme.tileBlue
-                    OdIcon {
-                        anchors.centerIn: parent
-                        path: Icons.download
-                        color: Theme.textOnAccent
-                        rotation: 180  // 往外发：下载图标倒过来
-                    }
-                }
+                SendTile {}
                 Text {
-                    width: col.width - Theme.sizeIconBox * 3 / 4 - Theme.space2
+                    width: col.width - Theme.sizeIconBox * 3 / 4 - Theme.space2 - fold.width
                     anchors.verticalCenter: parent.verticalCenter
                     text: sender.state === "sending" ? qsTr("正在发送 %1").arg(sender.name)
                         : sender.state === "sent" ? qsTr("已发送") + "  " + sender.name
@@ -148,7 +151,7 @@ Window {
             }
             Text {  // 本机复制、对方可下载的文件（R-035 反方向）
                 visible: root.agent.shelf.files.length > 0
-                width: parent.width
+                width: parent.width - (root.enabledNow ? 0 : fold.width)  // 没有标题行时第一行让开「收起」
                 text: qsTr("%1 可以下载你复制的 %2 个文件").arg(root.agent.who).arg(root.agent.shelf.files.length)
                 wrapMode: Text.Wrap
                 color: Theme.text2
@@ -168,6 +171,15 @@ Window {
                 offers: root.agent.offers
                 fetcher: fetcher
             }
+        }
+
+        PadFoldButton {  // 「收起」：箭头朝右，意思是收到屏幕右边去
+            id: fold
+            z: 1  // 压在 DropArea 上面，点得到
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.space2
+            onClicked: root.collapsed = true
         }
 
         DropArea {
