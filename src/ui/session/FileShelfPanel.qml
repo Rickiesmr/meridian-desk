@@ -1,6 +1,8 @@
 // 串流工具条的“文件传输”面板（R-035；用户 2026-12-11：“点击文件传输下拉出一个窗口，然后可以ctrl+v把文件传输到此，
 // 然后另外一台设备可以下载文件，也支持拖拽文件到文件传输，然后不止传输一个，当关闭远程后，文件传输的内容清空”）。
 // 拖文件进来、按 Ctrl+V 或点「粘贴」放上资源管理器里复制的文件，一次可以多个；列在这里，每个可移除。
+// 刚在远程画面里复制了对方的文件时，Ctrl+V 是把那些列进“从对方拿文件”（FileShelf::paste 比先后）。
+// 鼠标移进面板就拿键盘焦点：用户的习惯是“鼠标移到文件传输窗口按 Ctrl+V”（2026-12-11），不用先点一下。
 // 清单由 FileShelf（C++）同步给对方，对方在发送浮窗里点下载才发；每个文件下面写对方下载到哪一步。
 // 下半截“从对方拿文件”（ShelfReceived）列出对方复制的文件（点了下载）和这次收到的。文字取自 errors.md「文件传输」。
 import QtQuick
@@ -39,6 +41,12 @@ FocusScope {
     TapHandler {  // 点面板任何地方都让它拿键盘焦点，Ctrl+V 才进得来
         onTapped: root.forceActiveFocus()
     }
+    HoverHandler {
+        onHoveredChanged: if (hovered) {
+            root.Window.window.requestActivate()
+            root.forceActiveFocus()
+        }
+    }
 
     Column {
         id: col
@@ -65,7 +73,7 @@ FocusScope {
                     kind: "hud"
                     small: true
                     text: qsTr("粘贴")
-                    Accessible.description: qsTr("放上在资源管理器里复制的文件，同 Ctrl+V")
+                    Accessible.description: qsTr("同 Ctrl+V：放上本机复制的文件，或列出刚在远程画面里复制的对方文件")
                     onClicked: root.paste()
                 }
                 OdButton {
@@ -138,7 +146,7 @@ FocusScope {
             visible: text !== ""
             wrapMode: Text.Wrap
             text: root.shelf && root.shelf.message ? root.shelf.message
-                : root.nothingToPaste ? qsTr("剪贴板里没有文件：先在资源管理器里选中文件按 Ctrl+C") : ""
+                : root.nothingToPaste ? qsTr("没有复制的文件：先选中文件按 Ctrl+C，本机或远程画面里都行") : ""
             color: root.shelf && root.shelf.message ? Theme.red : Theme.streamText
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontFootnote

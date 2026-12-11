@@ -267,7 +267,11 @@ namespace onedesk::app {
       onGrant(u.grant());
     } else if (u.hasClipboard()) {
       if (m_phase == Streaming) {
-        m_clip.write(u.clipboard().text());
+        if (!u.clipboard().image().isEmpty()) {
+          m_clip.writeImage(u.clipboard().image());
+        } else {
+          m_clip.write(u.clipboard().text());
+        }
         if (u.clipboard().truncated()) {
           emit notice(codeText("TOO_LARGE"));  // 对方复制的超过 1 MB，这边只拿到前 1 MB
         }

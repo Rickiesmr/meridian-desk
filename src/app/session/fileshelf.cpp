@@ -2,6 +2,7 @@
 #include "fileshelf.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <algorithm>
 #include <QFile>
 #include <QFileInfo>
@@ -18,7 +19,19 @@ namespace onedesk::app {
     constexpr int offerLimit = 50;  // 组网服务的 OfferLimit
   }
 
-  FileShelf::FileShelf(QObject *parent): QObject(parent) {}
+  FileShelf::FileShelf(QObject *parent): QObject(parent) {
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &FileShelf::onClipboard);
+  }
+
+  void FileShelf::onClipboard() {
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    if (mime && mime->hasUrls()) {
+      const QList<QUrl> urls = mime->urls();
+      if (std::any_of(urls.cbegin(), urls.cend(), [](const QUrl &u) { return u.isLocalFile(); })) {
+        m_localCopyAt = QDateTime::currentMSecsSinceEpoch();
+      }
+    }
+  }
 
   FileShelf::~FileShelf() {
     qDeleteAll(m_jobs);
@@ -69,6 +82,9 @@ namespace onedesk::app {
   QVariantList FileShelf::peerFiles() const {
     QVariantList out;
     for (const PeerFile &p : m_peer) {
+      if (!p.shown) {
+        continue;
+      }
       const QString state = !p.transferId.isEmpty() ? QStringLiteral("downloading") : !p.path.isEmpty() ? QStringLiteral("saved") : QStringLiteral("ready");
       const qreal progress = p.size > 0 ? qreal(p.got) / qreal(p.size) : 0.0;
       const QString folder = p.path.isEmpty() ? QString() : QUrl::fromLocalFile(QFileInfo(p.path).absolutePath()).toString();
@@ -84,9 +100,14 @@ namespace onedesk::app {
     }
     QList<PeerFile> next;
     for (const pb::FileOffer &f : list.offers()) {
-      // 还在清单里的保留下载状态（对方又复制了别的文件，整份清单重发）
+      // 还在清单里的保留下载状态和列没列出来（对方又复制了别的文件，整份清单重发）
       auto it = std::find_if(m_peer.cbegin(), m_peer.cend(), [&](const PeerFile &p) { return p.id == f.offerId(); });
-      next << (it != m_peer.cend() ? *it : PeerFile {f.offerId(), f.name(), qint64(f.size())});
+      if (it != m_peer.cend()) {
+        next << *it;
+      } else {
+        next << PeerFile {f.offerId(), f.name(), qint64(f.size())};
+        m_peerCopyAt = QDateTime::currentMSecsSinceEpoch();
+      }
     }
     m_peer = next;
     emit changed();
@@ -177,14 +198,23 @@ namespace onedesk::app {
 
   bool FileShelf::paste() {
     const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
-    if (!mime || !mime->hasUrls()) {
-      return false;
-    }
     QVariantList urls;
-    for (const QUrl &u : mime->urls()) {
-      if (u.isLocalFile()) {
-        urls << u;
+    if (mime && mime->hasUrls()) {
+      for (const QUrl &u : mime->urls()) {
+        if (u.isLocalFile()) {
+          urls << u;
+        }
       }
+    }
+    const bool hidden = std::any_of(m_peer.cbegin(), m_peer.cend(), [](const PeerFile &p) { return !p.shown; });
+    // 两端在同一台电脑上（开发时）对方复制文件也会改本机剪贴板，但清单总是在复制之后才到，仍按对方的算
+    if (hidden && (urls.isEmpty() || m_peerCopyAt >= m_localCopyAt)) {
+      for (PeerFile &p : m_peer) {
+        p.shown = true;
+      }
+      m_message.clear();
+      emit changed();
+      return true;
     }
     if (urls.isEmpty()) {
       return false;

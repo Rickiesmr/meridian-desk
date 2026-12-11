@@ -335,6 +335,7 @@ class Live:
         self.displays = displays  # 这台电脑接了几块显示器（推流进程回报，hostctl.ReportDisplays）
         self.capture = 0  # 推流进程正在采集的显示器编号（Sunshine 同一时间只采一块）
         self.clip = ""  # 这台电脑的系统剪贴板（主界面、后台模式写入；用户复制）
+        self.clip_image = b""  # 剪贴板里对方同步过来的图片（2026-12-11 起图片也同步）
         self.clip_seq = 0  # 本机发出的剪贴板序号（主界面、后台模式各自单调递增，这里合用一个）
         self.downloads: list = []  # 主界面会话中收下的文件（R-031）：（文件名，内容）
         self.partial: dict = {}  # 还没收完的：传输编号 → 已收到的字节
@@ -480,9 +481,10 @@ class Live:
                 if self.banner and self.banner["request_id"] == m["hide_banner_reason"]:
                     self.banner = None
                 self.lock.notify_all()
-        if m.get("clipboard"):  # 后台模式把控制端复制的文字写进本机剪贴板（D-13）
+        if m.get("clipboard"):  # 后台模式把控制端复制的文字（或图片）写进本机剪贴板（D-13）
             with self.lock:
                 self.clip = m["clipboard"].get("text", "")
+                self.clip_image = base64.b64decode(m["clipboard"].get("image", ""))
                 self.lock.notify_all()
         if "file_offers" in m:  # 控制端放上来的文件清单，整份替换（R-035）
             offers = (m["file_offers"] or {}).get("offers") or []

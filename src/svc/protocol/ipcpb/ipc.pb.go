@@ -1442,7 +1442,9 @@ type ClipboardText struct {
 	// 属于哪次会话（一台电脑同时是控制端和被控端时，靠它分清推给谁）。
 	RequestId string `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// 截断过（同 peer.ClipboardText.truncated），发送方界面据此提示。
-	Truncated     bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	Truncated bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// 复制的图片（同 peer.ClipboardText.image），PNG 或 JPEG，≤ 1.5 MB；有图片时 text 为空。
+	Image         []byte `protobuf:"bytes,5,opt,name=image,proto3" json:"image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1503,6 +1505,13 @@ func (x *ClipboardText) GetTruncated() bool {
 		return x.Truncated
 	}
 	return false
+}
+
+func (x *ClipboardText) GetImage() []byte {
+	if x != nil {
+		return x.Image
+	}
+	return nil
 }
 
 // 被控时拖去发给控制端的文件的一块（R-031）。
@@ -3741,13 +3750,14 @@ const file_ipc_proto_rawDesc = "" +
 	"\x14SwitchDisplayRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
-	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\"r\n" +
+	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\"\x88\x01\n" +
 	"\rClipboardText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x03 \x01(\tR\trequestId\x12\x1c\n" +
-	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"\xb3\x01\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12\x14\n" +
+	"\x05image\x18\x05 \x01(\fR\x05image\"\xb3\x01\n" +
 	"\tFileChunk\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1f\n" +

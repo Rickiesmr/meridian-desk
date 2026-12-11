@@ -16,6 +16,10 @@ import (
 // ClipboardLimit 是一次同步的剪贴板文本上限（单向门 U-9）。设备间消息上限 2 MB（评审 G9），留出余量。
 const ClipboardLimit = 1024 * 1024
 
+// ClipboardImageLimit 是一次同步的剪贴板图片上限（2026-12-11 用户要截图能粘到对方，U-9 放宽到图片）。
+// 和文本一样留在 2 MB 消息上限以内；发送方主界面先压成 JPEG、缩小到放得下（src/app/session/clipboardsync.cpp）。
+const ClipboardImageLimit = 1536 * 1024
+
 // outgoing 是控制端一条还开着的 Connect（本机发起的一次请求）。
 type outgoing struct {
 	addr    string                    // 对端组网地址：Cancel、Disconnect、切显示器、剪贴板都转给它；公网直连时是“[v6]:端口”
@@ -120,8 +124,11 @@ func truncateUTF8(s string, limit int) (string, bool) {
 // 复制了文字：截到 1 MB 以内，转给会话的另一端。截断过时回的结果带 truncated，发送方界面提示“只同步了前 1 MB”。
 func (s *ipcServer) PushClipboard(ctx context.Context, r *ipcpb.ClipboardText) (*ipcpb.Result, error) {
 	n := s.n
+	if len(r.Image) > ClipboardImageLimit {
+		return &ipcpb.Result{Code: "TOO_LARGE"}, nil // 主界面没按规矩压缩：不转
+	}
 	text, cut := truncateUTF8(r.Text, ClipboardLimit)
-	msg := &peerpb.ClipboardText{Text: text, Seq: r.Seq, Truncated: cut}
+	msg := &peerpb.ClipboardText{Text: text, Seq: r.Seq, Truncated: cut, Image: r.Image}
 	n.mu.Lock()
 	o, mine := n.outgoing[r.RequestId]
 	addr, granted := "", false
@@ -155,7 +162,8 @@ func (s *ipcServer) PushClipboard(ctx context.Context, r *ipcpb.ClipboardText) (
 		return &ipcpb.Result{Code: "UNAVAILABLE"}, nil
 	}
 	// 只记字数和结果，内容不进日志（tools/check/log_secrets.py）；用户报“复制的粘贴不了”时按这几条查断在哪一段
-	n.o.Log.Info("剪贴板已转给对方", "request", r.RequestId, "from_controller", mine, "chars", utf8.RuneCountInString(text), "code", ack.Code)
+	n.o.Log.Info("剪贴板已转给对方", "request", r.RequestId, "from_controller", mine, "chars", utf8.RuneCountInString(text),
+		"image_bytes", len(r.Image), "code", ack.Code)
 	if ack.Code == "" && cut {
 		return &ipcpb.Result{Code: "TOO_LARGE"}, nil // 不是失败：已同步前 1 MB，界面据此提示（errors.md）
 	}
@@ -171,7 +179,7 @@ func (s *peerServer) PushClipboard(ctx context.Context, r *peerpb.ClipboardText)
 		return nil, err
 	}
 	n := s.n
-	if len(r.Text) > ClipboardLimit {
+	if len(r.Text) > ClipboardLimit || len(r.Image) > ClipboardImageLimit {
 		return &peerpb.Ack{Code: "TOO_LARGE"}, nil // 对方没按规矩截断：不写入
 	}
 	n.mu.Lock()
@@ -185,8 +193,8 @@ func (s *peerServer) PushClipboard(ctx context.Context, r *peerpb.ClipboardText)
 		}
 		n.clipSeq = r.Seq
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_Clipboard{Clipboard: &ipcpb.ClipboardText{
-			Text: r.Text, Seq: r.Seq, RequestId: string(cur.ID), Truncated: r.Truncated}}})
-		n.o.Log.Info("收到控制端复制的文字，交给后台模式写入", "request", cur.ID, "agents", n.agents)
+			Text: r.Text, Seq: r.Seq, RequestId: string(cur.ID), Truncated: r.Truncated, Image: r.Image}}})
+		n.o.Log.Info("收到控制端复制的内容，交给后台模式写入", "request", cur.ID, "agents", n.agents, "image_bytes", len(r.Image))
 		return &peerpb.Ack{}, nil
 	}
 	for rid, o := range n.outgoing {
@@ -198,7 +206,7 @@ func (s *peerServer) PushClipboard(ctx context.Context, r *peerpb.ClipboardText)
 		}
 		o.seq = r.Seq
 		select {
-		case o.clip <- &ipcpb.ClipboardText{Text: r.Text, Seq: r.Seq, RequestId: rid, Truncated: r.Truncated}:
+		case o.clip <- &ipcpb.ClipboardText{Text: r.Text, Seq: r.Seq, RequestId: rid, Truncated: r.Truncated, Image: r.Image}:
 		default:
 			n.o.Log.Warn("剪贴板积压，丢一条", "request", rid) // 主界面没在读；只记编号，不记内容
 		}

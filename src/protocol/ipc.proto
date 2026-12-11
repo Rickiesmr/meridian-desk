@@ -344,6 +344,8 @@ message ClipboardText {
   string request_id = 3;
   // 截断过（同 peer.ClipboardText.truncated），发送方界面据此提示。
   bool truncated = 4;
+  // 复制的图片（同 peer.ClipboardText.image），PNG 或 JPEG，≤ 1.5 MB；有图片时 text 为空。
+  bytes image = 5;
 }
 
 // 被控时拖去发给控制端的文件的一块（R-031）。

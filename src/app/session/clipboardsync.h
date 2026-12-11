@@ -27,6 +27,8 @@ namespace onedesk::app {
 
     /// 对方推来的文字：写进本机剪贴板。写入引起的剪贴板变化不再推回去，免得两边来回回声
     void write(const QString &text);
+    /// 对方推来的图片（PNG / JPEG）：写进本机剪贴板（2026-12-11 起截图也同步，U-9 放宽）
+    void writeImage(const QByteArray &data);
 
   signals:
     /// 推出去的文字超过 1 MB，对方只收到了前 1 MB（errors.md TOO_LARGE 的文字由界面显示）
@@ -46,6 +48,7 @@ namespace onedesk::app {
     QString m_pending;  // 对方推来、还没写进本机剪贴板的文字
     int m_tries = 0;    // m_pending 已经写了几次
     quint64 m_seq = 0;  // 本端推出的序号，对方据此丢掉乱序到达的旧内容
+    QByteArray m_lastImage;  // 最近一次对上的图片的摘要（按像素算，不按编码后的字节：写进去再读出来编码会变）
   };
 
 }  // namespace onedesk::app

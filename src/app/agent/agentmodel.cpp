@@ -95,7 +95,11 @@ namespace onedesk::app {
     } else if (e.hasFileWanted()) {
       m_shelf.serve(e.fileWanted());  // 控制端点了下载本机复制的文件（R-035 反方向）：按块推过去；不是这次会话的它不理
     } else if (e.hasClipboard() && !m_requestId.isEmpty()) {
-      m_clip.write(e.clipboard().text());  // 内容不进日志
+      if (!e.clipboard().image().isEmpty()) {
+        m_clip.writeImage(e.clipboard().image());
+      } else {
+        m_clip.write(e.clipboard().text());  // 内容不进日志
+      }
     } else if (e.hasAskQueue()) {
       m_asks = e.askQueue().asks();
       qInfo() << "onedesk: 后台模式允许请求队列" << m_asks.size();

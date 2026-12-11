@@ -9,6 +9,9 @@
 // 反方向（R-035 补充，用户 2026-12-11：“被控制端无法将资料放到文件传输上面”）：在被控端上复制的文件由被控端后台模式
 // 放上（后台模式也用一个 FileShelf，见 agentmodel.h），清单经 Connect 流的 peer_offers 来，列在 peerFiles，
 // 点了下载（fetch）走 ipc.FetchFile，块照 R-031 经 FileReceiver 存进「下载」，进度和结果按传输编号认回来。
+// 对方复制的文件先不列出来（用户 2026-12-11：“不要点击 ctrl+c 就会出现在从对方拿文件，而是鼠标移到文件传输窗口按 ctrl+v 后”）：
+// 在面板里按 Ctrl+V（或点「粘贴」）时，比本机最近一次复制文件和对方最近一次复制文件哪个晚——对方的晚就把它们列出来，
+// 本机的晚就照旧放上本机的。组网服务那边清单照常同步（T-R035-4 验的是那一层），只是这里先藏着。
 #pragma once
 
 #include <QHash>
@@ -45,7 +48,8 @@ namespace onedesk::app {
 
     /// 拖进来的东西（DropArea 的 drop.urls）：文件放上去，文件夹、超过 2 GB 的说明原因
     Q_INVOKABLE void add(const QVariantList &urls);
-    /// Ctrl+V：剪贴板里是资源管理器复制的文件就放上去；没有文件时返回 false（面板据此提示）
+    /// Ctrl+V：对方刚复制过文件（比本机最近一次复制文件晚）就把它们列进 peerFiles；否则本机剪贴板里是资源管理器复制的文件
+    /// 就放上去发给对方。两样都没有时返回 false（面板据此提示）
     Q_INVOKABLE bool paste();
     /// 移除一个（id 是 files 里的 id）
     Q_INVOKABLE void remove(const QString &id);
@@ -102,7 +106,10 @@ namespace onedesk::app {
       QString transferId;  // 正在下载的那次；空是没在下
       qint64 got = 0;
       QString path;  // 下完存下的完整路径；空是还没下完过
+      bool shown = false;  // 已经在面板里按过 Ctrl+V 列出来了
     };
+    /// 本机剪贴板变了：是本机复制的文件就记下时间，Ctrl+V 时和对方复制的比先后
+    void onClipboard();
     /// 把清单整份交给组网服务
     void sync();
     /// 读一块发出去，回成功了接着发
@@ -115,6 +122,8 @@ namespace onedesk::app {
     QHash<QString, Job *> m_jobs;  // 传输编号 → 正在发的
     QStringList m_received;  // 收到的文件存下的路径，新的在前
     QList<PeerFile> m_peer;  // 对方复制的文件
+    qint64 m_localCopyAt = 0;  // 本机最近一次复制文件的时间（毫秒）
+    qint64 m_peerCopyAt = 0;   // 对方清单最近一次多出文件的时间（毫秒）
     QString m_message;
   };
 

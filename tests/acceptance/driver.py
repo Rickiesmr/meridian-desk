@@ -460,6 +460,35 @@ class Computer:
         with self.live.lock:
             return self.live.clip
 
+    def clipboard_image(self) -> bytes:
+        """本机剪贴板里对方同步过来的图片（PNG / JPEG 字节）；没有是 b""。"""
+        if self.live is None:
+            return pending("读本机剪贴板里的图片")
+        with self.live.lock:
+            return self.live.clip_image
+
+    def copy_image(self, data: bytes) -> str:
+        """在本机复制一张图片（截图工具截的图）：主界面 / 后台模式已压成 PNG 或 JPEG，经本机组网服务推给会话另一端。
+        返回组网服务回的结果码（空是成功）；对方收下后等它写进剪贴板。"""
+        if self.live is None:
+            return pending("在本机复制图片")
+        lv = self.live
+        with lv.lock:
+            hosted = lv.banner["request_id"] if lv.banner else ""
+        ends = [(a._rid, a._host) for c in self.fleet.computers if c.live for a in c.live.attempts
+                if a._mine is lv and a._rid]
+        if hosted:
+            ends += [(hosted, next((a._mine for a in lv.attempts if a._rid == hosted), None))]
+        code = "NOT_IN_SESSION"
+        for rid, other in ends:
+            lv.clip_seq += 1
+            r = lv.proxy.call(lv.ipc, live.IPC + "PushClipboard",
+                              {"request_id": rid, "image": base64.b64encode(data).decode(), "seq": lv.clip_seq})
+            code = r.get("code", "")
+            if code == "" and other is not None:
+                other.wait(lambda: other.clip_image == data, timeout=2)
+        return code
+
     def copy(self, text: str):
         """在本机复制文字。会话中两端的主界面（控制端）、后台模式（被控端）监听剪贴板，经本机组网服务推给另一端（D-13）。"""
         if self.live is None:
@@ -1384,9 +1413,10 @@ def _connect(me: Computer, target: Computer | None, direct: tuple[str, str] | No
                 threading.Thread(target=relaunch, daemon=True).start()
         elif "resumed" in m:
             a._state = "已连接"
-        elif m.get("clipboard"):  # 发起这次会话的主界面把对方复制的文字写进本机剪贴板（D-13）
+        elif m.get("clipboard"):  # 发起这次会话的主界面把对方复制的文字（或图片）写进本机剪贴板（D-13）
             with mine.lock:
                 mine.clip = m["clipboard"].get("text", "")
+                mine.clip_image = base64.b64decode(m["clipboard"].get("image", ""))
                 mine.lock.notify_all()
         elif m.get("file_wanted"):  # 被控端点了下载（R-035）：主界面把面板里那个文件按块发过去（换个线程，读线程不能等回复）
             fw = m["file_wanted"]

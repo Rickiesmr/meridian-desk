@@ -1,7 +1,10 @@
 // 剪贴板同步的实现（clipboardsync.h）。
 #include "clipboardsync.h"
 
+#include <QBuffer>
 #include <QClipboard>
+#include <QCryptographicHash>
+#include <QImage>
 #include <QDebug>
 #include <QGuiApplication>
 #include <QMimeData>
@@ -12,6 +15,32 @@
 #include "../ipc/ipcclient.h"
 
 namespace onedesk::app {
+
+  namespace {
+    /// 图片的摘要：去掉透明通道再算（系统剪贴板的位图常丢透明通道），两端判断“是不是刚同步过的那张”
+    QByteArray imageKey(const QImage &image) {
+      const QImage rgb = image.convertToFormat(QImage::Format_RGB32);
+      return QCryptographicHash::hash(QByteArrayView(rgb.constBits(), rgb.sizeInBytes()), QCryptographicHash::Sha1);
+    }
+
+    /// 压到 1.5 MB 以内（组网服务 ClipboardImageLimit）：先 PNG（截图多半放得下、不失真），放不下改 JPEG，再放不下逐次缩小
+    QByteArray encodeImage(QImage image) {
+      const qsizetype limit = 1536 * 1024;
+      QByteArray out;
+      QBuffer buf(&out);
+      buf.open(QIODevice::WriteOnly);
+      image.save(&buf, "PNG");
+      for (int i = 0; out.size() > limit && i < 8; ++i) {
+        if (i > 0) {
+          image = image.scaled(image.size() * 0.8, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        }
+        out.clear();
+        buf.seek(0);
+        image.convertToFormat(QImage::Format_RGB32).save(&buf, "JPG", 88);
+      }
+      return out.size() > limit ? QByteArray() : out;
+    }
+  }  // namespace
 
   ClipboardSync::ClipboardSync(QObject *parent):
       QObject(parent) {
@@ -56,6 +85,18 @@ namespace onedesk::app {
     });
   }
 
+  void ClipboardSync::writeImage(const QByteArray &data) {
+    const QImage image = QImage::fromData(data);
+    if (image.isNull()) {
+      qInfo() << "onedesk: 对方复制的图片解不开，字节数" << data.size();
+      return;
+    }
+    m_lastImage = imageKey(image);
+    m_last.clear();
+    QGuiApplication::clipboard()->setImage(image);
+    qInfo() << "onedesk: 写入对方复制的图片" << image.width() << "x" << image.height();  // 只记尺寸
+  }
+
   void ClipboardSync::pushCurrent() {
     onChanged();
   }
@@ -69,6 +110,32 @@ namespace onedesk::app {
       return;
     }
     const QString text = QGuiApplication::clipboard()->text();
+    // 截图工具截的图：剪贴板里只有图片没有文字（用户 2026-12-11 要能在对方 Ctrl+V 粘出来）。有文字的（表格、网页）仍只同步文字
+    if (text.isEmpty() && mime && mime->hasImage() && !m_requestId.isEmpty()) {
+      const QImage image = QGuiApplication::clipboard()->image();
+      const QByteArray key = image.isNull() ? QByteArray() : imageKey(image);
+      if (key.isEmpty() || key == m_lastImage) {
+        return;
+      }
+      m_lastImage = key;
+      m_last.clear();
+      const QByteArray data = encodeImage(image);
+      if (data.isEmpty()) {
+        emit truncated();
+        return;
+      }
+      pb::ClipboardText msg;
+      msg.setRequestId(m_requestId);
+      msg.setImage(data);
+      msg.setSeq(++m_seq);
+      whenDone(ipc().PushClipboard(msg), this, [](QGrpcCallReply *reply, const QGrpcStatus &status) {
+        auto r = reply->read<pb::Result>();
+        if (!status.isOk() || !r || !r->code().isEmpty()) {
+          qInfo() << "onedesk: 复制的图片没同步过去" << (r ? r->code() : status.message());
+        }
+      });
+      return;
+    }
     // 图片、文件等没有文本的复制不同步（U-9 只文本）；刚替对方写进去的、刚推过的不再推
     if (m_requestId.isEmpty() || text.isEmpty() || text == m_last) {
       return;

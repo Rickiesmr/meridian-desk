@@ -1490,7 +1490,10 @@ type ClipboardText struct {
 	// 发送方的单调递增序号，用来丢弃乱序到达的旧内容、防止两端来回回声。
 	Seq uint64 `protobuf:"varint,2,opt,name=seq,proto3" json:"seq,omitempty"`
 	// 发送方截断过。接收方照常写入、回成功；发送方自己的界面提示“只同步了前 1 MB”（errors.md TOO_LARGE 的文字）。
-	Truncated     bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	Truncated bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// 复制的是图片（截图工具截的图，2026-12-11 用户要求；单向门 U-9 由“只文本”放宽）时的图片，PNG 或 JPEG，
+	// 不超过 1.5 MB（发送方压缩、缩小到放得下）；这时 text 为空。超过上限接收方回 TOO_LARGE、不写入。
+	Image         []byte `protobuf:"bytes,4,opt,name=image,proto3" json:"image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1544,6 +1547,13 @@ func (x *ClipboardText) GetTruncated() bool {
 		return x.Truncated
 	}
 	return false
+}
+
+func (x *ClipboardText) GetImage() []byte {
+	if x != nil {
+		return x.Image
+	}
+	return nil
 }
 
 // 被控时拖去发给控制端的文件的一块（R-031，同 ipc.FileChunk，不带会话编号：接收方按来源节点认会话）。
@@ -1967,11 +1977,12 @@ const file_peer_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
 	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\x12,\n" +
-	"\x12session_request_id\x18\x03 \x01(\tR\x10sessionRequestId\"S\n" +
+	"\x12session_request_id\x18\x03 \x01(\tR\x10sessionRequestId\"i\n" +
 	"\rClipboardText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1c\n" +
-	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\x94\x01\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x14\n" +
+	"\x05image\x18\x04 \x01(\fR\x05image\"\x94\x01\n" +
 	"\tFileChunk\x12\x1f\n" +
 	"\vtransfer_id\x18\x01 \x01(\tR\n" +
 	"transferId\x12\x12\n" +
