@@ -145,6 +145,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：修装完打开两次：主窗口单实例（`src/app/singlewindow.cpp`，moonlight 补丁 0010，测试 `test_single_window.py`）；版本 0.1.12。
 - 2026-12-11：串流窗口标题和图标换成 Meridian Desk（moonlight 补丁 0009）；邀请链接识别放宽（invite.js）；版本 0.1.11。
 - 2026-12-11：发送浮窗进推流画面（控制者自己点「下载」，`onedeskui.cpp` 按 objectName `fileDropPad` 放过）；文件传输面板点别处就收；工具条面板弹出动画（`ToolbarPanels`）、全屏 / 最小化窗框过渡（`WindowMorph`）；版本 0.1.10。
 - 2026-12-11：R-036 公网 IPv6 直连（连接码 + PIN，不经 Tailscale）做完，假组网真程序走通；主界面错误文字表补漏并加检查 `tools/check/error_texts.py`；版本 0.1.9。
@@ -154,4 +155,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：R-033 通知区域图标（`src/app/agent/trayicon.*`）、R-034 安装向导“安装明细”；修后台模式断线后崩溃（换连接改到回调之后）。
 - 2026-12-11：修真串流时工具条“最小化 / 全屏”弹出开发用替身窗口、像卡死；修连接前复制的文字粘贴不过去、被控端剪贴板被占时丢字；剪贴板各段记日志（只记字数）；重打 0.1.7。
 - 2026-12-11：修重装后仍“提示条没能显示”：组网服务拉起的后台模式接管断线的旧后台模式、断线换新连接；三个程序写上 Meridian Desk 的版本信息；重打 0.1.7。
-- 2026-12-11：修升级后旧后台模式、旧推流进程残留导致别的电脑连不上；组网服务启动先结束残留推流进程，安装包也结束 onedesk-host.exe；重打 0.1.7。
