@@ -147,6 +147,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：0.1.20——防窥模式（R-037，本机设置默认开）：被控时每块屏幕盖满屏 Go 代码的「AI 操作中」画面（`host/PrivacyCover.qml`、`CodeRain.qml`、`gocode.js`），排除出采集、鼠标穿透，系统不接受排除就不盖，Mac 暂不盖；发送浮窗小方块改 38、能上下拖、展开不跳；串流时光标在画面里只显示对面的（Moonlight 补丁 0012，被控电脑没接鼠标时按 Ctrl+Alt+Shift+C）。
 - 2026-12-11：0.1.19——长时间中继自动换端口重新打洞（`node/repunch.go`、`Tailnet.Repunch`、`Node.PublicV6`，Tailscale 补丁 0002、0003）；没开通自动更新的包上「检查更新」的提示改正。0.1.19 是第一个编进发布仓库令牌的包（令牌只读 `meridian-desk-releases`，存令牌用 `tools/release/save_token.ps1`）；v0.1.19 已发布（发布仓库第一个版本），装了 0.1.19 的电脑之后的版本都能一键更新。
 - 2026-12-11：0.1.18——被控端发送浮窗可以收成右边的小方块（`FileDropTab`、`PadFoldButton`、`SendTile`），每次新会话重新展开；开发钩子 `ONEDESK_GRAB_PAD` 用 Qt 自己截这张卡片；Rickie 到 DESKTOP 中继查清是 23 楼路由器连接记录卡死，删掉后直连。
 - 2026-12-11：0.1.17——组网启动中不算“没登录”（`ipc.Account.starting`），升级后不再误弹向导；「检查更新」结果写在按钮旁、查到新版本直接更新；Sunshine 补丁 rtsp-launch-window（开流后至少等 30 秒，中继下不再 RTSP 10054）；`test_single_window.py` 收尾关后台模式（用户同意）。
@@ -156,4 +157,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：剪贴板同步图片（U-9 放宽，`ClipboardText.image` ≤ 1.5 MB，`clipboardsync.cpp` 压缩）；“从对方拿文件”改成面板里 Ctrl+V 才列出（`FileShelf::paste` 比先后）；版本 0.1.13。
 - 2026-12-11：修装完打开两次：主窗口单实例（`src/app/singlewindow.cpp`，moonlight 补丁 0010，测试 `test_single_window.py`）；版本 0.1.12。
 - 2026-12-11：串流窗口标题和图标换成 Meridian Desk（moonlight 补丁 0009）；邀请链接识别放宽（invite.js）；版本 0.1.11。
-- 2026-12-11：发送浮窗进推流画面（控制者自己点「下载」，`onedeskui.cpp` 按 objectName `fileDropPad` 放过）；文件传输面板点别处就收；工具条面板弹出动画（`ToolbarPanels`）、全屏 / 最小化窗框过渡（`WindowMorph`）；版本 0.1.10。
