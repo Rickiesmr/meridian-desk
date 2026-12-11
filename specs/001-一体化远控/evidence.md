@@ -669,3 +669,11 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 - 主界面编译通过（`tools\build\moonlight.cmd` BUILD_OK），`python tools/check/all.py` 0。
 - 没验的：真程序里点登录 → 浏览器打开 → 取消、复制链接（要一台没登录组网的电脑，开发机连着用户的账号；用户回来后在换机测试时一起看）；深色模式下的样子（离屏预览不切深色）。
 
+## 2026-12-11 打包 0.1.7
+
+- `python tools/build/package_win.py`（设了 `ONEDESK_SIGN_THUMBPRINT`）：PACKAGE_OK，`dist/onedesk-0.1.7-win-x64.msi` 65.5 MB，三个 exe、安装向导 DLL 和 MSI 都用发布证书签了；另存为 `dist/Meridian-Desk-0.1.7-win-x64.msi`（SHA-256 `744b0365…81ca`）。
+- 查 MSI 表：ProductVersion 0.1.7；`qml/QtCore/` 里有 `qmldir`、`plugins.qmltypes`、`qtqmlcoreplugin.dll`（本机设置的 QtCore Settings 要它）；`Wix4CloseApplication` 有 `onedesk.exe` 一行（条件 `WIX_UPGRADE_DETECTED OR REMOVE~="ALL"`，结束进程、退出码 0），排在 InstallFiles 之前；`specs/002-Windows安装与品牌体验/verify-msi.ps1` 通过。
+- 打包时踩到：打包脚本按“两个空格”取 main.go 里的源码地址，gofmt 加 `updateURL` 后对齐成三个空格，脚本报 IndexError；改成按正则取。官方客户端提示框里的旧名字“一体远控”改成 Meridian Desk。
+- 本机没有发布仓库令牌（`ONEDESK_UPDATE_TOKEN`），这个包是“不自动更新”的构建，打包脚本现在会提示。没有在开发机上装（规则：开发机不装产品包）。
+- `python tools/test.py` 全部通过（验收 114 条：通过 111、待实现 3、失败 0）。
+
