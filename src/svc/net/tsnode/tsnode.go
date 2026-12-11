@@ -103,6 +103,9 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 		lb.Shutdown()
 		return nil, fmt.Errorf("LocalBackend.Start: %w", err)
 	}
+	if runtime.GOOS == "windows" {
+		keepLogin(lb, st, logf)
+	}
 	n := &Node{lb: lb}
 	go lb.WatchNotifications(ctx, ipn.NotifyInitialState, nil, func(r *ipn.Notify) bool {
 		if r.BrowseToURL != nil {
@@ -277,7 +280,9 @@ func (n *Node) Login(ctx context.Context) (string, error) {
 	n.loginURL = ch
 	n.mu.Unlock()
 	defer func() { n.mu.Lock(); n.loginURL = nil; n.mu.Unlock() }()
-	if _, err := n.lb.EditPrefs(&ipn.MaskedPrefs{Prefs: ipn.Prefs{WantRunning: true}, WantRunningSet: true}); err != nil {
+	// ForceDaemon：登录成功、账号存下时一并记成“启动时就用它”（见 keepLogin）
+	if _, err := n.lb.EditPrefs(&ipn.MaskedPrefs{Prefs: ipn.Prefs{WantRunning: true, ForceDaemon: runtime.GOOS == "windows"},
+		WantRunningSet: true, ForceDaemonSet: runtime.GOOS == "windows"}); err != nil {
 		return "", err
 	}
 	if err := n.lb.StartLoginInteractive(ctx); err != nil {
@@ -289,4 +294,49 @@ func (n *Node) Login(ctx context.Context) (string, error) {
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
+}
+
+// loginBackend 是 keepLogin 用到的那几个 LocalBackend 方法，单独拎出来好在测试里换成假的。
+type loginBackend interface {
+	CurrentProfile() ipn.LoginProfileView
+	ListProfiles() []ipn.LoginProfileView
+	SwitchProfile(ipn.ProfileID) error
+	Prefs() ipn.PrefsView
+	EditPrefs(*ipn.MaskedPrefs) (ipn.PrefsView, error)
+}
+
+// keepLogin 让 Windows 上的组网服务重启后还是登录着的。
+//
+// 内置 Tailscale 在 Windows 上只有“无人值守模式”（Prefs.ForceDaemon）开着时，启动才用上次的账号（ipnlocal/profiles.go
+// readAutoStartKey 读 server-mode-start-key，不开时每存一次设置就把它清空）；官方客户端靠图形界面连上后切到那个 Windows
+// 用户的账号，我们的组网服务以 SYSTEM 跑、没有这一步。结果每次组网服务重启（升级、重启电脑、托盘或远程「重启」）都回到
+// “要登录”，重启电脑后在 Windows 登录界面也连不进来（R-011）。用户 2026-12-11 远程重启后发现要重新登录才查出来。
+//
+// 做法：启动时还是没存过的空账号，就切回上次用的那个（_current-profile：空账号不写它，所以还指着上次登录的）；再把无人值守
+// 打开，以后启动直接用。ForceDaemon 别的作用只管官方客户端多个 Windows 用户连 LocalAPI，我们不开 LocalAPI。
+func keepLogin(lb loginBackend, st ipn.StateStore, logf logger.Logf) {
+	if lb.CurrentProfile().Key() == "" {
+		last, err := st.ReadState(ipn.CurrentProfileStateKey)
+		if err == nil && len(last) > 0 {
+			for _, p := range lb.ListProfiles() {
+				if string(p.Key()) != string(last) {
+					continue
+				}
+				if err := lb.SwitchProfile(p.ID()); err != nil {
+					logf("onedesk: 沿用上次的组网登录失败: %v", err)
+				} else {
+					logf("onedesk: 沿用上次的组网登录")
+				}
+				break
+			}
+		}
+	}
+	if lb.CurrentProfile().Key() == "" || lb.Prefs().ForceDaemon() {
+		return
+	}
+	if _, err := lb.EditPrefs(&ipn.MaskedPrefs{Prefs: ipn.Prefs{ForceDaemon: true}, ForceDaemonSet: true}); err != nil {
+		logf("onedesk: 打开无人值守失败，重启后要重新登录: %v", err)
+		return
+	}
+	logf("onedesk: 打开无人值守，重启后沿用登录")
 }
