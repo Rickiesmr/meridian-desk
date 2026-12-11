@@ -42,6 +42,7 @@ const (
 	Onedesk_SendFileChunk_FullMethodName     = "/onedesk.ipc.v1.Onedesk/SendFileChunk"
 	Onedesk_OfferFiles_FullMethodName        = "/onedesk.ipc.v1.Onedesk/OfferFiles"
 	Onedesk_DownloadFile_FullMethodName      = "/onedesk.ipc.v1.Onedesk/DownloadFile"
+	Onedesk_FetchFile_FullMethodName         = "/onedesk.ipc.v1.Onedesk/FetchFile"
 	Onedesk_RemoteRestart_FullMethodName     = "/onedesk.ipc.v1.Onedesk/RemoteRestart"
 	Onedesk_RenameDevice_FullMethodName      = "/onedesk.ipc.v1.Onedesk/RenameDevice"
 	Onedesk_FallbackPlan_FullMethodName      = "/onedesk.ipc.v1.Onedesk/FallbackPlan"
@@ -56,6 +57,7 @@ const (
 	Onedesk_GetShares_FullMethodName         = "/onedesk.ipc.v1.Onedesk/GetShares"
 	Onedesk_SetAlwaysAllow_FullMethodName    = "/onedesk.ipc.v1.Onedesk/SetAlwaysAllow"
 	Onedesk_SharePageUrl_FullMethodName      = "/onedesk.ipc.v1.Onedesk/SharePageUrl"
+	Onedesk_SetDirect_FullMethodName         = "/onedesk.ipc.v1.Onedesk/SetDirect"
 	Onedesk_CheckUpdate_FullMethodName       = "/onedesk.ipc.v1.Onedesk/CheckUpdate"
 	Onedesk_ApplyUpdate_FullMethodName       = "/onedesk.ipc.v1.Onedesk/ApplyUpdate"
 	Onedesk_GetAbout_FullMethodName          = "/onedesk.ipc.v1.Onedesk/GetAbout"
@@ -99,6 +101,8 @@ type OnedeskClient interface {
 	// 只收发起、已放行的那次会话。被控端只收它自己点了下载的传输，别的回 TRANSFER_BROKEN。
 	// OfferFiles 控制端主界面同步串流工具条“文件传输”面板里放上去的文件清单（R-035），整份替换，空清单就是全移除；
 	// 只收自己发起、已放行的那次会话，转给被控端。只有名字、大小、编号：文件留在控制端原处，被控端点下载时才发内容。
+	// 被控端的后台模式也调它（R-035 反方向）：request_id 是提示条上那次会话，清单是在被控端上复制的文件，转给控制端；
+	// 只收当前控制台会话里的后台模式。
 	// 错误码 NOT_IN_SESSION、FILE_TOO_LARGE、TOO_MANY_FILES、UNAVAILABLE，被控端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
 	OfferFiles(ctx context.Context, in *FileOffers, opts ...grpc.CallOption) (*Result, error)
 	// DownloadFile 被控端的后台模式下载控制端放上来的一个文件（R-035）：组网服务向控制端要，控制端主界面按块发过来，
@@ -106,6 +110,10 @@ type OnedeskClient interface {
 	// 错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_GONE、TRANSFER_BROKEN、UNAVAILABLE。走单独的流，不走 WatchHost：
 	// 那条是广播，缓冲满了会把后台模式踢掉，大文件的块不能放进去。
 	DownloadFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DownloadEvent], error)
+	// FetchFile 控制端主界面要被控端放上的一个文件（R-035 反方向，Connect 流里的 peer_offers）：transfer_id 由主界面生成，
+	// 被控端的后台模式收到 HostEvent.file_wanted 后按块推过来，块照 R-031 经 Connect 流的 file_chunk 到主界面。
+	// 只收自己发起、已放行的那次会话；不在对方清单里回 FILE_GONE，对方版本太旧回 VERSION_TOO_OLD。
+	FetchFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -140,6 +148,9 @@ type OnedeskClient interface {
 	SetAlwaysAllow(ctx context.Context, in *AlwaysAllowMessage, opts ...grpc.CallOption) (*Result, error)
 	// SharePageUrl 返回 Tailscale 后台本机分享页的地址（D-S2-6，软件不存 API 密钥）。
 	SharePageUrl(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*UrlReply, error)
+	// SetDirect 打开 / 关闭公网直连，或换一个 PIN（R-036）。打开是危险操作（只接受控制台用户、被控期间不行），关闭、换 PIN 不是。
+	// 回打开后的样子（同 Shares.direct）；被拒时 result 带错误码。
+	SetDirect(ctx context.Context, in *DirectSwitch, opts ...grpc.CallOption) (*DirectInfo, error)
 	// ---- 更新（R-014） ----
 	// CheckUpdate 检查新版本。
 	CheckUpdate(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*UpdateInfo, error)
@@ -334,6 +345,16 @@ func (c *onedeskClient) DownloadFile(ctx context.Context, in *FileRequest, opts 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Onedesk_DownloadFileClient = grpc.ServerStreamingClient[DownloadEvent]
 
+func (c *onedeskClient) FetchFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, Onedesk_FetchFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *onedeskClient) RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
@@ -483,6 +504,16 @@ func (c *onedeskClient) SharePageUrl(ctx context.Context, in *Empty, opts ...grp
 	return out, nil
 }
 
+func (c *onedeskClient) SetDirect(ctx context.Context, in *DirectSwitch, opts ...grpc.CallOption) (*DirectInfo, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DirectInfo)
+	err := c.cc.Invoke(ctx, Onedesk_SetDirect_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *onedeskClient) CheckUpdate(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*UpdateInfo, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UpdateInfo)
@@ -551,6 +582,8 @@ type OnedeskServer interface {
 	// 只收发起、已放行的那次会话。被控端只收它自己点了下载的传输，别的回 TRANSFER_BROKEN。
 	// OfferFiles 控制端主界面同步串流工具条“文件传输”面板里放上去的文件清单（R-035），整份替换，空清单就是全移除；
 	// 只收自己发起、已放行的那次会话，转给被控端。只有名字、大小、编号：文件留在控制端原处，被控端点下载时才发内容。
+	// 被控端的后台模式也调它（R-035 反方向）：request_id 是提示条上那次会话，清单是在被控端上复制的文件，转给控制端；
+	// 只收当前控制台会话里的后台模式。
 	// 错误码 NOT_IN_SESSION、FILE_TOO_LARGE、TOO_MANY_FILES、UNAVAILABLE，被控端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
 	OfferFiles(context.Context, *FileOffers) (*Result, error)
 	// DownloadFile 被控端的后台模式下载控制端放上来的一个文件（R-035）：组网服务向控制端要，控制端主界面按块发过来，
@@ -558,6 +591,10 @@ type OnedeskServer interface {
 	// 错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_GONE、TRANSFER_BROKEN、UNAVAILABLE。走单独的流，不走 WatchHost：
 	// 那条是广播，缓冲满了会把后台模式踢掉，大文件的块不能放进去。
 	DownloadFile(*FileRequest, grpc.ServerStreamingServer[DownloadEvent]) error
+	// FetchFile 控制端主界面要被控端放上的一个文件（R-035 反方向，Connect 流里的 peer_offers）：transfer_id 由主界面生成，
+	// 被控端的后台模式收到 HostEvent.file_wanted 后按块推过来，块照 R-031 经 Connect 流的 file_chunk 到主界面。
+	// 只收自己发起、已放行的那次会话；不在对方清单里回 FILE_GONE，对方版本太旧回 VERSION_TOO_OLD。
+	FetchFile(context.Context, *FileRequest) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(context.Context, *DeviceRef) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -592,6 +629,9 @@ type OnedeskServer interface {
 	SetAlwaysAllow(context.Context, *AlwaysAllowMessage) (*Result, error)
 	// SharePageUrl 返回 Tailscale 后台本机分享页的地址（D-S2-6，软件不存 API 密钥）。
 	SharePageUrl(context.Context, *Empty) (*UrlReply, error)
+	// SetDirect 打开 / 关闭公网直连，或换一个 PIN（R-036）。打开是危险操作（只接受控制台用户、被控期间不行），关闭、换 PIN 不是。
+	// 回打开后的样子（同 Shares.direct）；被拒时 result 带错误码。
+	SetDirect(context.Context, *DirectSwitch) (*DirectInfo, error)
 	// ---- 更新（R-014） ----
 	// CheckUpdate 检查新版本。
 	CheckUpdate(context.Context, *Empty) (*UpdateInfo, error)
@@ -652,6 +692,9 @@ func (UnimplementedOnedeskServer) OfferFiles(context.Context, *FileOffers) (*Res
 func (UnimplementedOnedeskServer) DownloadFile(*FileRequest, grpc.ServerStreamingServer[DownloadEvent]) error {
 	return status.Error(codes.Unimplemented, "method DownloadFile not implemented")
 }
+func (UnimplementedOnedeskServer) FetchFile(context.Context, *FileRequest) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method FetchFile not implemented")
+}
 func (UnimplementedOnedeskServer) RemoteRestart(context.Context, *DeviceRef) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoteRestart not implemented")
 }
@@ -693,6 +736,9 @@ func (UnimplementedOnedeskServer) SetAlwaysAllow(context.Context, *AlwaysAllowMe
 }
 func (UnimplementedOnedeskServer) SharePageUrl(context.Context, *Empty) (*UrlReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method SharePageUrl not implemented")
+}
+func (UnimplementedOnedeskServer) SetDirect(context.Context, *DirectSwitch) (*DirectInfo, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetDirect not implemented")
 }
 func (UnimplementedOnedeskServer) CheckUpdate(context.Context, *Empty) (*UpdateInfo, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckUpdate not implemented")
@@ -948,6 +994,24 @@ func _Onedesk_DownloadFile_Handler(srv interface{}, stream grpc.ServerStream) er
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Onedesk_DownloadFileServer = grpc.ServerStreamingServer[DownloadEvent]
 
+func _Onedesk_FetchFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).FetchFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_FetchFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).FetchFile(ctx, req.(*FileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Onedesk_RemoteRestart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeviceRef)
 	if err := dec(in); err != nil {
@@ -1193,6 +1257,24 @@ func _Onedesk_SharePageUrl_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Onedesk_SetDirect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DirectSwitch)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).SetDirect(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_SetDirect_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).SetDirect(ctx, req.(*DirectSwitch))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Onedesk_CheckUpdate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Empty)
 	if err := dec(in); err != nil {
@@ -1295,6 +1377,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Onedesk_OfferFiles_Handler,
 		},
 		{
+			MethodName: "FetchFile",
+			Handler:    _Onedesk_FetchFile_Handler,
+		},
+		{
 			MethodName: "RemoteRestart",
 			Handler:    _Onedesk_RemoteRestart_Handler,
 		},
@@ -1345,6 +1431,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SharePageUrl",
 			Handler:    _Onedesk_SharePageUrl_Handler,
+		},
+		{
+			MethodName: "SetDirect",
+			Handler:    _Onedesk_SetDirect_Handler,
 		},
 		{
 			MethodName: "CheckUpdate",

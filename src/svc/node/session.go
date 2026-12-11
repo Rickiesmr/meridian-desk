@@ -32,6 +32,9 @@ type outgoing struct {
 	done    chan struct{}             // 发起这次会话的 Connect 结束时关闭
 	offers  map[string]bool           // 主界面放进文件传输面板的文件编号（R-035）：被控端只能要这里面的
 	want    chan *ipcpb.FileRequest   // 被控端点了下载（peer.RequestFile 收下后放进来），Connect 流转给主界面去发
+	// peerOffers 是被控端放上的文件编号（R-035 反方向，被控端上复制的文件）：FetchFile 只能要这里面的
+	peerOffers map[string]bool
+	peerList   chan *ipcpb.FileOffers // 被控端放上的清单，Connect 流转给主界面；只留最新一份（缓冲 1，满了先扔旧的）
 }
 
 // ---- 显示器 ----

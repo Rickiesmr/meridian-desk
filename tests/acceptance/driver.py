@@ -529,6 +529,53 @@ class Computer:
         with lv.lock:
             return list(lv.downloads)
 
+    # —— R-035 反方向：被控端上复制的文件，控制端在面板里下载 ——
+    def copy_files(self, files: list[tuple[str, bytes]]) -> str:
+        """被控端：在这台电脑上复制文件（资源管理器里 Ctrl+C，或控制者在远程画面里复制）。后台模式把它们放上
+        （ipc.OfferFiles，会话编号是提示条上那次），返回“已放上”或错误码的文字；成功后等控制端的面板收到同样多的文件。"""
+        if self.live is None:
+            return pending("在被控端复制文件")
+        lv = self.live
+        with lv.lock:
+            rid = lv.banner["request_id"] if lv.banner else lv.last_banner_rid
+            for name, data in files:
+                lv.host_shelf[secrets.token_hex(8)] = (name, data)
+            offers = [{"offer_id": k, "name": n, "size": len(d)} for k, (n, d) in lv.host_shelf.items()]
+            mines = [a._mine for a in lv.attempts if a.connected]
+        r = lv.proxy.call(lv.ipc, live.IPC + "OfferFiles", {"request_id": rid or secrets.token_hex(8), "offers": offers})
+        if r.get("code"):
+            return live.code_text(r["code"], r.get("detail", ""))
+        for mine in mines:
+            mine.wait(lambda: len(mine.peer_offers) == len(offers), 5)
+        return live.SHELF_TEXT["offered"]
+
+    def peer_files(self) -> list[tuple[str, int]]:
+        """控制端：面板“从对方拿文件”里列出的对方复制的文件：（文件名，字节数）。"""
+        if self.live is None:
+            return pending("读对方复制的文件")
+        with self.live.lock:
+            return [(o["name"], int(o.get("size", 0))) for o in self.live.peer_offers]
+
+    def fetch(self, name: str) -> str:
+        """控制端：在面板里点对方复制的某个文件的「下载」（ipc.FetchFile），等它存好；返回“已存进「下载」”或错误码的文字。
+        清单里没有这个名字时拿一个随机编号去要（界面不会这样做，用来验对方只给自己放上的）。"""
+        if self.live is None:
+            return pending("下载对方复制的文件")
+        a = self._controlling()
+        if a is None:
+            return live.code_text("NOT_IN_SESSION")
+        lv = self.live
+        with lv.lock:
+            oid = next((o["offer_id"] for o in lv.peer_offers if o["name"] == name), secrets.token_hex(8))
+            before = len(lv.downloads)
+        r = lv.proxy.call(lv.ipc, live.IPC + "FetchFile", {"request_id": a._rid, "offer_id": oid, "transfer_id": secrets.token_hex(8)})
+        if r.get("code"):
+            return live.code_text(r["code"], r.get("detail", ""))
+        lv.wait(lambda: len(lv.downloads) > before, 30)
+        with lv.lock:
+            ok = any(n == name for n, _ in lv.downloads[before:])
+        return live.SHELF_TEXT["saved"] if ok else live.code_text("TRANSFER_BROKEN")
+
     # —— R-035 串流工具条上的文件传输 ——
     def _controlling(self) -> "Attempt | None":
         """本机正在控制别人的那次连接（控制端主界面发起、已连上）。"""
@@ -1205,6 +1252,8 @@ def _connect(me: Computer, target: Computer) -> Attempt:
         a.message = "列表里没有这台电脑"
         return a
     a._device_id = device
+    with mine.lock:
+        mine.peer_offers = []  # 新的一次会话：面板“从对方拿文件”是空的（主界面换会话编号时清空，R-035）
     t0, decided = time.monotonic(), threading.Event()
     a._decided = decided
 
@@ -1242,6 +1291,10 @@ def _connect(me: Computer, target: Computer) -> Attempt:
             if got:
                 threading.Thread(target=me._send_chunks, args=(fw["request_id"], fw["transfer_id"], got[0], got[1]),
                                  daemon=True).start()
+        elif m.get("peer_offers") is not None:  # 被控端放上的文件清单（R-035 反方向），整份替换
+            with mine.lock:
+                mine.peer_offers = (m["peer_offers"] or {}).get("offers") or []
+                mine.lock.notify_all()
         elif m.get("file_chunk"):  # 被控端拖来的文件（R-031）：主界面按块拼起来，最后一块到了算收下
             fc = m["file_chunk"]
             with mine.lock:

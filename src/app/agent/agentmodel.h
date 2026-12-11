@@ -7,6 +7,9 @@
 // R-019）都交给 NoticeStack 在屏幕右上角弹卡片；有新版本（K-12，R-014）也是。“去更新”“去输入 PIN”拉起主窗口停在本机设置。
 // 允许弹窗（K-06，R-006）：HostEvent.ask_queue 是等电脑前的人回答的请求，队首显示在 AllowPrompt 里，点允许 / 拒绝调 AnswerRequest。
 // 倒计时由组网服务掌握（60 秒到了它自己回“无人响应”并推新的队列），这里只按收到时的 seconds_left 往下数给人看。
+// 文件传输反方向（R-035 补充）：会话中在本机复制的文件（控制者在远程画面里选中按 Ctrl+C）放上 m_shelf，清单交给控制端的面板，
+// 控制端点了下载（HostEvent.file_wanted）由 m_shelf 按块推过去。不靠发送浮窗：它和提示条一样不进推流画面
+// （captureguard.h），控制者在远程画面里看不到它、拖不上去（2026-12-11 用户：“被控制端无法将资料放到文件传输上面”）。
 #pragma once
 
 #include <QObject>
@@ -15,6 +18,7 @@
 
 #include "../ipc/ipcclient.h"
 #include "../session/clipboardsync.h"
+#include "../session/fileshelf.h"
 
 namespace onedesk::app {
 
@@ -35,6 +39,8 @@ namespace onedesk::app {
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
     /// 控制端放进串流工具条“文件传输”面板的文件（R-035）：[{ id, name, sizeText }]；会话结束清空
     Q_PROPERTY(QVariantList offers READ offers NOTIFY changed)
+    /// 会话中在本机复制、给控制端下载的文件（R-035 反方向；FileShelf 的 files、message），发送浮窗列出
+    Q_PROPERTY(onedesk::app::FileShelf *shelf READ shelf CONSTANT)
     /// 有等回答的允许请求（显示允许弹窗）
     Q_PROPERTY(bool askVisible READ askVisible NOTIFY askChanged)
     /// 队首请求者显示名
@@ -74,6 +80,8 @@ namespace onedesk::app {
     bool reconnecting() const { return m_reconnecting; }
     /// 见 offers 属性
     QVariantList offers() const;
+    /// 见 shelf 属性
+    FileShelf *shelf() { return &m_shelf; }
     bool askVisible() const { return !m_asks.isEmpty(); }
     QString askWho() const { return m_asks.isEmpty() ? QString() : m_asks.first().who(); }
     QString askLogin() const { return m_asks.isEmpty() ? QString() : m_asks.first().whoLogin(); }
@@ -100,6 +108,8 @@ namespace onedesk::app {
     void onEvent(const pb::HostEvent &e);
     /// 收起提示条
     void hide();
+    /// 本机剪贴板变了：会话中复制的是本机文件就放上 m_shelf（R-035 反方向）
+    void onClipboard();
 
     QString m_requestId;
     QString m_who;
@@ -112,6 +122,7 @@ namespace onedesk::app {
     std::unique_ptr<QGrpcServerStream> m_stream;
     ClipboardSync m_clip;  // 会话（提示条显示着）期间同步剪贴板
     QList<pb::FileOffer> m_offers;  // 控制端放上来的文件（HostEvent.file_offers），整份替换
+    FileShelf m_shelf;  // 本机复制、给控制端下载的文件（R-035 反方向）
   };
 
 }  // namespace onedesk::app

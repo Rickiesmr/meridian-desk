@@ -127,36 +127,38 @@ type Node struct {
 	adm      *admission.Machine
 	guard    *guard.Guard // 自带锁；持 mu 时可以读它的 Snapshot，反过来不行
 	settings config.Settings
-	controls map[admission.RequestID]*control   // 被控端：还开着的 RequestControl 流
-	outgoing map[string]*outgoing               // 控制端：还开着的 Connect，按请求编号（node/session.go）
-	hostSubs subs[*ipcpb.HostEvent]             // 后台模式（WatchHost）
-	alerts   alerts                             // 掉线和过期提醒的判断状态（notice.go，R-013）
-	cmdSubs  subs[*hostctlpb.HostCommand]       // 推流进程（Commands）
-	statSubs subs[*peerpb.Status]               // 别的电脑（WatchStatus）
-	devSubs  subs[*ipcpb.DeviceList]            // 主界面（WatchDevices）
-	acctSubs subs[*ipcpb.Account]               // 主界面（WatchAccount）
-	peers    map[string]*peerInfo               // 按节点编号：握手过的电脑
-	banner   *ipcpb.Banner                      // 当前提示条，后台模式重新订阅时补发
-	asks     *ipcpb.AskQueue                    // 当前允许弹窗队列，同上
-	offers   *ipcpb.FileOffers                  // 当前控制端放上来的文件清单（R-035），同上；会话结束清掉
-	console  guard.Console                      // 上次交给准入状态机的控制台状态
-	agents   int                                // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
-	pings    map[string]pingResult              // 按节点编号：最近一次 ping（“重新检测”或定时测延迟）的结果
-	samples  map[string][]uint32                // 按节点编号：最近一分钟的延迟采样（毫秒，旧的在前），检查器画曲线
-	discMu   sync.Mutex                         // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
-	host     *daemon.Supervisor                 // 守护推流进程；自带锁，持 mu 时可以调它，它回调 hostChanged 时不持自己的锁
-	restarts map[string]bool                    // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）
-	displays []*hostctlpb.Display               // 推流进程回报的显示器（hostctl.ReportDisplays）
-	switches map[string]bool                    // 已执行的切换显示器编号：重复送达只切一次（peer.SwitchDisplayRequest）
-	ended    endedLog                           // 被控端：最近结束的会话的原因，控制端断网后来接回时告诉它（R-018）
-	clipFrom admission.RequestID                // 被控端：clipSeq 属于哪次会话
-	clipSeq  uint64                             // 被控端：收到的控制端剪贴板最大序号，乱序的旧内容丢掉
-	phones   *pairing.Phones                    // 已配对的 iPhone（自带锁）
-	pins     []*pinAsk                          // 等主人输 PIN 的 iPhone 配对，旧的在前（node/pairing.go）
-	pinWait  map[string]chan string             // 按配对编号：等着推流进程回报结果的 SubmitPairingPin
-	records  map[admission.RequestID]openRecord // 建立了、还没结束的会话的连接记录（node/share.go）
-	missing  map[admission.PersonID]time.Time   // 节点从组网状态里消失的人和第一次发现的时间，等确认收回分享（share.go）
-	hijack   bool                               // 上次推设备列表时本机是不是正被非本人控制（列表只给本机一行，U-10）
+	controls map[admission.RequestID]*control // 被控端：还开着的 RequestControl 流
+	outgoing map[string]*outgoing             // 控制端：还开着的 Connect，按请求编号（node/session.go）
+	hostSubs subs[*ipcpb.HostEvent]           // 后台模式（WatchHost）
+	alerts   alerts                           // 掉线和过期提醒的判断状态（notice.go，R-013）
+	cmdSubs  subs[*hostctlpb.HostCommand]     // 推流进程（Commands）
+	statSubs subs[*peerpb.Status]             // 别的电脑（WatchStatus）
+	devSubs  subs[*ipcpb.DeviceList]          // 主界面（WatchDevices）
+	acctSubs subs[*ipcpb.Account]             // 主界面（WatchAccount）
+	peers    map[string]*peerInfo             // 按节点编号：握手过的电脑
+	banner   *ipcpb.Banner                    // 当前提示条，后台模式重新订阅时补发
+	asks     *ipcpb.AskQueue                  // 当前允许弹窗队列，同上
+	offers   *ipcpb.FileOffers                // 当前控制端放上来的文件清单（R-035），同上；会话结束清掉
+	// hostOffers 是本机被控时后台模式放上的文件编号（R-035 反方向，在本机复制的文件）：控制端只能要这里面的；会话结束清掉
+	hostOffers map[string]bool
+	console    guard.Console                      // 上次交给准入状态机的控制台状态
+	agents     int                                // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
+	pings      map[string]pingResult              // 按节点编号：最近一次 ping（“重新检测”或定时测延迟）的结果
+	samples    map[string][]uint32                // 按节点编号：最近一分钟的延迟采样（毫秒，旧的在前），检查器画曲线
+	discMu     sync.Mutex                         // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
+	host       *daemon.Supervisor                 // 守护推流进程；自带锁，持 mu 时可以调它，它回调 hostChanged 时不持自己的锁
+	restarts   map[string]bool                    // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）
+	displays   []*hostctlpb.Display               // 推流进程回报的显示器（hostctl.ReportDisplays）
+	switches   map[string]bool                    // 已执行的切换显示器编号：重复送达只切一次（peer.SwitchDisplayRequest）
+	ended      endedLog                           // 被控端：最近结束的会话的原因，控制端断网后来接回时告诉它（R-018）
+	clipFrom   admission.RequestID                // 被控端：clipSeq 属于哪次会话
+	clipSeq    uint64                             // 被控端：收到的控制端剪贴板最大序号，乱序的旧内容丢掉
+	phones     *pairing.Phones                    // 已配对的 iPhone（自带锁）
+	pins       []*pinAsk                          // 等主人输 PIN 的 iPhone 配对，旧的在前（node/pairing.go）
+	pinWait    map[string]chan string             // 按配对编号：等着推流进程回报结果的 SubmitPairingPin
+	records    map[admission.RequestID]openRecord // 建立了、还没结束的会话的连接记录（node/share.go）
+	missing    map[admission.PersonID]time.Time   // 节点从组网状态里消失的人和第一次发现的时间，等确认收回分享（share.go）
+	hijack     bool                               // 上次推设备列表时本机是不是正被非本人控制（列表只给本机一行，U-10）
 
 	// updateNotified 是已经弹过“有新版本”通知的版本号（update.go，R-014）：同一个版本只弹一次
 	updateNotified string

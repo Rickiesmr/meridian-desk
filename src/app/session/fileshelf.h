@@ -6,6 +6,9 @@
 // 每个文件的“等对方下载 / 对方正在下载 / 对方已下载”由这里按发块的情况算，不另要被控端回报；
 // 这次会话被控端拖到发送浮窗、存进本机「下载」的文件（R-031）也记在这里，面板“从对方拿文件”一节列出
 // （用户 2026-12-11 问“被控端要拉文件到控制端电脑，又要怎么拉”：两个方向都放在一个面板里看得到）。
+// 反方向（R-035 补充，用户 2026-12-11：“被控制端无法将资料放到文件传输上面”）：在被控端上复制的文件由被控端后台模式
+// 放上（后台模式也用一个 FileShelf，见 agentmodel.h），清单经 Connect 流的 peer_offers 来，列在 peerFiles，
+// 点了下载（fetch）走 ipc.FetchFile，块照 R-031 经 FileReceiver 存进「下载」，进度和结果按传输编号认回来。
 #pragma once
 
 #include <QHash>
@@ -31,6 +34,9 @@ namespace onedesk::app {
     Q_PROPERTY(QVariantList received READ received NOTIFY changed)
     /// 出错、放了文件夹、对方版本太旧时的说明；没事时为空
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    /// 对方（被控端）上复制、可以下载的文件，按复制的先后：[{ id, name, sizeText, state, progress }]；
+    /// state 是 ready（可以下载）、downloading（progress 0～1）、saved（已存进「下载」，folderUrl 是所在文件夹）
+    Q_PROPERTY(QVariantList peerFiles READ peerFiles NOTIFY changed)
 
   public:
     /// 建好时是空的，等 setRequestId
@@ -43,18 +49,28 @@ namespace onedesk::app {
     Q_INVOKABLE bool paste();
     /// 移除一个（id 是 files 里的 id）
     Q_INVOKABLE void remove(const QString &id);
+    /// 下载对方复制的一个文件（id 是 peerFiles 里的 id），存进「下载」
+    Q_INVOKABLE void fetch(const QString &id);
 
     /// 会话开始时给编号；变成空时清空清单、停掉正在发的（会话结束，被控端那边由组网服务清空）
     void setRequestId(const QString &id);
     /// 被控端点了下载：把那个文件按块发过去
     void serve(const pb::FileRequest &w);
-    /// 从对方收到一个文件、已存好（path 是存下的完整路径）
-    void noteReceived(const QString &name, const QString &path);
+    /// 从对方收到一个文件、已存好（path 是存下的完整路径，transferId 是那次传输）
+    void noteReceived(const QString &path, const QString &transferId);
+    /// 从对方收到一块：是自己点了下载的那次就更新进度
+    void noteChunk(const pb::FileChunk &c);
+    /// 一次接收没能存下：是自己点了下载的那次就退回“可以下载”
+    void noteFailed(const QString &transferId);
+    /// 对方复制的文件清单（整份替换，Connect 流的 peer_offers）
+    void setPeerOffers(const pb::FileOffers &list);
 
     /// 见 files 属性
     QVariantList files() const;
     /// 见 received 属性
     QVariantList received() const;
+    /// 见 peerFiles 属性
+    QVariantList peerFiles() const;
     QString message() const { return m_message; }
 
   signals:
@@ -78,6 +94,15 @@ namespace onedesk::app {
       qint64 size = 0;
       qint64 offset = 0;
     };
+    /// 对方复制的一个文件
+    struct PeerFile {
+      QString id;
+      QString name;
+      qint64 size;
+      QString transferId;  // 正在下载的那次；空是没在下
+      qint64 got = 0;
+      QString path;  // 下完存下的完整路径；空是还没下完过
+    };
     /// 把清单整份交给组网服务
     void sync();
     /// 读一块发出去，回成功了接着发
@@ -89,6 +114,7 @@ namespace onedesk::app {
     QList<Offer> m_offers;
     QHash<QString, Job *> m_jobs;  // 传输编号 → 正在发的
     QStringList m_received;  // 收到的文件存下的路径，新的在前
+    QList<PeerFile> m_peer;  // 对方复制的文件
     QString m_message;
   };
 

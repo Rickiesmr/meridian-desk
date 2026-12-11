@@ -52,13 +52,13 @@ namespace onedesk::app {
       in->file->setFileName(in->finalPath + ".part");
       m_open.insert(c.transferId(), in);
       if (!in->file->open(QIODevice::WriteOnly)) {
-        emit failed(in->name);
+        emit failed(in->name, c.transferId());
         drop(c.transferId());
         return;
       }
     }
     if (in->file->write(c.data()) != c.data().size()) {
-      emit failed(in->name);
+      emit failed(in->name, c.transferId());
       drop(c.transferId());
       return;
     }
@@ -68,13 +68,13 @@ namespace onedesk::app {
     in->file->close();
     const QString path = in->finalPath, name = QFileInfo(path).fileName();
     if (!QFile::rename(in->file->fileName(), path)) {
-      emit failed(in->name);
+      emit failed(in->name, c.transferId());
       drop(c.transferId());
       return;
     }
     markFromInternet(path);
     delete m_open.take(c.transferId());
-    emit received(name, path);
+    emit received(name, path, c.transferId());
   }
 
   void FileReceiver::abortAll() {

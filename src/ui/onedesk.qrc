@@ -63,6 +63,7 @@
         <file>session/FileShelfPanel.qml</file>
         <file>session/ShelfRow.qml</file>
         <file>session/ShelfReceived.qml</file>
+        <file>session/ShelfPeerRow.qml</file>
         <file>session/StreamLoading.qml</file>
         <file>session/QualityPanel.qml</file>
         <file>session/FakeStreamWindow.qml</file>

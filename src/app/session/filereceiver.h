@@ -32,10 +32,10 @@ namespace onedesk::app {
     void abort(const QString &transferId) { drop(transferId); }
 
   signals:
-    /// 一个文件收完了：显示名和存在哪（完整路径）
-    void received(const QString &name, const QString &path);
-    /// 一个文件没能存下（磁盘满、没权限）：文件名
-    void failed(const QString &name);
+    /// 一个文件收完了：显示名、存在哪（完整路径）、传输编号（文件传输面板据此认出是不是自己点了下载的，R-035）
+    void received(const QString &name, const QString &path, const QString &transferId);
+    /// 一个文件没能存下（磁盘满、没权限）：文件名、传输编号
+    void failed(const QString &name, const QString &transferId);
 
   private:
     /// 一个正在收的文件

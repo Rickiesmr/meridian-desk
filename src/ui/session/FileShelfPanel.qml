@@ -2,7 +2,7 @@
 // 然后另外一台设备可以下载文件，也支持拖拽文件到文件传输，然后不止传输一个，当关闭远程后，文件传输的内容清空”）。
 // 拖文件进来、按 Ctrl+V 或点「粘贴」放上资源管理器里复制的文件，一次可以多个；列在这里，每个可移除。
 // 清单由 FileShelf（C++）同步给对方，对方在发送浮窗里点下载才发；每个文件下面写对方下载到哪一步。
-// 下半截“从对方拿文件”（ShelfReceived）写明反方向怎么做、列出这次收到的。文字取自 errors.md「文件传输」。
+// 下半截“从对方拿文件”（ShelfReceived）列出对方复制的文件（点了下载）和这次收到的。文字取自 errors.md「文件传输」。
 import QtQuick
 import onedesk.theme
 import "../base"
@@ -150,7 +150,9 @@ FocusScope {
         }
         ShelfReceived {
             width: parent.width
+            peerFiles: root.shelf ? root.shelf.peerFiles : []
             files: root.shelf ? root.shelf.received : []
+            onFetch: id => root.shelf.fetch(id)
         }
         Text {
             width: parent.width

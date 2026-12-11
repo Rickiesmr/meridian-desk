@@ -339,6 +339,8 @@ class Live:
         self.offers: list = []  # 被控端：控制端放上来的文件清单（HostEvent.file_offers）
         self.offer_ids: dict = {}  # 被控端：见过的文件名 → 编号（对方移除后还能拿旧编号去要，测 FILE_GONE）
         self.got: list = []  # 被控端：下载下来的文件：（文件名，内容）
+        self.host_shelf: dict = {}  # 被控端：后台模式放上的、在本机复制的文件（R-035 反方向）：编号 →（文件名，内容）
+        self.peer_offers: list = []  # 控制端：被控端放上的文件清单（ConnectUpdate.peer_offers）
         self.last_banner_rid = ""  # 最近一次提示条的会话编号（会话断开后发送浮窗里还拖得进来）
         self.held_kicks: list[str] | None = None  # 不为 None 时踢人指令攒着不执行（T-C4-1）
         self.held_reports: list[dict] | None = None  # 不为 None 时提示条回报攒着不发（T-C4-3）
@@ -440,6 +442,19 @@ class Live:
 
     # 后台模式：每次收到 show_banner 都在“画好”后带着 request_id、show_seq 回报（ipc.proto），要不要这次回报由组网服务定；
     # 记下允许弹窗队列
+    def push_chunks(self, rid: str, tid: str, name: str, data: bytes) -> str:
+        """后台模式按 1 MB 一块调 ipc.SendFileChunk 推给控制端（R-031 的路），上一块回成功才发下一块；返回错误码，成功为空。"""
+        off = 0
+        while True:
+            piece = data[off:off + (1 << 20)]
+            last = off + len(piece) >= len(data)
+            r = self.proxy.call(self.ipc, IPC + "SendFileChunk", {
+                "request_id": rid, "transfer_id": tid, "name": name, "size": len(data),
+                "offset": off, "data": base64.b64encode(piece).decode(), "last": last})
+            if r.get("code") or last:
+                return r.get("code", "")
+            off += len(piece)
+
     def _on_host(self, m):
         with self.lock:
             self.host_at = time.monotonic()
@@ -472,6 +487,12 @@ class Live:
                 self.offers = offers
                 self.offer_ids.update({o["name"]: o["offer_id"] for o in offers})
                 self.lock.notify_all()
+        if m.get("file_wanted"):  # 控制端要本机放上的文件（R-035 反方向）：后台模式按块推过去（换个线程，读线程不能等回复）
+            fw = m["file_wanted"]
+            got = self.host_shelf.get(fw["offer_id"])
+            if got:
+                threading.Thread(target=self.push_chunks, args=(fw["request_id"], fw["transfer_id"], got[0], got[1]),
+                                 daemon=True).start()
         if m.get("ask_queue") is not None:
             with self.lock:
                 self.asks = (m["ask_queue"] or {}).get("asks") or []

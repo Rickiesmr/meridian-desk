@@ -180,6 +180,12 @@ message ControlRequest {
   // 被控端的会话（会话中、宽限）还在、而且是同一台控制端（组网地址）时回 Resumed，之后照常推 Ended；
   // 会话已经结束时回 Ended（结束原因，记不得时为 RECONNECT_TIMEOUT）。
   bool resume = 4;
+  // 公网直连（R-036）时控制端带上用户填的 6 位 PIN；被控端“总是允许”过这个人时可以为空。组网来的请求不看它。
+  string pin = 5;
+  // 公网直连时控制端自报的显示名、电脑名：经公网入口来的人没有 WhoIs，允许弹窗照这个显示并注明“公网直连”（名字没经组网认证）。
+  string requester_name = 6;
+  // 公网直连时控制端自报的电脑名（同上，没经组网认证）。
+  string requester_device = 7;
 }
 
 // RequestControl 流里的一条更新。
@@ -226,6 +232,8 @@ message Allowed {
   string stream_endpoint = 2;
   // 被控端推流服务端证书（PEM）。控制端没做过 PIN 配对，靠它钉住被控端（实验 E5）。
   string stream_server_cert_pem = 3;
+  // 被控端电脑名。公网直连（R-036）时控制端没有设备列表、不知道对方叫什么，串流窗口标题照这个写；组网来的请求不带。
+  string host_name = 4;
 }
 
 // 没放行。
@@ -344,6 +352,9 @@ message FileOffer {
 message FileOffers {
   // 按放上去的先后，最多 50 个。
   repeated FileOffer offers = 1;
+  // 被控端放上的（R-035 反方向：被控端上复制的文件），发给控制端；为假时是控制端放上、发给被控端的。
+  // 接收方据此决定按哪一边的会话认来源，旧版本不认这个字段，会按控制端放上的处理并回 NOT_IN_SESSION。
+  bool from_host = 2;
 }
 
 // 要一个放上去的文件（R-035，不带会话编号：接收方按来源节点认会话）。
@@ -352,6 +363,9 @@ message FileRequest {
   string offer_id = 1;
   // 这次传输的编号（被控端生成），控制端发块时照填。
   string transfer_id = 2;
+  // 要的是被控端放上的文件（R-035 反方向）：控制端发给被控端，被控端后台模式按块经 SendFileChunk 推过来（同 R-031），
+  // transfer_id 由控制端生成。
+  bool host_file = 3;
 }
 
 // 通用确认。

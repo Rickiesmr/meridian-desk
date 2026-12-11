@@ -50,12 +50,92 @@ namespace onedesk::app {
     return out;
   }
 
-  void FileShelf::noteReceived(const QString &, const QString &path) {
+  void FileShelf::noteReceived(const QString &path, const QString &transferId) {
     if (m_requestId.isEmpty()) {
       return;
     }
+    for (PeerFile &p : m_peer) {
+      if (!transferId.isEmpty() && p.transferId == transferId) {
+        p.transferId.clear();
+        p.path = path;  // 自己点了下载的：在那一行上显示“已存进「下载」”，不再列进 received
+        emit changed();
+        return;
+      }
+    }
     m_received.prepend(path);  // 名字用存下的文件名：重名时加了“ (1)”，和「下载」里看到的一致
     emit changed();
+  }
+
+  QVariantList FileShelf::peerFiles() const {
+    QVariantList out;
+    for (const PeerFile &p : m_peer) {
+      const QString state = !p.transferId.isEmpty() ? QStringLiteral("downloading") : !p.path.isEmpty() ? QStringLiteral("saved") : QStringLiteral("ready");
+      const qreal progress = p.size > 0 ? qreal(p.got) / qreal(p.size) : 0.0;
+      const QString folder = p.path.isEmpty() ? QString() : QUrl::fromLocalFile(QFileInfo(p.path).absolutePath()).toString();
+      out << QVariantMap {{"id", p.id}, {"name", p.name}, {"sizeText", sizeText(p.size)}, {"state", state}, {"progress", progress},
+                          {"folderUrl", folder}};
+    }
+    return out;
+  }
+
+  void FileShelf::setPeerOffers(const pb::FileOffers &list) {
+    if (list.requestId() != m_requestId) {
+      return;
+    }
+    QList<PeerFile> next;
+    for (const pb::FileOffer &f : list.offers()) {
+      // 还在清单里的保留下载状态（对方又复制了别的文件，整份清单重发）
+      auto it = std::find_if(m_peer.cbegin(), m_peer.cend(), [&](const PeerFile &p) { return p.id == f.offerId(); });
+      next << (it != m_peer.cend() ? *it : PeerFile {f.offerId(), f.name(), qint64(f.size())});
+    }
+    m_peer = next;
+    emit changed();
+  }
+
+  void FileShelf::noteChunk(const pb::FileChunk &c) {
+    for (PeerFile &p : m_peer) {
+      if (p.transferId == c.transferId()) {
+        p.got = qint64(c.offset()) + c.data().size();
+        emit changed();
+        return;
+      }
+    }
+  }
+
+  void FileShelf::noteFailed(const QString &transferId) {
+    for (PeerFile &p : m_peer) {
+      if (!transferId.isEmpty() && p.transferId == transferId) {
+        p.transferId.clear();
+        p.got = 0;
+        emit changed();
+      }
+    }
+  }
+
+  void FileShelf::fetch(const QString &id) {
+    auto it = std::find_if(m_peer.begin(), m_peer.end(), [&](const PeerFile &p) { return p.id == id; });
+    if (m_requestId.isEmpty() || it == m_peer.end() || !it->transferId.isEmpty()) {
+      return;
+    }
+    const QString transferId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    it->transferId = transferId;
+    it->got = 0;
+    m_message.clear();
+    emit changed();
+    pb::FileRequest req;
+    req.setRequestId(m_requestId);
+    req.setOfferId(id);
+    req.setTransferId(transferId);
+    whenDone(ipc().FetchFile(req), this, [this, transferId](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      auto r = reply->read<pb::Result>();
+      const QString code = status.isOk() && r ? r->code() : QStringLiteral("UNAVAILABLE");
+      if (code.isEmpty()) {
+        return;  // 对方开始发了：块经 Connect 流来，noteChunk、noteReceived 跟进
+      }
+      noteFailed(transferId);
+      m_message = code == QLatin1String("VERSION_TOO_OLD") ? tr("对方要升级才能从它那里拿文件") : codeText(code);
+      emit changed();
+    });
   }
 
   void FileShelf::add(const QVariantList &urls) {
@@ -129,6 +209,7 @@ namespace onedesk::app {
     qDeleteAll(m_jobs);
     m_jobs.clear();
     m_received.clear();
+    m_peer.clear();
     m_message.clear();
     emit changed();
   }

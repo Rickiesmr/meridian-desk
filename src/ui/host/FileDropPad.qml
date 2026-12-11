@@ -5,6 +5,7 @@
 // 这里每次会话开始时重读（后台模式和主界面是两个进程，Settings 不会自己同步）。
 // 控制端在串流工具条“文件传输”面板里放了文件时（R-035），卡片下半截列出“对方放上来的文件”（SharedFileList）；
 // 开关关着时卡片只显示这一截，有文件才出来。对方新放上文件时卡片闪三下（用户 2026-12-11 要被控端浮窗更显眼）。
+// 会话中在本机复制的文件对方可以下载（R-035 反方向，AgentModel.shelf）：卡片上写一行，让电脑前的人知道。
 import QtQuick
 import QtQuick.Window
 import QtCore
@@ -32,7 +33,7 @@ Window {
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
-    visible: agent.bannerVisible && (enabledNow || agent.offers.length > 0)
+    visible: agent.bannerVisible && (enabledNow || agent.offers.length > 0 || agent.shelf.files.length > 0)
     width: agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3
     height: card.height
     x: Screen.virtualX + Screen.width - width - Theme.space4
@@ -142,6 +143,15 @@ Window {
                     radius: parent.radius
                     color: Theme.accent
                 }
+            }
+            Text {  // 本机复制、对方可下载的文件（R-035 反方向）
+                visible: root.agent.shelf.files.length > 0
+                width: parent.width
+                text: qsTr("%1 可以下载你复制的 %2 个文件").arg(root.agent.who).arg(root.agent.shelf.files.length)
+                wrapMode: Text.Wrap
+                color: Theme.text2
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontCaption
             }
             Rectangle {  // 发送和下载两截之间的分隔线
                 visible: root.enabledNow && shared.visible

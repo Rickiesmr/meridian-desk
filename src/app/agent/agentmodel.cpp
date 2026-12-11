@@ -1,10 +1,14 @@
 // 后台模式视图模型的实现（agentmodel.h）。
 #include "agentmodel.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QGuiApplication>
+#include <QMimeData>
 #include <QProcess>
 #include <QTimer>
+#include <QUrl>
 
 namespace onedesk::app {
 
@@ -14,7 +18,29 @@ namespace onedesk::app {
 
   AgentModel::AgentModel(QObject *parent):
       QObject(parent) {
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &AgentModel::onClipboard);
     subscribe();
+  }
+
+  void AgentModel::onClipboard() {
+    // 只在会话中：平时复制的文件和控制者无关。复制的是文字时由 ClipboardSync 推文字；文件只放上清单，控制端点了下载才发
+    if (m_requestId.isEmpty()) {
+      return;
+    }
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    if (!mime || !mime->hasUrls()) {
+      return;
+    }
+    QVariantList urls;
+    for (const QUrl &u : mime->urls()) {
+      if (u.isLocalFile()) {
+        urls << u;
+      }
+    }
+    if (!urls.isEmpty()) {
+      qInfo() << "onedesk: 会话中本机复制了文件，放上给控制端下载，个数" << urls.size();  // 不记文件名
+      m_shelf.add(urls);
+    }
   }
 
   void AgentModel::subscribe() {
@@ -56,6 +82,7 @@ namespace onedesk::app {
       m_reconnecting = b.reconnecting();
       m_showSeq = b.showSeq();
       m_clip.setRequestId(m_requestId);
+      m_shelf.setRequestId(m_requestId);  // 同一次会话重发提示条时不变，不清空
       emit changed();
       emit drawRequested();
     } else if (e.hasHideBannerReason()) {
@@ -65,6 +92,8 @@ namespace onedesk::app {
       m_offers = e.fileOffers().requestId() == m_requestId ? e.fileOffers().offers() : QList<pb::FileOffer>();
       qInfo() << "onedesk: 后台模式收到控制端放上来的文件清单，个数" << m_offers.size();
       emit changed();
+    } else if (e.hasFileWanted()) {
+      m_shelf.serve(e.fileWanted());  // 控制端点了下载本机复制的文件（R-035 反方向）：按块推过去；不是这次会话的它不理
     } else if (e.hasClipboard() && !m_requestId.isEmpty()) {
       m_clip.write(e.clipboard().text());  // 内容不进日志
     } else if (e.hasAskQueue()) {
@@ -92,6 +121,7 @@ namespace onedesk::app {
     if (!m_requestId.isEmpty()) {
       m_requestId.clear();
       m_clip.setRequestId({});
+      m_shelf.setRequestId({});  // 会话结束：清单清空，正在发的停掉（组网服务那边同时清空）
       m_offers.clear();
       m_reconnecting = false;
       emit changed();

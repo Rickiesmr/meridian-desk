@@ -628,9 +628,15 @@ type ControlRequest struct {
 	// 重连（R-018）：这条流断了以后控制端用同一 request_id 再开一次，接回已有的会话，不是新请求。
 	// 被控端的会话（会话中、宽限）还在、而且是同一台控制端（组网地址）时回 Resumed，之后照常推 Ended；
 	// 会话已经结束时回 Ended（结束原因，记不得时为 RECONNECT_TIMEOUT）。
-	Resume        bool `protobuf:"varint,4,opt,name=resume,proto3" json:"resume,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Resume bool `protobuf:"varint,4,opt,name=resume,proto3" json:"resume,omitempty"`
+	// 公网直连（R-036）时控制端带上用户填的 6 位 PIN；被控端“总是允许”过这个人时可以为空。组网来的请求不看它。
+	Pin string `protobuf:"bytes,5,opt,name=pin,proto3" json:"pin,omitempty"`
+	// 公网直连时控制端自报的显示名、电脑名：经公网入口来的人没有 WhoIs，允许弹窗照这个显示并注明“公网直连”（名字没经组网认证）。
+	RequesterName string `protobuf:"bytes,6,opt,name=requester_name,json=requesterName,proto3" json:"requester_name,omitempty"`
+	// 公网直连时控制端自报的电脑名（同上，没经组网认证）。
+	RequesterDevice string `protobuf:"bytes,7,opt,name=requester_device,json=requesterDevice,proto3" json:"requester_device,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ControlRequest) Reset() {
@@ -689,6 +695,27 @@ func (x *ControlRequest) GetResume() bool {
 		return x.Resume
 	}
 	return false
+}
+
+func (x *ControlRequest) GetPin() string {
+	if x != nil {
+		return x.Pin
+	}
+	return ""
+}
+
+func (x *ControlRequest) GetRequesterName() string {
+	if x != nil {
+		return x.RequesterName
+	}
+	return ""
+}
+
+func (x *ControlRequest) GetRequesterDevice() string {
+	if x != nil {
+		return x.RequesterDevice
+	}
+	return ""
 }
 
 // RequestControl 流里的一条更新。
@@ -978,8 +1005,10 @@ type Allowed struct {
 	StreamEndpoint string `protobuf:"bytes,2,opt,name=stream_endpoint,json=streamEndpoint,proto3" json:"stream_endpoint,omitempty"`
 	// 被控端推流服务端证书（PEM）。控制端没做过 PIN 配对，靠它钉住被控端（实验 E5）。
 	StreamServerCertPem string `protobuf:"bytes,3,opt,name=stream_server_cert_pem,json=streamServerCertPem,proto3" json:"stream_server_cert_pem,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// 被控端电脑名。公网直连（R-036）时控制端没有设备列表、不知道对方叫什么，串流窗口标题照这个写；组网来的请求不带。
+	HostName      string `protobuf:"bytes,4,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Allowed) Reset() {
@@ -1029,6 +1058,13 @@ func (x *Allowed) GetStreamEndpoint() string {
 func (x *Allowed) GetStreamServerCertPem() string {
 	if x != nil {
 		return x.StreamServerCertPem
+	}
+	return ""
+}
+
+func (x *Allowed) GetHostName() string {
+	if x != nil {
+		return x.HostName
 	}
 	return ""
 }
@@ -1669,7 +1705,10 @@ func (x *FileOffer) GetSize() uint64 {
 type FileOffers struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 按放上去的先后，最多 50 个。
-	Offers        []*FileOffer `protobuf:"bytes,1,rep,name=offers,proto3" json:"offers,omitempty"`
+	Offers []*FileOffer `protobuf:"bytes,1,rep,name=offers,proto3" json:"offers,omitempty"`
+	// 被控端放上的（R-035 反方向：被控端上复制的文件），发给控制端；为假时是控制端放上、发给被控端的。
+	// 接收方据此决定按哪一边的会话认来源，旧版本不认这个字段，会按控制端放上的处理并回 NOT_IN_SESSION。
+	FromHost      bool `protobuf:"varint,2,opt,name=from_host,json=fromHost,proto3" json:"from_host,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1711,13 +1750,23 @@ func (x *FileOffers) GetOffers() []*FileOffer {
 	return nil
 }
 
+func (x *FileOffers) GetFromHost() bool {
+	if x != nil {
+		return x.FromHost
+	}
+	return false
+}
+
 // 要一个放上去的文件（R-035，不带会话编号：接收方按来源节点认会话）。
 type FileRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 清单里的编号。
 	OfferId string `protobuf:"bytes,1,opt,name=offer_id,json=offerId,proto3" json:"offer_id,omitempty"`
 	// 这次传输的编号（被控端生成），控制端发块时照填。
-	TransferId    string `protobuf:"bytes,2,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	TransferId string `protobuf:"bytes,2,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	// 要的是被控端放上的文件（R-035 反方向）：控制端发给被控端，被控端后台模式按块经 SendFileChunk 推过来（同 R-031），
+	// transfer_id 由控制端生成。
+	HostFile      bool `protobuf:"varint,3,opt,name=host_file,json=hostFile,proto3" json:"host_file,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1764,6 +1813,13 @@ func (x *FileRequest) GetTransferId() string {
 		return x.TransferId
 	}
 	return ""
+}
+
+func (x *FileRequest) GetHostFile() bool {
+	if x != nil {
+		return x.HostFile
+	}
+	return false
 }
 
 // 通用确认。
@@ -1857,13 +1913,16 @@ const file_peer_proto_rawDesc = "" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x14\n" +
 	"\x05width\x18\x03 \x01(\rR\x05width\x12\x16\n" +
 	"\x06height\x18\x04 \x01(\rR\x06height\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\"\xa7\x01\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\"\x8b\x02\n" +
 	"\x0eControlRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
 	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\x129\n" +
 	"\x19stream_client_cert_sha256\x18\x03 \x01(\tR\x16streamClientCertSha256\x12\x16\n" +
-	"\x06resume\x18\x04 \x01(\bR\x06resume\"\xa1\x02\n" +
+	"\x06resume\x18\x04 \x01(\bR\x06resume\x12\x10\n" +
+	"\x03pin\x18\x05 \x01(\tR\x03pin\x12%\n" +
+	"\x0erequester_name\x18\x06 \x01(\tR\rrequesterName\x12)\n" +
+	"\x10requester_device\x18\a \x01(\tR\x0frequesterDevice\"\xa1\x02\n" +
 	"\rControlUpdate\x124\n" +
 	"\awaiting\x18\x01 \x01(\v2\x18.onedesk.peer.v1.WaitingH\x00R\awaiting\x124\n" +
 	"\aallowed\x18\x02 \x01(\v2\x18.onedesk.peer.v1.AllowedH\x00R\aallowed\x124\n" +
@@ -1876,12 +1935,13 @@ const file_peer_proto_rawDesc = "" +
 	"\x04code\x18\x01 \x01(\tR\x04code\"S\n" +
 	"\aWaiting\x12!\n" +
 	"\fseconds_left\x18\x01 \x01(\rR\vsecondsLeft\x12%\n" +
-	"\x0equeue_position\x18\x02 \x01(\rR\rqueuePosition\"\x88\x01\n" +
+	"\x0equeue_position\x18\x02 \x01(\rR\rqueuePosition\"\xa5\x01\n" +
 	"\aAllowed\x12\x1f\n" +
 	"\vgrant_token\x18\x01 \x01(\tR\n" +
 	"grantToken\x12'\n" +
 	"\x0fstream_endpoint\x18\x02 \x01(\tR\x0estreamEndpoint\x123\n" +
-	"\x16stream_server_cert_pem\x18\x03 \x01(\tR\x13streamServerCertPem\"5\n" +
+	"\x16stream_server_cert_pem\x18\x03 \x01(\tR\x13streamServerCertPem\x12\x1b\n" +
+	"\thost_name\x18\x04 \x01(\tR\bhostName\"5\n" +
 	"\aRefused\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
 	"\x06detail\x18\x02 \x01(\tR\x06detail\"5\n" +
@@ -1923,14 +1983,16 @@ const file_peer_proto_rawDesc = "" +
 	"\tFileOffer\x12\x19\n" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04size\x18\x03 \x01(\x04R\x04size\"@\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\"]\n" +
 	"\n" +
 	"FileOffers\x122\n" +
-	"\x06offers\x18\x01 \x03(\v2\x1a.onedesk.peer.v1.FileOfferR\x06offers\"I\n" +
+	"\x06offers\x18\x01 \x03(\v2\x1a.onedesk.peer.v1.FileOfferR\x06offers\x12\x1b\n" +
+	"\tfrom_host\x18\x02 \x01(\bR\bfromHost\"f\n" +
 	"\vFileRequest\x12\x19\n" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x1f\n" +
 	"\vtransfer_id\x18\x02 \x01(\tR\n" +
-	"transferId\"\x19\n" +
+	"transferId\x12\x1b\n" +
+	"\thost_file\x18\x03 \x01(\bR\bhostFile\"\x19\n" +
 	"\x03Ack\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code*\x8f\x01\n" +
 	"\tHostState\x12\x1a\n" +

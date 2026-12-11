@@ -48,6 +48,8 @@ service Onedesk {
   // 只收发起、已放行的那次会话。被控端只收它自己点了下载的传输，别的回 TRANSFER_BROKEN。
   // OfferFiles 控制端主界面同步串流工具条“文件传输”面板里放上去的文件清单（R-035），整份替换，空清单就是全移除；
   // 只收自己发起、已放行的那次会话，转给被控端。只有名字、大小、编号：文件留在控制端原处，被控端点下载时才发内容。
+  // 被控端的后台模式也调它（R-035 反方向）：request_id 是提示条上那次会话，清单是在被控端上复制的文件，转给控制端；
+  // 只收当前控制台会话里的后台模式。
   // 错误码 NOT_IN_SESSION、FILE_TOO_LARGE、TOO_MANY_FILES、UNAVAILABLE，被控端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
   rpc OfferFiles(FileOffers) returns (Result);
   // DownloadFile 被控端的后台模式下载控制端放上来的一个文件（R-035）：组网服务向控制端要，控制端主界面按块发过来，
@@ -55,6 +57,10 @@ service Onedesk {
   // 错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_GONE、TRANSFER_BROKEN、UNAVAILABLE。走单独的流，不走 WatchHost：
   // 那条是广播，缓冲满了会把后台模式踢掉，大文件的块不能放进去。
   rpc DownloadFile(FileRequest) returns (stream DownloadEvent);
+  // FetchFile 控制端主界面要被控端放上的一个文件（R-035 反方向，Connect 流里的 peer_offers）：transfer_id 由主界面生成，
+  // 被控端的后台模式收到 HostEvent.file_wanted 后按块推过来，块照 R-031 经 Connect 流的 file_chunk 到主界面。
+  // 只收自己发起、已放行的那次会话；不在对方清单里回 FILE_GONE，对方版本太旧回 VERSION_TOO_OLD。
+  rpc FetchFile(FileRequest) returns (Result);
   // RemoteRestart 远程重启对方推流服务（R-009）。
   rpc RemoteRestart(DeviceRef) returns (Result);
   // RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -91,6 +97,9 @@ service Onedesk {
   rpc SetAlwaysAllow(AlwaysAllowMessage) returns (Result);
   // SharePageUrl 返回 Tailscale 后台本机分享页的地址（D-S2-6，软件不存 API 密钥）。
   rpc SharePageUrl(Empty) returns (UrlReply);
+  // SetDirect 打开 / 关闭公网直连，或换一个 PIN（R-036）。打开是危险操作（只接受控制台用户、被控期间不行），关闭、换 PIN 不是。
+  // 回打开后的样子（同 Shares.direct）；被拒时 result 带错误码。
+  rpc SetDirect(DirectSwitch) returns (DirectInfo);
 
   // ---- 更新（R-014） ----
   // CheckUpdate 检查新版本。
@@ -245,6 +254,11 @@ message ConnectRequest {
   // 本次要用的推流客户端证书的 SHA-256 指纹（小写十六进制）。证书在主界面所在用户的目录里，组网服务读不到，所以由主界面报。
   // 只用来绑定放行码；身份仍由被控端按 WhoIs 认定。
   string stream_client_cert_sha256 = 3;
+  // 公网直连（R-036）：对方给的连接码（MD1- 开头）。带它时不看 device_id，经连接码里的公网 IPv6 地址直接连，
+  // 按里面的证书指纹认对方；解不开回 CODE_INVALID，指纹不对回 CERT_MISMATCH，连不上回 DIRECT_UNREACHABLE。
+  string direct_code = 4;
+  // 公网直连时用户填的 PIN，原样交给对方。
+  string pin = 5;
 }
 
 // Connect 流里的一条更新。流在整个会话期间保持打开，会话结束时最后一条是 ended。
@@ -269,6 +283,8 @@ message ConnectUpdate {
     FileChunk file_chunk = 10;
     // 被控端点了下载（R-035）：发起这次会话的主界面把清单里这个编号的文件按块用 SendFileChunk 发出去，transfer_id 用这里的。
     FileRequest file_wanted = 11;
+    // 被控端放上的文件清单（R-035 反方向：在被控端上复制的文件），整份替换；主界面在面板“从对方拿文件”里列出，点了用 FetchFile 要。
+    FileOffers peer_offers = 12;
   }
   // 带 waiting_seconds_left 时：前面还有几个请求在排队（来自 peer Waiting.queue_position）。
   uint32 queue_position = 7;
@@ -300,6 +316,8 @@ message Grant {
   string stream_endpoint = 2;
   // 被控端推流服务端证书（PEM），串流窗口钉住它（实验 E5）。
   string stream_server_cert_pem = 3;
+  // 对方电脑名：公网直连（R-036）时才有，串流窗口标题用它（组网连接时主界面从设备列表知道名字）。
+  string host_name = 4;
 }
 
 // 指向一次请求（取消、断开、提示条回报时用）。
@@ -417,6 +435,9 @@ message HostEvent {
     Notice notice = 6;
     // 控制端放上来的文件清单（R-035），整份替换；会话结束时来一份空的。后台模式刚订阅时也补发一次当前的。
     FileOffers file_offers = 7;
+    // 控制端要本机放上的一个文件（R-035 反方向，控制端 FetchFile）：后台模式把清单里这个编号的文件按块用 SendFileChunk 推过去，
+    // transfer_id 用这里的。只发给当前控制台会话的后台模式。
+    FileRequest file_wanted = 8;
   }
 }
 
@@ -438,6 +459,8 @@ message Ask {
   string from_device = 4;
   // 还剩几秒自动拒绝。
   uint32 seconds_left = 5;
+  // 经公网直连来的（R-036）：名字是对方自报的，弹窗正文换成公网直连的说法；who_login 里是“公网直连（证书 前 8 位）”。
+  bool direct = 6;
 }
 
 // 被控提示条的内容（R-012、单向门 U-4）。
@@ -550,6 +573,34 @@ message Shares {
   repeated Share shares = 1;
   // 最近的连接记录，新的在前。
   repeated HistoryEntry history = 2;
+  // 公网直连（R-036）的开关和连接码。
+  DirectInfo direct = 3;
+}
+
+// SetDirect 的请求。
+message DirectSwitch {
+  // 打开或关闭公网直连。new_pin 为真时忽略。
+  bool on = 1;
+  // 只换一个 PIN（开着时）。
+  bool new_pin = 2;
+}
+
+// 公网直连的样子（R-036）：分享管理页“公网直连”一节。
+message DirectInfo {
+  // 开关开着。
+  bool on = 1;
+  // 连接码（MD1- 开头）：开着、而且入口已经开好时才有。
+  string connect_code = 2;
+  // 6 位 PIN：开着时才有。只给本机主界面，不进日志。
+  string pin = 3;
+  // 入口所在的公网 IPv6 地址（给人看，确认是哪一个）。
+  string address = 4;
+  // 开着但入口没开起来的原因：错误码 NO_IPV6、DIRECT_LISTEN_FAILED；正常为空。
+  string problem = 5;
+  // 经公网直连来、勾过“总是允许”的人（person_id 是 direct: 开头），可以在这里取消（SetAlwaysAllow on=false）。
+  repeated Share people = 6;
+  // SetDirect 被拒时的错误码（CONSOLE_ONLY、IN_SESSION）；GetShares 里总是空。
+  Result result = 7;
 }
 
 // 这台电脑分享给的一个人。

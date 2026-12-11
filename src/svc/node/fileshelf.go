@@ -43,6 +43,12 @@ func checkOffers(n int, size func(i int) uint64) string {
 // OfferFiles 见 ipc.proto。会话编号就是凭据（同 PushClipboard）：只有发起这次会话的主界面拿得到它。
 func (s *ipcServer) OfferFiles(ctx context.Context, r *ipcpb.FileOffers) (*ipcpb.Result, error) {
 	n := s.n
+	n.mu.Lock()
+	cur, hosting := n.adm.Session()
+	n.mu.Unlock()
+	if hosting && string(cur.ID) == r.RequestId {
+		return n.offerHostFiles(ctx, r, string(cur.Addr)) // 被控端后台模式放上的（反方向）
+	}
 	if code := checkOffers(len(r.Offers), func(i int) uint64 { return r.Offers[i].Size }); code != "" {
 		return &ipcpb.Result{Code: code}, nil
 	}
@@ -88,6 +94,9 @@ func (s *peerServer) RequestFile(ctx context.Context, r *peerpb.FileRequest) (*p
 		return nil, err
 	}
 	n := s.n
+	if r.HostFile {
+		return n.hostFileWanted(addr, r), nil // 控制端要本机放上的文件（反方向）
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	for rid, o := range n.outgoing {
@@ -120,6 +129,9 @@ func (s *peerServer) OfferFiles(ctx context.Context, r *peerpb.FileOffers) (*pee
 		return &peerpb.Ack{Code: code}, nil
 	}
 	n := s.n
+	if r.FromHost {
+		return n.peerOffered(addr, r), nil // 本机控制着的那台放上的（反方向）
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	cur, ok := n.adm.Session()
@@ -139,6 +151,7 @@ func (s *peerServer) OfferFiles(ctx context.Context, r *peerpb.FileOffers) (*pee
 
 // endShelfLocked 会话结束：清单清空（推一份空的给后台模式），没下完的下载停掉。调用方持有 mu。
 func (n *Node) endShelfLocked(rid string) {
+	n.hostOffers = nil
 	if n.offers == nil {
 		return
 	}

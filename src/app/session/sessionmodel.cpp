@@ -101,11 +101,12 @@ namespace onedesk::app {
   SessionModel::SessionModel(QObject *parent):
       QObject(parent) {
     connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
-    connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path) {
-      m_shelf.noteReceived(name, path);
+    connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path, const QString &transferId) {
+      m_shelf.noteReceived(path, transferId);
       emit fileReceived(name, QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString());
     });
-    connect(&m_files, &FileReceiver::failed, this, [this](const QString &name) {
+    connect(&m_files, &FileReceiver::failed, this, [this](const QString &name, const QString &transferId) {
+      m_shelf.noteFailed(transferId);
       emit notice(tr("「%1」没能存进「下载」：看看磁盘空间").arg(name));
     });
     m_downTick = new QTimer(this);
@@ -251,11 +252,14 @@ namespace onedesk::app {
     } else if (u.hasFileChunk()) {
       if (m_phase == Streaming) {  // 组网服务只在会话中交来；串流窗口已经关了（正在收尾）就不收
         m_files.accept(u.fileChunk());
+        m_shelf.noteChunk(u.fileChunk());  // 面板上“从对方拿文件”的下载进度
       }
     } else if (u.hasFileWanted()) {
       if (m_phase == Streaming) {  // 被控端点了下载（R-035）
         m_shelf.serve(u.fileWanted());
       }
+    } else if (u.hasPeerOffers()) {
+      m_shelf.setPeerOffers(u.peerOffers());  // 被控端上复制的文件（R-035 反方向）
     } else if (u.hasReconnecting()) {
       if (m_phase != Streaming) {
         return;

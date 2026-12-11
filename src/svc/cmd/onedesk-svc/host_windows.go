@@ -92,7 +92,9 @@ func launchInConsole(path string) (daemon.Process, error) {
 	if err := windows.SetTokenInformation(tok, windows.TokenSessionId, (*byte)(unsafe.Pointer(&sid)), uint32(unsafe.Sizeof(sid))); err != nil {
 		return nil, fmt.Errorf("把令牌放进控制台会话 %d：%w", sid, err)
 	}
-	cmd, err := windows.UTF16PtrFromString(fmt.Sprintf(`"%s"`, path))
+	// address_family=both：推流同时听 IPv6，公网直连（R-036）的控制端经被控端的公网 IPv6 开流。只开 IPv4 时直连的
+	// 授权过了也连不上画面。谁能连到仍由防火墙规则（guard.FirewallFor）和推流授权钩子管，多听一个地址族不多放人。
+	cmd, err := windows.UTF16PtrFromString(fmt.Sprintf(`"%s" address_family=both`, path))
 	if err != nil {
 		return nil, err
 	}

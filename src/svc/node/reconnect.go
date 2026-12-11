@@ -226,6 +226,11 @@ func (f *follower) run() error {
 				return err
 			}
 			continue
+		case l := <-f.o.peerList: // 被控端放上的文件清单（R-035 反方向）：主界面列进面板“从对方拿文件”
+			if err := f.send(&ipcpb.ConnectUpdate{Update: &ipcpb.ConnectUpdate_PeerOffers{PeerOffers: l}}); err != nil {
+				return err
+			}
+			continue
 		case e := <-f.events:
 			if e.gen != f.gen {
 				e.link.close() // 旧的拨号结果、旧流的迟到消息

@@ -51,7 +51,7 @@ flowchart LR
 | `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard、SendFileChunk / PushFileChunk（含不是会话另一端发来的）、OfferFiles、DownloadFile / RequestFile、SwitchDisplay | D-13 |
 | `FILE_TOO_LARGE` | 文件太大，一次最多发 2 GB | 否 | ipc.SendFileChunk、peer.PushFileChunk、OfferFiles（R-035 放上去的文件）：文件声明的大小超过 2 GB，或一块超过 1 MB；发送前就拒，不发数据 | R-031 |
 | `TRANSFER_BROKEN` | 文件没发完，传输断了，请重新拖一次 | 是 | ipc.SendFileChunk、peer.PushFileChunk：块的起点和上一块对不上、没见过的传输编号、接收方的主界面没在收；R-035：被控端没点下载的传输、一分钟没有下一块、ipc.DownloadFile 的下载断了 | R-031 |
-| `FILE_GONE` | 对方已经移除了这个文件 | 否 | ipc.DownloadFile、peer.RequestFile：要下载的文件已经不在控制端的“文件传输”面板里 | R-035 |
+| `FILE_GONE` | 对方已经移除了这个文件 | 否 | ipc.DownloadFile、ipc.FetchFile、peer.RequestFile：要下载的文件已经不在对方的“文件传输”清单里（控制端移除了，或被控端会话已换） | R-035 |
 | `TOO_MANY_FILES` | 最多放 50 个文件，先移除一些 | 否 | ipc.OfferFiles、peer.OfferFiles：放上去的文件超过 50 个 | R-035 |
 | `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
 | `UPDATE_DISABLED` | 这个版本是自己编的，不能自动更新：到发布页下载安装包 | 否 | ApplyUpdate（没有发布证书公钥的开发构建） | R-014 |
@@ -60,6 +60,13 @@ flowchart LR
 | `UPDATE_HASH` | 下载的安装包和发布的不一致，为安全起见没有安装；再试一次 | 是 | ApplyUpdate | R-014、单向门 U-8 |
 | `UPDATE_FETCH` | 连不上发布页或下载中断，检查网络后再试 | 是 | ApplyUpdate | R-014 |
 | `UNAVAILABLE` | 连不上那台电脑的Meridian Desk | 是 | 所有设备间请求 | — |
+| `CODE_INVALID` | 连接码不对：请让对方重新复制一次 | 否 | 本机 ipc.Connect 带的连接码解不开 | R-036 |
+| `DIRECT_PIN_WRONG` | PIN 不对，请向对方再确认一遍 | 是 | RequestControl（公网直连） | R-036 |
+| `PIN_LOCKED` | PIN 输错太多次，对方的 PIN 已经换了，10 分钟后再试 | 稍后 | RequestControl（公网直连）：10 分钟内错了 5 次 | R-036 |
+| `CERT_MISMATCH` | 对方的证书和连接码对不上：可能连错了电脑，或有人冒充 | 否 | 本机 ipc.Connect（公网直连）：TLS 握手时对方证书指纹和连接码里的不一样 | R-036 |
+| `DIRECT_UNREACHABLE` | 连不上对方：对方没开公网直连，或者光猫、路由器挡住了；两边都要有公网 IPv6 | 是 | 本机 ipc.Connect（公网直连）：8 秒内连不上连接码里的地址 | R-036 |
+| `NO_IPV6` | 这台电脑没有公网 IPv6 地址：光猫或路由器没开 IPv6，或运营商没给 | 是 | 本机 ipc.GetShares 的 direct.problem：开着公网直连但找不到公网 IPv6 固定地址 | R-036 |
+| `DIRECT_LISTEN_FAILED` | 公网直连的端口 47911 被别的程序占着 | 是 | 本机 ipc.GetShares 的 direct.problem：在公网地址上开入口失败 | R-036 |
 | `INTERNAL` | 出了点问题，日志已记下；重试或重启Meridian Desk | 是 | 所有 | — |
 
 ## 状态标签
@@ -165,9 +172,11 @@ flowchart LR
 | `peer_downloading` | 对方正在下载 {}% | 控制端：文件大小后面，{} 是进度 |
 | `peer_done` | 对方已下载 | 控制端：文件大小后面，对方下完过一次（绿色） |
 | `take_title` | 从对方拿文件 | 控制端：面板下半截的标题 |
-| `take_how` | 在远程画面里把对方的文件拖到右侧「发送文件」浮窗，会存进你的「下载」 | 控制端：下半截的说明 |
+| `take_how` | 在远程画面里选中对方的文件按 Ctrl+C，就会列在这里，点「下载」存进你的「下载」 | 控制端：下半截的说明（被控端的发送浮窗不进推流画面，控制者看不到，不能教人往那里拖） |
+| `host_copied` | {} 可以下载你复制的 {} 个文件 | 被控端：发送浮窗里，会话中本机复制了文件时（R-035 反方向）；第一个 {} 是控制者，第二个是个数 |
 | `open_folder` | 打开文件夹 | 控制端：这次收到的每个文件后面的按钮 |
 | `shared_title` | 对方放上来的文件 | 被控端：发送浮窗里清单的标题 |
-| `download` | 下载 | 被控端：每个文件后面的按钮 |
-| `downloading` | 正在下载，{}% | 被控端：正在下的那个文件下面，{} 是进度 |
-| `saved` | 已存进「下载」 | 被控端：一个文件下完；按钮“打开文件夹” |
+| `download` | 下载 | 被控端：每个文件后面的按钮；控制端：“从对方拿文件”里对方复制的每个文件后面 |
+| `downloading` | 正在下载，{}% | 两端：正在下的那个文件下面，{} 是进度 |
+| `saved` | 已存进「下载」 | 两端：一个文件下完；按钮“打开文件夹” |
+| `old_peer_take` | 对方要升级才能从它那里拿文件 | 控制端：被控端版本不支持反方向（FetchFile 回 VERSION_TOO_OLD） |
