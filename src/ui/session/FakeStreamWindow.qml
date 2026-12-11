@@ -22,6 +22,9 @@ Window {
     // 不盖住开发机整块屏幕；从任务栏还原时同真串流一样只还原、不切换
     Connections {
         target: SessionModel
+        // 只在替身画面正显示着时照做。真串流时这个窗口也建着、只是不显示，原来工具条点“最小化”“全屏 / 窗口”它也照着
+        // showMinimized / showMaximized，把自己显示了出来，最大化后半透明盖住整块屏幕，像卡死了（2026-12-11 用户实测）
+        enabled: root.visible
         function onWindowActionRequested(action) {
             if (action === 1)
                 root.showMinimized()
