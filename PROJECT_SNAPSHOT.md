@@ -106,7 +106,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 
 ## 7. 已知问题与坑
 - Windows 上内置 Tailscale 不开“无人值守”（`ForceDaemon`）时，组网服务每次重启都丢登录；`net/tsnode` `keepLogin` 启动时切回上次账号并打开它，别删。
-- 全隧道 VPN（如 Windows 自带 IKEv2，`SplitTunneling: False`）会让组网的 IPv4 流量走 VPN，打洞不通就走中继；Windows 在这种模式下拦掉所有不走 VPN 的外网 IPv4，软件绕不开（2026-12-11 实测，用户选不改 VPN）。这时只能靠公网 IPv6 直连，0.1.16 起已通的公网 IPv6 优先（Tailscale 补丁 prefer-public-ipv6）。Rickie 到 DESKTOP-4L4MS43（公司）是中继：两边日志看，DESKTOP 发往 Rickie 的探测从没收到回音，Rickie 到公司别的机器、庞胖胖到 DESKTOP 的 IPv6 直连都正常，代码自 0.1.6 没改过选路，下一步看 DESKTOP 的入站策略（evidence.md 0.1.17 节）；中继下开流靠 0.1.17 的 Sunshine 补丁（握手等 30 秒）。
+- 全隧道 VPN（如 Windows 自带 IKEv2，`SplitTunneling: False`）会让组网的 IPv4 流量走 VPN，打洞不通就走中继；Windows 在这种模式下拦掉所有不走 VPN 的外网 IPv4，软件绕不开（2026-12-11 实测，用户选不改 VPN）。这时只能靠公网 IPv6 直连，0.1.16 起已通的公网 IPv6 优先（Tailscale 补丁 prefer-public-ipv6）。Rickie 到 DESKTOP-4L4MS43（23 楼公司）曾一直中继：原因是 23 楼 OpenWrt 路由器开着流量卸载，41641↔41641 的连接记录卡在“未回复 + 已卸载”，把 Rickie 的包当成没人请求的拒掉；12-11 删掉这些记录后直连（用户确认）。复发时在路由器上 `conntrack -D -f ipv6 -p udp --orig-port-src 41641 --orig-port-dst 41641`，或给 41641 加免卸载规则；中继下开流靠 0.1.17 的 Sunshine 补丁（握手等 30 秒）。
 - 后台模式靠临时目录里的锁只留一个；断了线的旧后台模式会占着位置。组网服务拉起的后台模式带 `--replace` 会结束旧的接管（onedeskui.cpp），登录自启的不带。任务管理器里的名字来自打包时 `tools/build/winres.py` 写的版本信息（主界面自己的 meridian.rc 只放图标，开发版没有版本信息）。
 - 静默升级（msiexec /qn）不会结束在跑的程序，只把文件挪进 Config.Msi：旧后台模式不被服务认（提示条没能显示）、旧推流进程抢端口（没认出这台电脑）。0.1.7 起安装包结束 onedesk.exe 和 onedesk-host.exe，组网服务启动时也先结束残留推流进程；从 0.1.6 及以前升上来的那一次仍可能残留，重启电脑即可。
 - 安装位置检查（`packaging/win/install_paths.cpp`）：第二块硬盘根目录默认给已验证用户“修改”，根目录本身只拦删下级、改权限、改所有者；安装文件夹必须靠 `package_win.py` 里的 PermissionEx 断开继承，删了它装到 D 盘会在安装时第二道检查失败。
@@ -147,6 +147,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：0.1.18——被控端发送浮窗可以收成右边的小方块（`FileDropTab`、`PadFoldButton`、`SendTile`），每次新会话重新展开；开发钩子 `ONEDESK_GRAB_PAD` 用 Qt 自己截这张卡片；Rickie 到 DESKTOP 中继查清是 23 楼路由器连接记录卡死，删掉后直连。
 - 2026-12-11：0.1.17——组网启动中不算“没登录”（`ipc.Account.starting`），升级后不再误弹向导；「检查更新」结果写在按钮旁、查到新版本直接更新；Sunshine 补丁 rtsp-launch-window（开流后至少等 30 秒，中继下不再 RTSP 10054）；`test_single_window.py` 收尾关后台模式（用户同意）。
 - 2026-12-11：组网优先公网 IPv6（第一个 Tailscale 补丁，子模块改指私有仓库 `meridian-desk-tailscale`，CI 没令牌时拉官方基线再打补丁）；本机设置「关于」加「检查更新」/「更新到 x.y.z」，没查成写原因（`ipc.UpdateInfo.code`）；版本 0.1.16。
 - 2026-12-11：修 Windows 组网服务一重启（升级、重启电脑、托盘 / 远程重启）就丢 Tailscale 登录：启动时切回上次账号并打开无人值守（`net/tsnode` `keepLogin`）；版本 0.1.15。
@@ -156,4 +157,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：串流窗口标题和图标换成 Meridian Desk（moonlight 补丁 0009）；邀请链接识别放宽（invite.js）；版本 0.1.11。
 - 2026-12-11：发送浮窗进推流画面（控制者自己点「下载」，`onedeskui.cpp` 按 objectName `fileDropPad` 放过）；文件传输面板点别处就收；工具条面板弹出动画（`ToolbarPanels`）、全屏 / 最小化窗框过渡（`WindowMorph`）；版本 0.1.10。
 - 2026-12-11：R-036 公网 IPv6 直连（连接码 + PIN，不经 Tailscale）做完，假组网真程序走通；主界面错误文字表补漏并加检查 `tools/check/error_texts.py`；版本 0.1.9。
-- 2026-12-11：R-035 反方向：被控端上复制的文件列进控制端面板“从对方拿文件”，点下载存进控制端「下载」（ipc.FetchFile，peer from_host / host_file）；版本升到 0.1.8，以后每次打包给人装都加版本号（runbook）。

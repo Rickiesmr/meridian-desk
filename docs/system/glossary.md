@@ -25,7 +25,7 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 远程协助剪贴板识别 | `InviteWatcher.enabledPref`（`share/clipboardInvite`） | 本机设置开关，默认开：复制到别人发来的邀请链接时，主界面顶上提示一键接受 | 剪贴板检测 | R-029 |
 | 代理软件的虚拟网卡 | `Account.proxy_tun`、`guard.ProxyTun`、`ProxyTunNotice` | Clash Verge（mihomo）、sing-box、v2rayN 等开 TUN 模式时建的网卡，会把远程连接送进代理；设备页提醒绕开 | TUN、虚拟网卡模式 | R-030 |
 | 复制绕开设置 | `ProxyTunNotice.bypass` | 一段让组网地址（100.64.0.0/10）和 Meridian Desk 直连的代理软件设置，用户自己粘进代理软件 | 一键修复 | R-030 |
-| 发送浮窗 | `FileDropPad`、`FileSender`、ipc `SendFileChunk` | 被控时屏幕右侧的小卡片，把文件拖进去就发给正在控制的人 | 文件传输窗 | R-031 |
+| 发送浮窗 | `FileDropPad`、`SendTile`、`PadFoldButton`（收起）、`FileDropTab`（收起后的小方块）、`FileSender`、ipc `SendFileChunk` | 被控时屏幕右侧的小卡片，把文件拖进去就发给正在控制的人；可以收成右边的小方块，点它展开 | 文件传输窗 | R-031 |
 | 被控时拖拽文件显示发送浮窗 | `host/dropSendPad`（`AssistSettings`） | 本机设置开关，默认开 | — | R-031 |
 | 收到文件 | `FileReceiver`、`FileToast`、peer `PushFileChunk`、`ConnectUpdate.file_chunk` | 控制端会话中自动存进「下载」，串流画面右下角提示 | 下载 | R-031 |
 | 文件传输 | `FileShelf`、`FileShelfPanel`（控制端）、`FileFetcher`、`SharedFileList`（被控端）；ipc `OfferFiles`、`DownloadFile`，peer `OfferFiles`、`RequestFile`，`ConnectUpdate.file_wanted`、`HostEvent.file_offers` | 串流工具条上的面板：控制端拖进来或 Ctrl+V 放上文件，被控端发送浮窗里列出、点了下载才发；会话结束两边清空 | 共享文件夹、网盘、上传 | R-035 |
