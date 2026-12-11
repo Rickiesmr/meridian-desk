@@ -105,6 +105,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
+- Windows 上内置 Tailscale 不开“无人值守”（`ForceDaemon`）时，组网服务每次重启都丢登录；`net/tsnode` `keepLogin` 启动时切回上次账号并打开它，别删。
+- 全隧道 VPN（如 Windows 自带 IKEv2，`SplitTunneling: False`）会让组网的 IPv4 流量走 VPN，打洞不通就走中继；Tailscale 按默认路由选网卡（`netmon.GetWindowsDefault`）。
 - 后台模式靠临时目录里的锁只留一个；断了线的旧后台模式会占着位置。组网服务拉起的后台模式带 `--replace` 会结束旧的接管（onedeskui.cpp），登录自启的不带。任务管理器里的名字来自打包时 `tools/build/winres.py` 写的版本信息（主界面自己的 meridian.rc 只放图标，开发版没有版本信息）。
 - 静默升级（msiexec /qn）不会结束在跑的程序，只把文件挪进 Config.Msi：旧后台模式不被服务认（提示条没能显示）、旧推流进程抢端口（没认出这台电脑）。0.1.7 起安装包结束 onedesk.exe 和 onedesk-host.exe，组网服务启动时也先结束残留推流进程；从 0.1.6 及以前升上来的那一次仍可能残留，重启电脑即可。
 - 安装位置检查（`packaging/win/install_paths.cpp`）：第二块硬盘根目录默认给已验证用户“修改”，根目录本身只拦删下级、改权限、改所有者；安装文件夹必须靠 `package_win.py` 里的 PermissionEx 断开继承，删了它装到 D 盘会在安装时第二道检查失败。
@@ -145,6 +147,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：修 Windows 组网服务一重启（升级、重启电脑、托盘 / 远程重启）就丢 Tailscale 登录：启动时切回上次账号并打开无人值守（`net/tsnode` `keepLogin`）；版本 0.1.15。
 - 2026-12-11：托盘菜单加「重启」「退出」（`ipc.RestartService`，组网服务退出由系统拉起，`restart-agent` / `reopen-ui` 标记）；“远程重启服务”改成重启整个软件（`RemoteRestartRequest.whole`）；tailscaled 路径相关日志写进 svc.log；版本 0.1.14。
 - 2026-12-11：剪贴板同步图片（U-9 放宽，`ClipboardText.image` ≤ 1.5 MB，`clipboardsync.cpp` 压缩）；“从对方拿文件”改成面板里 Ctrl+V 才列出（`FileShelf::paste` 比先后）；版本 0.1.13。
 - 2026-12-11：修装完打开两次：主窗口单实例（`src/app/singlewindow.cpp`，moonlight 补丁 0010，测试 `test_single_window.py`）；版本 0.1.12。
@@ -154,4 +157,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：R-035 反方向：被控端上复制的文件列进控制端面板“从对方拿文件”，点下载存进控制端「下载」（ipc.FetchFile，peer from_host / host_file）；版本升到 0.1.8，以后每次打包给人装都加版本号（runbook）。
 - 2026-12-11：R-035 面板补充：写明对方在哪下载、每个文件显示对方下载状态、加“从对方拿文件”一节、被控端浮窗新文件闪三下、大小写“KB”；修 spec 两张表的列数。开始公网 IPv6 直连（探测工具已写）。
 - 2026-12-11：R-035 串流工具条「文件传输」：控制端拖进来 / Ctrl+V 放上文件，被控端发送浮窗里点下载（ipc.OfferFiles、DownloadFile，peer.OfferFiles、RequestFile，`node/fileshelf.go`、`src/app/session/fileshelf.*`、`src/app/agent/filefetcher.*`），会话结束两边清空；复制文件时剪贴板不再同步路径文字。分享管理改 PIN 关联待用户定方案。
-- 2026-12-11：R-033 通知区域图标（`src/app/agent/trayicon.*`）、R-034 安装向导“安装明细”；修后台模式断线后崩溃（换连接改到回调之后）。
