@@ -88,6 +88,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - R-029（2026-12-11，未打包）：分享管理改成「本设备」卡 + 三步说明（`src/ui/share/ThisDeviceCard.qml`、`InviteSteps.qml`）；剪贴板识别邀请链接 `share/InviteWatcher.qml` + 规则 `share/invite.js`（验收用 Node 跑）+ C++ `src/app/share/clipboardwatch.*`；本机设置「远程协助剪贴板识别」默认开。
 - R-030（2026-12-11，未打包）：组网服务每 3 秒按网卡名认代理软件虚拟网卡（`src/svc/guard/proxytun.go`），经 `Account.proxy_tun` 推给主界面，设备页顶上提醒 + 复制绕开设置（`src/ui/devices/ProxyTunNotice.qml`）。Mac 不检测；没在真装 Clash 的电脑上验。
 - R-031（2026-12-11，未打包）：被控时发送浮窗（`src/ui/host/FileDropPad.qml` + `src/app/agent/filesender.*`）把文件按 1 MB 一块经 ipc `SendFileChunk` → peer `PushFileChunk` → 控制端 Connect 流 `file_chunk` → `src/app/session/filereceiver.*` 写进「下载」（.part 改名、重名加 (1)、Zone.Identifier）。规则在 `src/svc/node/sendfile.go`。开关 `host/dropSendPad` 在本机设置「远程协助」（`src/ui/host/AssistSettings.qml`）。
+- R-032（2026-12-11，未打包）：向导第 1 步等浏览器授权时的等待卡片 `src/ui/wizard/LoginWaiting.qml`（三步、倒计时、再打开 / 复制链接 / 取消），WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`。登录仍在系统浏览器。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定
@@ -139,6 +140,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：R-032 登录等待页（向导里等浏览器授权的卡片：三步说明、倒计时、复制登录链接、取消）。
 - 2026-12-11：R-028 装完重新打开主界面（版本变了才开）、安装包升级时结束旧程序、发布脚本 publish.py。
 - 2026-12-11：R-031 被控时拖文件发给控制端：发送浮窗、按块转发、控制端存进下载；本机设置加开关。
 - 2026-12-11：R-030 本机开着 Clash 等代理软件的虚拟网卡时设备页提醒，给出绕开设置；账号状态加 proxy_tun。
@@ -148,4 +150,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：0.1.5：组网网卡自己的固定编号（官方客户端在时服务起不来、安装卡 80%）、安装不等服务、官方客户端检测接上；画质默认跟随被控屏幕原生分辨率；绝对鼠标 + 本机光标；自己的串流等待页 StreamLoading（fork 补丁 0005～0007）；被控端提示条诊断日志
 - 2026-12-10：0.1.4：第二块硬盘根目录的“已验证用户：修改”不再导致拒装，安装文件夹用 PermissionEx 设独立权限，选位置失败改成页面内提示；首次向导居中排版、主图、换步动效
 - 2026-12-10：0.1.3 安装向导：修黑底（AnimateWindow 经 WM_PRINT 取画面、没处理 WM_PRINTCLIENT）和标题不显示，按原型用 GDI+ 重画（深浅色、开关、药丸按钮）
-- 2026-12-10：D-11 安装时检测官方 Tailscale（WiX CloseApplication 认 tailscale-ipn.exe，第一次安装才查）；用户生成发布证书后重打签名包 64.7 MB，换机测试清单在 evidence.md「K-12 换机测试清单」
