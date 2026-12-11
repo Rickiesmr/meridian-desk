@@ -34,9 +34,14 @@ namespace onedesk::app {
         emit askChanged();
       }
       // 换一条新连接再订阅：2026-12-11 组网服务重启（升级）后，后台模式在旧连接上重订阅一直没到达服务（服务那边一条
-      // 订阅记录都没有），提示条就再也画不出来。主界面不需要：升级时它会被关掉、装完重开
-      resetIpcChannel();
-      QTimer::singleShot(resubscribeMs, this, [this] { subscribe(); });
+      // 订阅记录都没有），提示条就再也画不出来。主界面不需要：升级时它会被关掉、装完重开。
+      // 换连接要等这次回调返回以后：在旧连接的流还在发 finished 时就换掉连接，旧连接被释放、流还在用它，
+      // 后台模式断线 4 秒后就崩溃（2026-12-11 开发机实测，崩在 Qt6Core）。先放掉旧的流，再换连接、重新订阅
+      QTimer::singleShot(resubscribeMs, this, [this] {
+        m_stream.reset();
+        resetIpcChannel();
+        subscribe();
+      });
     });
   }
 
