@@ -6,6 +6,7 @@ summary: 测试包变更、换机核对项和回退方式。
 
 ## 交付
 
+- `dist/Meridian-Desk-0.1.16-win-x64.msi` 为 Windows x64 测试包（2026-12-11，组网优先已通的公网 IPv6；本机设置「关于」加「检查更新」/「更新到 x.y.z」，没查成写原因；仍没编进发布仓库令牌，装上后按钮会写“这个安装包没带自动更新”；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `0ff59f2195b891bc988fd90f8b359fd3b6ce3ccee6831316db82cca0bd9344d3`）
 - `dist/Meridian-Desk-0.1.15-win-x64.msi` 为 Windows x64 测试包（2026-12-11，修组网服务重启（升级、重启电脑、托盘 / 远程重启）后丢 Tailscale 登录；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `3dfede6660e15706107fece87c97ef1a3ca4585c1e4da0359b129f049b4be216`）
 - `dist/Meridian-Desk-0.1.14-win-x64.msi` 为 Windows x64 测试包（2026-12-11，托盘菜单加「重启」「退出」；远程重启改成重启整个软件；组网路径写进日志；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `805c21ad23c707ea388a0b48886ee8220409c40178d1f52ae641771f9eabeecf`）
 - `dist/Meridian-Desk-0.1.13-win-x64.msi` 为 Windows x64 测试包（2026-12-11，剪贴板同步截图；“从对方拿文件”改成面板里 Ctrl+V 才列出；56.2 MB（58.9 MB 按 10^6 算），SHA-256 `0db04e370f4c45651d8339b6f204f8e068254c893b2dd7902adeb193bcaf6887`）

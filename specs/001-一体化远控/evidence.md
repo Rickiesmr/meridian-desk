@@ -865,3 +865,18 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 | keepLogin：切回上次的账号并打开无人值守；从没登录过不动；已开不重复存 | 通过 | `go test ./net/tsnode`（3 项） |
 
 没验的：装上 0.1.15 后这台已丢登录的电脑是否自己恢复、真重启电脑后在登录界面能否被控，等用户装包后看。
+
+## 2026-12-11 组网优先公网 IPv6；本机设置「检查更新」（0.1.16）
+
+| 验收点 | 结果 | 证据 |
+|---|---|---|
+| 两条都已通的路径里，公网 IPv6 胜过 IPv4（含局域网地址）和非公网 IPv6；本机回环仍最优 | 通过 | upstream/tailscale `go test ./wgengine/magicsock -run TestBetterAddr`（补丁 `upstream/patches/tailscale/0001-prefer-public-ipv6.patch`） |
+| CI 没配私有仓库令牌时，拉官方 v1.106.4 再打补丁，得到的代码和子模块指针完全一样 | 通过 | 本机按 CI 的步骤克隆基线、`git am`，树哈希与提交 260e4c0fc 相同 |
+| 绕开全隧道 VPN（固定走有线网卡）不可行 | 放弃 | Rickie 上改了网卡选择后 `tailscale netcheck` 的 UDP 变 false；有线网卡出外网 `ping -S` 报 General failure；已撤回，用户选不改 VPN |
+| 「关于」有「检查更新」按钮；没查成时写原因，不写“已是最新” | 通过 | 开发版主界面 + 假组网（`tools/dev/fake_pair.py`），假发布页还没发版本时写“连不上发布页或下载中断”（`evidence/r028-check-reason.png`）；`go test ./node -run TestCheckUpdateSaysWhyNot`（没编进令牌回 UPDATE_DISABLED） |
+| 发布新版本后点「检查更新」：版本一行写“可以更新到 0.2.0”，按钮变「更新到 0.2.0」，顶上“可以更新”卡片照旧 | 通过 | 假组网 `release 0.2.0` 后经读屏接口点按钮（`evidence/r028-check-available.png`） |
+| 点更新后下载、验签、装、重开主界面，登录还在 | 通过（假组网） | 验收测试 `test_release`、`test_update_reopen` 6 项通过 |
+
+没验的：真机上从发布仓库一键更新（要先有发布仓库只读令牌编进安装包，并用 `tools/release/publish.py` 发一版，都要用户来做）；真组网下 DESKTOP-4L4MS43 到 Rickie 是否走上 IPv6 直连。GitHub 对“令牌不对”和“还没发过版本”都回 404，所以发布仓库一个版本都没有时，按钮写的是“连不上发布页”。
+
+全部测试（`tools/test.py`）：验收 147 条，通过 140、待实现 4、失败 3。失败的 3 条都是 `test_single_window.py`（已锁定）在收尾删临时目录时报“锁文件被占用”：0.1.14 起主窗口打开时会拉起后台模式（`ensureAgentRunning`），测试只关了主窗口。复制一份测试、只在收尾多关后台模式，3 条全过，功能本身没问题；改这个锁定测试要先问用户。

@@ -428,6 +428,16 @@ flowchart TD
 
 ## 待复核
 
+- **【协议加字段，2026-12-11 用户要求、自动化模式按推荐做】本机设置「关于」加「检查更新」按钮，没查成时说原因**：用户：“本机设置里有个检查更新按钮，有新版本就可以点击更新，然后不清除已配置的Tailscale”“没看到这个按钮呀”。
+  - 改法：`ipc.UpdateInfo` 加 `code`（只增字段，旧主界面忽略）：没查成时写 `UPDATE_DISABLED` / `UPDATE_FETCH` / `UPDATE_SIGNATURE`。「关于」的版本一行写“已是最新 / 正在检查 / 可以更新到 x.y.z / 没查成的原因”，下面按钮没有新版本时是「检查更新」、有新版本时是「更新到 x.y.z」（`src/ui/host/AboutSection.qml`）；顶上的“可以更新”卡片照旧。
+  - 修的误导：0.1.15 及以前打包时没编进发布仓库令牌，根本查不了更新，却写“已是最新”。`UPDATE_DISABLED` 的话改成“这个安装包没带自动更新：手动装一次新版本安装包，之后就能在这里一键更新”。
+  - 更新不清组网登录：MSI 升级保留 `C:\ProgramData\onedesk`（组网状态在里面），0.1.15 起服务重启后沿用上次的组网账号，升级后不用重新登录（R-028）。
+  - 还要用户做的：建发布仓库只读令牌并在打包前设 `ONEDESK_UPDATE_TOKEN`（`docs/system/runbook.md` 第 7 条），用 `tools/release/publish.py` 发布（上线，要用户确认）。没做这两样时按钮会写“这个安装包没带自动更新”。
+- **【上游补丁，2026-12-11 用户要求、自动化模式按推荐做】组网路径优先公网 IPv6；第一次改内置 Tailscale**：用户：“优先ipv6公网”。
+  - 改法：Tailscale `betterAddr` 在两条都已 ping 通的路径之间，公网 IPv6 胜过 IPv4（含局域网地址）和非公网 IPv6，不比延迟；本机回环不参与。补丁 `upstream/patches/tailscale/0001-prefer-public-ipv6.patch`，子模块改指私有仓库 `meridian-desk-tailscale` 的 `onedesk` 分支。
+  - 取舍：同一个局域网里两台电脑都有公网 IPv6 时也走 IPv6（经家里路由器转一下，延迟多零点几毫秒），换来不受 IPv4 那边 VPN、运营商 NAT 变化的影响。只决定“几条通的路里选哪条”，一条都没打通时仍是中继。
+  - CI：配了 `UPSTREAM_READ_TOKEN`（能读私有仓库的令牌，用户来建）就直接拉子模块；没配时拉官方 v1.106.4 再打补丁，本机验过两种拉法代码一致。
+  - 放弃“让组网绕开 Windows 全隧道 VPN、固定走有线网卡”：实测 Windows 在全隧道模式下拦下所有不走 VPN 的外网 IPv4（`ping -S` 报 General failure，改了之后 netcheck 的 UDP 变 false），代码改了反而 IPv4 全不通，已撤回。用户选了不改 VPN 设置（2026-12-11）。
 - **【缺陷修复，2026-12-11 用户发现】Windows 上组网服务一重启就丢登录**：用户远程重启后被控端显示离线、要重新登录。根因：内置 Tailscale 在 Windows 上只有开着“无人值守模式”（`ForceDaemon`）时启动才用上次的账号，我们从没开，所以升级、重启电脑、托盘或远程「重启」后都回到“要登录”；重启电脑后在 Windows 登录界面也连不进来，违反 R-011。之前升级看着没事，多半是浏览器已登录 Tailscale，登录页几秒就过了。
   - 修复（`src/svc/net/tsnode/tsnode.go` `keepLogin`）：启动时还在空账号就切回上次用的那个（Tailscale 的 `_current-profile` 一直指着它），再打开无人值守；登录时也一并打开。已经丢过登录的电脑装上 0.1.15 自己恢复，不用再登。
   - 放弃“打 Tailscale 补丁改启动逻辑”：用公开的接口就能做到，少维护一份补丁。ForceDaemon 的其他作用只管官方客户端多用户连 LocalAPI，我们不开 LocalAPI。
