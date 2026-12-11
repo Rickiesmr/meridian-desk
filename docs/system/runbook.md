@@ -22,9 +22,10 @@ flowchart LR
 1. 编主界面：`tools\build\moonlight.cmd`（输出 `build\mlq\app\release\Moonlight.exe`，日志最后一行 `BUILD_OK`）。
 2. 编推流程序：`tools/build/sunshine.sh`（MSYS2 UCRT64，从 PowerShell 启动；输出 `build\sunshine\sunshine.exe`）。
 3. wintun：从 https://www.wintun.net 下载官方发布包（0.14.1，压缩包 SHA-256 `07c25618…ef51`，和官网公布的核对；`wintun.dll` 的数字签名应是 WireGuard LLC），把 `bin\amd64\wintun.dll` 和 `LICENSE.txt` 放进 `build\wintun\`（原样分发，不改名、不改内容）。
-4. 打包：`python tools/build/package_win.py`。它按发布构建编组网服务（版本号取仓库根目录 `VERSION`、提交哈希取 git、发布证书公钥取 `packaging/release-key.pub`，都由 `tools/build/stamp.py` 写进去），组装 `build\package\win\OneDesk\`，生成 WiX 源文件并打出 `dist\onedesk-<版本>-win-x64.msi`。只想看体积和安装流程、手头没有 wintun 时加 `--allow-missing-wintun`（这样的包装好后组网起不来，不能发布）。
-5. 签名：设环境变量 `ONEDESK_SIGN_THUMBPRINT` 为发布证书在本机证书库里的指纹，打包脚本会用 Windows SDK 的 signtool 签三个 exe 和 MSI。没设时打出未签名的包并提示。
-6. **发布仓库令牌（R-028）**：装好的电脑从私有仓库 `Rickiesmr/meridian-desk-releases` 取更新，要编进一个只读令牌。在 GitHub 的 Settings → Developer settings → Fine-grained tokens 建一个：只选这一个仓库，权限只给 Contents: Read-only，有效期按你愿意多久换一次定（过期后已装的电脑查不到更新，要发一个带新令牌的版本让用户手动装）。打包前在同一个 PowerShell 里设 `$env:ONEDESK_UPDATE_TOKEN = "<令牌>"`，不要写进任何文件或提交。没设时打包脚本提示“这个包装好后不会自动更新”，照样出包。令牌只能读这个仓库：被人从安装包里抠出来，也只能下载安装包，发不了假更新（清单要发布证书签名）。
+4. 先改版本号：每次打包给人装（哪怕只多修了一处）都把仓库根目录 `VERSION` 的第三位加一，不重打同一个号（用户 2026-12-11：“为什么版本号一直是0.1.7，继续加版本号”；同号的包装上去分不清是哪一版，「关于」页和检查更新也看不出差别）。
+5. 打包：`python tools/build/package_win.py`。它按发布构建编组网服务（版本号取仓库根目录 `VERSION`、提交哈希取 git、发布证书公钥取 `packaging/release-key.pub`，都由 `tools/build/stamp.py` 写进去），组装 `build\package\win\OneDesk\`，生成 WiX 源文件并打出 `dist\onedesk-<版本>-win-x64.msi`。只想看体积和安装流程、手头没有 wintun 时加 `--allow-missing-wintun`（这样的包装好后组网起不来，不能发布）。
+6. 签名：设环境变量 `ONEDESK_SIGN_THUMBPRINT` 为发布证书在本机证书库里的指纹，打包脚本会用 Windows SDK 的 signtool 签三个 exe 和 MSI。没设时打出未签名的包并提示。
+7. **发布仓库令牌（R-028）**：装好的电脑从私有仓库 `Rickiesmr/meridian-desk-releases` 取更新，要编进一个只读令牌。在 GitHub 的 Settings → Developer settings → Fine-grained tokens 建一个：只选这一个仓库，权限只给 Contents: Read-only，有效期按你愿意多久换一次定（过期后已装的电脑查不到更新，要发一个带新令牌的版本让用户手动装）。打包前在同一个 PowerShell 里设 `$env:ONEDESK_UPDATE_TOKEN = "<令牌>"`，不要写进任何文件或提交。没设时打包脚本提示“这个包装好后不会自动更新”，照样出包。令牌只能读这个仓库：被人从安装包里抠出来，也只能下载安装包，发不了假更新（清单要发布证书签名）。
 
 体积上限 Win、Mac 各 200 MB（R-001）；0.1.0 的 Win 包（含 wintun）是 64.3 MB。
 

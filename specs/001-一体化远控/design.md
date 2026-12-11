@@ -124,8 +124,8 @@ flowchart TD
 | `FileToast` | `session/` | 无 | `show(name, folderUrl)`，8 秒后自己收起 | 无 | 无。控制端串流时右下角“收到 文件名”+「打开文件夹」，R-031；文件由 `FileReceiver`（C++，`src/app/session/`）写进「下载」 |
 | `ToolbarPanels` | `session/` | `panel: string`、`quality`、`displays`、`currentDisplay`、`shelf: FileShelf` | 无 | `QualityPanel`、`DisplayMenu`、`FileShelfPanel` | `qualityApplied`、`displayPicked`、`closeRequested`。串流工具条下方展开的面板，三选一（从 `StreamToolbar` 拆出，R-035） |
 | `FileShelfPanel` | `session/` | `shelf: FileShelf` | `nothingToPaste`；拖进来时高亮 | `ShelfRow`、`ShelfReceived`、`FileShelf`（C++，`src/app/session/`） | `closeRequested()`。串流工具条「文件传输」面板：标题下写文件去哪里下载；拖文件、Ctrl+V 或「粘贴」放上，列出、可移除，每行写对方下载到哪一步；点到别处不收（要从资源管理器拖），拖着文件经过收起的工具条会自动展开，R-035 |
-| `ShelfReceived` | `session/` | `files`（`FileShelf.received`） | 无 | `OdButton` | 无。文件传输面板下半截“从对方拿文件”：写明拖到对方屏幕右侧浮窗，列出这次会话收到的文件和「打开文件夹」，R-035 |
-| `ShelfReceived` | `session/` | `files`（`FileShelf.received`） | 无 | `OdButton` | 无。文件传输面板下半截“从对方拿文件”：写明拖到对方屏幕右侧浮窗，列出这次会话收到的文件和「打开文件夹」，R-035 |
+| `ShelfReceived` | `session/` | `peerFiles`（`FileShelf.peerFiles`）、`files`（`FileShelf.received`） | `fetch(id)` | `ShelfPeerRow` | 无。文件传输面板下半截“从对方拿文件”：被控端上复制的文件（点「下载」走 `ipc.FetchFile`）和被控端直接发来的文件，R-035 反方向 |
+| `ShelfPeerRow` | `session/` | `modelData`：名字、大小、`state`（ready / downloading / saved）、进度、所在文件夹 | `fetch()` | `OdButton` | 下载中按钮禁用；存好了按钮换成「打开文件夹」，R-035 |
 | `SharedFileList` | `host/` | `offers: AgentModel.offers`、`fetcher: FileFetcher` | 无 | `OdButton` | 无。被控端发送浮窗下半截“对方放上来的文件”：每个「下载」、进度、“已存进「下载」”和「打开文件夹」；发送浮窗开关关着时有文件也出来，R-035 |
 | `AssistSettings` | `host/` | `invites` | QtCore Settings `host/dropSendPad`（默认开） | `SettingRow` | 无。本机设置「远程协助」一节：剪贴板识别（R-029）、被控时拖拽文件显示发送浮窗（R-031） |
 | `LoginWaiting` | `wizard/` | `account: WizardModel` | `now`（每秒刷新倒计时）、复制后“已复制”2 秒 | `OdButton` | 无。向导第 1 步等浏览器授权时的卡片：三步说明、还剩几分几秒、再打开 / 复制登录链接 / 取消；WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`，R-032 |

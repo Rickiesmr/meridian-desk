@@ -89,7 +89,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - R-030（2026-12-11，0.1.7）：组网服务每 3 秒按网卡名认代理软件虚拟网卡（`src/svc/guard/proxytun.go`），经 `Account.proxy_tun` 推给主界面，设备页顶上提醒 + 复制绕开设置（`src/ui/devices/ProxyTunNotice.qml`）。Mac 不检测；没在真装 Clash 的电脑上验。
 - R-031（2026-12-11，0.1.7）：被控时发送浮窗（`src/ui/host/FileDropPad.qml` + `src/app/agent/filesender.*`）把文件按 1 MB 一块经 ipc `SendFileChunk` → peer `PushFileChunk` → 控制端 Connect 流 `file_chunk` → `src/app/session/filereceiver.*` 写进「下载」（.part 改名、重名加 (1)、Zone.Identifier）。规则在 `src/svc/node/sendfile.go`。开关 `host/dropSendPad` 在本机设置「远程协助」（`src/ui/host/AssistSettings.qml`）。
 - R-035（2026-12-11，0.1.7）：串流工具条「文件传输」面板（`src/ui/session/FileShelfPanel.qml`、`ToolbarPanels.qml` + `src/app/session/fileshelf.*`）：只把清单经 ipc/peer `OfferFiles` 同步给被控端，被控端发送浮窗（`src/ui/host/SharedFileList.qml` + `src/app/agent/filefetcher.*`）点下载开 ipc `DownloadFile` 流 → peer `RequestFile` → 控制端 Connect 流 `file_wanted` → 主界面用 `SendFileChunk` 按块发 → 被控端 `PushFileChunk` 按传输编号认出是自己要的。被控端只收自己点了下载的；会话结束（收起提示条）清空。规则在 `src/svc/node/fileshelf.go`。面板每个文件写对方下载到哪一步（控制端按发块自己算）、下半截“从对方拿文件”列本次收到的（`ShelfReceived.qml`），被控端浮窗新文件闪三下；文件大小统一用 `sizeText()`（`src/app/ipc/ipcclient.h`，写“KB”不写“kB”）。
-- 进行中：公网 IPv6 直连（用户 2026-12-11 定：不经 Tailscale，用公网 IPv6 + 连接码 + PIN，作为分享给别人的另一条路，自己的电脑仍走 Tailscale）。已写探测工具 `tools/dev/ipv6_probe.ps1`（实验 E10，两台电脑之间测 IPv6 能不能连进来）；设计要点：第二个设备间监听只在公网固定 IPv6 地址上、双向 TLS（服务端证书指纹放进连接码、客户端证书指纹当身份）、请求要当前 PIN（总是允许的人除外）、推流按客户端证书绑定、Sunshine 也要听 IPv6。需求号预计 R-036，还没写进 spec。
+- R-035 反方向（2026-12-11，0.1.8）：被控端的发送浮窗不进推流画面（`captureguard.h`），控制者看不到、拖不上去；改成会话中被控端剪贴板里出现本机文件就由后台模式放上（`AgentModel` 里也用一个 `FileShelf`），ipc `OfferFiles`（被控端的 request_id）→ peer `OfferFiles`（`from_host`）→ 控制端 Connect 流 `peer_offers` → 面板“从对方拿文件”（`ShelfReceived.qml`、`ShelfPeerRow.qml`）；点下载 ipc `FetchFile` → peer `RequestFile`（`host_file`）→ 被控端 `HostEvent.file_wanted` → 后台模式 `SendFileChunk` 按块推，走 R-031 的路存进控制端「下载」。规则在 `src/svc/node/fileshelf_reverse.go`，测试 `tests/acceptance/test_file_shelf_reverse.py`。
+- 进行中：公网 IPv6 直连（用户 2026-12-11 定：不经 Tailscale，用公网 IPv6 + 连接码 + PIN，作为分享给别人的另一条路，自己的电脑仍走 Tailscale）。已写探测工具 `tools/dev/ipv6_probe.ps1`（实验 E10，两台电脑之间测 IPv6 能不能连进来）；设计要点：第二个设备间监听只在公网固定 IPv6 地址上、双向 TLS（服务端证书指纹放进连接码、客户端证书指纹当身份）、请求要当前 PIN（总是允许的人除外）、推流按客户端证书绑定、Sunshine 也要听 IPv6。R-036 已写进 spec（需求、T-R036-1/2/3、待复核里的安全设计）、术语表（公网直连、连接码）、errors.md 错误码（`CODE_INVALID`、`DIRECT_PIN_WRONG`、`PIN_LOCKED`、`CERT_MISMATCH`、`DIRECT_UNREACHABLE`、`NO_IPV6`、`DIRECT_LISTEN_FAILED`；注意 `PIN_WRONG` 已被 iPhone 配对占用）；协议字段已加（ipc `SetDirect`、`DirectInfo`、`ConnectRequest.direct_code/pin`、`Grant.host_name`、`Ask.direct`；peer `ControlRequest.pin/requester_name/requester_device`、`Allowed.host_name`）；Sunshine 已用 `address_family=both` 启动；验收测试 `tests/acceptance/test_direct.py` 已写（驱动层方法还没写，现在导入就失败）。还没做：`src/svc/direct` 包、`node/direct.go`、准入和推流、界面、ADR 0002。
 - R-032（2026-12-11，0.1.7）：向导第 1 步等浏览器授权时的等待卡片 `src/ui/wizard/LoginWaiting.qml`（三步、倒计时、再打开 / 复制链接 / 取消），WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`。登录仍在系统浏览器。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
@@ -144,6 +145,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-11：R-035 反方向：被控端上复制的文件列进控制端面板“从对方拿文件”，点下载存进控制端「下载」（ipc.FetchFile，peer from_host / host_file）；版本升到 0.1.8，以后每次打包给人装都加版本号（runbook）。
 - 2026-12-11：R-035 面板补充：写明对方在哪下载、每个文件显示对方下载状态、加“从对方拿文件”一节、被控端浮窗新文件闪三下、大小写“KB”；修 spec 两张表的列数。开始公网 IPv6 直连（探测工具已写）。
 - 2026-12-11：R-035 串流工具条「文件传输」：控制端拖进来 / Ctrl+V 放上文件，被控端发送浮窗里点下载（ipc.OfferFiles、DownloadFile，peer.OfferFiles、RequestFile，`node/fileshelf.go`、`src/app/session/fileshelf.*`、`src/app/agent/filefetcher.*`），会话结束两边清空；复制文件时剪贴板不再同步路径文字。分享管理改 PIN 关联待用户定方案。
 - 2026-12-11：R-033 通知区域图标（`src/app/agent/trayicon.*`）、R-034 安装向导“安装明细”；修后台模式断线后崩溃（换连接改到回调之后）。
@@ -153,4 +155,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：打包 0.1.7（签名，QtCore 模块在包里，升级时结束旧程序）；没有发布仓库令牌，这个包不自动更新；修打包脚本取源码地址。
 - 2026-12-11：R-032 登录等待页（向导里等浏览器授权的卡片：三步说明、倒计时、复制登录链接、取消）。
 - 2026-12-11：R-028 装完重新打开主界面（版本变了才开）、安装包升级时结束旧程序、发布脚本 publish.py。
-- 2026-12-11：R-031 被控时拖文件发给控制端：发送浮窗、按块转发、控制端存进下载；本机设置加开关。
