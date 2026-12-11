@@ -1,7 +1,10 @@
 // 首次向导视图模型的实现（wizardmodel.h）。
 #include "wizardmodel.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QGuiApplication>
 #include <QDesktopServices>
 #include <QTimer>
 #include <QUrl>
@@ -65,18 +68,25 @@ namespace onedesk::app {
 
   void WizardModel::login() {
     m_loginError.clear();
+    m_url.clear();  // 每次重新要：上一次的地址可能已经过期
     m_waiting = true;
     m_timeout.start();
+    m_deadline = QDateTime::currentMSecsSinceEpoch() + loginTimeoutMs;
+    const int seq = ++m_loginSeq;
     emit changed();
-    whenDone(ipc().Login(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+    whenDone(ipc().Login(pb::Empty()), this, [this, seq](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      if (!m_waiting || seq != m_loginSeq) {
+        return;  // 回复到之前已经点了「取消」（或取消后又点了一次登录）：这个旧回复不打开浏览器
+      }
       auto r = status.isOk() ? reply->read<pb::LoginReply>() : std::nullopt;
       if (!r || r->authUrl().isEmpty()) {
         m_waiting = false;
-        m_loginError = tr("没拿到登录地址：连不上本机的Meridian Desk服务，或这台电脑上不了网");
+        m_loginError = tr("没拿到登录地址：连不上本机的 Meridian Desk 服务，或这台电脑上不了网");
         emit changed();
         return;
       }
       m_url = r->authUrl();
+      emit changed();
       reopen();
     });
   }
@@ -84,6 +94,19 @@ namespace onedesk::app {
   void WizardModel::reopen() {
     if (!m_url.isEmpty()) {
       QDesktopServices::openUrl(QUrl(m_url));
+    }
+  }
+
+  void WizardModel::cancelLogin() {
+    m_waiting = false;
+    m_timeout.stop();
+    m_loginError.clear();
+    emit changed();
+  }
+
+  void WizardModel::copyLink() {
+    if (!m_url.isEmpty()) {
+      QGuiApplication::clipboard()->setText(m_url);
     }
   }
 

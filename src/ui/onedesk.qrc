@@ -31,6 +31,7 @@
         <file>wizard/WizardHero.qml</file>
         <file>wizard/WizardRail.qml</file>
         <file>wizard/WizardSteps.qml</file>
+        <file>wizard/LoginWaiting.qml</file>
         <file>host/AllowControlCard.qml</file>
         <file>host/SettingRow.qml</file>
         <file>host/AllowPrompt.qml</file>

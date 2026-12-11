@@ -32,6 +32,10 @@ namespace onedesk::app {
     Q_PROPERTY(LoginState loginState READ loginState NOTIFY changed)
     /// 登录出错时给用户看的话
     Q_PROPERTY(QString loginError READ loginError NOTIFY changed)
+    /// 这次登录的浏览器地址（还没拿到时为空）：等待页「复制登录链接」用，换个浏览器打开
+    Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
+    /// 等浏览器授权的截止时刻（自 1970 年起的毫秒，不在等时为 0）：等待页显示还剩几分几秒（R-032）
+    Q_PROPERTY(qint64 loginDeadline READ loginDeadline NOTIFY changed)
 
   public:
     /// 原型的四态：还没点、等浏览器里授权、没完成、已登录
@@ -50,11 +54,17 @@ namespace onedesk::app {
     /// 登录进行到哪一态：已登录为 Ok，等浏览器时为 Waiting，超时或出错为 Failed
     LoginState loginState() const;
     QString loginError() const { return m_loginError; }
+    QString loginUrl() const { return m_waiting ? m_url : QString(); }
+    qint64 loginDeadline() const { return m_waiting ? m_deadline : 0; }
 
     /// 点“用 Tailscale 账号登录”：要登录地址，在浏览器里打开
     Q_INVOKABLE void login();
     /// 点“没看到浏览器？再打开一次”
     Q_INVOKABLE void reopen();
+    /// 等待页点「取消」：回到还没点登录的样子（浏览器里那页留着也没关系，地址下次重新要）
+    Q_INVOKABLE void cancelLogin();
+    /// 等待页点「复制登录链接」：默认浏览器不对时，粘到别的浏览器里打开
+    Q_INVOKABLE void copyLink();
 
   signals:
     /// 账号状态或登录进度变了
@@ -69,6 +79,8 @@ namespace onedesk::app {
     bool m_known = false;
     bool m_waiting = false;
     QString m_url;
+    qint64 m_deadline = 0;
+    int m_loginSeq = 0;  // 第几次点登录：取消后再点，前一次晚到的回复不算数
     QString m_loginError;
     QTimer m_timeout;  // 等浏览器授权的时限
   };
