@@ -880,3 +880,21 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 没验的：真机上从发布仓库一键更新（要先有发布仓库只读令牌编进安装包，并用 `tools/release/publish.py` 发一版，都要用户来做）；真组网下 DESKTOP-4L4MS43 到 Rickie 是否走上 IPv6 直连。GitHub 对“令牌不对”和“还没发过版本”都回 404，所以发布仓库一个版本都没有时，按钮写的是“连不上发布页”。
 
 全部测试（`tools/test.py`）：验收 147 条，通过 140、待实现 4、失败 3。失败的 3 条都是 `test_single_window.py`（已锁定）在收尾删临时目录时报“锁文件被占用”：0.1.14 起主窗口打开时会拉起后台模式（`ensureAgentRunning`），测试只关了主窗口。复制一份测试、只在收尾多关后台模式，3 条全过，功能本身没问题；改这个锁定测试要先问用户。
+
+## 2026-12-11 升级后误弹登录向导、「检查更新」反馈、中继下开流失败（0.1.17）
+
+| 验收点 | 结果 | 证据 |
+|---|---|---|
+| 复现误弹向导：Rickie 升级到 0.1.16 后主界面停在“登录组网”，组网其实登录着 | 复现 | 用户截图；svc.log 21:42:42 服务启动、21:42:47“设备间协议已开” |
+| 组网启动中报 `starting`，主界面不算“没登录” | 通过 | `go test ./node -run TestAccountSaysStarting`；`WizardModel` 在 starting 时 known 为 false |
+| 点「检查更新」：结果写在按钮右边并带时间；查到新版本直接开始安装 | 通过 | 开发版主界面 + 假组网：没发版本时“连不上发布页……（21:49 查过）”（`evidence/r028-check-note.png`）；`release 0.2.0` 后点按钮直接“正在安装 0.2.0……”（`evidence/r028-check-apply.png`） |
+| 复现中继下开流失败：RTSP PLAY 失败 10054 | 复现、定位 | Rickie 的客户端日志：开流请求 6 秒才回、RTSP 握手 10 秒后在 PLAY 被断；Sunshine `rtsp.cpp session_raise` 开流后只等 `ping_timeout`（10 秒），往返 0.53 秒的中继下握手做不完 |
+| Sunshine 补丁 rtsp-launch-window：开流后至少等 30 秒 | 编译通过 | `tools/build/sunshine.sh` BUILD_OK；补丁 `upstream/patches/sunshine/0004-rtsp-launch-window.patch` |
+| 锁定测试 `test_single_window.py` 收尾改好（用户同意） | 通过 | 单独 3 条通过；全部测试验收 147 条：通过 143、待实现 4、失败 0 |
+
+没验的：真机上被控端装 0.1.17 后经中继开流成功（要 DESKTOP-4L4MS43 装新版本）；升级时不再弹向导（要真装包）。
+
+为什么 Rickie 到 DESKTOP-4L4MS43 是中继（本机这边查到的）：
+- 0.1.6 之后改过的代码里，没有一处碰“选哪条路”或“直连 / 中继”的判定（`git diff a2cd4e7 HEAD` 看过 `node/peer.go`、`node/latency.go`、`net/tsnode`、`guard`、`cmd/onedesk-svc`）；只有 0.1.16 的 IPv6 优先，它只在已通的路里排先后。
+- Rickie 的服务日志（18:40 起，0.1.15 和 0.1.16 一样）：到 DESKTOP 每 2～3 分钟重新确认一次公网 IPv6 直连，从没走过局域网 IPv4；界面每 5 秒一次的组网 ping 大多由中继先回，所以显示中继。
+- Rickie 开着全隧道 VPN（用户说一直开着），出外网的 IPv4 走 VPN；庞胖胖走局域网 192.168 直连 3 毫秒。DESKTOP 的 IPv6 和 Rickie 不在同一个前缀里。要定论得看 DESKTOP 那台的 `C:\ProgramData\onedesk\logs\svc.log`（0.1.14 起记了 now using、netcheck: report）。
