@@ -58,6 +58,8 @@ namespace onedesk::app {
     Q_PROPERTY(bool fakeStream READ fakeStream CONSTANT)
     /// 串流窗口现在是窗口（不是全屏）：工具条按钮写“全屏”还是“窗口”
     Q_PROPERTY(bool windowed READ windowed NOTIFY changed)
+    /// 点了“最小化”还没回来（读的时刻为准，不跟着任务栏点回来变；串流窗口的切换动画用）
+    Q_PROPERTY(bool minimized READ minimized NOTIFY changed)
     /// 串流工具条“文件传输”面板放上去的文件（FileShelf，R-035）；会话结束清空
     Q_PROPERTY(QObject *shelf READ shelf CONSTANT)
     /// 这次是用连接码连的（公网直连，R-036）：不能传文件，工具条不显示“文件传输”
@@ -98,6 +100,9 @@ namespace onedesk::app {
 
     /// 串流工具条“最小化”：串流窗口收到任务栏，露出本机桌面；工具条还在，点“全屏”或任务栏图标回来
     Q_INVOKABLE void minimizeStream();
+    /// 串流窗口此刻在屏幕上的位置（Qt 的逻辑坐标）；找不到（最小化着、替身画面、Mac）时宽高为 0。
+    /// 全屏、窗口、最小化切换时的过渡动画（WindowMorph）用：串流窗口是 SDL 的，不在 Qt 里。
+    Q_INVOKABLE QRect streamWindowRect() const;
 
     /// 本机设置改画质默认值：存盘，下次连接起生效。会话中改的不动这次连接，会话结束时再存
     Q_INVOKABLE void setDefaultQuality(int width, int height, int fps, int bitrateKbps);
@@ -115,6 +120,7 @@ namespace onedesk::app {
     Phase phase() const { return m_phase; }
     QString deviceName() const { return m_deviceName; }
     bool windowed() const { return m_windowed; }
+    bool minimized() const { return m_minimized; }
     int secondsLeft() const { return m_secondsLeft; }
     int queuePosition() const { return m_queuePosition; }
     QString message() const { return m_message; }
@@ -142,6 +148,7 @@ namespace onedesk::app {
     /// 任一属性变了
     void changed();
     /// 串流窗口要切全屏 / 窗口（0）或最小化（1）：真串流由 moonlight 做，这个信号给开发用替身画面照做
+    /// 发出时 windowed、minimized 还是切换前的样子（WindowMorph 据此算从哪到哪）
     void windowActionRequested(int action);
     /// Session 已准备好：QML 调 takeSession() 后打开 StreamSegue；appName 是推流端的应用名（Desktop）
     void streamReady(const QString &appName);

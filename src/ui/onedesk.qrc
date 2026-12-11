@@ -62,6 +62,7 @@
         <file>session/FileToast.qml</file>
         <file>session/DisplayMenu.qml</file>
         <file>session/ToolbarPanels.qml</file>
+        <file>session/WindowMorph.qml</file>
         <file>session/FileShelfPanel.qml</file>
         <file>session/ShelfRow.qml</file>
         <file>session/ShelfReceived.qml</file>

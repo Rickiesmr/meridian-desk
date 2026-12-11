@@ -6,6 +6,7 @@
 // 控制端在串流工具条“文件传输”面板里放了文件时（R-035），卡片下半截列出“对方放上来的文件”（SharedFileList）；
 // 开关关着时卡片只显示这一截，有文件才出来。对方新放上文件时卡片闪三下（用户 2026-12-11 要被控端浮窗更显眼）。
 // 会话中在本机复制的文件对方可以下载（R-035 反方向，AgentModel.shelf）：卡片上写一行，让电脑前的人知道。
+// 和提示条不同，这张卡片进推流画面（onedeskui.cpp 按 objectName 放过）：控制者自己也能点「下载」，被控电脑前没人时文件也传得过去。
 import QtQuick
 import QtQuick.Window
 import QtCore
@@ -16,6 +17,7 @@ import "../base/icons.js" as Icons
 
 Window {
     id: root
+    objectName: "fileDropPad"  // onedeskui.cpp 认它：唯一进推流画面的后台模式窗口
 
     /// AgentModel：会话编号、控制者名字
     property var agent

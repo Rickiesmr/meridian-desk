@@ -1,8 +1,8 @@
 // 串流工具条（design.md 3b StreamToolbar；R-007、D-13，K-04；原型串流窗口顶栏）：浮在屏幕顶部中间的置顶小窗（SDL 串流窗口里
 // 没有 Qt 控件和读屏），条本身在 StreamBar，面板在小窗里往下展开。用户 2026-12-11：平时收到顶上只露一颗把手，鼠标移上去
 // 整条滑下来、移开一会儿收回（开流后先露 3 秒；有面板、重连、提示时不收）；面板展开后点到别处（小窗失去激活）就收回。
-// 文件传输面板（R-035）例外：要从资源管理器往里拖文件，点资源管理器时小窗必然失去激活，所以它只在点“收起”、再点按钮或 Esc 时收；
-// 拖着文件经过工具条（收着时就是顶上的把手）会自动展开它。
+// 文件传输面板（R-035）也一样点别处就收（用户 2026-12-11：“和画质窗口一样，点击其他地方就自动收回”）；
+// 从资源管理器拖文件不受影响：拖着文件经过工具条（收着时就是顶上的把手）会自动展开它，松手后拿回激活，之后点别处照样收。
 import QtQuick
 import QtQuick.Window
 import onedesk.theme
@@ -52,7 +52,7 @@ Window {
     property string panel: ""
     readonly property var current: displays.find(d => d.index === currentDisplay) || ({})
     /// 整条该露出来
-    readonly property bool shown: panel !== "" || reconnecting || noticeTimer.running || hover.hovered || linger.running || peek.running
+    readonly property bool shown: panel !== "" || panels.visible || reconnecting || noticeTimer.running || hover.hovered || linger.running || peek.running
     /// 露出的程度：0 只剩把手，1 整条在屏幕上；动画里小窗保持大尺寸，收完才缩成把手大小
     property real reveal: shown ? 1 : 0
     Behavior on reveal {
@@ -64,14 +64,14 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     transientParent: null  // 不挂在主窗口下：挂着时主窗口激活也算它激活（QWindow::isActive），点回主窗口面板收不回
     color: "transparent"
-    width: reveal > 0 ? Math.max(bar.width, panel ? Theme.sizeInspector : 0) : Theme.sizeSidebar
+    width: reveal > 0 ? Math.max(bar.width, panels.visible ? Theme.sizeInspector : 0) : Theme.sizeSidebar
     height: reveal > 0 ? column.implicitHeight + Theme.space2 : Theme.space3
     x: Screen.virtualX + (Screen.width - width) / 2
     y: Screen.virtualY
     onVisibleChanged: { panel = ""; if (visible) peek.restart() }
     // 面板一打开就拿激活（读屏、键盘打开时窗口本来没激活），点到串流画面或别的窗口时 active 变 false，面板收回
     onPanelChanged: if (panel !== "") requestActivate()
-    onActiveChanged: if (!active && panel !== "files") panel = ""
+    onActiveChanged: if (!active) panel = ""
 
     HoverHandler {
         id: hover
@@ -87,6 +87,7 @@ Window {
         onDropped: d => {
             root.shelf.add(d.urls)
             d.acceptProposedAction()
+            root.requestActivate()  // 拖放时系统不让它激活：松手后拿回来，点别处才收得回
         }
     }
 
@@ -141,9 +142,9 @@ Window {
         }
 
         ToolbarPanels {
-            visible: root.panel !== ""
+            id: panels
             anchors.horizontalCenter: parent.horizontalCenter
-            panel: root.panel
+            want: root.panel
             quality: root.quality
             displays: root.displays
             currentDisplay: root.currentDisplay

@@ -80,7 +80,7 @@ FocusScope {
         Text {  // 文件去了哪里：对方不在这个面板里下载，在他自己屏幕右侧的浮窗里
             width: parent.width
             wrapMode: Text.Wrap
-            text: qsTr("对方在远程画面右侧的「发送文件」浮窗里点「下载」")
+            text: qsTr("在远程画面右侧的「发送文件」浮窗里点「下载」，存进那台电脑的「下载」；你自己点、对方点都行")
             color: Theme.streamText
             opacity: 0.75
             font.family: Theme.fontFamily

@@ -121,9 +121,13 @@ namespace onedesk::ui {
     }
     if (auto *banner = qobject_cast<QWindow *>(engine.rootObjects().first())) {
       app::excludeFromCapture(banner);  // 显示前就设好，第一帧起就不进推流画面（T-R012-3）
-      // 通知窗口（NoticeStack）也不进推流画面：被分享人控制时不该看到主人别的电脑掉线、配对这类提醒（K-10）
+      // 通知窗口（NoticeStack）也不进推流画面：被分享人控制时不该看到主人别的电脑掉线、配对这类提醒（K-10）；允许弹窗同理。
+      // 例外是发送浮窗（FileDropPad）：控制者要能在远程画面里自己点「下载」拿走文件传输面板上的文件，
+      // 被控电脑前没人时文件才传得过去（用户 2026-12-11 截图问“等对方下载什么时候”，同意按推荐改）。
       for (auto *w : banner->findChildren<QWindow *>()) {
-        app::excludeFromCapture(w);
+        if (w->objectName() != QStringLiteral("fileDropPad")) {
+          app::excludeFromCapture(w);
+        }
       }
     }
     app::TrayIcon tray;  // R-033：通知区域图标跟着后台模式，进程在它就在

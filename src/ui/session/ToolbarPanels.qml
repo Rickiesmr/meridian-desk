@@ -1,13 +1,28 @@
 // 串流工具条下方展开的面板（design.md 3b StreamToolbar；R-007、R-035）：画质、显示器、文件传输三选一，开关在 StreamToolbar。
 // 从 StreamToolbar 拆出来：工具条加了文件传输后超过 200 行。
+// 展开时从工具条下面落下来（淡入、下移、放大），收起时往上收、淡出，播完才真的收（用户 2026-12-11：“弹出窗口要有动画效果”）；
+// 系统关了动画（reducedMotion）时直接显示、收起。
 import QtQuick
 import onedesk.theme
 
 Rectangle {
     id: box
 
-    /// 展开哪个："quality"、"display"、"files"
+    /// 要展开哪个（StreamToolbar.panel）："quality"、"display"、"files"，空 = 收起
+    property string want
+    /// 正在显示哪个：收起时等动画播完才变空
     property string panel
+
+    onWantChanged: {
+        if (want !== "") {
+            leave.stop()
+            panel = want
+            if (!reducedMotion) enter.restart()
+        } else if (panel !== "") {
+            if (reducedMotion) panel = ""
+            else leave.restart()
+        }
+    }
     /// 这次连接的画质：{ width, height, fps, bitrateKbps }
     property var quality: ({})
     /// 那台电脑的显示器：[{ index, name, primary, width, height }]
@@ -32,6 +47,25 @@ Rectangle {
     border.width: 1
     border.color: Theme.streamButton
     Keys.onEscapePressed: box.closeRequested()
+    visible: panel !== ""
+    transformOrigin: Item.Top
+    transform: Translate { id: shift }
+
+    ParallelAnimation {
+        id: enter
+        NumberAnimation { target: box; property: "opacity"; from: 0; to: 1; duration: Theme.durationFast }
+        NumberAnimation { target: box; property: "scale"; from: 0.94; to: 1; duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
+        NumberAnimation { target: shift; property: "y"; from: -Theme.space3; to: 0; duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
+    }
+    SequentialAnimation {
+        id: leave
+        ParallelAnimation {
+            NumberAnimation { target: box; property: "opacity"; to: 0; duration: Theme.durationFast * 0.6 }
+            NumberAnimation { target: box; property: "scale"; to: 0.96; duration: Theme.durationFast * 0.6 }
+            NumberAnimation { target: shift; property: "y"; to: -Theme.space2; duration: Theme.durationFast * 0.6; easing.type: Easing.InQuad }
+        }
+        ScriptAction { script: { box.panel = ""; box.opacity = 1; box.scale = 1; shift.y = 0 } }
+    }
 
     QualityPanel {
         id: qualityPanel

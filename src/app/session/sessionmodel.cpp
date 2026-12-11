@@ -6,6 +6,9 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QRect>
+#include <QScreen>
 #include <QSettings>
 #include <QSslCertificate>
 #include <QThreadPool>
@@ -16,6 +19,13 @@
 #include "backend/nvcomputer.h"
 #include "backend/nvhttp.h"
 #include "settings/streamingpreferences.h"
+
+#ifdef Q_OS_WIN
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <windows.h>
+#endif
 
 namespace onedesk::app {
 
@@ -462,6 +472,43 @@ namespace onedesk::app {
     if (windowAction(Session::OneDeskMinimize)) {
       m_minimized = true;
     }
+  }
+
+  QRect SessionModel::streamWindowRect() const {
+#ifdef Q_OS_WIN
+    // 本进程里看得见、没最小化的 SDL 窗口就是串流窗口（moonlight 一次只开一个）
+    struct Find {
+      HWND hwnd = nullptr;
+    } find;
+    EnumWindows(
+      [](HWND h, LPARAM p) -> BOOL {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        wchar_t cls[32] = {};
+        GetClassNameW(h, cls, 32);
+        if (pid == GetCurrentProcessId() && IsWindowVisible(h) && !IsIconic(h) && wcscmp(cls, L"SDL_app") == 0) {
+          reinterpret_cast<Find *>(p)->hwnd = h;
+          return FALSE;
+        }
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&find));
+    RECT r;
+    if (!find.hwnd || !GetWindowRect(find.hwnd, &r)) {
+      return {};
+    }
+    // Win 上 Qt 的屏幕左上角就是物理坐标，屏内按缩放比折成逻辑坐标
+    const QPoint phys((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    for (QScreen *s : QGuiApplication::screens()) {
+      const QRect g = s->geometry();
+      const qreal dpr = s->devicePixelRatio();
+      if (QRect(g.topLeft(), g.size() * dpr).contains(phys)) {
+        return QRect(g.x() + qRound((r.left - g.x()) / dpr), g.y() + qRound((r.top - g.y()) / dpr),
+                     qRound((r.right - r.left) / dpr), qRound((r.bottom - r.top) / dpr));
+      }
+    }
+#endif
+    return {};
   }
 
   bool SessionModel::windowAction(int action) {
