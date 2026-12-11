@@ -13,6 +13,8 @@ import "session"
 import "share"
 
 Item {
+    // 主窗口已开着时后来者要切到本机设置，按这个名字找到这里（src/app/singlewindow.cpp）
+    objectName: "shell"
     id: shell
 
     /// 当前页：devices / shares / settings。后台模式通知上点“去更新”拉起的主窗口一开始就是 settings（onedeskui.cpp startView）

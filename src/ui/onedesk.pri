@@ -67,7 +67,8 @@ SOURCES += \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/captureguard.cpp     $$ONEDESK_ROOT/src/app/share/sharemodel.cpp $$ONEDESK_ROOT/src/app/share/clipboardwatch.cpp \
     $$ONEDESK_ROOT/src/app/wizard/wizardmodel.cpp \
-    $$ONEDESK_ROOT/src/app/onedeskui.cpp
+    $$ONEDESK_ROOT/src/app/onedeskui.cpp \
+    $$ONEDESK_ROOT/src/app/singlewindow.cpp
 
 # 提示条不进推流画面（src/app/host/captureguard.h）
 macx: OBJECTIVE_SOURCES += $$ONEDESK_ROOT/src/app/host/captureguard_mac.mm

@@ -28,6 +28,9 @@ namespace onedesk::ui {
   /// 加载主窗口之前调：决定用不用系统窗口材质（QML 里的 windowMaterial），要用时让窗口带透明通道
   void prepareMainWindow(QQmlApplicationEngine &engine);
 
+  /// 主窗口每个用户只开一个：已经开着时叫它到前面并返回 false，调用方退出（singlewindow.cpp）
+  bool claimMainWindow(QQmlApplicationEngine &engine);
+
   /// 主窗口加载之后调：Windows 11 上给窗口铺 Mica 材质、标题栏跟随系统深浅色
   void decorateMainWindow(QQmlApplicationEngine &engine);
 

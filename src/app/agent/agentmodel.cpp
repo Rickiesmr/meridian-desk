@@ -171,8 +171,8 @@ namespace onedesk::app {
   }
 
   void AgentModel::openSettings() {
-    // 主窗口和后台模式是同一个程序，不带 --agent 启动就是主窗口。主窗口已经开着时会再开一个（moonlight 没有单实例），
-    // 用户关掉多的那个即可；为这个少见情况加进程间通信不值得
+    // 主窗口和后台模式是同一个程序，不带 --agent 启动就是主窗口。主窗口已经开着时新起的把“去本机设置”转给它、
+    // 叫它到前面后退出（src/app/singlewindow.cpp）
     QProcess p;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("ONEDESK_START_VIEW"), QStringLiteral("settings"));

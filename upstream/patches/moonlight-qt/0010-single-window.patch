@@ -1,0 +1,35 @@
+From fa0138dac81891d5ca4a8a97f1f0c3a12feef2fb Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 16:30:44 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20single-window=20=E4=B8=BB=E7=AA=97?=
+ =?UTF-8?q?=E5=8F=A3=E6=AF=8F=E4=B8=AA=E7=94=A8=E6=88=B7=E5=8F=AA=E5=BC=80?=
+ =?UTF-8?q?=E4=B8=80=E4=B8=AA?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+升级后组网服务重开一次主界面、安装向导「打开软件」又开一次，用户看到两个窗口（2026-12-11 反馈）。
+加载主窗口前调 onedesk::ui::claimMainWindow（主仓库 src/app/singlewindow.cpp），已开着就叫它到前面、这个进程退出。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/main.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/app/main.cpp b/app/main.cpp
+index efbb8f18..749406fc 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -1061,6 +1061,9 @@ int main(int argc, char *argv[])
+ #ifdef ONEDESK_UI
+         // onedesk: 普通启动用一体远控自己的主窗口（标题、窗口材质、侧栏）；命令行串流、配对等仍用 moonlight 的 main.qml
+         const bool onedeskWindow = commandLineParserResult == GlobalCommandLineParser::NormalStartRequested;
++        // onedesk: 主窗口每个用户只开一个（升级后组网服务重开一次、安装向导「打开软件」又开一次）：已开着就叫它到前面、这个退出
++        if (onedeskWindow && !onedesk::ui::claimMainWindow(engine))
++            return 0;
+         if (onedeskWindow) {
+             onedesk::ui::prepareMainWindow(engine);
+         }
+-- 
+2.52.0.windows.1
+

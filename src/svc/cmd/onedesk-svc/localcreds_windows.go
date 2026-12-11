@@ -142,7 +142,7 @@ func agentLauncher(log *slog.Logger) func() {
 }
 
 // uiLauncher 返回 node.Options.OpenUI：更新装完时同样以控制台会话用户的身份打开主界面（R-028）。
-// 主界面只留一个实例，已经开着的话新起的那个把它叫到前面后退出（src/app/onedeskui.cpp）。
+// 主界面每个用户只开一个，已经开着的话新起的那个把它叫到前面后退出（src/app/singlewindow.cpp）。
 func uiLauncher(log *slog.Logger) func() {
 	return func() {
 		if err := launchUI(""); err != nil {
