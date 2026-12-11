@@ -1601,6 +1601,171 @@ func (x *FileChunk) GetLast() bool {
 	return false
 }
 
+// 串流工具条“文件传输”面板里放上去的一个文件（R-035，同 ipc.FileOffer）。
+type FileOffer struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 编号：控制端主界面生成。
+	OfferId string `protobuf:"bytes,1,opt,name=offer_id,json=offerId,proto3" json:"offer_id,omitempty"`
+	// 文件名，不带路径。
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// 文件字节数，≤ 2 GB。
+	Size          uint64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOffer) Reset() {
+	*x = FileOffer{}
+	mi := &file_peer_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOffer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOffer) ProtoMessage() {}
+
+func (x *FileOffer) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOffer.ProtoReflect.Descriptor instead.
+func (*FileOffer) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *FileOffer) GetOfferId() string {
+	if x != nil {
+		return x.OfferId
+	}
+	return ""
+}
+
+func (x *FileOffer) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileOffer) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+// 放上去的文件清单（R-035，不带会话编号：接收方按来源节点认会话）。
+type FileOffers struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 按放上去的先后，最多 50 个。
+	Offers        []*FileOffer `protobuf:"bytes,1,rep,name=offers,proto3" json:"offers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileOffers) Reset() {
+	*x = FileOffers{}
+	mi := &file_peer_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileOffers) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileOffers) ProtoMessage() {}
+
+func (x *FileOffers) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileOffers.ProtoReflect.Descriptor instead.
+func (*FileOffers) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *FileOffers) GetOffers() []*FileOffer {
+	if x != nil {
+		return x.Offers
+	}
+	return nil
+}
+
+// 要一个放上去的文件（R-035，不带会话编号：接收方按来源节点认会话）。
+type FileRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 清单里的编号。
+	OfferId string `protobuf:"bytes,1,opt,name=offer_id,json=offerId,proto3" json:"offer_id,omitempty"`
+	// 这次传输的编号（被控端生成），控制端发块时照填。
+	TransferId    string `protobuf:"bytes,2,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileRequest) Reset() {
+	*x = FileRequest{}
+	mi := &file_peer_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileRequest) ProtoMessage() {}
+
+func (x *FileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileRequest.ProtoReflect.Descriptor instead.
+func (*FileRequest) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *FileRequest) GetOfferId() string {
+	if x != nil {
+		return x.OfferId
+	}
+	return ""
+}
+
+func (x *FileRequest) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
 // 通用确认。
 type Ack struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1612,7 +1777,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_peer_proto_msgTypes[22]
+	mi := &file_peer_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1624,7 +1789,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[22]
+	mi := &file_peer_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1637,7 +1802,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{22}
+	return file_peer_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Ack) GetCode() string {
@@ -1754,7 +1919,18 @@ const file_peer_proto_rawDesc = "" +
 	"\x04size\x18\x03 \x01(\x04R\x04size\x12\x16\n" +
 	"\x06offset\x18\x04 \x01(\x04R\x06offset\x12\x12\n" +
 	"\x04data\x18\x05 \x01(\fR\x04data\x12\x12\n" +
-	"\x04last\x18\x06 \x01(\bR\x04last\"\x19\n" +
+	"\x04last\x18\x06 \x01(\bR\x04last\"N\n" +
+	"\tFileOffer\x12\x19\n" +
+	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\"@\n" +
+	"\n" +
+	"FileOffers\x122\n" +
+	"\x06offers\x18\x01 \x03(\v2\x1a.onedesk.peer.v1.FileOfferR\x06offers\"I\n" +
+	"\vFileRequest\x12\x19\n" +
+	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x1f\n" +
+	"\vtransfer_id\x18\x02 \x01(\tR\n" +
+	"transferId\"\x19\n" +
 	"\x03Ack\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code*\x8f\x01\n" +
 	"\tHostState\x12\x1a\n" +
@@ -1770,7 +1946,7 @@ const file_peer_proto_rawDesc = "" +
 	"\x13FALLBACK_KIND_MSTSC\x10\x03\x12\"\n" +
 	"\x1eFALLBACK_KIND_NEED_WINDOWS_APP\x10\x04\x12\x1d\n" +
 	"\x19FALLBACK_KIND_UNSUPPORTED\x10\x05\x12\x15\n" +
-	"\x11FALLBACK_KIND_OFF\x10\x062\x8c\a\n" +
+	"\x11FALLBACK_KIND_OFF\x10\x062\x90\b\n" +
 	"\x04Peer\x12C\n" +
 	"\x05Hello\x12\x1d.onedesk.peer.v1.HelloRequest\x1a\x1b.onedesk.peer.v1.HelloReply\x12G\n" +
 	"\tGetStatus\x12!.onedesk.peer.v1.GetStatusRequest\x1a\x17.onedesk.peer.v1.Status\x12K\n" +
@@ -1784,7 +1960,10 @@ const file_peer_proto_rawDesc = "" +
 	"\fFallbackPlan\x12$.onedesk.peer.v1.FallbackPlanRequest\x1a\".onedesk.peer.v1.FallbackPlanReply\x12L\n" +
 	"\rSwitchDisplay\x12%.onedesk.peer.v1.SwitchDisplayRequest\x1a\x14.onedesk.peer.v1.Ack\x12E\n" +
 	"\rPushClipboard\x12\x1e.onedesk.peer.v1.ClipboardText\x1a\x14.onedesk.peer.v1.Ack\x12A\n" +
-	"\rPushFileChunk\x12\x1a.onedesk.peer.v1.FileChunk\x1a\x14.onedesk.peer.v1.AckB\x1dZ\x1bonedesk/svc/protocol/peerpbb\x06proto3"
+	"\rPushFileChunk\x12\x1a.onedesk.peer.v1.FileChunk\x1a\x14.onedesk.peer.v1.Ack\x12?\n" +
+	"\n" +
+	"OfferFiles\x12\x1b.onedesk.peer.v1.FileOffers\x1a\x14.onedesk.peer.v1.Ack\x12A\n" +
+	"\vRequestFile\x12\x1c.onedesk.peer.v1.FileRequest\x1a\x14.onedesk.peer.v1.AckB\x1dZ\x1bonedesk/svc/protocol/peerpbb\x06proto3"
 
 var (
 	file_peer_proto_rawDescOnce sync.Once
@@ -1799,7 +1978,7 @@ func file_peer_proto_rawDescGZIP() []byte {
 }
 
 var file_peer_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_peer_proto_goTypes = []any{
 	(HostState)(0),               // 0: onedesk.peer.v1.HostState
 	(FallbackKind)(0),            // 1: onedesk.peer.v1.FallbackKind
@@ -1825,7 +2004,10 @@ var file_peer_proto_goTypes = []any{
 	(*SwitchDisplayRequest)(nil), // 21: onedesk.peer.v1.SwitchDisplayRequest
 	(*ClipboardText)(nil),        // 22: onedesk.peer.v1.ClipboardText
 	(*FileChunk)(nil),            // 23: onedesk.peer.v1.FileChunk
-	(*Ack)(nil),                  // 24: onedesk.peer.v1.Ack
+	(*FileOffer)(nil),            // 24: onedesk.peer.v1.FileOffer
+	(*FileOffers)(nil),           // 25: onedesk.peer.v1.FileOffers
+	(*FileRequest)(nil),          // 26: onedesk.peer.v1.FileRequest
+	(*Ack)(nil),                  // 27: onedesk.peer.v1.Ack
 }
 var file_peer_proto_depIdxs = []int32{
 	2,  // 0: onedesk.peer.v1.HelloRequest.protocol_version:type_name -> onedesk.peer.v1.ProtocolVersion
@@ -1838,35 +2020,40 @@ var file_peer_proto_depIdxs = []int32{
 	11, // 7: onedesk.peer.v1.ControlUpdate.ended:type_name -> onedesk.peer.v1.Ended
 	10, // 8: onedesk.peer.v1.ControlUpdate.resumed:type_name -> onedesk.peer.v1.Resumed
 	1,  // 9: onedesk.peer.v1.FallbackPlanReply.kind:type_name -> onedesk.peer.v1.FallbackKind
-	3,  // 10: onedesk.peer.v1.Peer.Hello:input_type -> onedesk.peer.v1.HelloRequest
-	5,  // 11: onedesk.peer.v1.Peer.GetStatus:input_type -> onedesk.peer.v1.GetStatusRequest
-	5,  // 12: onedesk.peer.v1.Peer.WatchStatus:input_type -> onedesk.peer.v1.GetStatusRequest
-	8,  // 13: onedesk.peer.v1.Peer.RequestControl:input_type -> onedesk.peer.v1.ControlRequest
-	15, // 14: onedesk.peer.v1.Peer.CancelRequest:input_type -> onedesk.peer.v1.CancelRequestMessage
-	16, // 15: onedesk.peer.v1.Peer.EndSession:input_type -> onedesk.peer.v1.EndSessionRequest
-	17, // 16: onedesk.peer.v1.Peer.RemoteRestart:input_type -> onedesk.peer.v1.RemoteRestartRequest
-	18, // 17: onedesk.peer.v1.Peer.Rename:input_type -> onedesk.peer.v1.RenameRequest
-	19, // 18: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
-	21, // 19: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
-	22, // 20: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
-	23, // 21: onedesk.peer.v1.Peer.PushFileChunk:input_type -> onedesk.peer.v1.FileChunk
-	4,  // 22: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
-	6,  // 23: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
-	6,  // 24: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
-	9,  // 25: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
-	24, // 26: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
-	24, // 27: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
-	24, // 28: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
-	24, // 29: onedesk.peer.v1.Peer.Rename:output_type -> onedesk.peer.v1.Ack
-	20, // 30: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
-	24, // 31: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
-	24, // 32: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
-	24, // 33: onedesk.peer.v1.Peer.PushFileChunk:output_type -> onedesk.peer.v1.Ack
-	22, // [22:34] is the sub-list for method output_type
-	10, // [10:22] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	24, // 10: onedesk.peer.v1.FileOffers.offers:type_name -> onedesk.peer.v1.FileOffer
+	3,  // 11: onedesk.peer.v1.Peer.Hello:input_type -> onedesk.peer.v1.HelloRequest
+	5,  // 12: onedesk.peer.v1.Peer.GetStatus:input_type -> onedesk.peer.v1.GetStatusRequest
+	5,  // 13: onedesk.peer.v1.Peer.WatchStatus:input_type -> onedesk.peer.v1.GetStatusRequest
+	8,  // 14: onedesk.peer.v1.Peer.RequestControl:input_type -> onedesk.peer.v1.ControlRequest
+	15, // 15: onedesk.peer.v1.Peer.CancelRequest:input_type -> onedesk.peer.v1.CancelRequestMessage
+	16, // 16: onedesk.peer.v1.Peer.EndSession:input_type -> onedesk.peer.v1.EndSessionRequest
+	17, // 17: onedesk.peer.v1.Peer.RemoteRestart:input_type -> onedesk.peer.v1.RemoteRestartRequest
+	18, // 18: onedesk.peer.v1.Peer.Rename:input_type -> onedesk.peer.v1.RenameRequest
+	19, // 19: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
+	21, // 20: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
+	22, // 21: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
+	23, // 22: onedesk.peer.v1.Peer.PushFileChunk:input_type -> onedesk.peer.v1.FileChunk
+	25, // 23: onedesk.peer.v1.Peer.OfferFiles:input_type -> onedesk.peer.v1.FileOffers
+	26, // 24: onedesk.peer.v1.Peer.RequestFile:input_type -> onedesk.peer.v1.FileRequest
+	4,  // 25: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
+	6,  // 26: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
+	6,  // 27: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
+	9,  // 28: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
+	27, // 29: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
+	27, // 30: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
+	27, // 31: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
+	27, // 32: onedesk.peer.v1.Peer.Rename:output_type -> onedesk.peer.v1.Ack
+	20, // 33: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
+	27, // 34: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
+	27, // 35: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
+	27, // 36: onedesk.peer.v1.Peer.PushFileChunk:output_type -> onedesk.peer.v1.Ack
+	27, // 37: onedesk.peer.v1.Peer.OfferFiles:output_type -> onedesk.peer.v1.Ack
+	27, // 38: onedesk.peer.v1.Peer.RequestFile:output_type -> onedesk.peer.v1.Ack
+	25, // [25:39] is the sub-list for method output_type
+	11, // [11:25] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_peer_proto_init() }
@@ -1887,7 +2074,7 @@ func file_peer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_peer_proto_rawDesc), len(file_peer_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   23,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

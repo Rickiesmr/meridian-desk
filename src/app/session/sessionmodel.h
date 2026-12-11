@@ -16,6 +16,7 @@
 #include "../ipc/ipcclient.h"
 #include "clipboardsync.h"
 #include "filereceiver.h"
+#include "fileshelf.h"
 #include "streaming/session.h"
 
 namespace onedesk::app {
@@ -57,6 +58,8 @@ namespace onedesk::app {
     Q_PROPERTY(bool fakeStream READ fakeStream CONSTANT)
     /// 串流窗口现在是窗口（不是全屏）：工具条按钮写“全屏”还是“窗口”
     Q_PROPERTY(bool windowed READ windowed NOTIFY changed)
+    /// 串流工具条“文件传输”面板放上去的文件（FileShelf，R-035）；会话结束清空
+    Q_PROPERTY(QObject *shelf READ shelf CONSTANT)
 
   public:
     /// 连接进行到的步骤
@@ -125,6 +128,8 @@ namespace onedesk::app {
     bool reconnecting() const { return m_reconnecting; }
     int secondsDown() const { return m_secondsDown; }
     bool dropped() const { return m_dropped; }
+    /// 见 shelf 属性
+    QObject *shelf() { return &m_shelf; }
     /// 开发用替身画面是否打开（见 fakeStream 属性）
     bool fakeStream() const;
 
@@ -193,6 +198,7 @@ namespace onedesk::app {
     bool m_saveDefaults = false;  // 会话中在本机设置改了默认值：会话结束恢复后存盘
     ClipboardSync m_clip;
     FileReceiver m_files;  // 会话中被控端拖来的文件，存进「下载」（R-031）
+    FileShelf m_shelf;  // 会话中放进工具条“文件传输”面板的文件，被控端点了下载才发（R-035）
   };
 
   /// 本机推流客户端证书（moonlight 的 IdentityManager，每个系统用户一张）的 SHA-256 指纹，小写十六进制；

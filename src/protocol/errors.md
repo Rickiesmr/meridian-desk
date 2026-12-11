@@ -48,9 +48,11 @@ flowchart LR
 | `RATE_LIMITED` | 请求太频繁，稍后再试 | 稍后 | RequestControl | 安全设计 |
 | `GRANT_INVALID` | 放行已失效，请重新连接 | 是 | AuthorizeStream、RequestControl 的 Ended（放行码 60 秒没用） | 安全设计 |
 | `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | ipc.PushClipboard：截断后照常同步了前 1 MB，回它让发送方界面显示这句（不算失败）；peer.PushClipboard：收到超过 1 MB 的（对方没截断），不写入 | 单向门 U-9 |
-| `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard、SendFileChunk / PushFileChunk（含不是会话另一端发来的）、SwitchDisplay | D-13 |
-| `FILE_TOO_LARGE` | 文件太大，一次最多发 2 GB | 否 | ipc.SendFileChunk、peer.PushFileChunk：文件声明的大小超过 2 GB，或一块超过 1 MB；发送前就拒，不发数据 | R-031 |
-| `TRANSFER_BROKEN` | 文件没发完，传输断了，请重新拖一次 | 是 | ipc.SendFileChunk、peer.PushFileChunk：块的起点和上一块对不上、没见过的传输编号、接收方的主界面没在收 | R-031 |
+| `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard、SendFileChunk / PushFileChunk（含不是会话另一端发来的）、OfferFiles、DownloadFile / RequestFile、SwitchDisplay | D-13 |
+| `FILE_TOO_LARGE` | 文件太大，一次最多发 2 GB | 否 | ipc.SendFileChunk、peer.PushFileChunk、OfferFiles（R-035 放上去的文件）：文件声明的大小超过 2 GB，或一块超过 1 MB；发送前就拒，不发数据 | R-031 |
+| `TRANSFER_BROKEN` | 文件没发完，传输断了，请重新拖一次 | 是 | ipc.SendFileChunk、peer.PushFileChunk：块的起点和上一块对不上、没见过的传输编号、接收方的主界面没在收；R-035：被控端没点下载的传输、一分钟没有下一块、ipc.DownloadFile 的下载断了 | R-031 |
+| `FILE_GONE` | 对方已经移除了这个文件 | 否 | ipc.DownloadFile、peer.RequestFile：要下载的文件已经不在控制端的“文件传输”面板里 | R-035 |
+| `TOO_MANY_FILES` | 最多放 50 个文件，先移除一些 | 否 | ipc.OfferFiles、peer.OfferFiles：放上去的文件超过 50 个 | R-035 |
 | `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
 | `UPDATE_DISABLED` | 这个版本是自己编的，不能自动更新：到发布页下载安装包 | 否 | ApplyUpdate（没有发布证书公钥的开发构建） | R-014 |
 | `UPDATE_SIGNATURE` | 更新包的签名不对，为安全起见没有安装 | 否 | ApplyUpdate | R-014、单向门 U-8 |
@@ -146,3 +148,19 @@ flowchart LR
 | `folder` | 文件夹发不了，请先压缩成一个文件 | 被控端：拖进来的是文件夹 |
 | `received` | 收到 {} | 控制端：串流画面右下角，{} 是文件名；按钮“打开文件夹” |
 
+## 文件传输
+
+串流工具条上的文件传输（R-035）：控制端工具条面板和被控端发送浮窗里“对方放上来的文件”的文字。出错时显示错误码的文字。
+
+| 取值 | 界面文字 | 什么时候显示 |
+|---|---|---|
+| `button` | 文件传输 | 控制端：工具条按钮；放了文件时后面带个数 |
+| `empty` | 把文件拖到这里，或按 Ctrl+V 粘贴，对方就能下载 | 控制端：面板里还没有文件 |
+| `offered` | 已放上 | 控制端：放上去的清单对方收到了 |
+| `remove` | 移除 | 控制端：每个文件后面的按钮 |
+| `cleared` | 断开后列表会清空，文件还在你电脑原处 | 控制端：面板底部的说明 |
+| `old_peer` | 对方要升级才能下载 | 控制端：对方是不支持的旧版本（VERSION_TOO_OLD） |
+| `shared_title` | 对方放上来的文件 | 被控端：发送浮窗里清单的标题 |
+| `download` | 下载 | 被控端：每个文件后面的按钮 |
+| `downloading` | 正在下载，{}% | 被控端：正在下的那个文件下面，{} 是进度 |
+| `saved` | 已存进「下载」 | 被控端：一个文件下完；按钮“打开文件夹” |

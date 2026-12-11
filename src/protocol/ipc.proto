@@ -44,6 +44,17 @@ service Onedesk {
   // SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
   // 只收当前控制台会话里的后台模式、只发给提示条上那次会话的控制端。错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_TOO_LARGE、TRANSFER_BROKEN、UNAVAILABLE，控制端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
   rpc SendFileChunk(FileChunk) returns (Result);
+  // 控制端主界面也调它（R-035）：Connect 流里来了 file_wanted，就把那个放上去的文件按块发给被控端，transfer_id 用请求里的；
+  // 只收发起、已放行的那次会话。被控端只收它自己点了下载的传输，别的回 TRANSFER_BROKEN。
+  // OfferFiles 控制端主界面同步串流工具条“文件传输”面板里放上去的文件清单（R-035），整份替换，空清单就是全移除；
+  // 只收自己发起、已放行的那次会话，转给被控端。只有名字、大小、编号：文件留在控制端原处，被控端点下载时才发内容。
+  // 错误码 NOT_IN_SESSION、FILE_TOO_LARGE、TOO_MANY_FILES、UNAVAILABLE，被控端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
+  rpc OfferFiles(FileOffers) returns (Result);
+  // DownloadFile 被控端的后台模式下载控制端放上来的一个文件（R-035）：组网服务向控制端要，控制端主界面按块发过来，
+  // 这里按顺序逐块交出，最后一条是 ended（成功时 code 为空）。只收当前控制台会话里的后台模式、只认提示条上那次会话。
+  // 错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_GONE、TRANSFER_BROKEN、UNAVAILABLE。走单独的流，不走 WatchHost：
+  // 那条是广播，缓冲满了会把后台模式踢掉，大文件的块不能放进去。
+  rpc DownloadFile(FileRequest) returns (stream DownloadEvent);
   // RemoteRestart 远程重启对方推流服务（R-009）。
   rpc RemoteRestart(DeviceRef) returns (Result);
   // RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -256,6 +267,8 @@ message ConnectUpdate {
     Empty resumed = 9;
     // 会话中被控端拖来的文件的一块（R-031），按顺序到；发起这次会话的主界面写进「下载」，最后一块到了改成正式文件名。
     FileChunk file_chunk = 10;
+    // 被控端点了下载（R-035）：发起这次会话的主界面把清单里这个编号的文件按块用 SendFileChunk 发出去，transfer_id 用这里的。
+    FileRequest file_wanted = 11;
   }
   // 带 waiting_seconds_left 时：前面还有几个请求在排队（来自 peer Waiting.queue_position）。
   uint32 queue_position = 7;
@@ -333,6 +346,45 @@ message FileChunk {
   bool last = 7;
 }
 
+// 串流工具条“文件传输”面板里放上去的一个文件（R-035）。
+message FileOffer {
+  // 编号：控制端主界面生成，被控端下载时带回。
+  string offer_id = 1;
+  // 文件名，不带路径；组网服务两端都只留最后一段。
+  string name = 2;
+  // 文件字节数，≤ 2 GB。
+  uint64 size = 3;
+}
+
+// 放上去的文件清单（R-035），整份替换。
+message FileOffers {
+  // 属于哪次会话：控制端主界面发时是它发起的那次；后台模式收到时是提示条上那次。
+  string request_id = 1;
+  // 按放上去的先后，最多 50 个。
+  repeated FileOffer offers = 2;
+}
+
+// 要一个放上去的文件（R-035）。
+message FileRequest {
+  // 属于哪次会话：后台模式发时是提示条上那次；控制端主界面收到时是它发起的那次。
+  string request_id = 1;
+  // 清单里的编号。
+  string offer_id = 2;
+  // 这次传输的编号：后台模式生成；控制端主界面发块时照填进 FileChunk.transfer_id，被控端组网服务据此认出是自己要的那份。
+  string transfer_id = 3;
+}
+
+// 下载流里的一条（R-035）。
+message DownloadEvent {
+  // 一条只带一种内容。
+  oneof event {
+    // 文件的一块，按顺序；后台模式写进「下载」，最后一块到了改成正式文件名。
+    FileChunk chunk = 1;
+    // 下载结束：成功时 code 为空，失败带错误码；没收完的文件后台模式删掉。
+    Result ended = 2;
+  }
+}
+
 // FallbackPlan 的回复：兜底远程桌面怎么连（R-010）。
 message FallbackPlanReply {
   // 取值同 peer.proto 的 FallbackKind 名字（去掉前缀，小写）：mac_screen_sharing / builtin_vnc / mstsc / need_windows_app / unsupported / off；
@@ -363,6 +415,8 @@ message HostEvent {
     PinAsk pin_requested = 5;
     // 通知：掉线、快过期、新版本（R-013、R-014）。
     Notice notice = 6;
+    // 控制端放上来的文件清单（R-035），整份替换；会话结束时来一份空的。后台模式刚订阅时也补发一次当前的。
+    FileOffers file_offers = 7;
   }
 }
 

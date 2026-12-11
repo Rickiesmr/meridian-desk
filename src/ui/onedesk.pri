@@ -38,8 +38,10 @@ HEADERS += \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.h \
     $$ONEDESK_ROOT/src/app/session/clipboardsync.h \
     $$ONEDESK_ROOT/src/app/session/filereceiver.h \
+    $$ONEDESK_ROOT/src/app/session/fileshelf.h \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.h \
     $$ONEDESK_ROOT/src/app/agent/filesender.h \
+    $$ONEDESK_ROOT/src/app/agent/filefetcher.h \
     $$ONEDESK_ROOT/src/app/agent/trayicon.h \
     $$ONEDESK_ROOT/src/app/host/hostmodel.h \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.h \
@@ -56,8 +58,10 @@ SOURCES += \
     $$ONEDESK_ROOT/src/app/session/sessionmodel.cpp \
     $$ONEDESK_ROOT/src/app/session/clipboardsync.cpp \
     $$ONEDESK_ROOT/src/app/session/filereceiver.cpp \
+    $$ONEDESK_ROOT/src/app/session/fileshelf.cpp \
     $$ONEDESK_ROOT/src/app/agent/agentmodel.cpp \
     $$ONEDESK_ROOT/src/app/agent/filesender.cpp \
+    $$ONEDESK_ROOT/src/app/agent/filefetcher.cpp \
     $$ONEDESK_ROOT/src/app/agent/trayicon.cpp \
     $$ONEDESK_ROOT/src/app/host/hostmodel.cpp \
     $$ONEDESK_ROOT/src/app/host/aboutmodel.cpp \

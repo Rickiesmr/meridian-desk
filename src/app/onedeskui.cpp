@@ -23,6 +23,7 @@
 #include "host/aboutmodel.h"
 #include "host/hostmodel.h"
 #include "session/sessionmodel.h"
+#include "agent/filefetcher.h"
 #include "agent/filesender.h"
 #include "agent/trayicon.h"
 #include "share/clipboardwatch.h"
@@ -49,6 +50,7 @@ namespace onedesk::ui {
     qmlRegisterType<app::ShareModel>("onedesk.app", 1, 0, "ShareModel");
     qmlRegisterType<app::ClipboardWatch>("onedesk.app", 1, 0, "ClipboardWatch");
     qmlRegisterType<app::FileSender>("onedesk.app", 1, 0, "FileSender");
+    qmlRegisterType<app::FileFetcher>("onedesk.app", 1, 0, "FileFetcher");
 #ifdef ONEDESK_VNC
     // 内置 VNC 查看器只在 Win 版里有（onedesk.pri）；Mac 版不会走到 builtin_vnc
     qmlRegisterType<app::VncSession>("onedesk.vnc", 1, 0, "VncSession");

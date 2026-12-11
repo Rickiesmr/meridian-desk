@@ -147,7 +147,7 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 		return n.rejoin(stream, rid, g, cur)
 	}
 	rid := randomID()
-	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4), file: make(chan *ipcpb.FileChunk), playing: true, poke: make(chan struct{}, 1),
+	o := &outgoing{addr: p.node.Addr, clip: make(chan *ipcpb.ClipboardText, 4), file: make(chan *ipcpb.FileChunk), want: make(chan *ipcpb.FileRequest, 8), playing: true, poke: make(chan struct{}, 1),
 		done: make(chan struct{})}
 	n.mu.Lock()
 	n.outgoing[rid] = o
@@ -288,6 +288,9 @@ func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[
 	}
 	if n.banner != nil {
 		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_ShowBanner{ShowBanner: n.banner}}
+	}
+	if n.offers != nil { // 后台模式重启了也还能看到控制端放上来的文件（R-035）
+		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_FileOffers{FileOffers: n.offers}}
 	}
 	for _, a := range n.pinAsksLocked() { // 后台模式重启了也还要提示主人去输 PIN
 		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_PinRequested{PinRequested: a}}

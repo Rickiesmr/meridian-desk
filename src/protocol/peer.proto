@@ -64,6 +64,14 @@ service Peer {
   // PushFileChunk 会话中被控端把电脑前的人拖进发送浮窗的文件一块一块发给控制端（R-031）。只有这一个方向：
   // 接收方只认自己正在控制的那台（按 WhoIs 节点），否则 NOT_IN_SESSION；块必须接着上一块，否则 TRANSFER_BROKEN。
   rpc PushFileChunk(FileChunk) returns (Ack);
+  // 反方向（R-035）：控制端主界面答应被控端的下载请求时，也用 PushFileChunk 往被控端发；被控端只收本机后台模式点了下载、
+  // 还在等的那次传输（按 transfer_id 和来源节点），别的回 TRANSFER_BROKEN——控制端不能往被控端硬塞文件。
+  // OfferFiles 控制端把串流工具条“文件传输”面板里放上去的文件清单发给正在控制的那台（R-035），整份替换。
+  // 接收方只认当前会话的控制端，否则 NOT_IN_SESSION；名字只留文件名、超过 2 GB 或超过 50 个回 FILE_TOO_LARGE / TOO_MANY_FILES。
+  rpc OfferFiles(FileOffers) returns (Ack);
+  // RequestFile 被控端要控制端放上来的一个文件（R-035）。接收方只认自己正在控制的那台，转给发起这次会话的主界面，
+  // 主界面用 PushFileChunk 按块发回（transfer_id 用请求里的）；清单里已经没有这个编号回 FILE_GONE。
+  rpc RequestFile(FileRequest) returns (Ack);
 }
 
 // 协议版本。
@@ -320,6 +328,30 @@ message FileChunk {
   bytes data = 5;
   // 最后一块。
   bool last = 6;
+}
+
+// 串流工具条“文件传输”面板里放上去的一个文件（R-035，同 ipc.FileOffer）。
+message FileOffer {
+  // 编号：控制端主界面生成。
+  string offer_id = 1;
+  // 文件名，不带路径。
+  string name = 2;
+  // 文件字节数，≤ 2 GB。
+  uint64 size = 3;
+}
+
+// 放上去的文件清单（R-035，不带会话编号：接收方按来源节点认会话）。
+message FileOffers {
+  // 按放上去的先后，最多 50 个。
+  repeated FileOffer offers = 1;
+}
+
+// 要一个放上去的文件（R-035，不带会话编号：接收方按来源节点认会话）。
+message FileRequest {
+  // 清单里的编号。
+  string offer_id = 1;
+  // 这次传输的编号（被控端生成），控制端发块时照填。
+  string transfer_id = 2;
 }
 
 // 通用确认。

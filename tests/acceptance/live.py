@@ -104,6 +104,22 @@ def _texts():
 CODE_TEXT, LABEL_TEXT, INSPECTOR_TEXT, STREAM_TEXT, SHARE_TEXT, SEND_TEXT = _texts()
 
 
+def _section(title: str) -> dict:
+    """errors.md 里一节“取值 | 界面文字”表（R-035 起新加的节用它读，不再往 _texts 里加分支）。"""
+    md = (ROOT / "src" / "protocol" / "errors.md").read_text(encoding="utf-8")
+    out, inside = {}, False
+    for line in md.splitlines():
+        if line.startswith("## "):
+            inside = line[3:].strip() == title
+        m = re.match(r"\|\s*`([A-Za-z_]+)`\s*\|\s*([^|]+?)\s*\|", line)
+        if m and inside:
+            out[m[1]] = m[2]
+    return out
+
+
+SHELF_TEXT = _section("文件传输")  # 串流工具条上的文件传输（R-035）
+
+
 def moonlight_defaults() -> dict:
     """主界面串流的默认画质：就是 moonlight 的 StreamingPreferences 在没存过设置时的值（主界面不另设，design.md K-04）。
     从 moonlight 源码读，不在驱动里另抄一份：有人改了默认值（比如改成 720p），T-R007-1 跟着变红。"""
@@ -318,6 +334,10 @@ class Live:
         self.clip_seq = 0  # 本机发出的剪贴板序号（主界面、后台模式各自单调递增，这里合用一个）
         self.downloads: list = []  # 主界面会话中收下的文件（R-031）：（文件名，内容）
         self.partial: dict = {}  # 还没收完的：传输编号 → 已收到的字节
+        self.shelf: dict = {}  # 控制端文件传输面板里放上去的（R-035）：编号 →（文件名，内容，大小）
+        self.offers: list = []  # 被控端：控制端放上来的文件清单（HostEvent.file_offers）
+        self.offer_ids: dict = {}  # 被控端：见过的文件名 → 编号（对方移除后还能拿旧编号去要，测 FILE_GONE）
+        self.got: list = []  # 被控端：下载下来的文件：（文件名，内容）
         self.last_banner_rid = ""  # 最近一次提示条的会话编号（会话断开后发送浮窗里还拖得进来）
         self.held_kicks: list[str] | None = None  # 不为 None 时踢人指令攒着不执行（T-C4-1）
         self.held_reports: list[dict] | None = None  # 不为 None 时提示条回报攒着不发（T-C4-3）
@@ -444,6 +464,12 @@ class Live:
         if m.get("clipboard"):  # 后台模式把控制端复制的文字写进本机剪贴板（D-13）
             with self.lock:
                 self.clip = m["clipboard"].get("text", "")
+                self.lock.notify_all()
+        if "file_offers" in m:  # 控制端放上来的文件清单，整份替换（R-035）
+            offers = (m["file_offers"] or {}).get("offers") or []
+            with self.lock:
+                self.offers = offers
+                self.offer_ids.update({o["name"]: o["offer_id"] for o in offers})
                 self.lock.notify_all()
         if m.get("ask_queue") is not None:
             with self.lock:

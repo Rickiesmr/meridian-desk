@@ -1,0 +1,146 @@
+// 串流工具条的“文件传输”面板（R-035；用户 2026-12-11：“点击文件传输下拉出一个窗口，然后可以ctrl+v把文件传输到此，
+// 然后另外一台设备可以下载文件，也支持拖拽文件到文件传输，然后不止传输一个，当关闭远程后，文件传输的内容清空”）。
+// 拖文件进来、按 Ctrl+V 或点「粘贴」放上资源管理器里复制的文件，一次可以多个；列在这里，每个可移除。
+// 清单由 FileShelf（C++）同步给对方，对方在发送浮窗里点下载才发。文字取自 errors.md「文件传输」。
+import QtQuick
+import onedesk.theme
+import "../base"
+
+FocusScope {
+    id: root
+
+    /// FileShelf（SessionModel.shelf）
+    property var shelf
+    /// 按了粘贴但剪贴板里没有文件
+    property bool nothingToPaste
+    /// 点了“收起”
+    signal closeRequested()
+
+    readonly property var files: shelf ? shelf.files : []
+
+    implicitHeight: col.implicitHeight
+    onVisibleChanged: if (visible) {
+        nothingToPaste = false
+        forceActiveFocus()
+    }
+    Keys.onPressed: e => {
+        if (e.matches(StandardKey.Paste)) {
+            root.paste()
+            e.accepted = true
+        }
+    }
+
+    /// 放上剪贴板里复制的文件
+    function paste() {
+        root.nothingToPaste = !root.shelf.paste()
+    }
+
+    TapHandler {  // 点面板任何地方都让它拿键盘焦点，Ctrl+V 才进得来
+        onTapped: root.forceActiveFocus()
+    }
+
+    Column {
+        id: col
+        width: parent.width
+        spacing: Theme.space3
+
+        Item {
+            width: parent.width
+            height: Math.max(title.implicitHeight, buttons.height)
+            Text {
+                id: title
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("文件传输")
+                color: Theme.streamText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontBody
+                font.weight: Theme.weightSemibold
+            }
+            Row {
+                id: buttons
+                anchors.right: parent.right
+                spacing: Theme.space2
+                OdButton {
+                    kind: "hud"
+                    small: true
+                    text: qsTr("粘贴")
+                    Accessible.description: qsTr("放上在资源管理器里复制的文件，同 Ctrl+V")
+                    onClicked: root.paste()
+                }
+                OdButton {
+                    kind: "hud"
+                    small: true
+                    text: qsTr("收起")
+                    onClicked: root.closeRequested()
+                }
+            }
+        }
+
+        Rectangle {  // 放文件的地方：拖进来时高亮
+            width: parent.width
+            height: Math.max(list.implicitHeight, empty.implicitHeight) + Theme.space3 * 2
+            radius: Theme.radiusGroup
+            color: drop.containsDrag ? Theme.streamButton : "transparent"
+            border.width: 1
+            border.color: drop.containsDrag ? Theme.accent : Theme.streamButton
+
+            Text {
+                id: empty
+                visible: root.files.length === 0
+                anchors.centerIn: parent
+                width: parent.width - Theme.space4 * 2
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: qsTr("把文件拖到这里，或按 Ctrl+V 粘贴，对方就能下载")
+                color: Theme.streamText
+                opacity: 0.75
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontFootnote
+            }
+            Column {
+                id: list
+                x: Theme.space3
+                y: Theme.space3
+                width: parent.width - Theme.space3 * 2
+                spacing: Theme.space2
+                Repeater {
+                    model: root.files
+                    ShelfRow {
+                        width: list.width
+                        onRemoveClicked: root.shelf.remove(modelData.id)
+                    }
+                }
+            }
+            DropArea {
+                id: drop
+                anchors.fill: parent
+                onDropped: d => {
+                    root.shelf.add(d.urls)
+                    d.acceptProposedAction()
+                    root.forceActiveFocus()
+                }
+            }
+        }
+
+        Text {  // 出错、剪贴板里没文件、对方正在下载：同一行，出错优先
+            width: parent.width
+            visible: text !== ""
+            wrapMode: Text.Wrap
+            text: root.shelf && root.shelf.message ? root.shelf.message
+                : root.nothingToPaste ? qsTr("剪贴板里没有文件：先在资源管理器里选中文件按 Ctrl+C")
+                : root.shelf && root.shelf.serving ? qsTr("对方正在下载 %1").arg(root.shelf.serving) : ""
+            color: root.shelf && root.shelf.message ? Theme.red : Theme.streamText
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontFootnote
+        }
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("断开后列表会清空，文件还在你电脑原处")
+            color: Theme.streamText
+            opacity: 0.6
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption
+        }
+    }
+}

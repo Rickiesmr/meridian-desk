@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QLocale>
 #include <QProcess>
 #include <QTimer>
 
@@ -60,6 +61,11 @@ namespace onedesk::app {
       emit drawRequested();
     } else if (e.hasHideBannerReason()) {
       hide();
+    } else if (e.hasFileOffers()) {
+      // 只认提示条上那次会话的（会话结束时组网服务发一份空的，编号是刚结束那次）
+      m_offers = e.fileOffers().requestId() == m_requestId ? e.fileOffers().offers() : QList<pb::FileOffer>();
+      qInfo() << "onedesk: 后台模式收到控制端放上来的文件清单，个数" << m_offers.size();
+      emit changed();
     } else if (e.hasClipboard() && !m_requestId.isEmpty()) {
       m_clip.write(e.clipboard().text());  // 内容不进日志
     } else if (e.hasAskQueue()) {
@@ -87,9 +93,18 @@ namespace onedesk::app {
     if (!m_requestId.isEmpty()) {
       m_requestId.clear();
       m_clip.setRequestId({});
+      m_offers.clear();
       m_reconnecting = false;
       emit changed();
     }
+  }
+
+  QVariantList AgentModel::offers() const {
+    QVariantList out;
+    for (const pb::FileOffer &f : m_offers) {
+      out << QVariantMap {{"id", f.offerId()}, {"name", f.name()}, {"sizeText", QLocale().formattedDataSize(qint64(f.size()), 1, QLocale::DataSizeTraditionalFormat)}};
+    }
+    return out;
   }
 
   void AgentModel::bannerShown() {

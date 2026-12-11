@@ -28,6 +28,8 @@ namespace onedesk::app {
     void accept(const pb::FileChunk &c);
     /// 会话结束：删掉没收完的
     void abortAll();
+    /// 一个文件的传输断了：删掉它没收完的部分（R-035 下载失败时用）
+    void abort(const QString &transferId) { drop(transferId); }
 
   signals:
     /// 一个文件收完了：显示名和存在哪（完整路径）

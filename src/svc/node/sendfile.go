@@ -4,6 +4,8 @@
 // 组网服务不落盘：控制端组网服务以系统身份运行，替用户往他的「下载」里写文件既要找对用户、又要防路径穿越，
 // 交给以用户身份运行的主界面写更简单；组网服务只把关“只在会话中、只往控制端、名字只留文件名、大小和顺序对得上”。
 // 一块回成功才发下一块（主界面收下才回），所以不用另做流量控制，代价是每块多一个来回；1 MB 一块，局域网和直连都够快。
+// 反方向（R-035，串流工具条上的文件传输）复用同一条路：控制端主界面答应被控端的下载请求时也调 SendFileChunk，
+// 被控端组网服务收到 PushFileChunk 时先看是不是本机后台模式在等的下载（node/fileshelf.go），是就交给那条下载流。
 package node
 
 import (
@@ -90,7 +92,9 @@ func checkChunk(size, offset uint64, n int, last bool) string {
 	return ""
 }
 
-// SendFileChunk 见 ipc.proto。只收当前控制台会话里的后台模式（和提示条、剪贴板同一个来源），只发给提示条上那次会话的控制端。
+// SendFileChunk 见 ipc.proto。两个来源：被控端只收当前控制台会话里的后台模式（和提示条、剪贴板同一个来源），
+// 发给提示条上那次会话的控制端（R-031）；控制端收发起、已放行的那次会话的主界面（会话编号就是凭据，同 PushClipboard），
+// 发给它正在控制的那台（R-035），收不收由被控端按“是不是自己要的”定。
 func (s *ipcServer) SendFileChunk(ctx context.Context, r *ipcpb.FileChunk) (*ipcpb.Result, error) {
 	n := s.n
 	if code := checkChunk(r.Size, r.Offset, len(r.Data), r.Last); code != "" {
@@ -98,16 +102,21 @@ func (s *ipcServer) SendFileChunk(ctx context.Context, r *ipcpb.FileChunk) (*ipc
 		return &ipcpb.Result{Code: code}, nil
 	}
 	n.mu.Lock()
-	cur, ok := n.adm.Session()
+	addr, host := "", false
+	if o, mine := n.outgoing[r.RequestId]; mine && o.granted && !o.quit {
+		addr = o.addr
+	} else if cur, ok := n.adm.Session(); ok && string(cur.ID) == r.RequestId {
+		addr, host = string(cur.Addr), true
+	}
 	n.mu.Unlock()
-	if !ok || string(cur.ID) != r.RequestId {
+	if addr == "" {
 		n.sends.drop(r.TransferId)
 		return &ipcpb.Result{Code: "NOT_IN_SESSION"}, nil
 	}
-	if !n.consoleAgent(ctx) {
+	if host && !n.consoleAgent(ctx) {
 		return &ipcpb.Result{Code: "PERMISSION_DENIED"}, nil
 	}
-	st, code := n.sends.take(r, func() (*grpc.ClientConn, error) { return n.dialPeer(string(cur.Addr)) })
+	st, code := n.sends.take(r, func() (*grpc.ClientConn, error) { return n.dialPeer(addr) })
 	if code != "" {
 		return &ipcpb.Result{Code: code}, nil
 	}
@@ -177,8 +186,8 @@ func (f *fileSends) drop(id string) {
 	}
 }
 
-// PushFileChunk 见 peer.proto。只认本机正在控制的那台发来的（被控端往控制端这一个方向），交给发起会话的主界面，
-// 主界面收下（或会话结束、超时）才回。
+// PushFileChunk 见 peer.proto。本机后台模式正在等这个传输编号的下载、又是它要的那台发来的，交给那条下载流（R-035）；
+// 否则只认本机正在控制的那台发来的（被控端往控制端，R-031），交给发起会话的主界面，主界面收下（或会话结束、超时）才回。
 func (s *peerServer) PushFileChunk(ctx context.Context, r *peerpb.FileChunk) (*peerpb.Ack, error) {
 	addr, _, err := s.caller(ctx)
 	if err != nil {
@@ -188,6 +197,9 @@ func (s *peerServer) PushFileChunk(ctx context.Context, r *peerpb.FileChunk) (*p
 		return &peerpb.Ack{Code: code}, nil
 	}
 	n := s.n
+	if d := n.downs.get(r.TransferId); d != nil {
+		return &peerpb.Ack{Code: d.deliver(ctx, addr, r)}, nil
+	}
 	n.mu.Lock()
 	rid, o := "", (*outgoing)(nil)
 	for id, x := range n.outgoing {

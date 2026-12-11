@@ -1,5 +1,6 @@
 // 串流工具条的那一条（design.md 3b StreamToolbar；R-007、D-13，K-04）：连的是哪台、直连还是中继、剪贴板同步中，
-// 按钮：画质、显示器（多块时）、窗口 / 全屏和最小化（用户 2026-12-11：远程时要能回到本机，不用断开）、断开。
+// 按钮：画质、显示器（多块时）、文件传输（R-035，放了文件时带个数）、窗口 / 全屏和最小化（用户 2026-12-11：远程时要能回到本机，
+// 不用断开）、断开。
 // 只画和发信号，展开面板、自动收起在 StreamToolbar。
 import QtQuick
 import onedesk.theme
@@ -20,10 +21,14 @@ Rectangle {
     property string displayName
     /// 串流窗口现在是普通窗口：按钮写“全屏”
     property bool windowed
+    /// 文件传输面板里放了几个文件：按钮上带个数
+    property int fileCount
     /// 点了“画质”
     signal qualityClicked()
     /// 点了显示器按钮
     signal displayClicked()
+    /// 点了“文件传输”
+    signal filesClicked()
     /// 点了“窗口 / 全屏”
     signal windowClicked()
     /// 点了“最小化”
@@ -80,6 +85,13 @@ Rectangle {
             small: true
             text: root.displayName
             onClicked: root.displayClicked()
+        }
+        OdButton {
+            kind: "hud"
+            small: true
+            text: root.fileCount > 0 ? qsTr("文件传输 %1").arg(root.fileCount) : qsTr("文件传输")
+            Accessible.description: qsTr("放文件给对方下载：拖进来或按 Ctrl+V")
+            onClicked: root.filesClicked()
         }
         OdButton {
             kind: "hud"

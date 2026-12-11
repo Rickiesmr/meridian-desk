@@ -37,6 +37,7 @@
         <file>host/AllowPrompt.qml</file>
         <file>host/AssistSettings.qml</file>
         <file>host/FileDropPad.qml</file>
+        <file>host/SharedFileList.qml</file>
         <file>base/OdCheckbox.qml</file>
         <file>base/OdGroupCard.qml</file>
         <file>base/OdSectionTitle.qml</file>
@@ -58,6 +59,9 @@
         <file>session/StreamBar.qml</file>
         <file>session/FileToast.qml</file>
         <file>session/DisplayMenu.qml</file>
+        <file>session/ToolbarPanels.qml</file>
+        <file>session/FileShelfPanel.qml</file>
+        <file>session/ShelfRow.qml</file>
         <file>session/StreamLoading.qml</file>
         <file>session/QualityPanel.qml</file>
         <file>session/FakeStreamWindow.qml</file>

@@ -221,6 +221,11 @@ func (f *follower) run() error {
 				return err
 			}
 			continue
+		case w := <-f.o.want: // 被控端点了下载（R-035）：主界面按块用 SendFileChunk 发过去
+			if err := f.send(&ipcpb.ConnectUpdate{Update: &ipcpb.ConnectUpdate_FileWanted{FileWanted: w}}); err != nil {
+				return err
+			}
+			continue
 		case e := <-f.events:
 			if e.gen != f.gen {
 				e.link.close() // 旧的拨号结果、旧流的迟到消息

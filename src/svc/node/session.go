@@ -30,6 +30,8 @@ type outgoing struct {
 	grant   *ipcpb.Grant              // 对方给的放行：同一台电脑再点连接时原样交给主界面（design.md「请求控制和放行」第 0 条）
 	end     *ipcpb.Result             // Connect 流的最后一条 Ended，会话结束后也告诉第 0 条接进来的那条流
 	done    chan struct{}             // 发起这次会话的 Connect 结束时关闭
+	offers  map[string]bool           // 主界面放进文件传输面板的文件编号（R-035）：被控端只能要这里面的
+	want    chan *ipcpb.FileRequest   // 被控端点了下载（peer.RequestFile 收下后放进来），Connect 流转给主界面去发
 }
 
 // ---- 显示器 ----

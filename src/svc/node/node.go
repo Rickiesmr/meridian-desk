@@ -120,7 +120,8 @@ type Node struct {
 
 	official atomic.Bool  // 上次问到的“官方客户端在跑”（node/official.go）
 	proxyTun atomic.Value // 上次问到的代理软件虚拟网卡名（string，node/official.go）
-	sends    fileSends    // 本机被控时正在发给控制端的文件（R-031，node/sendfile.go）
+	sends    fileSends    // 本机正在往会话另一端发的文件：被控时拖去的（R-031）、控制端答应下载的（R-035），node/sendfile.go
+	downs    downloads    // 本机被控时后台模式正在下载的控制端文件（R-035，node/fileshelf.go）
 
 	mu       sync.Mutex
 	adm      *admission.Machine
@@ -137,6 +138,7 @@ type Node struct {
 	peers    map[string]*peerInfo               // 按节点编号：握手过的电脑
 	banner   *ipcpb.Banner                      // 当前提示条，后台模式重新订阅时补发
 	asks     *ipcpb.AskQueue                    // 当前允许弹窗队列，同上
+	offers   *ipcpb.FileOffers                  // 当前控制端放上来的文件清单（R-035），同上；会话结束清掉
 	console  guard.Console                      // 上次交给准入状态机的控制台状态
 	agents   int                                // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
 	pings    map[string]pingResult              // 按节点编号：最近一次 ping（“重新检测”或定时测延迟）的结果

@@ -40,6 +40,8 @@ const (
 	Onedesk_SwitchDisplay_FullMethodName     = "/onedesk.ipc.v1.Onedesk/SwitchDisplay"
 	Onedesk_PushClipboard_FullMethodName     = "/onedesk.ipc.v1.Onedesk/PushClipboard"
 	Onedesk_SendFileChunk_FullMethodName     = "/onedesk.ipc.v1.Onedesk/SendFileChunk"
+	Onedesk_OfferFiles_FullMethodName        = "/onedesk.ipc.v1.Onedesk/OfferFiles"
+	Onedesk_DownloadFile_FullMethodName      = "/onedesk.ipc.v1.Onedesk/DownloadFile"
 	Onedesk_RemoteRestart_FullMethodName     = "/onedesk.ipc.v1.Onedesk/RemoteRestart"
 	Onedesk_RenameDevice_FullMethodName      = "/onedesk.ipc.v1.Onedesk/RenameDevice"
 	Onedesk_FallbackPlan_FullMethodName      = "/onedesk.ipc.v1.Onedesk/FallbackPlan"
@@ -93,6 +95,17 @@ type OnedeskClient interface {
 	// SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
 	// 只收当前控制台会话里的后台模式、只发给提示条上那次会话的控制端。错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_TOO_LARGE、TRANSFER_BROKEN、UNAVAILABLE，控制端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
 	SendFileChunk(ctx context.Context, in *FileChunk, opts ...grpc.CallOption) (*Result, error)
+	// 控制端主界面也调它（R-035）：Connect 流里来了 file_wanted，就把那个放上去的文件按块发给被控端，transfer_id 用请求里的；
+	// 只收发起、已放行的那次会话。被控端只收它自己点了下载的传输，别的回 TRANSFER_BROKEN。
+	// OfferFiles 控制端主界面同步串流工具条“文件传输”面板里放上去的文件清单（R-035），整份替换，空清单就是全移除；
+	// 只收自己发起、已放行的那次会话，转给被控端。只有名字、大小、编号：文件留在控制端原处，被控端点下载时才发内容。
+	// 错误码 NOT_IN_SESSION、FILE_TOO_LARGE、TOO_MANY_FILES、UNAVAILABLE，被控端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
+	OfferFiles(ctx context.Context, in *FileOffers, opts ...grpc.CallOption) (*Result, error)
+	// DownloadFile 被控端的后台模式下载控制端放上来的一个文件（R-035）：组网服务向控制端要，控制端主界面按块发过来，
+	// 这里按顺序逐块交出，最后一条是 ended（成功时 code 为空）。只收当前控制台会话里的后台模式、只认提示条上那次会话。
+	// 错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_GONE、TRANSFER_BROKEN、UNAVAILABLE。走单独的流，不走 WatchHost：
+	// 那条是广播，缓冲满了会把后台模式踢掉，大文件的块不能放进去。
+	DownloadFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DownloadEvent], error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -292,6 +305,35 @@ func (c *onedeskClient) SendFileChunk(ctx context.Context, in *FileChunk, opts .
 	return out, nil
 }
 
+func (c *onedeskClient) OfferFiles(ctx context.Context, in *FileOffers, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, Onedesk_OfferFiles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *onedeskClient) DownloadFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DownloadEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Onedesk_ServiceDesc.Streams[3], Onedesk_DownloadFile_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[FileRequest, DownloadEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Onedesk_DownloadFileClient = grpc.ServerStreamingClient[DownloadEvent]
+
 func (c *onedeskClient) RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
@@ -324,7 +366,7 @@ func (c *onedeskClient) FallbackPlan(ctx context.Context, in *DeviceRef, opts ..
 
 func (c *onedeskClient) WatchHost(ctx context.Context, in *Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[HostEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Onedesk_ServiceDesc.Streams[3], Onedesk_WatchHost_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Onedesk_ServiceDesc.Streams[4], Onedesk_WatchHost_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -505,6 +547,17 @@ type OnedeskServer interface {
 	// SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
 	// 只收当前控制台会话里的后台模式、只发给提示条上那次会话的控制端。错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_TOO_LARGE、TRANSFER_BROKEN、UNAVAILABLE，控制端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
 	SendFileChunk(context.Context, *FileChunk) (*Result, error)
+	// 控制端主界面也调它（R-035）：Connect 流里来了 file_wanted，就把那个放上去的文件按块发给被控端，transfer_id 用请求里的；
+	// 只收发起、已放行的那次会话。被控端只收它自己点了下载的传输，别的回 TRANSFER_BROKEN。
+	// OfferFiles 控制端主界面同步串流工具条“文件传输”面板里放上去的文件清单（R-035），整份替换，空清单就是全移除；
+	// 只收自己发起、已放行的那次会话，转给被控端。只有名字、大小、编号：文件留在控制端原处，被控端点下载时才发内容。
+	// 错误码 NOT_IN_SESSION、FILE_TOO_LARGE、TOO_MANY_FILES、UNAVAILABLE，被控端版本太旧时 VERSION_TOO_OLD（detail 是 0.1.7）。
+	OfferFiles(context.Context, *FileOffers) (*Result, error)
+	// DownloadFile 被控端的后台模式下载控制端放上来的一个文件（R-035）：组网服务向控制端要，控制端主界面按块发过来，
+	// 这里按顺序逐块交出，最后一条是 ended（成功时 code 为空）。只收当前控制台会话里的后台模式、只认提示条上那次会话。
+	// 错误码 NOT_IN_SESSION、PERMISSION_DENIED、FILE_GONE、TRANSFER_BROKEN、UNAVAILABLE。走单独的流，不走 WatchHost：
+	// 那条是广播，缓冲满了会把后台模式踢掉，大文件的块不能放进去。
+	DownloadFile(*FileRequest, grpc.ServerStreamingServer[DownloadEvent]) error
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(context.Context, *DeviceRef) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -592,6 +645,12 @@ func (UnimplementedOnedeskServer) PushClipboard(context.Context, *ClipboardText)
 }
 func (UnimplementedOnedeskServer) SendFileChunk(context.Context, *FileChunk) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendFileChunk not implemented")
+}
+func (UnimplementedOnedeskServer) OfferFiles(context.Context, *FileOffers) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method OfferFiles not implemented")
+}
+func (UnimplementedOnedeskServer) DownloadFile(*FileRequest, grpc.ServerStreamingServer[DownloadEvent]) error {
+	return status.Error(codes.Unimplemented, "method DownloadFile not implemented")
 }
 func (UnimplementedOnedeskServer) RemoteRestart(context.Context, *DeviceRef) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoteRestart not implemented")
@@ -859,6 +918,35 @@ func _Onedesk_SendFileChunk_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _Onedesk_OfferFiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileOffers)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(OnedeskServer).OfferFiles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Onedesk_OfferFiles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(OnedeskServer).OfferFiles(ctx, req.(*FileOffers))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Onedesk_DownloadFile_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(FileRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(OnedeskServer).DownloadFile(m, &grpc.GenericServerStream[FileRequest, DownloadEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Onedesk_DownloadFileServer = grpc.ServerStreamingServer[DownloadEvent]
 
 func _Onedesk_RemoteRestart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeviceRef)
@@ -1203,6 +1291,10 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Onedesk_SendFileChunk_Handler,
 		},
 		{
+			MethodName: "OfferFiles",
+			Handler:    _Onedesk_OfferFiles_Handler,
+		},
+		{
 			MethodName: "RemoteRestart",
 			Handler:    _Onedesk_RemoteRestart_Handler,
 		},
@@ -1281,6 +1373,11 @@ var Onedesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "Connect",
 			Handler:       _Onedesk_Connect_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "DownloadFile",
+			Handler:       _Onedesk_DownloadFile_Handler,
 			ServerStreams: true,
 		},
 		{

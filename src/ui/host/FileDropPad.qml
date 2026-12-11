@@ -3,6 +3,8 @@
 // 就逐个发给正在控制的人（FileSender → 组网服务 → 控制端存进「下载」）。和提示条一样是独立顶层窗口：无边框、总在最前、
 // 不进任务栏、不抢焦点（拖放不需要焦点）；关不掉，要关去本机设置。开关存在 onedesk.ini 的 host/dropSendPad，主界面改了
 // 这里每次会话开始时重读（后台模式和主界面是两个进程，Settings 不会自己同步）。
+// 控制端在串流工具条“文件传输”面板里放了文件时（R-035），卡片下半截列出“对方放上来的文件”（SharedFileList）；
+// 开关关着时卡片只显示这一截，有文件才出来。
 import QtQuick
 import QtQuick.Window
 import QtCore
@@ -26,8 +28,8 @@ Window {
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
-    visible: agent.bannerVisible && enabledNow
-    width: Theme.sizeNotice * 2 / 3
+    visible: agent.bannerVisible && (enabledNow || agent.offers.length > 0)
+    width: agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3
     height: card.height
     x: Screen.virtualX + Screen.width - width - Theme.space4
     y: Screen.virtualY + (Screen.height - height) / 2
@@ -50,6 +52,10 @@ Window {
         id: sender
         requestId: root.agent.requestId
     }
+    FileFetcher {
+        id: fetcher
+        requestId: root.agent.requestId
+    }
 
     Rectangle {
         id: card
@@ -69,6 +75,7 @@ Window {
             spacing: Theme.space1
 
             Row {
+                visible: root.enabledNow
                 spacing: Theme.space2
                 Rectangle {
                     width: Theme.sizeIconBox * 3 / 4
@@ -96,6 +103,7 @@ Window {
                 }
             }
             Text {
+                visible: root.enabledNow
                 width: parent.width
                 text: sender.state === "error" ? sender.message
                     : sender.state === "sending" ? qsTr("%1%").arg(Math.floor(sender.progress * 100))
@@ -119,10 +127,24 @@ Window {
                     color: Theme.accent
                 }
             }
+            Rectangle {  // 发送和下载两截之间的分隔线
+                visible: root.enabledNow && shared.visible
+                width: parent.width
+                height: 1
+                color: Theme.hairline
+            }
+            SharedFileList {
+                id: shared
+                visible: root.agent.offers.length > 0
+                width: parent.width
+                offers: root.agent.offers
+                fetcher: fetcher
+            }
         }
 
         DropArea {
             id: drop
+            enabled: root.enabledNow
             anchors.fill: parent
             onDropped: d => {
                 sender.send(d.urls)

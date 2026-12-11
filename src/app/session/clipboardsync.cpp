@@ -4,7 +4,10 @@
 #include <QClipboard>
 #include <QDebug>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QTimer>
+#include <QUrl>
+#include <algorithm>
 
 #include "../ipc/ipcclient.h"
 
@@ -58,6 +61,13 @@ namespace onedesk::app {
   }
 
   void ClipboardSync::onChanged() {
+    // 在资源管理器里复制的文件：系统也给一份路径文本，同步过去只会用本机路径盖掉对方的剪贴板，对方用不上。
+    // 控制端复制文件多半是要粘进串流工具条的“文件传输”面板（R-035），更不该动被控端的剪贴板
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    const QList<QUrl> urls = mime && mime->hasUrls() ? mime->urls() : QList<QUrl>();  // 存一份：urls() 每次返回新列表
+    if (!urls.isEmpty() && std::all_of(urls.cbegin(), urls.cend(), [](const QUrl &u) { return u.isLocalFile(); })) {
+      return;
+    }
     const QString text = QGuiApplication::clipboard()->text();
     // 图片、文件等没有文本的复制不同步（U-9 只文本）；刚替对方写进去的、刚推过的不再推
     if (m_requestId.isEmpty() || text.isEmpty() || text == m_last) {

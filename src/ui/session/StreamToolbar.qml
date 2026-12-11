@@ -1,6 +1,8 @@
 // 串流工具条（design.md 3b StreamToolbar；R-007、D-13，K-04；原型串流窗口顶栏）：浮在屏幕顶部中间的置顶小窗（SDL 串流窗口里
 // 没有 Qt 控件和读屏），条本身在 StreamBar，面板在小窗里往下展开。用户 2026-12-11：平时收到顶上只露一颗把手，鼠标移上去
 // 整条滑下来、移开一会儿收回（开流后先露 3 秒；有面板、重连、提示时不收）；面板展开后点到别处（小窗失去激活）就收回。
+// 文件传输面板（R-035）例外：要从资源管理器往里拖文件，点资源管理器时小窗必然失去激活，所以它只在点“收起”、再点按钮或 Esc 时收；
+// 拖着文件经过工具条（收着时就是顶上的把手）会自动展开它。
 import QtQuick
 import QtQuick.Window
 import onedesk.theme
@@ -25,6 +27,8 @@ Window {
     property var quality: ({})
     /// 串流窗口现在是普通窗口（SessionModel.windowed）
     property bool windowed
+    /// FileShelf（SessionModel.shelf）：文件传输面板放上去的文件
+    property var shelf
     /// 点了“按新画质重新连接”
     signal qualityRequested(int width, int height, int fps, int bitrateKbps)
     /// 在显示器菜单里选了另一块
@@ -42,7 +46,7 @@ Window {
         noticeTimer.restart()
     }
 
-    /// 展开着的面板：""、"quality"、"display"
+    /// 展开着的面板：""、"quality"、"display"、"files"
     property string panel: ""
     readonly property var current: displays.find(d => d.index === currentDisplay) || ({})
     /// 整条该露出来
@@ -58,18 +62,29 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     transientParent: null  // 不挂在主窗口下：挂着时主窗口激活也算它激活（QWindow::isActive），点回主窗口面板收不回
     color: "transparent"
-    width: reveal > 0 ? Math.max(bar.width, panel ? box.implicitWidth : 0) : Theme.sizeSidebar
+    width: reveal > 0 ? Math.max(bar.width, panel ? Theme.sizeInspector : 0) : Theme.sizeSidebar
     height: reveal > 0 ? column.implicitHeight + Theme.space2 : Theme.space3
     x: Screen.virtualX + (Screen.width - width) / 2
     y: Screen.virtualY
     onVisibleChanged: { panel = ""; if (visible) peek.restart() }
     // 面板一打开就拿激活（读屏、键盘打开时窗口本来没激活），点到串流画面或别的窗口时 active 变 false，面板收回
     onPanelChanged: if (panel !== "") requestActivate()
-    onActiveChanged: if (!active) panel = ""
+    onActiveChanged: if (!active && panel !== "files") panel = ""
 
     HoverHandler {
         id: hover
         onHoveredChanged: if (!hovered) linger.restart()
+    }
+    DropArea {  // 拖着文件经过工具条：展开文件传输面板，松手就放上去（R-035）
+        anchors.fill: parent
+        onEntered: d => {
+            root.panel = "files"
+            d.accepted = d.hasUrls
+        }
+        onDropped: d => {
+            root.shelf.add(d.urls)
+            d.acceptProposedAction()
+        }
     }
 
     Rectangle {  // 把手：收起时屏幕顶上的一小颗深色胶囊（浅色、深色的远程桌面上都看得见），告诉人工具条在这里
@@ -111,6 +126,8 @@ Window {
             windowed: root.windowed
             onQualityClicked: root.panel = root.panel === "quality" ? "" : "quality"
             onDisplayClicked: root.panel = root.panel === "display" ? "" : "display"
+            fileCount: root.shelf ? root.shelf.files.length : 0
+            onFilesClicked: root.panel = root.panel === "files" ? "" : "files"
             onWindowClicked: root.windowToggleRequested()
             onMinimizeClicked: {
                 root.panel = ""
@@ -119,47 +136,23 @@ Window {
             onDisconnectClicked: root.disconnectRequested()
         }
 
-        Rectangle {
-            id: box
+        ToolbarPanels {
             visible: root.panel !== ""
             anchors.horizontalCenter: parent.horizontalCenter
-            implicitWidth: Theme.sizeInspector
-            width: implicitWidth
-            height: (root.panel === "quality" ? quality.implicitHeight : displayMenu.implicitHeight) + Theme.space4 * 2
-            radius: Theme.radiusWindow
-            color: Theme.streamBar
-            border.width: 1
-            border.color: Theme.streamButton
-            Keys.onEscapePressed: root.panel = ""
-
-            QualityPanel {
-                id: quality
-                visible: root.panel === "quality"
-                anchors.fill: parent
-                anchors.margins: Theme.space4
-                quality: root.quality
-                nativeRes: {
-                    const d = root.displays.find(x => x.index === root.currentDisplay)
-                    return d && d.width > 0 ? d.width + "x" + d.height : ""
-                }
-                onApplied: (w, h, fps, kbps) => {
-                    root.panel = ""
-                    root.qualityRequested(w, h, fps, kbps)
-                }
+            panel: root.panel
+            quality: root.quality
+            displays: root.displays
+            currentDisplay: root.currentDisplay
+            shelf: root.shelf
+            onQualityApplied: (w, h, fps, kbps) => {
+                root.panel = ""
+                root.qualityRequested(w, h, fps, kbps)
             }
-
-            DisplayMenu {
-                id: displayMenu
-                visible: root.panel === "display"
-                anchors.fill: parent
-                anchors.margins: Theme.space4
-                displays: root.displays
-                currentDisplay: root.currentDisplay
-                onPicked: index => {
-                    root.panel = ""
-                    root.displaySwitchRequested(index)
-                }
+            onDisplayPicked: index => {
+                root.panel = ""
+                root.displaySwitchRequested(index)
             }
+            onCloseRequested: root.panel = ""
         }
 
         Rectangle {

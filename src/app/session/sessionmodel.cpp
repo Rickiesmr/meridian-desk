@@ -251,6 +251,10 @@ namespace onedesk::app {
       if (m_phase == Streaming) {  // 组网服务只在会话中交来；串流窗口已经关了（正在收尾）就不收
         m_files.accept(u.fileChunk());
       }
+    } else if (u.hasFileWanted()) {
+      if (m_phase == Streaming) {  // 被控端点了下载（R-035）
+        m_shelf.serve(u.fileWanted());
+      }
     } else if (u.hasReconnecting()) {
       if (m_phase != Streaming) {
         return;
@@ -288,6 +292,7 @@ namespace onedesk::app {
       m_streamUp = true;
       m_clip.setRequestId(m_requestId);
       m_clip.pushCurrent();
+      m_shelf.setRequestId(m_requestId);
       emit changed();
       return;
     }
@@ -311,6 +316,7 @@ namespace onedesk::app {
         self->m_phase = Streaming;
         self->m_clip.setRequestId(self->m_requestId);
         self->m_clip.pushCurrent();  // 连接前复制的文字也带过去
+        self->m_shelf.setRequestId(self->m_requestId);
         self->startSession();
       });
     });
@@ -511,6 +517,7 @@ namespace onedesk::app {
     m_minimized = false;
     m_clip.setRequestId({});
     m_files.abortAll();  // 没收完的不留半截（R-031）
+    m_shelf.setRequestId({});  // 文件传输面板清空（R-035；被控端由组网服务清空）
     m_relaunching = false;
     m_streamUp = false;
     stopReconnect();

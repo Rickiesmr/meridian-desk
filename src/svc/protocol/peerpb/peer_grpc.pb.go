@@ -48,6 +48,8 @@ const (
 	Peer_SwitchDisplay_FullMethodName  = "/onedesk.peer.v1.Peer/SwitchDisplay"
 	Peer_PushClipboard_FullMethodName  = "/onedesk.peer.v1.Peer/PushClipboard"
 	Peer_PushFileChunk_FullMethodName  = "/onedesk.peer.v1.Peer/PushFileChunk"
+	Peer_OfferFiles_FullMethodName     = "/onedesk.peer.v1.Peer/OfferFiles"
+	Peer_RequestFile_FullMethodName    = "/onedesk.peer.v1.Peer/RequestFile"
 )
 
 // PeerClient is the client API for Peer service.
@@ -88,6 +90,14 @@ type PeerClient interface {
 	// PushFileChunk 会话中被控端把电脑前的人拖进发送浮窗的文件一块一块发给控制端（R-031）。只有这一个方向：
 	// 接收方只认自己正在控制的那台（按 WhoIs 节点），否则 NOT_IN_SESSION；块必须接着上一块，否则 TRANSFER_BROKEN。
 	PushFileChunk(ctx context.Context, in *FileChunk, opts ...grpc.CallOption) (*Ack, error)
+	// 反方向（R-035）：控制端主界面答应被控端的下载请求时，也用 PushFileChunk 往被控端发；被控端只收本机后台模式点了下载、
+	// 还在等的那次传输（按 transfer_id 和来源节点），别的回 TRANSFER_BROKEN——控制端不能往被控端硬塞文件。
+	// OfferFiles 控制端把串流工具条“文件传输”面板里放上去的文件清单发给正在控制的那台（R-035），整份替换。
+	// 接收方只认当前会话的控制端，否则 NOT_IN_SESSION；名字只留文件名、超过 2 GB 或超过 50 个回 FILE_TOO_LARGE / TOO_MANY_FILES。
+	OfferFiles(ctx context.Context, in *FileOffers, opts ...grpc.CallOption) (*Ack, error)
+	// RequestFile 被控端要控制端放上来的一个文件（R-035）。接收方只认自己正在控制的那台，转给发起这次会话的主界面，
+	// 主界面用 PushFileChunk 按块发回（transfer_id 用请求里的）；清单里已经没有这个编号回 FILE_GONE。
+	RequestFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*Ack, error)
 }
 
 type peerClient struct {
@@ -236,6 +246,26 @@ func (c *peerClient) PushFileChunk(ctx context.Context, in *FileChunk, opts ...g
 	return out, nil
 }
 
+func (c *peerClient) OfferFiles(ctx context.Context, in *FileOffers, opts ...grpc.CallOption) (*Ack, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ack)
+	err := c.cc.Invoke(ctx, Peer_OfferFiles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *peerClient) RequestFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*Ack, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ack)
+	err := c.cc.Invoke(ctx, Peer_RequestFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PeerServer is the server API for Peer service.
 // All implementations must embed UnimplementedPeerServer
 // for forward compatibility.
@@ -274,6 +304,14 @@ type PeerServer interface {
 	// PushFileChunk 会话中被控端把电脑前的人拖进发送浮窗的文件一块一块发给控制端（R-031）。只有这一个方向：
 	// 接收方只认自己正在控制的那台（按 WhoIs 节点），否则 NOT_IN_SESSION；块必须接着上一块，否则 TRANSFER_BROKEN。
 	PushFileChunk(context.Context, *FileChunk) (*Ack, error)
+	// 反方向（R-035）：控制端主界面答应被控端的下载请求时，也用 PushFileChunk 往被控端发；被控端只收本机后台模式点了下载、
+	// 还在等的那次传输（按 transfer_id 和来源节点），别的回 TRANSFER_BROKEN——控制端不能往被控端硬塞文件。
+	// OfferFiles 控制端把串流工具条“文件传输”面板里放上去的文件清单发给正在控制的那台（R-035），整份替换。
+	// 接收方只认当前会话的控制端，否则 NOT_IN_SESSION；名字只留文件名、超过 2 GB 或超过 50 个回 FILE_TOO_LARGE / TOO_MANY_FILES。
+	OfferFiles(context.Context, *FileOffers) (*Ack, error)
+	// RequestFile 被控端要控制端放上来的一个文件（R-035）。接收方只认自己正在控制的那台，转给发起这次会话的主界面，
+	// 主界面用 PushFileChunk 按块发回（transfer_id 用请求里的）；清单里已经没有这个编号回 FILE_GONE。
+	RequestFile(context.Context, *FileRequest) (*Ack, error)
 	mustEmbedUnimplementedPeerServer()
 }
 
@@ -319,6 +357,12 @@ func (UnimplementedPeerServer) PushClipboard(context.Context, *ClipboardText) (*
 }
 func (UnimplementedPeerServer) PushFileChunk(context.Context, *FileChunk) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method PushFileChunk not implemented")
+}
+func (UnimplementedPeerServer) OfferFiles(context.Context, *FileOffers) (*Ack, error) {
+	return nil, status.Error(codes.Unimplemented, "method OfferFiles not implemented")
+}
+func (UnimplementedPeerServer) RequestFile(context.Context, *FileRequest) (*Ack, error) {
+	return nil, status.Error(codes.Unimplemented, "method RequestFile not implemented")
 }
 func (UnimplementedPeerServer) mustEmbedUnimplementedPeerServer() {}
 func (UnimplementedPeerServer) testEmbeddedByValue()              {}
@@ -543,6 +587,42 @@ func _Peer_PushFileChunk_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Peer_OfferFiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileOffers)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeerServer).OfferFiles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Peer_OfferFiles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeerServer).OfferFiles(ctx, req.(*FileOffers))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Peer_RequestFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeerServer).RequestFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Peer_RequestFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeerServer).RequestFile(ctx, req.(*FileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Peer_ServiceDesc is the grpc.ServiceDesc for Peer service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -589,6 +669,14 @@ var Peer_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PushFileChunk",
 			Handler:    _Peer_PushFileChunk_Handler,
+		},
+		{
+			MethodName: "OfferFiles",
+			Handler:    _Peer_OfferFiles_Handler,
+		},
+		{
+			MethodName: "RequestFile",
+			Handler:    _Peer_RequestFile_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

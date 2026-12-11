@@ -529,6 +529,128 @@ class Computer:
         with lv.lock:
             return list(lv.downloads)
 
+    # —— R-035 串流工具条上的文件传输 ——
+    def _controlling(self) -> "Attempt | None":
+        """本机正在控制别人的那次连接（控制端主界面发起、已连上）。"""
+        for c in self.fleet.computers:
+            if c.live:
+                with c.live.lock:
+                    a = next((x for x in c.live.attempts if x._mine is self.live and x.connected), None)
+                if a:
+                    return a
+        return None
+
+    def _sync_offers(self, a: "Attempt") -> str:
+        """把面板里的清单整份交给组网服务（ipc.OfferFiles）；成功后等被控端后台模式收到同样多的文件再返回。"""
+        lv = self.live
+        offers = [{"offer_id": k, "name": n, "size": z} for k, (n, _, z) in lv.shelf.items()]
+        r = lv.proxy.call(lv.ipc, live.IPC + "OfferFiles", {"request_id": a._rid, "offers": offers})
+        if r.get("code"):
+            return live.code_text(r["code"], r.get("detail", ""))
+        a._host.wait(lambda: len(a._host.offers) == len(offers), 5)
+        return live.SHELF_TEXT["offered"]
+
+    def offer_files(self, files: list[tuple[str, bytes | None]], *, size: int | None = None) -> str:
+        """控制端：把文件放进工具条的“文件传输”面板（拖进来或 Ctrl+V），会话中同步清单给被控端；返回面板上的结果文字：
+        “已放上”或错误码对应的文字。size 只在测超大文件时给（这时内容是 None，不真造数据）。
+        文件内容留在驱动（主界面）手里：被控端点了下载，Connect 流来 file_wanted 时才按块发。"""
+        if self.live is None:
+            return pending("往文件传输面板放文件")
+        a = self._controlling()
+        if a is None:
+            return live.code_text("NOT_IN_SESSION")
+        added = []
+        for name, data in files:
+            k = secrets.token_hex(8)
+            self.live.shelf[k] = (name, data or b"", len(data) if size is None else size)
+            added.append(k)
+        text = self._sync_offers(a)
+        if text != live.SHELF_TEXT["offered"]:
+            for k in added:  # 面板没收下：和主界面一样不留在列表里
+                self.live.shelf.pop(k, None)
+        return text
+
+    def remove_offer(self, name: str):
+        """控制端：在文件传输面板里移除一个放上去的文件。"""
+        if self.live is None:
+            return pending("从文件传输面板移除文件")
+        k = next(k for k, (n, _, _) in self.live.shelf.items() if n == name)
+        del self.live.shelf[k]
+        return self._sync_offers(self._controlling())
+
+    def shared_files(self) -> list[tuple[str, int]]:
+        """被控端：发送浮窗里“对方放上来的文件”，按放上去的顺序：（文件名，字节数）。
+        会话已经结束时等组网服务推来的空清单（它和收起提示条一起发）。"""
+        if self.live is None:
+            return pending("读对方放上来的文件")
+        lv = self.live
+        if lv.banner is None:
+            lv.wait(lambda: not lv.offers, 3)
+        with lv.lock:
+            return [(o["name"], int(o.get("size", 0))) for o in lv.offers]
+
+    def download(self, name: str) -> str:
+        """被控端：在发送浮窗里点某个文件的「下载」，等下完；返回浮窗上的文字：“已存进「下载」”或错误码对应的文字。
+        后台模式开 ipc.DownloadFile 流，逐块拼起来（真程序写进「下载」，重名和来自网络标记在真机验，T-R035-3）。"""
+        if self.live is None:
+            return pending("下载对方放上来的文件")
+        lv = self.live
+        with lv.lock:
+            rid = lv.banner["request_id"] if lv.banner else lv.last_banner_rid
+            oid = lv.offer_ids.get(name) or secrets.token_hex(8)
+        buf, out, done = bytearray(), {}, threading.Event()
+
+        def on_msg(m):
+            if m.get("chunk"):
+                buf.extend(base64.b64decode(m["chunk"].get("data", "")))
+                out["name"] = m["chunk"]["name"]
+            elif "ended" in m:
+                out["code"] = (m["ended"] or {}).get("code", "")
+                done.set()
+
+        lv.proxy.watch(lv.ipc, live.IPC + "DownloadFile", {
+            "request_id": rid or secrets.token_hex(8), "offer_id": oid, "transfer_id": secrets.token_hex(8)},
+            on_msg, lambda err: done.set())
+        done.wait(60)
+        if out.get("code"):
+            return live.code_text(out["code"])
+        if "code" not in out:
+            return "下载没有结束"
+        with lv.lock:
+            lv.got.append((out.get("name", name), bytes(buf)))
+        return live.SHELF_TEXT["saved"]
+
+    def downloaded_files(self) -> list[tuple[str, bytes]]:
+        """被控端：会话中下载下来的文件，按下完的先后：（文件名，内容）。"""
+        if self.live is None:
+            return pending("读下载下来的文件")
+        with self.live.lock:
+            return list(self.live.got)
+
+    def push_unrequested(self, name: str, data: bytes) -> str:
+        """控制端：不等被控端点下载，直接把一个文件按块往被控端发（主界面不会这么做，测组网服务挡不挡）；返回结果文字。"""
+        if self.live is None:
+            return pending("不经下载硬发文件")
+        a = self._controlling()
+        return self._send_chunks(a._rid if a else "", secrets.token_hex(8), name, data)
+
+    def _send_chunks(self, rid: str, tid: str, name: str, data: bytes, total: int | None = None) -> str:
+        """主界面按 1 MB 一块调 ipc.SendFileChunk，上一块回成功才发下一块；返回“已发送”或错误码的文字。"""
+        lv = self.live
+        total = len(data) if total is None else total
+        off = 0
+        while True:
+            piece = data[off:off + FILE_CHUNK]
+            last = off + len(piece) >= total
+            r = lv.proxy.call(lv.ipc, live.IPC + "SendFileChunk", {
+                "request_id": rid, "transfer_id": tid, "name": name, "size": total,
+                "offset": off, "data": base64.b64encode(piece).decode(), "last": last})
+            if r.get("code"):
+                return live.code_text(r["code"])
+            off += len(piece)
+            if last:
+                return live.SEND_TEXT["sent"]
+
     def set_adapters(self, names: list[str]):
         """这台电脑现在开着哪些网卡（R-030）。写进数据目录的 fake-adapters.txt，组网服务每轮检测时读它
         （真机读系统网卡列表）。"""
@@ -1114,6 +1236,12 @@ def _connect(me: Computer, target: Computer) -> Attempt:
             with mine.lock:
                 mine.clip = m["clipboard"].get("text", "")
                 mine.lock.notify_all()
+        elif m.get("file_wanted"):  # 被控端点了下载（R-035）：主界面把面板里那个文件按块发过去（换个线程，读线程不能等回复）
+            fw = m["file_wanted"]
+            got = mine.shelf.get(fw["offer_id"])
+            if got:
+                threading.Thread(target=me._send_chunks, args=(fw["request_id"], fw["transfer_id"], got[0], got[1]),
+                                 daemon=True).start()
         elif m.get("file_chunk"):  # 被控端拖来的文件（R-031）：主界面按块拼起来，最后一块到了算收下
             fc = m["file_chunk"]
             with mine.lock:

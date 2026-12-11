@@ -11,6 +11,7 @@
 
 #include <QObject>
 #include <QSet>
+#include <QVariantList>
 
 #include "../ipc/ipcclient.h"
 #include "../session/clipboardsync.h"
@@ -32,6 +33,8 @@ namespace onedesk::app {
     Q_PROPERTY(QString since READ since NOTIFY changed)
     /// 对方掉线、正在重连（60 秒宽限）
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
+    /// 控制端放进串流工具条“文件传输”面板的文件（R-035）：[{ id, name, sizeText }]；会话结束清空
+    Q_PROPERTY(QVariantList offers READ offers NOTIFY changed)
     /// 有等回答的允许请求（显示允许弹窗）
     Q_PROPERTY(bool askVisible READ askVisible NOTIFY askChanged)
     /// 队首请求者显示名
@@ -69,6 +72,8 @@ namespace onedesk::app {
     QString fromDevice() const { return m_fromDevice; }
     QString since() const { return m_since; }
     bool reconnecting() const { return m_reconnecting; }
+    /// 见 offers 属性
+    QVariantList offers() const;
     bool askVisible() const { return !m_asks.isEmpty(); }
     QString askWho() const { return m_asks.isEmpty() ? QString() : m_asks.first().who(); }
     QString askLogin() const { return m_asks.isEmpty() ? QString() : m_asks.first().whoLogin(); }
@@ -106,6 +111,7 @@ namespace onedesk::app {
     QSet<QString> m_reported;  // 已回报的“请求编号/显示编号”
     std::unique_ptr<QGrpcServerStream> m_stream;
     ClipboardSync m_clip;  // 会话（提示条显示着）期间同步剪贴板
+    QList<pb::FileOffer> m_offers;  // 控制端放上来的文件（HostEvent.file_offers），整份替换
   };
 
 }  // namespace onedesk::app
