@@ -117,3 +117,6 @@ func registeredAgent() string {
 	s, _ := args[0].(string)
 	return s
 }
+
+// uiLauncher：Mac 的主界面由安装包（postinstall）打开，组网服务不开。
+func uiLauncher(*slog.Logger) func() { return nil }

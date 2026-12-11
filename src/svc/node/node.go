@@ -98,6 +98,10 @@ type Options struct {
 	// LaunchAgent 把主界面的后台模式拉进当前控制台会话（Win：刚登录时等不及系统的登录自启，D-16 的 3 秒）。
 	// 为空时不拉（Mac 由 launchd 在登录时拉 LaunchAgent；测试构建由驱动扮演）。
 	LaunchAgent func()
+	// Updated：这次启动前装过新版本（VersionChanged）。和 OpenUI 一起用：更新装完重新打开主界面（R-028，node/reopen.go）。
+	Updated bool
+	// OpenUI 把主界面（不是后台模式）拉进当前控制台会话。为空时不开（Mac 由安装包自己打开；验收测试构建记进数据目录给驱动看）。
+	OpenUI func()
 	// LaunchHost 拉起一次推流进程，交给守护（daemon.Supervisor，R-009）。为空时不守护，状态一直报“正常运行”
 	// （开发机上没装推流程序时，K-01 手动起推流进程实测）。
 	LaunchHost daemon.Launcher
@@ -328,6 +332,7 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 	}
 	go n.watchSystem(ctx)
 	go n.ensureAgent(ctx)
+	go n.reopenAfterUpdate()
 	return serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})
 }
 

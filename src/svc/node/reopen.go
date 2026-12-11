@@ -1,0 +1,37 @@
+// 更新装完重新打开主界面（R-028）：安装程序（msiexec /qn）先关掉旧的主界面和后台模式才能换文件
+// （安装包里的 CloseApplication，tools/build/package_win.py），换好后启动新的组网服务。新服务发现自己的版本和上次运行时不同，
+// 而屏幕前有人，就把主界面拉进控制台会话，用户不用自己再去开（后台模式由 ensureAgent 照常拉）。
+//
+// 按“版本变了”判断，不按旧服务写的标记：0.1.6 及以前的组网服务没有这段代码，按标记判断的话从它们升上来时不会重开。
+// 代价是用户自己双击新安装包升级时也会打开主界面——那时用户本来就在等它装好，打开正合适。
+package node
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+
+	"onedesk/svc/config"
+)
+
+// lastVersionFile 记上次运行的版本号，在数据目录（ProgramData\onedesk，覆盖升级保留）。
+const lastVersionFile = "last-version"
+
+// VersionChanged 读数据目录里上次运行的版本号，写成这次的；上次有记录而且和这次不同时返回 true。
+// 第一次装（没有记录）返回 false：第一次装由安装向导最后一页打开主界面。
+func VersionChanged(dir, version string) bool {
+	p := filepath.Join(dir, lastVersionFile)
+	b, err := os.ReadFile(p)
+	_ = config.WriteFileAtomic(p, []byte(version)) // 写不进去下次再判一次，不影响启动
+	return err == nil && strings.TrimSpace(string(b)) != version
+}
+
+// reopenAfterUpdate 刚升级过（Options.Updated）而且屏幕前有人登录时打开一次主界面（Options.OpenUI）。
+// 登录界面上没人时不开：等用户登录后自己打开，不在下次登录时突然弹出来。
+func (n *Node) reopenAfterUpdate() {
+	if !n.o.Updated || n.o.OpenUI == nil || !n.guard.Snapshot().ConsoleUser {
+		return
+	}
+	n.o.Log.Info("更新装好了，重新打开主界面", "version", n.o.AppVersion)
+	n.o.OpenUI()
+}

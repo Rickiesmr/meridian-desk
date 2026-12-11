@@ -224,6 +224,7 @@ def wxs(version: str) -> str:
            Language="2052" Codepage="936" Scope="perMachine" InstallerVersion="500">
     <MajorUpgrade AllowDowngrades="yes" Schedule="afterInstallInitialize" />
     {official_check()}
+    {close_old_ui()}
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Property Id="ARPURLINFOABOUT" Value="{stamp_source_url()}" />
     <Icon Id="MeridianIcon" SourceFile={quoteattr(str(PRODUCT_ICON))} />
@@ -284,6 +285,16 @@ def wxs(version: str) -> str:
   </Package>
 </Wix>
 '''
+
+
+def close_old_ui() -> str:
+    """升级、卸载前关掉正在运行的主界面和后台模式（R-028）。一键更新是组网服务用 msiexec /qn 静默装的，没人点“文件正在使用”的提示，
+    不关的话旧程序一直跑到重启、新文件要等重启才换上。主界面没有要存的东西，直接结束进程（TerminateProcess，等 WiX 默认的几秒），
+    不发 WM_CLOSE：主界面关窗口只是收到托盘。装好后新的组网服务按“版本变了”重新打开主界面、拉起后台模式（src/svc/node/reopen.go）。
+    第一次装不检查：那时不会有我们的程序在跑，开发机上开着的开发版不该被安装包关掉。"""
+    cond = 'WIX_UPGRADE_DETECTED OR REMOVE~="ALL"'
+    return (f'<util:CloseApplication Id="oldMeridian" Target="onedesk.exe" TerminateProcess="0" RebootPrompt="no"'
+            f' Condition={quoteattr(cond)} />')
 
 
 def official_check(target: str = OFFICIAL_GUI) -> str:

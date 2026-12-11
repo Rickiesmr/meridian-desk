@@ -13,3 +13,6 @@ func localCreds() credentials.TransportCredentials { return nil }
 
 // agentLauncher：其他平台不拉后台模式。
 func agentLauncher(*slog.Logger) func() { return nil }
+
+// uiLauncher：其他平台不开主界面。
+func uiLauncher(*slog.Logger) func() { return nil }

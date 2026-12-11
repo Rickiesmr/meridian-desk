@@ -72,9 +72,9 @@ namespace onedesk::app {
       auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
       m_updateBusy = false;
       m_updateOk = r && r->code().isEmpty();
-      // 连接断了多半是安装程序已经在停服务换版本（Win），不算失败
+      // 连接断了多半是安装程序已经在停服务换版本（Win），不算失败。安装程序随后关掉本窗口，新组网服务再打开（R-028，node/reopen.go）
       m_updateMessage = !r || m_updateOk
-        ? tr("正在安装 %1。装好后Meridian Desk会自己重新启动；这个窗口要是关了，重新打开就是新版本。").arg(m_updateVersion)
+        ? tr("正在安装 %1。这个窗口会先关掉，装好后 Meridian Desk 自己重新打开，不用重新登录。").arg(m_updateVersion)
         : codeText(r->code(), r->detail());
       emit updateChanged();
     });

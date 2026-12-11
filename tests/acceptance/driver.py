@@ -693,6 +693,12 @@ class Computer:
         r = self.live.proxy.call(self.live.ipc, live.IPC + "CheckUpdate")
         return r.get("version", "") if r.get("available") else ""
 
+    def main_window_opened(self) -> int:
+        """组网服务替屏幕前的人打开过几次主界面（R-028：更新装完重新打开）。"""
+        if self.live is None:
+            return pending("更新后重新打开主界面")
+        return self.live.ui_opened()
+
     def update_to(self, version: str) -> str:
         """在设置页点“更新”（发布页上现在是 version）：成功时等安装程序换上新版本、组网服务重新起来，返回“已更新”；
         失败时返回错误码对应的界面文字（伪造的、被换过包的、不比本机新的都装不上）。"""

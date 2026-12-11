@@ -81,7 +81,7 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		History: history.Open(filepath.Join(dir, "history.jsonl")), System: guard.NewSystem(), OS: osName,
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log),
 		About: about.New(version, commit, sourceURL, osName), Updater: upd, OfficialClient: guard.OfficialClientRunning,
-		ProxyTun: guard.ProxyTun})
+		ProxyTun: guard.ProxyTun, Updated: node.VersionChanged(dir, version), OpenUI: uiLauncher(log)})
 	go servePeerWhenOnline(ctx, ts, n, log)
 	return n.ServeLocal(ctx, ipcLn, hostLn)
 }

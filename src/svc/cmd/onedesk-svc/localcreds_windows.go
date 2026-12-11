@@ -133,13 +133,24 @@ func commandPath(cmd string) string {
 // 之后 Run 再拉起的那个会自己退出（src/app/onedeskui.cpp）。
 func agentLauncher(log *slog.Logger) func() {
 	return func() {
-		if err := launchAgent(); err != nil {
+		if err := launchUI("--agent"); err != nil {
 			log.Warn("把后台模式拉进控制台会话失败，等系统登录自启", "err", err)
 		}
 	}
 }
 
-func launchAgent() error {
+// uiLauncher 返回 node.Options.OpenUI：更新装完时同样以控制台会话用户的身份打开主界面（R-028）。
+// 主界面只留一个实例，已经开着的话新起的那个把它叫到前面后退出（src/app/onedeskui.cpp）。
+func uiLauncher(log *slog.Logger) func() {
+	return func() {
+		if err := launchUI(""); err != nil {
+			log.Warn("更新后重新打开主界面失败，用户自己打开就是新版本", "err", err)
+		}
+	}
+}
+
+// launchUI 在控制台会话里以登录用户的身份启动登记的主界面程序，args 接在程序路径后面（空就是打开主界面）。
+func launchUI(args string) error {
 	agent := registeredAgent()
 	if agent == "" {
 		return errors.New("没登记主界面路径")
@@ -154,7 +165,11 @@ func launchAgent() error {
 		return fmt.Errorf("建用户环境变量：%w", err)
 	}
 	defer windows.DestroyEnvironmentBlock(env)
-	cmd, err := windows.UTF16PtrFromString(fmt.Sprintf(`"%s" --agent`, agent))
+	line := fmt.Sprintf(`"%s"`, agent)
+	if args != "" {
+		line += " " + args
+	}
+	cmd, err := windows.UTF16PtrFromString(line)
 	if err != nil {
 		return err
 	}
@@ -165,7 +180,7 @@ func launchAgent() error {
 	si := windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfo{})), Desktop: desktop}
 	var pi windows.ProcessInformation
 	if err := windows.CreateProcessAsUser(tok, nil, cmd, nil, nil, false, windows.CREATE_UNICODE_ENVIRONMENT, env, nil, &si, &pi); err != nil {
-		return fmt.Errorf("启动后台模式：%w", err)
+		return fmt.Errorf("启动主界面（%s）：%w", line, err)
 	}
 	windows.CloseHandle(pi.Thread)
 	windows.CloseHandle(pi.Process)

@@ -109,7 +109,9 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 		LaunchHost: fakeHostLauncher, HostChanged: hostPIDFile(filepath.Join(dir, "host.pid"), log),
 		About: about.New(appVersion, commit, sourceURL, osName), Updater: upd,
 		// 本机网卡由驱动写进 fake-adapters.txt（driver.py set_adapters，R-030），不看开发机自己的网卡；问得勤些，用例不用干等
-		ProxyTun: func() string { return guard.MatchProxyTun(fakeAdapters(dir)) }, LocalEvery: 300 * time.Millisecond})
+		ProxyTun: func() string { return guard.MatchProxyTun(fakeAdapters(dir)) }, LocalEvery: 300 * time.Millisecond,
+		// 更新装完重新打开主界面（R-028）：驱动扮演主界面，打开一次就在 ui-opened 里记一行，驱动数行数
+		Updated: node.VersionChanged(dir, appVersion), OpenUI: uiOpenedFile(filepath.Join(dir, "ui-opened"), log)})
 	nd.Store(n)
 	// 节点建好（防睡眠已按设置声明）再开端口、写地址文件：驱动看到地址时这台电脑的状态已经是对的
 	peerLn, err := fn.Listen(onet.PeerPort)
@@ -266,4 +268,17 @@ func fakeAdapters(dir string) []string {
 		}
 	}
 	return names
+}
+
+// uiOpenedFile 扮演“把主界面拉进控制台会话”：每打开一次往 path 里追加一行（R-028，driver.py main_window_opened）。
+func uiOpenedFile(path string, log *slog.Logger) func() {
+	return func() {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			log.Warn("记“打开主界面”失败", "err", err)
+			return
+		}
+		defer f.Close()
+		_, _ = f.WriteString("opened\n")
+	}
 }

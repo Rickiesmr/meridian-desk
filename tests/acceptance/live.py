@@ -582,6 +582,11 @@ class Live:
             self.start_host()
         self.start_session()
 
+    def ui_opened(self) -> int:
+        """组网服务打开主界面的次数：假构建每打开一次在数据目录的 ui-opened 里记一行（testnet_on.go uiOpenedFile）。"""
+        f = self.dir / "ui-opened"
+        return len(f.read_text(encoding="utf-8").splitlines()) if f.exists() else 0
+
     def apply_update(self) -> str:
         """设置页点“更新”（ipc.ApplyUpdate）。成功时假安装程序随即停掉组网服务（testnet_on.go fakeInstall），
         这里像真的安装程序那样等它退出、用同一个数据目录把新版本启动起来，后台模式和推流进程重新连上。返回错误码，成功为空。"""
