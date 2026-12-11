@@ -949,4 +949,4 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 
 `python tools/check/all.py` 通过；`python tools/test.py` 验收 147 条：通过 142、待实现 4、失败 1——`test_update_reopen.ReopenAfterUpdate.test_T_R028_2_opens_once_after_update`（更新后重开主界面，组网服务侧，这次没改），单独跑 3 次都通过，按整套跑时偶发的时机问题记下。光标补丁在这次整套测试之后加，只改 Moonlight 一个初始值，没重跑整套。
 
-安装包 `dist/Meridian-Desk-0.1.20-win-x64.msi`：签名、`verify-msi.ps1` 通过，带发布仓库令牌（包里 `onedesk-svc.exe` 比对过，日志里没有），SHA-256 `8e7a6eb87987cc5d43dd21126bd4422f76653f6e08b5cab88c95b01dd2d27a89`。
+安装包 `dist/Meridian-Desk-0.1.20-win-x64.msi`：签名、`verify-msi.ps1` 通过，带发布仓库令牌（包里 `onedesk-svc.exe` 比对过，日志里没有），SHA-256 `8e7a6eb87987cc5d43dd21126bd4422f76653f6e08b5cab88c95b01dd2d27a89`。同日发布为 `v0.1.20`：组网服务的更新代码（真公钥、只读令牌）对真发布仓库查，本机按 0.1.19 算时查到 0.1.20、清单签名验过；按 0.1.20 算时“已是最新”。没验的：装着 0.1.19 的电脑上真点「更新」装上 0.1.20。
