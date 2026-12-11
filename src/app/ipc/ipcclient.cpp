@@ -77,4 +77,18 @@ namespace onedesk::app {
     return s.contains("%1") ? s.arg(detail) : s;
   }
 
+  QString sizeText(qint64 bytes) {
+    if (bytes < 1024) {
+      return QStringLiteral("%1 B").arg(bytes);
+    }
+    static const char *units[] = {"KB", "MB", "GB", "TB"};
+    double v = double(bytes) / 1024;
+    int u = 0;
+    while (v >= 1024 && u < 3) {
+      v /= 1024;
+      ++u;
+    }
+    return QStringLiteral("%1 %2").arg(v, 0, 'f', 1).arg(QLatin1String(units[u]));
+  }
+
 }  // namespace onedesk::app

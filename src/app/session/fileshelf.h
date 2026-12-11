@@ -3,11 +3,15 @@
 // 按 1 MB 一块调 ipc.SendFileChunk，上一块回成功才发下一块（被控端组网服务交进下载流才回）。
 // 文件不复制、不上传，会话结束时清单清空（被控端同时清空），文件还在原处。
 // 文件夹不放：和发送浮窗一样要用户先压缩（filesender.h）。
+// 每个文件的“等对方下载 / 对方正在下载 / 对方已下载”由这里按发块的情况算，不另要被控端回报；
+// 这次会话被控端拖到发送浮窗、存进本机「下载」的文件（R-031）也记在这里，面板“从对方拿文件”一节列出
+// （用户 2026-12-11 问“被控端要拉文件到控制端电脑，又要怎么拉”：两个方向都放在一个面板里看得到）。
 #pragma once
 
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QStringList>
 #include <QVariantList>
 #include <memory>
 
@@ -20,12 +24,13 @@ namespace onedesk::app {
   /// 一次会话里放上去的文件；给 QML 面板用（SessionModel.shelf）。
   class FileShelf: public QObject {
     Q_OBJECT
-    /// 放上去的文件，按放的先后：[{ id, name, sizeText }]
+    /// 放上去的文件，按放的先后：[{ id, name, sizeText, state, progress }]；
+    /// state 是 waiting（等对方下载）、downloading（progress 0～1）、done（对方下载完过一次）
     Q_PROPERTY(QVariantList files READ files NOTIFY changed)
+    /// 这次会话从对方收到的文件，新的在前：[{ name, sizeText, folderUrl }]
+    Q_PROPERTY(QVariantList received READ received NOTIFY changed)
     /// 出错、放了文件夹、对方版本太旧时的说明；没事时为空
     Q_PROPERTY(QString message READ message NOTIFY changed)
-    /// 对方正在下载的文件名（同时下几个时是最后开始的那个）；没在下时为空
-    Q_PROPERTY(QString serving READ serving NOTIFY changed)
 
   public:
     /// 建好时是空的，等 setRequestId
@@ -43,11 +48,14 @@ namespace onedesk::app {
     void setRequestId(const QString &id);
     /// 被控端点了下载：把那个文件按块发过去
     void serve(const pb::FileRequest &w);
+    /// 从对方收到一个文件、已存好（path 是存下的完整路径）
+    void noteReceived(const QString &name, const QString &path);
 
     /// 见 files 属性
     QVariantList files() const;
+    /// 见 received 属性
+    QVariantList received() const;
     QString message() const { return m_message; }
-    QString serving() const { return m_serving; }
 
   signals:
     /// 任一属性变了
@@ -60,10 +68,12 @@ namespace onedesk::app {
       QString path;
       QString name;
       qint64 size;
+      bool done = false;  // 对方下载完过一次
     };
     /// 一次正在发的下载
     struct Job {
       std::unique_ptr<QFile> file;
+      QString offerId;
       QString name;
       qint64 size = 0;
       qint64 offset = 0;
@@ -78,8 +88,8 @@ namespace onedesk::app {
     QString m_requestId;
     QList<Offer> m_offers;
     QHash<QString, Job *> m_jobs;  // 传输编号 → 正在发的
+    QStringList m_received;  // 收到的文件存下的路径，新的在前
     QString m_message;
-    QString m_serving;
   };
 
 }  // namespace onedesk::app

@@ -3,7 +3,6 @@
 
 #include <QCoreApplication>
 #include <QDebug>
-#include <QLocale>
 #include <QProcess>
 #include <QTimer>
 
@@ -102,7 +101,7 @@ namespace onedesk::app {
   QVariantList AgentModel::offers() const {
     QVariantList out;
     for (const pb::FileOffer &f : m_offers) {
-      out << QVariantMap {{"id", f.offerId()}, {"name", f.name()}, {"sizeText", QLocale().formattedDataSize(qint64(f.size()), 1, QLocale::DataSizeTraditionalFormat)}};
+      out << QVariantMap {{"id", f.offerId()}, {"name", f.name()}, {"sizeText", sizeText(qint64(f.size()))}};
     }
     return out;
   }

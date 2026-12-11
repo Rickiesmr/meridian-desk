@@ -40,4 +40,8 @@ namespace onedesk::app {
   /// 错误码（src/protocol/errors.md「错误码」）对应的界面文字；detail 填进文字里的 {}。不认识的码按 INTERNAL 显示。
   QString codeText(const QString &code, const QString &detail = {});
 
+  /// 文件大小的界面写法：按 1024 进位，单位 B / KB / MB / GB，KB 以上留一位小数（如“184.8 KB”“3.0 MB”）。
+  /// 不用 QLocale::formattedDataSize：它的传统格式写成小写的“kB”，用户 2026-12-11 指出看着别扭（R-035）。
+  QString sizeText(qint64 bytes);
+
 }  // namespace onedesk::app

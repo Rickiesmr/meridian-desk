@@ -102,6 +102,7 @@ namespace onedesk::app {
       QObject(parent) {
     connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
     connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path) {
+      m_shelf.noteReceived(name, path);
       emit fileReceived(name, QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString());
     });
     connect(&m_files, &FileReceiver::failed, this, [this](const QString &name) {

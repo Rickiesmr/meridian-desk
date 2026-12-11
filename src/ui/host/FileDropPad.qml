@@ -4,7 +4,7 @@
 // 不进任务栏、不抢焦点（拖放不需要焦点）；关不掉，要关去本机设置。开关存在 onedesk.ini 的 host/dropSendPad，主界面改了
 // 这里每次会话开始时重读（后台模式和主界面是两个进程，Settings 不会自己同步）。
 // 控制端在串流工具条“文件传输”面板里放了文件时（R-035），卡片下半截列出“对方放上来的文件”（SharedFileList）；
-// 开关关着时卡片只显示这一截，有文件才出来。
+// 开关关着时卡片只显示这一截，有文件才出来。对方新放上文件时卡片闪三下（用户 2026-12-11 要被控端浮窗更显眼）。
 import QtQuick
 import QtQuick.Window
 import QtCore
@@ -22,8 +22,12 @@ Window {
     property bool enabledNow: true
     /// 上次看到的会话编号：AgentModel 的属性都用 changed 通知，靠它认出“换了一次会话”
     property string seenId
+    /// 已经闪过的对方文件编号：只有新放上来的才闪
+    property var seenOffers: []
+    /// 闪的亮半拍
+    property bool flashing
 
-    readonly property bool hovering: drop.containsDrag
+    readonly property bool hovering: drop.containsDrag || flashing
 
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
@@ -41,12 +45,24 @@ Window {
     Connections {
         target: root.agent
         function onChanged() {
+            const ids = root.agent.offers.map(o => o.id)
+            if (ids.some(id => root.seenOffers.indexOf(id) < 0))
+                flash.restart()
+            root.seenOffers = ids
             if (root.agent.requestId === root.seenId)
                 return
             root.seenId = root.agent.requestId
             prefs.sync()
             root.enabledNow = String(prefs.value("dropSendPad", true)) !== "false"
         }
+    }
+    SequentialAnimation {
+        id: flash
+        loops: 3
+        PropertyAction { target: root; property: "flashing"; value: true }
+        PauseAnimation { duration: Theme.durationBase }
+        PropertyAction { target: root; property: "flashing"; value: false }
+        PauseAnimation { duration: Theme.durationBase }
     }
     FileSender {
         id: sender

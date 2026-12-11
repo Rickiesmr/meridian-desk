@@ -230,12 +230,13 @@ def poll(cond, timeout: float) -> bool:
     return True
 
 
-def read_addr(f: Path, tries: int = 40) -> str:
-    """读组网服务刚写出的地址文件。Windows 上文件刚改名到位时可能被杀毒软件扫描短暂锁住（PermissionError），过一会儿再读。"""
+def read_addr(f: Path, tries: int = 100) -> str:
+    """读组网服务刚写出的地址文件。Windows 上文件刚改名到位时可能被杀毒软件扫描短暂锁住（PermissionError），过一会儿再读；
+    hostctl.addr 比本机接口的地址文件晚写一点，还没出现时（FileNotFoundError）也等（tools/dev/fake_pair.py 2026-12-11 撞上过）。"""
     for _ in range(tries - 1):
         try:
             return f.read_text().strip()
-        except PermissionError:
+        except (PermissionError, FileNotFoundError):
             time.sleep(0.05)
     return f.read_text().strip()
 

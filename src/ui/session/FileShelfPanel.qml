@@ -1,7 +1,8 @@
 // 串流工具条的“文件传输”面板（R-035；用户 2026-12-11：“点击文件传输下拉出一个窗口，然后可以ctrl+v把文件传输到此，
 // 然后另外一台设备可以下载文件，也支持拖拽文件到文件传输，然后不止传输一个，当关闭远程后，文件传输的内容清空”）。
 // 拖文件进来、按 Ctrl+V 或点「粘贴」放上资源管理器里复制的文件，一次可以多个；列在这里，每个可移除。
-// 清单由 FileShelf（C++）同步给对方，对方在发送浮窗里点下载才发。文字取自 errors.md「文件传输」。
+// 清单由 FileShelf（C++）同步给对方，对方在发送浮窗里点下载才发；每个文件下面写对方下载到哪一步。
+// 下半截“从对方拿文件”（ShelfReceived）写明反方向怎么做、列出这次收到的。文字取自 errors.md「文件传输」。
 import QtQuick
 import onedesk.theme
 import "../base"
@@ -76,6 +77,16 @@ FocusScope {
             }
         }
 
+        Text {  // 文件去了哪里：对方不在这个面板里下载，在他自己屏幕右侧的浮窗里
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: qsTr("对方在远程画面右侧的「发送文件」浮窗里点「下载」")
+            color: Theme.streamText
+            opacity: 0.75
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontCaption
+        }
+
         Rectangle {  // 放文件的地方：拖进来时高亮
             width: parent.width
             height: Math.max(list.implicitHeight, empty.implicitHeight) + Theme.space3 * 2
@@ -122,16 +133,24 @@ FocusScope {
             }
         }
 
-        Text {  // 出错、剪贴板里没文件、对方正在下载：同一行，出错优先
+        Text {  // 出错、剪贴板里没文件：同一行，出错优先
             width: parent.width
             visible: text !== ""
             wrapMode: Text.Wrap
             text: root.shelf && root.shelf.message ? root.shelf.message
-                : root.nothingToPaste ? qsTr("剪贴板里没有文件：先在资源管理器里选中文件按 Ctrl+C")
-                : root.shelf && root.shelf.serving ? qsTr("对方正在下载 %1").arg(root.shelf.serving) : ""
+                : root.nothingToPaste ? qsTr("剪贴板里没有文件：先在资源管理器里选中文件按 Ctrl+C") : ""
             color: root.shelf && root.shelf.message ? Theme.red : Theme.streamText
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontFootnote
+        }
+        Rectangle {  // 两个方向之间的分隔线
+            width: parent.width
+            height: 1
+            color: Theme.streamButton
+        }
+        ShelfReceived {
+            width: parent.width
+            files: root.shelf ? root.shelf.received : []
         }
         Text {
             width: parent.width

@@ -6,7 +6,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QLocale>
 #include <QMimeData>
 #include <QUrl>
 #include <QUuid>
@@ -28,9 +27,35 @@ namespace onedesk::app {
   QVariantList FileShelf::files() const {
     QVariantList out;
     for (const Offer &o : m_offers) {
-      out << QVariantMap {{"id", o.id}, {"name", o.name}, {"sizeText", QLocale().formattedDataSize(o.size, 1, QLocale::DataSizeTraditionalFormat)}};
+      // 同一个文件对方可能同时开了几次下载：取进度最大的那次
+      qreal progress = -1;
+      for (const Job *j : m_jobs) {
+        if (j->offerId == o.id) {
+          progress = qMax(progress, o.size > 0 ? qreal(j->offset) / qreal(o.size) : 0.0);
+        }
+      }
+      const QString state = progress >= 0 ? QStringLiteral("downloading") : o.done ? QStringLiteral("done") : QStringLiteral("waiting");
+      out << QVariantMap {{"id", o.id}, {"name", o.name}, {"sizeText", sizeText(o.size)}, {"state", state}, {"progress", qMax(progress, 0.0)}};
     }
     return out;
+  }
+
+  QVariantList FileShelf::received() const {
+    QVariantList out;
+    for (const QString &path : m_received) {
+      const QFileInfo info(path);
+      out << QVariantMap {{"name", info.fileName()}, {"sizeText", sizeText(info.size())},
+                          {"folderUrl", QUrl::fromLocalFile(info.absolutePath()).toString()}};
+    }
+    return out;
+  }
+
+  void FileShelf::noteReceived(const QString &, const QString &path) {
+    if (m_requestId.isEmpty()) {
+      return;
+    }
+    m_received.prepend(path);  // 名字用存下的文件名：重名时加了“ (1)”，和「下载」里看到的一致
+    emit changed();
   }
 
   void FileShelf::add(const QVariantList &urls) {
@@ -103,8 +128,8 @@ namespace onedesk::app {
     m_offers.clear();
     qDeleteAll(m_jobs);
     m_jobs.clear();
+    m_received.clear();
     m_message.clear();
-    m_serving.clear();
     emit changed();
   }
 
@@ -148,7 +173,7 @@ namespace onedesk::app {
     if (it == m_offers.cend()) {
       return;  // 刚移除：被控端等不到块，一分钟后自己说传输断了
     }
-    auto *job = new Job {std::make_unique<QFile>(it->path), it->name, it->size, 0};
+    auto *job = new Job {std::make_unique<QFile>(it->path), it->id, it->name, it->size, 0};
     if (!job->file->open(QIODevice::ReadOnly)) {
       delete job;
       m_message = tr("「%1」打不开了（可能被移走或正被别的程序占用）").arg(it->name);
@@ -156,7 +181,6 @@ namespace onedesk::app {
       return;
     }
     m_jobs.insert(w.transferId(), job);
-    m_serving = it->name;
     emit changed();
     sendChunk(w.transferId());
   }
@@ -188,20 +212,26 @@ namespace onedesk::app {
         return;  // 会话结束、作废过的那次
       }
       auto r = reply->read<pb::Result>();
-      if (!status.isOk() || !r || !r->code().isEmpty() || last) {
-        finish(transferId);  // 失败的原因被控端的浮窗上有，这里不另说
+      const bool ok = status.isOk() && r && r->code().isEmpty();
+      if (ok && last) {
+        for (Offer &o : m_offers) {
+          if (o.id == job->offerId) {
+            o.done = true;  // 最后一块被控端组网服务收下了才算（它写完、改好名才回）
+          }
+        }
+      }
+      if (!ok || last) {
+        finish(transferId);  // 失败的原因被控端的浮窗上有，这里只退回“等对方下载”
         return;
       }
       job->offset += n;
+      emit changed();  // 进度
       sendChunk(transferId);
     });
   }
 
   void FileShelf::finish(const QString &transferId) {
     delete m_jobs.take(transferId);
-    if (m_jobs.isEmpty()) {
-      m_serving.clear();
-    }
     emit changed();
   }
 
