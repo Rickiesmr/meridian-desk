@@ -933,4 +933,4 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 
 `python tools/check/all.py` 通过；`python tools/test.py` 验收 147 条：通过 143、待实现 4、失败 0（第一遍是两个新测试文件缺开头注释，补上后检查通过）。
 
-安装包 `dist/Meridian-Desk-0.1.19-win-x64.msi`：签名、`verify-msi.ps1` 通过，SHA-256 `4fba6619952ab90bd7253453ddb1a4875552aeb28ea56db52e84d0faa0caacfe`。第一个编进发布仓库令牌的包：打包前用令牌访问 GitHub 核对，发布仓库 200、源码仓库 404；包里的 `onedesk-svc.exe` 带令牌（只比对有没有，不打印），验收测试构建不带；构建日志里没有令牌。发布仓库还没有版本，「检查更新」要等第一次 `tools/release/publish.py` 之后才查得到新版本。`go test ./...`（`src/svc`）全过。
+安装包 `dist/Meridian-Desk-0.1.19-win-x64.msi`：签名、`verify-msi.ps1` 通过，SHA-256 `4fba6619952ab90bd7253453ddb1a4875552aeb28ea56db52e84d0faa0caacfe`。第一个编进发布仓库令牌的包：打包前用令牌访问 GitHub 核对，发布仓库 200、源码仓库 404；包里的 `onedesk-svc.exe` 带令牌（只比对有没有，不打印），验收测试构建不带；构建日志里没有令牌。同日已发布 `v0.1.19`（发布仓库第一个版本）：用组网服务的更新代码（`src/svc/update`，真公钥、只读令牌）对真发布仓库检查——本机按 0.1.18 算时查到 0.1.19、清单签名验过、说明文字正确；按 0.1.19 算时“已是最新”；从 API 下载的 `update.json`、`.sig` 和本地逐字节一致。没验的：装好的电脑上真点「更新」装下一个版本（要等 0.1.20）。`go test ./...`（`src/svc`）全过。
