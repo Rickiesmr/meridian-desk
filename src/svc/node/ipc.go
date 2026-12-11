@@ -28,7 +28,7 @@ func (s *ipcServer) account() *ipcpb.Account {
 	official := s.n.official.Load()
 	tun, _ := s.n.proxyTun.Load().(string)
 	if !st.LoggedIn {
-		return &ipcpb.Account{OfficialClientRunning: official, ProxyTun: tun}
+		return &ipcpb.Account{OfficialClientRunning: official, ProxyTun: tun, Starting: st.Starting}
 	}
 	a := &ipcpb.Account{LoggedIn: true, DisplayName: st.Self.UserName, LoginName: st.LoginName, Address: st.Self.Addr,
 		OfficialClientRunning: official, ProxyTun: tun}

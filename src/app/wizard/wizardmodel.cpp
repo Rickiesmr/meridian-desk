@@ -40,7 +40,8 @@ namespace onedesk::app {
     connect(stream, &QGrpcServerStream::messageReceived, this, [this, stream] {
       if (auto a = stream->read<pb::Account>()) {
         m_account = *a;
-        m_known = true;
+        // 组网还在启动（升级、重启后头几秒）时不算“知道了”：这时没登录不代表要登录，弹首次向导就是误报
+        m_known = m_account.loggedIn() || !m_account.starting();
         if (m_account.loggedIn()) {
           m_waiting = false;
           m_loginError.clear();

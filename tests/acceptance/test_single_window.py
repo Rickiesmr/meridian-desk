@@ -28,6 +28,13 @@ class SingleMainWindow(unittest.TestCase):
             if p.poll() is None:
                 p.kill()
                 p.wait(10)
+        # 主窗口打开时会把不在的后台模式拉起来（R-033，singlewindow.cpp ensureAgentRunning），它占着临时目录里的
+        # onedesk-agent.lock，不关掉就删不了临时目录。按父进程认，只关这几个主窗口拉起的（用户 2026-12-11 同意改收尾）
+        pids = ",".join(str(p.pid) for p in self.procs)
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "Get-CimInstance Win32_Process -Filter \"Name='Moonlight.exe'\" | Where-Object { "
+                        f"$_.CommandLine -like '*--agent*' -and $_.ParentProcessId -in @({pids}) }} | "
+                        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"], capture_output=True)
         time.sleep(0.5)
         self.tmp.cleanup()
 

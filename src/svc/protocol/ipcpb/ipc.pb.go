@@ -140,7 +140,10 @@ type Account struct {
 	// 登录出错时的错误码。
 	LoginError string `protobuf:"bytes,7,opt,name=login_error,json=loginError,proto3" json:"login_error,omitempty"`
 	// 本机开着的代理软件虚拟网卡名（Clash 的 Mihomo 等，R-030），设备页顶上提醒绕开；没有时为空。Mac 上暂不检测，总是空。
-	ProxyTun      string `protobuf:"bytes,8,opt,name=proxy_tun,json=proxyTun,proto3" json:"proxy_tun,omitempty"`
+	ProxyTun string `protobuf:"bytes,8,opt,name=proxy_tun,json=proxyTun,proto3" json:"proxy_tun,omitempty"`
+	// 组网还在启动，登录了没有还不知道（升级、重启后头几秒，内置 Tailscale 正在读上次的账号）。这时 logged_in 为 false
+	// 但不代表要登录：主界面不走首次向导，等它变成 false 再说（2026-12-11 用户：升级装完又弹“登录组网”）。
+	Starting      bool `protobuf:"varint,9,opt,name=starting,proto3" json:"starting,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -229,6 +232,13 @@ func (x *Account) GetProxyTun() string {
 		return x.ProxyTun
 	}
 	return ""
+}
+
+func (x *Account) GetStarting() bool {
+	if x != nil {
+		return x.Starting
+	}
+	return false
 }
 
 // Login 的回复。
@@ -3694,7 +3704,7 @@ const file_ipc_proto_rawDesc = "" +
 	"\x05Empty\"4\n" +
 	"\x06Result\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detail\"\x97\x02\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xb3\x02\n" +
 	"\aAccount\x12\x1b\n" +
 	"\tlogged_in\x18\x01 \x01(\bR\bloggedIn\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x1d\n" +
@@ -3706,7 +3716,8 @@ const file_ipc_proto_rawDesc = "" +
 	"\x17official_client_running\x18\x06 \x01(\bR\x15officialClientRunning\x12\x1f\n" +
 	"\vlogin_error\x18\a \x01(\tR\n" +
 	"loginError\x12\x1b\n" +
-	"\tproxy_tun\x18\b \x01(\tR\bproxyTun\"'\n" +
+	"\tproxy_tun\x18\b \x01(\tR\bproxyTun\x12\x1a\n" +
+	"\bstarting\x18\t \x01(\bR\bstarting\"'\n" +
 	"\n" +
 	"LoginReply\x12\x19\n" +
 	"\bauth_url\x18\x01 \x01(\tR\aauthUrl\">\n" +

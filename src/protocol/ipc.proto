@@ -145,6 +145,9 @@ message Account {
   string login_error = 7;
   // 本机开着的代理软件虚拟网卡名（Clash 的 Mihomo 等，R-030），设备页顶上提醒绕开；没有时为空。Mac 上暂不检测，总是空。
   string proxy_tun = 8;
+  // 组网还在启动，登录了没有还不知道（升级、重启后头几秒，内置 Tailscale 正在读上次的账号）。这时 logged_in 为 false
+  // 但不代表要登录：主界面不走首次向导，等它变成 false 再说（2026-12-11 用户：升级装完又弹“登录组网”）。
+  bool starting = 9;
 }
 
 // Login 的回复。

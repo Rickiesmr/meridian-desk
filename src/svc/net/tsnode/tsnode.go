@@ -172,7 +172,8 @@ func createEngine(logf logger.Logf, sys *tsd.System) error {
 // State 见 net.Tailnet。
 func (n *Node) State() onet.State {
 	s := n.lb.Status()
-	st := onet.State{LoggedIn: s.BackendState == ipn.Running.String()}
+	st := onet.State{LoggedIn: s.BackendState == ipn.Running.String(),
+		Starting: s.BackendState == ipn.NoState.String() || s.BackendState == ipn.Starting.String()}
 	if s.Self == nil || !st.LoggedIn {
 		return st
 	}

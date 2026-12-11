@@ -5,6 +5,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QStringList>
+#include <QTime>
 #include <QUrl>
 
 #include "../ipc/ipcclient.h"
@@ -63,8 +64,30 @@ namespace onedesk::app {
       // 连不上本机服务时设置页上方已有 HostModel 的出错提示，这里只说没查成
       m_updateChecked = u && u->code().isEmpty();
       m_updateProblem = !u ? tr("没查成，本机服务没回应") : u->code().isEmpty() ? QString() : codeText(u->code(), QString());
+      const QString at = QTime::currentTime().toString(QStringLiteral("HH:mm"));
+      m_updateNote = !m_updateProblem.isEmpty() ? tr("%1（%2 查过）").arg(m_updateProblem, at)
+                     : next.isEmpty()           ? tr("已是最新（%1 查过）").arg(at)
+                                                : QString();
+      const bool apply = m_applyWhenFound && !next.isEmpty();
+      m_applyWhenFound = false;
       emit updateChanged();
+      if (apply) {
+        applyUpdate();
+      }
     });
+  }
+
+  void AboutModel::checkNow() {
+    if (m_updateBusy || m_updateChecking) {
+      return;
+    }
+    // 上次已经查到新版本：直接更新，不用再查一遍
+    if (!m_updateVersion.isEmpty()) {
+      applyUpdate();
+      return;
+    }
+    m_applyWhenFound = true;
+    checkUpdate();
   }
 
   void AboutModel::applyUpdate() {

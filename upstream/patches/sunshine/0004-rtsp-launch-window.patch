@@ -1,0 +1,37 @@
+From b1b853084879ade5a8bb1c8b610640a2abd2a8a6 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:51:14 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20rtsp-launch-window=20=E5=BC=80?=
+ =?UTF-8?q?=E6=B5=81=E5=90=8E=E8=87=B3=E5=B0=91=E7=AD=89=2030=20=E7=A7=92?=
+ =?UTF-8?q?=E5=AE=8C=E6=88=90=20RTSP=20=E6=8F=A1=E6=89=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+走组网中继（DERP）时一个来回半秒多，RTSP 握手十几个来回，10 秒的 ping_timeout
+会在最后的 PLAY 前把会话丢掉，客户端报 RTSP PLAY 失败 10054（2026-12-11 用户实测）。
+断线检测仍用 ping_timeout。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rtsp.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/rtsp.cpp b/src/rtsp.cpp
+index c7135ddf..ece92fa4 100644
+--- a/src/rtsp.cpp
++++ b/src/rtsp.cpp
+@@ -602,7 +602,9 @@ namespace rtsp_stream {
+       launch_event.raise(std::move(launch_session));
+ 
+       // Arm the timer to expire this launch session if the client times out
+-      raised_timer.expires_after(config::stream.ping_timeout);
++      // onedesk: 至少等 30 秒。走组网中继（DERP）时一个来回半秒多，RTSP 握手十几个来回，10 秒的 ping_timeout
++      // 会在最后的 PLAY 前把会话丢掉（客户端报 RTSP PLAY 失败 10054，2026-12-11 用户实测）。断线检测仍用 ping_timeout。
++      raised_timer.expires_after(std::max<std::chrono::milliseconds>(config::stream.ping_timeout, std::chrono::seconds(30)));
+       raised_timer.async_wait([this](const boost::system::error_code &ec) {
+         if (!ec) {
+           auto discarded = launch_event.pop(0s);
+-- 
+2.52.0.windows.1
+

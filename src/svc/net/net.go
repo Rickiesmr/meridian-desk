@@ -46,7 +46,10 @@ type Who struct {
 
 // State 是某一刻的组网状态。
 type State struct {
-	LoggedIn  bool
+	LoggedIn bool
+	// Starting：组网还在启动，登录了没有还不知道（tailscaled 的 NoState / Starting）。LoggedIn 为 false 时才有意义：
+	// 主界面据此不在升级、重启后的头几秒误弹首次向导。
+	Starting  bool
 	LoginName string // 登录名（邮箱），只在设置页显示，不进日志
 	Self      Node
 	Peers     []Node // 本机能看到的其他节点（含离线的）
