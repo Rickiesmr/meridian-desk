@@ -96,8 +96,10 @@ Item {
 
         Rectangle {
             visible: root.badge > 0
+            // 固定 16 高，系统通知角标的大小。原来按文字行高撑开：Mac 的系统字体行高大，一位数也撑成大红球
+            // （2026-12-12 用户：“红点1太大了，优化下，包括win版的”）
             width: Math.max(height, count.implicitWidth + Theme.space2)
-            height: count.implicitHeight + Theme.space1 / 2
+            height: Theme.space4
             radius: height / 2
             color: Theme.red
             anchors.verticalCenter: root.compact ? undefined : parent.verticalCenter
@@ -107,10 +109,10 @@ Item {
             Text {
                 id: count
                 anchors.centerIn: parent
-                text: root.badge
+                text: root.badge > 99 ? "99+" : root.badge
                 color: Theme.textOnAccent
                 font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontCaption
+                font.pixelSize: Theme.fontCaption - 1.5
                 font.weight: Theme.weightSemibold
             }
         }

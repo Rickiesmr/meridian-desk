@@ -248,7 +248,16 @@ namespace onedesk::app {
 #else
   TrayIcon::TrayIcon() = default;
   TrayIcon::~TrayIcon() = default;
-  void TrayIcon::openMainWindow() {}
+  // Mac：后台模式在用户点 App 图标（访达、启动台、程序坞）时调这里（onedeskui.cpp runAgent）。
+  // 主界面已开着时新进程把它叫到前面后自己退出（claimMainWindow），所以这里不用先找窗口。
+  void TrayIcon::openMainWindow() {
+    static QDeadlineTimer lastLaunch;  // 激活事件可能连着来几次，窗口还没出来时不要再开一个
+    if (!lastLaunch.hasExpired()) return;
+    lastLaunch.setRemainingTime(3000);
+    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {})) {
+      qWarning() << "onedesk: 拉不起主界面";
+    }
+  }
   void TrayIcon::restart(void *) {}
   void TrayIcon::quit(void *) {}
 #endif

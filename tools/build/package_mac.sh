@@ -12,6 +12,8 @@
 # 签名：没有 Apple 开发者账号（2026-12-12 用户：都按推荐，没提供），先用临时签名（ad-hoc）。代价写在 spec「待复核」：
 # 第一次打开 .pkg 要在「隐私与安全性」里点「仍要打开」，每个新版本的推流程序在系统眼里是新程序，授权要重新打开一次。
 # 有了开发者账号后设 ONEDESK_MAC_SIGN_ID（Developer ID Application）和 ONEDESK_MAC_INSTALLER_ID（Developer ID Installer）。
+# 没有账号时可以先用编译机上的本地证书：eval "$(tools/build/mac_local_signing.sh)" 设好 ONEDESK_MAC_SIGN_ID 和
+# ONEDESK_MAC_SIGN_KEYCHAIN，同一张证书签的各个版本，系统的隐私授权升级后仍有效（0.1.23 起）。
 #
 # 不带发布仓库令牌：Mac 版的自动更新要发布仓库里有 Mac 安装包，第一版先不开（关于页显示“这个安装包没开通自动更新”）。
 #
@@ -29,6 +31,8 @@ STAGE="$B/stage"
 APP="$STAGE/Applications/Meridian Desk.app"
 HOSTAPP="$APP/Contents/Helpers/Meridian Desk Host.app"
 SIGN_ID="${ONEDESK_MAC_SIGN_ID:--}"
+SIGN_KC=()
+[ -n "${ONEDESK_MAC_SIGN_KEYCHAIN:-}" ] && SIGN_KC=(--keychain "$ONEDESK_MAC_SIGN_KEYCHAIN")
 # 最低系统版本：包里带的 Homebrew 动态库是按编译机的系统编的（Qt 的 QtQuick、QtGrpc 要 27.0，freetype、harfbuzz、
 # miniupnpc 等要 27.2），所以整包最低 27.2（需求 003 原定 13，2026-12-12 实测改，写进 spec「待复核」）。
 # 拼好后逐个检查包里的程序和库，高于它就失败。要支持更老的系统，得自己按低版本把这些库从源码编一遍。
@@ -78,6 +82,27 @@ plist "$P" CFBundleIdentifier string "com.onedesk.meridian"
 plist "$P" CFBundleShortVersionString string "$VERSION"
 plist "$P" CFBundleVersion string "$VERSION"
 plist "$P" LSMinimumSystemVersion string "$MIN_OS"
+# 后台模式（launchd 拉起的 --agent）不进程坞、退不掉的问题：所有进程默认不进程坞，主界面进程自己切成普通 App
+# （src/app/agent/macapp.h；2026-12-12 用户装 0.1.20 后反馈“关闭后无法退出”“打不开了”）
+plist "$P" LSUIElement bool true
+plist "$P" NSLocalNetworkUsageDescription string "用来连接同一网络里你的其他电脑"
+plist "$P" LSApplicationCategoryType string "public.app-category.productivity"
+# 图标：程序坞、访达、系统设置的授权列表都用包里的 .icns，不是程序运行时设的窗口图标（2026-12-12 用户：“图标也不是蓝色那个”，
+# 当时还是 moonlight 自带的）。从 src/ui/meridian.svg 生成：按 Mac 图标网格放在 1024 画布中间 824 见方、四周留透明边，
+# 各尺寸用 rsvg-convert 画（brew install librsvg），iconutil 打成 .icns。推流程序 Meridian Desk Host 用同一个。
+command -v rsvg-convert >/dev/null || { echo "缺 rsvg-convert：brew install librsvg"; exit 1; }
+ICONSET="$B/Meridian.iconset"
+rm -rf "$ICONSET"; mkdir -p "$ICONSET"
+{ echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(100 100) scale(20.6)">'
+  sed -e '1d' -e '$d' "$ROOT/src/ui/meridian.svg"
+  echo '</g></svg>'; } > "$B/meridian-mac.svg"
+for s in 16 32 128 256 512; do
+  rsvg-convert -w $s -h $s "$B/meridian-mac.svg" -o "$ICONSET/icon_${s}x${s}.png"
+  rsvg-convert -w $((s * 2)) -h $((s * 2)) "$B/meridian-mac.svg" -o "$ICONSET/icon_${s}x${s}@2x.png"
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/meridian.icns"
+rm -f "$APP/Contents/Resources/moonlight.icns"
+plist "$P" CFBundleIconFile string "meridian.icns"
 macdeployqt "$APP" -qmldir="$ROOT/src/ui" -qmldir="$ROOT/upstream/moonlight-qt/app/gui" -no-codesign
 
 mkdir -p "$APP/Contents/Helpers"
@@ -92,7 +117,7 @@ plist "$P" CFBundleShortVersionString string "$VERSION"
 plist "$P" CFBundleVersion string "$VERSION"
 plist "$P" LSUIElement bool true   # 不在程序坞出现：它在后台推流，界面都在主界面里
 plist "$P" NSScreenCaptureUsageDescription string "让你的其他电脑看到这台 Mac 的画面"
-cp "$APP/Contents/Resources/moonlight.icns" "$HOSTAPP/Contents/Resources/sunshine.icns" 2>/dev/null || true
+cp "$APP/Contents/Resources/meridian.icns" "$HOSTAPP/Contents/Resources/sunshine.icns"   # 授权列表里显示蓝色图标
 
 step "检查最低系统版本 $MIN_OS"
 too_new=0
@@ -108,9 +133,9 @@ done < <(find "$APP" -type f -print0)
 
 step "签名（$([ "$SIGN_ID" = - ] && echo 临时签名 || echo "$SIGN_ID")）"
 xattr -rc "$APP"
-codesign --force --deep --sign "$SIGN_ID" "$HOSTAPP"
-codesign --force --sign "$SIGN_ID" "$APP/Contents/MacOS/onedesk-svc"
-codesign --force --deep --sign "$SIGN_ID" "$APP"
+codesign --force --deep --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$HOSTAPP"
+codesign --force --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$APP/Contents/MacOS/onedesk-svc"
+codesign --force --deep --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$APP"
 codesign --verify --deep --strict "$APP"
 
 step "打 .pkg"

@@ -2696,7 +2696,10 @@ type Settings struct {
 	// 只读：已配对的 iPhone。
 	Paired []*PairedPhone `protobuf:"bytes,6,rep,name=paired,proto3" json:"paired,omitempty"`
 	// 只读：正在等本机主人输入 PIN 的 iPhone 配对（K-11）。设置页据此写“「iPhone」在等你输入 PIN”，提交时带回 pairing_id。
-	PinAsks       []*PinAsk `protobuf:"bytes,7,rep,name=pin_asks,json=pinAsks,proto3" json:"pin_asks,omitempty"`
+	PinAsks []*PinAsk `protobuf:"bytes,7,rep,name=pin_asks,json=pinAsks,proto3" json:"pin_asks,omitempty"`
+	// 只读：推流程序为什么没在跑（需求 003）。空：在跑、在启动或在等本机登录；port_busy：推流端口被别的程序占着
+	// （常见：另装的 Sunshine），它退出后组网服务自动重拉；down：反复启动失败，已停止自动重启（“推流服务异常”）。
+	HostProblem   string `protobuf:"bytes,8,opt,name=host_problem,json=hostProblem,proto3" json:"host_problem,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2778,6 +2781,13 @@ func (x *Settings) GetPinAsks() []*PinAsk {
 		return x.PinAsks
 	}
 	return nil
+}
+
+func (x *Settings) GetHostProblem() string {
+	if x != nil {
+		return x.HostProblem
+	}
+	return ""
 }
 
 // 一项系统权限的检查结果。
@@ -3914,7 +3924,7 @@ const file_ipc_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
 	"\x05allow\x18\x02 \x01(\bR\x05allow\x12\x16\n" +
-	"\x06always\x18\x03 \x01(\bR\x06always\"\xda\x02\n" +
+	"\x06always\x18\x03 \x01(\bR\x06always\"\xfd\x02\n" +
 	"\bSettings\x12#\n" +
 	"\rallow_control\x18\x01 \x01(\bR\fallowControl\x12)\n" +
 	"\x10fallback_desktop\x18\x02 \x01(\bR\x0ffallbackDesktop\x12)\n" +
@@ -3922,7 +3932,8 @@ const file_ipc_proto_rawDesc = "" +
 	"\vpermissions\x18\x04 \x03(\v2\x1a.onedesk.ipc.v1.PermissionR\vpermissions\x12-\n" +
 	"\x12fallback_supported\x18\x05 \x01(\bR\x11fallbackSupported\x123\n" +
 	"\x06paired\x18\x06 \x03(\v2\x1b.onedesk.ipc.v1.PairedPhoneR\x06paired\x121\n" +
-	"\bpin_asks\x18\a \x03(\v2\x16.onedesk.ipc.v1.PinAskR\apinAsks\":\n" +
+	"\bpin_asks\x18\a \x03(\v2\x16.onedesk.ipc.v1.PinAskR\apinAsks\x12!\n" +
+	"\fhost_problem\x18\b \x01(\tR\vhostProblem\":\n" +
 	"\n" +
 	"Permission\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +

@@ -115,6 +115,9 @@ type Options struct {
 	// LaunchHost 拉起一次推流进程，交给守护（daemon.Supervisor，R-009）。为空时不守护，状态一直报“正常运行”
 	// （开发机上没装推流程序时，K-01 手动起推流进程实测）。
 	LaunchHost daemon.Launcher
+	// StreamPortTaken 报推流端口被别的程序占着（guard.StreamPortTaken）。推流进程没在跑时用来告诉本机主人原因
+	// （ipc Settings.host_problem），端口空出来后自动重拉（node/hostport.go）。为空时不查：验收测试的电脑上可能装着真的软件占着端口。
+	StreamPortTaken func() (int, bool)
 	// HostChanged 在推流进程状态变了、状态已推给别的电脑之后调用，pid 是在跑的进程号（没在跑为 0）。
 	// 只有验收测试构建设：把进程号写进数据目录，驱动据此结束进程、判断是否在跑。
 	HostChanged func(pid int)
@@ -355,6 +358,7 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 		go n.sampleLatency(ctx, n.o.LatencyEvery)
 	}
 	go n.watchSystem(ctx)
+	go n.watchStreamPort(ctx)
 	go n.ensureAgent(ctx)
 	go n.reopenAfterUpdate()
 	go n.runDirect(ctx)

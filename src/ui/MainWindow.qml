@@ -48,7 +48,8 @@ ApplicationWindow {
         }
         // StreamSegue 在 moonlight 报错时填文字、串流结束时有文字就弹框。正在重连时的断流和重开流失败由重连遮罩说明，
         // 不弹（SessionModel 先于 StreamSegue 收到同一个报错，所以这时已经是“正在重连”，K-09）
-        onTextChanged: if (text && SessionModel.reconnecting) text = ""
+        // 组网服务已经说了会话为什么结束（对方断开、被收回）时同理：设备页的提示写了原因，moonlight 随后报的“会话已终止”不弹
+        onTextChanged: if (text && (SessionModel.reconnecting || SessionModel.endedAfterStream)) text = ""
     }
 
     Component.onCompleted: {

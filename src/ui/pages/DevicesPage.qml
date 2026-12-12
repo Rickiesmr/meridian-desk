@@ -183,7 +183,7 @@ Item {
         deviceName: SessionModel.deviceName
         outcome: SessionModel.phase === SessionModel.Waiting ? "waiting"
                : SessionModel.phase === SessionModel.Preparing ? "preparing"
-               : SessionModel.phase === SessionModel.Failed ? "failed" : "asking"
+               : SessionModel.phase === SessionModel.Failed ? (SessionModel.endedAfterStream ? "ended" : "failed") : "asking"
         secondsLeft: SessionModel.secondsLeft
         queuePosition: SessionModel.queuePosition
         message: SessionModel.message

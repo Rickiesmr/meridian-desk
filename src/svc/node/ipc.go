@@ -85,6 +85,7 @@ func (s *ipcServer) GetSettings(context.Context, *ipcpb.Empty) (*ipcpb.Settings,
 	n.mu.Lock()
 	out.PinAsks = n.pinAsksLocked()
 	n.mu.Unlock()
+	out.HostProblem = n.hostProblem()
 	for _, p := range sys.Permissions(n.o.OS) {
 		out.Permissions = append(out.Permissions, &ipcpb.Permission{Name: p.Name, Granted: p.Granted})
 	}

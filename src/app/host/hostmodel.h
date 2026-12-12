@@ -32,6 +32,8 @@ namespace onedesk::app {
     Q_PROPERTY(QVariantList permissions READ permissions NOTIFY changed)
     /// 清单里每项都已授权
     Q_PROPERTY(bool permissionsOk READ permissionsOk NOTIFY changed)
+    /// 推流程序没在跑的原因（ipc Settings.host_problem 的说明文字）；没问题时为空
+    Q_PROPERTY(QString hostProblem READ hostProblem NOTIFY changed)
     /// 已配对的 iPhone：每项 {id, name, pairedAt}（pairedAt 是本地日期，如 2026-12-09）
     Q_PROPERTY(QVariantList paired READ paired NOTIFY changed)
     /// 在等本机主人输 PIN 的 iPhone 名字（最近的那次；没有时为空）
@@ -62,6 +64,8 @@ namespace onedesk::app {
     QVariantList permissions() const;
     /// 清单里每项都已授权（清单为空也算）
     bool permissionsOk() const;
+    /// 推流端口被别的程序占着、或推流程序反复起不来时给本机主人看的一句话（需求 003）；正常时为空
+    QString hostProblem() const;
     QString error() const { return m_error; }
     /// 已配对的 iPhone，给 PairingPinBox 用
     QVariantList paired() const;

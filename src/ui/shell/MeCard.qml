@@ -18,6 +18,7 @@ Rectangle {
 
     readonly property bool loaded: host && host.loaded
     readonly property string hostState: !loaded ? "" : !host.allowControl ? qsTr("未开放控制")
+                                  : host.hostProblem !== "" ? qsTr("推流异常")
                                   : host.permissionsOk ? qsTr("可被控") : qsTr("缺少权限")
 
     implicitHeight: body.implicitHeight + Theme.space3 * 2

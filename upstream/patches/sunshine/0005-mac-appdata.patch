@@ -1,0 +1,38 @@
+From 280dff6eb255a80cf3eefef2fbaef99714ce02a2 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 10:22:19 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20mac-appdata=20=E6=8E=A8=E6=B5=81?=
+ =?UTF-8?q?=E8=BF=9B=E7=A8=8B=E5=9C=A8=20Mac=20=E4=B8=8A=E7=94=A8=E8=87=AA?=
+ =?UTF-8?q?=E5=B7=B1=E7=9A=84=E6=95=B0=E6=8D=AE=E7=9B=AE=E5=BD=95=EF=BC=8C?=
+ =?UTF-8?q?=E4=B8=8D=E5=92=8C=E5=8F=A6=E8=A3=85=E7=9A=84=20Sunshine=20?=
+ =?UTF-8?q?=E5=85=B1=E7=94=A8=20~/.config/sunshine?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/platform/macos/misc.mm | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/platform/macos/misc.mm b/src/platform/macos/misc.mm
+index 7c3127dc..3b4f8339 100644
+--- a/src/platform/macos/misc.mm
++++ b/src/platform/macos/misc.mm
+@@ -108,7 +108,13 @@ namespace platf {
+       homedir = getpwuid(geteuid())->pw_dir;
+     }
+ 
++#ifdef ONEDESK_HOST
++    // onedesk: 用自己的目录，不和同一台 Mac 上另装的 Sunshine 共用 ~/.config/sunshine（配置、日志、配对状态）。
++    // Windows 上 Sunshine 的目录本来就在程序旁边，天然分开；Mac 上 2026-12-12 用户另装着 Homebrew 的 Sunshine，两边写进了同一个目录。
++    return fs::path {homedir} / "Library/Application Support/Meridian Desk/host"sv;
++#else
+     return fs::path {homedir} / ".config/sunshine"sv;
++#endif
+   }
+ 
+   using ifaddr_t = util::safe_ptr<ifaddrs, freeifaddrs>;
+-- 
+2.52.0.windows.1
+

@@ -8,7 +8,8 @@ Rectangle {
 
     /// 连的是哪台电脑
     property string deviceName
-    /// 进度：asking 已发请求、waiting 等对方允许、preparing 已放行正在打开画面、failed 失败（看 message）
+    /// 进度：asking 已发请求、waiting 等对方允许、preparing 已放行正在打开画面、failed 失败（看 message）、
+    /// ended 看过画面后会话结束了（对方断开、被收回，看 message；不是“没能连上”）
     property string outcome
     /// 等对方允许：剩余秒数
     property int secondsLeft: 0
@@ -42,7 +43,8 @@ Rectangle {
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontCallout
             font.weight: Theme.weightSemibold
-            text: root.outcome === "failed" ? qsTr("没能连上 %1").arg(root.deviceName)
+            text: root.outcome === "ended" ? qsTr("和 %1 的连接已结束").arg(root.deviceName)
+                : root.outcome === "failed" ? qsTr("没能连上 %1").arg(root.deviceName)
                 : root.outcome === "preparing" ? qsTr("正在打开 %1 的画面…").arg(root.deviceName)
                 : qsTr("正在连接 %1").arg(root.deviceName)
         }
@@ -52,7 +54,7 @@ Rectangle {
             color: root.outcome === "failed" ? Theme.red : Theme.text2
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontFootnote
-            text: root.outcome === "failed" ? root.message
+            text: root.outcome === "failed" || root.outcome === "ended" ? root.message
                 : root.outcome === "waiting"
                     ? (root.queuePosition > 0
                         ? qsTr("等待对方允许…还剩 %1 秒，前面还有 %2 个请求").arg(root.secondsLeft).arg(root.queuePosition)
@@ -74,7 +76,7 @@ Rectangle {
             onClicked: root.cancelRequested()
         }
         OdButton {
-            visible: root.outcome === "failed"
+            visible: root.outcome === "failed" || root.outcome === "ended"
             text: qsTr("好")
             onClicked: root.dismissRequested()
         }

@@ -1,7 +1,8 @@
 // R-033：后台模式在 Windows 任务栏通知区域放的 Meridian Desk 图标（术语表「托盘图标」）。
 // 有了它，程序才出现在 Windows 设置「个性化 → 任务栏 → 其他系统托盘图标」里，用户可以把它收进隐藏的图标。
 // 用系统的 Shell_NotifyIcon，没用 Qt 的 QSystemTrayIcon：那个在 Qt Widgets 里，主程序（moonlight）只用 QGuiApplication，
-// 为一个图标加整套 Widgets 不值得。Mac 的菜单栏图标随 Mac 版再做，这里在 Mac 上什么都不做。
+// 为一个图标加整套 Widgets 不值得。Mac 的菜单栏图标还没做（需求 003 待复核），Mac 上只有 openMainWindow 有实现：
+// 用户点 App 图标时由后台模式调它打开主界面。
 #pragma once
 
 namespace onedesk::app {

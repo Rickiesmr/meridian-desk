@@ -54,6 +54,9 @@ namespace onedesk::app {
     Q_PROPERTY(int secondsDown READ secondsDown NOTIFY changed)
     /// 会话是重连没成功结束的：失败提示显示成盖住窗口的“会话已断开”，而不是设备页上的一句话
     Q_PROPERTY(bool dropped READ dropped NOTIFY changed)
+    /// 失败提示说的是“看过画面以后会话结束了”（对方断开、被收回），不是没连上：设备页写“和某某的连接已结束”，
+    /// moonlight 随后报的“会话已终止 错误代码 -1”不再弹（2026-12-12 用户在 Mac 上控制 Windows 时对方断开，两个提示都出来了）
+    Q_PROPERTY(bool endedAfterStream READ endedAfterStream NOTIFY changed)
     /// 开发用替身画面：假组网里没有推流进程，放行后不开 moonlight，只打开替身窗口验工具条（ONEDESK_FAKE_STREAM）
     Q_PROPERTY(bool fakeStream READ fakeStream CONSTANT)
     /// 串流窗口现在是窗口（不是全屏）：工具条按钮写“全屏”还是“窗口”
@@ -138,6 +141,7 @@ namespace onedesk::app {
     bool reconnecting() const { return m_reconnecting; }
     int secondsDown() const { return m_secondsDown; }
     bool dropped() const { return m_dropped; }
+    bool endedAfterStream() const { return m_endedAfterStream; }
     /// 见 shelf 属性
     QObject *shelf() { return &m_shelf; }
     bool direct() const { return m_direct; }
@@ -197,6 +201,7 @@ namespace onedesk::app {
     bool m_reconnecting = false;
     int m_secondsDown = 0;
     bool m_dropped = false;
+    bool m_endedAfterStream = false;
     bool m_peerReachable = false;  // 组网服务最近说到对方的连接通了：重开流失败后过一会儿再试
     QTimer *m_downTick = nullptr;  // 正在重连时每秒加一次 m_secondsDown
     QTimer *m_retry = nullptr;  // 重开流失败后隔一会儿再开

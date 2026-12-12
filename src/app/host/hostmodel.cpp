@@ -43,6 +43,18 @@ namespace onedesk::app {
     return out;
   }
 
+  QString HostModel::hostProblem() const {
+    // 2026-12-12 用户 Mac 上另装的 Sunshine 占着推流端口，向导却只显示“缺少权限”：推流进程起不来就回报不了权限
+    const QString why = m_settings.hostProblem();
+    if (why == QStringLiteral("port_busy")) {
+      return tr("推流端口被别的程序占着，多半是另装的 Sunshine。退出它后会自动恢复。");
+    }
+    if (why == QStringLiteral("down")) {
+      return tr("推流程序反复启动失败，已停止自动重启。可以重启电脑后再试。");
+    }
+    return {};
+  }
+
   bool HostModel::permissionsOk() const {
     for (const pb::Permission &p : m_settings.permissions()) {
       if (!p.granted()) {

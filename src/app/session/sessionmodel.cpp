@@ -215,6 +215,7 @@ namespace onedesk::app {
       return;
     }
     m_phase = Asking;
+    m_endedAfterStream = false;
     m_direct = direct;
     m_deviceName = deviceName;
     m_displays = device.value("displays").toList();
@@ -308,6 +309,7 @@ namespace onedesk::app {
       // Idle：是我们自己关窗口断开的；Failed：握手失败后我们发的断开引来的回音，保留第一条原因
       // 会话结束：推流进程已被踢（Ended 在 Kicked 之后才发，design.md 第 4 步 F1），串流窗口自己会关
       m_dropped = m_reconnecting;  // 重连期间结束的（含 60 秒没连上）：盖住窗口说明，不只是设备页上一句话
+      m_endedAfterStream = m_phase == Streaming;
       endStreaming();
       fail(codeText(u.ended().code(), u.ended().detail()));
     }
@@ -362,6 +364,13 @@ namespace onedesk::app {
     // 锁在串流窗口里，移不到顶上的串流工具条，画质、显示器、断开都点不到（2026-12-11 用户反馈）；绝对鼠标下光标
     // 和对面的位置一一对应，也不会出现两边速度不一致。输入处理在 Session 里按偏好建，所以在这之前设；之后存画质时会一并存进设置文件，这本来就是本产品要的默认值。
     StreamingPreferences::get()->absoluteMouseMode = true;
+#ifdef Q_OS_MACOS
+    // Mac 上关垂直同步：画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
+    // 开着垂直同步时 Metal 每帧都等屏幕刷新、窗口模式再过一遍系统合成，光标明显跟不上手
+    // （2026-12-12 用户在 Mac 上控制 Windows：“鼠标有延迟，反而被控的电脑没有延迟”）。远程桌面跟手比偶尔撕裂要紧。
+    // Windows 上没人反馈，照 moonlight 默认开着。
+    StreamingPreferences::get()->enableVsync = false;
+#endif
     auto *session = new Session(m_computer, m_app);
     auto started = std::make_shared<bool>(false);
     connect(session, &Session::connectionStarted, this, [this, session, started] {

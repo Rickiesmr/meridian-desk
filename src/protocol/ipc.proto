@@ -548,6 +548,9 @@ message Settings {
   repeated PairedPhone paired = 6;
   // 只读：正在等本机主人输入 PIN 的 iPhone 配对（K-11）。设置页据此写“「iPhone」在等你输入 PIN”，提交时带回 pairing_id。
   repeated PinAsk pin_asks = 7;
+  // 只读：推流程序为什么没在跑（需求 003）。空：在跑、在启动或在等本机登录；port_busy：推流端口被别的程序占着
+  // （常见：另装的 Sunshine），它退出后组网服务自动重拉；down：反复启动失败，已停止自动重启（“推流服务异常”）。
+  string host_problem = 8;
 }
 
 // 一项系统权限的检查结果。

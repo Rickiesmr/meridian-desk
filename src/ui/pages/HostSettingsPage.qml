@@ -73,9 +73,10 @@ Rectangle {
                     tile: Theme.tileBlue
                     title: qsTr("允许被控")
                     detail: !page.host.allowControl ? qsTr("关着：别人看得到这台电脑，但连不了。")
+                          : page.host.hostProblem !== "" ? qsTr("状态：") + page.host.hostProblem
                           : page.host.permissionsOk ? qsTr("状态：可被控。你的其他电脑能直接连；分享来的人第一次连要你点允许。")
                           : qsTr("状态：缺少权限。把下面标“去授权”的都授权后自动变成可被控，不用重启软件。")
-                    detailColor: !page.host.allowControl ? Theme.text2 : page.host.permissionsOk ? Theme.green : Theme.orange
+                    detailColor: !page.host.allowControl ? Theme.text2 : page.host.hostProblem === "" && page.host.permissionsOk ? Theme.green : Theme.orange
                     checked: page.host.allowControl
                     enabled: page.host.loaded
                     onToggled: (on) => page.host.setAllowControl(on)

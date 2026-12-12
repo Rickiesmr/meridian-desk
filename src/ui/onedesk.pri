@@ -72,6 +72,9 @@ SOURCES += \
 
 # 提示条不进推流画面（src/app/host/captureguard.h）
 macx: OBJECTIVE_SOURCES += $$ONEDESK_ROOT/src/app/host/captureguard_mac.mm
+# Mac 上主界面进程坞里出现、后台模式不出现（src/app/agent/macapp.h）
+macx: HEADERS += $$ONEDESK_ROOT/src/app/agent/macapp.h
+macx: OBJECTIVE_SOURCES += $$ONEDESK_ROOT/src/app/agent/macapp.mm
 macx: LIBS += -framework AppKit
 win32 {
     LIBS += -luser32 -ldwmapi -ladvapi32 -lshell32

@@ -44,8 +44,10 @@ Rectangle {
                     wrapMode: Text.Wrap
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontFootnote
-                    color: !card.host.allowControl ? Theme.text2 : card.host.permissionsOk ? Theme.green : Theme.orange
+                    color: !card.host.allowControl ? Theme.text2 : card.host.hostProblem === "" && card.host.permissionsOk ? Theme.green : Theme.orange
+                    // 推流程序起不来时权限清单是旧的（它没回报过），先说起不来的原因（需求 003）
                     text: !card.host.allowControl ? qsTr("关着：这台电脑只用来控制别人")
+                        : card.host.hostProblem !== "" ? qsTr("状态：") + card.host.hostProblem
                         : card.host.permissionsOk ? qsTr("状态：可被控") : qsTr("状态：缺少权限，把下面的都授权")
                 }
             }

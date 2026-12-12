@@ -38,6 +38,9 @@
 #include <windows.h>
 #include <dwmapi.h>
 #endif
+#ifdef Q_OS_MACOS
+#include "agent/macapp.h"
+#endif
 
 namespace onedesk::ui {
 
@@ -175,6 +178,16 @@ namespace onedesk::ui {
       }
     }
     app::TrayIcon tray;  // R-033：通知区域图标跟着后台模式，进程在它就在
+#ifdef Q_OS_MACOS
+    // Mac 上 App 已在跑（就是这个后台模式）时，用户再点 App 图标，系统不会再开一个进程，只把这个叫到前台（macapp.h）。
+    // 叫到前台却没有哪个自己的窗口拿到焦点（不是点提示条、通知），就是用户要打开主界面。
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app, [](Qt::ApplicationState state) {
+      if (state != Qt::ApplicationActive) return;
+      QTimer::singleShot(300, [] {
+        if (!QGuiApplication::focusWindow()) app::TrayIcon::openMainWindow();
+      });
+    });
+#endif
     return app.exec();
   }
 
@@ -226,6 +239,9 @@ namespace onedesk::ui {
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Meridian Desk"));
 #ifdef Q_OS_WIN
     startInstalledService();
+#endif
+#ifdef Q_OS_MACOS
+    app::showInDock();  // Info.plist 的 LSUIElement 让所有进程默认不进程坞，主界面自己切回来（macapp.h）
 #endif
     auto updateMotion = [&engine] {
       bool reduced = false;
