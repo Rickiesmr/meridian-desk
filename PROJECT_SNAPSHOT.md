@@ -151,6 +151,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：加中英双语 README（`README.md` 英文、`README.zh-CN.md` 中文），格式照用户其他仓库：居中标题、徽章、目录、功能、原理、构建、测试、进度。
 - 2026-12-12：0.1.31——控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 0017，发 Control+空格，用户已确认）。
 - 2026-12-12：0.1.30（只出 Mac 包）——Mac 上点发送浮窗不再弹主界面（用户已确认）。
 - 2026-12-12：0.1.29——不再画蓝色被控提示条（留看不见的窗口照常回报放行推流）；发送浮窗展开收起有动画。实测 Mac 截屏不认 `NSWindowSharingNone`，Mac 防窥要换做法。
@@ -160,4 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-12：需求 003 Mac 版：`tools/build/package_mac.sh`、`packaging/mac/`（pkg 前后脚本、安装器页面），推流进程 Mac 权限回报；在用户 M1 Mac 上打出 `Meridian-Desk-0.1.20-mac-arm64.pkg`，最低 macOS 27.2（Homebrew 库所限）。
 - 2026-12-12：0.1.20——防窥模式（R-037，本机设置默认开）：被控时每块屏幕盖满屏 Go 代码的「AI 操作中」画面（`host/PrivacyCover.qml`、`CodeRain.qml`、`gocode.js`），排除出采集、鼠标穿透，系统不接受排除就不盖，Mac 暂不盖；发送浮窗小方块改 38、能上下拖、展开不跳；串流时光标在画面里只显示对面的（Moonlight 补丁 0012，被控电脑没接鼠标时按 Ctrl+Alt+Shift+C）。
 - 2026-12-11：0.1.19——长时间中继自动换端口重新打洞（`node/repunch.go`、`Tailnet.Repunch`、`Node.PublicV6`，Tailscale 补丁 0002、0003）；没开通自动更新的包上「检查更新」的提示改正。0.1.19 是第一个编进发布仓库令牌的包（令牌只读 `meridian-desk-releases`，存令牌用 `tools/release/save_token.ps1`）；v0.1.19 已发布（发布仓库第一个版本），装了 0.1.19 的电脑之后的版本都能一键更新。
-- 2026-12-11：0.1.18——被控端发送浮窗可以收成右边的小方块（`FileDropTab`、`PadFoldButton`、`SendTile`），每次新会话重新展开；开发钩子 `ONEDESK_GRAB_PAD` 用 Qt 自己截这张卡片；Rickie 到 DESKTOP 中继查清是 23 楼路由器连接记录卡死，删掉后直连。
