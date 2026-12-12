@@ -1,0 +1,37 @@
+From 9062b2b313e114170fada635119c3ecda8fcab21 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 12:05:45 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20mac-threaded-render=20Mac=20?=
+ =?UTF-8?q?=E4=B8=8A=E7=94=A8=20Qt=20=E9=BB=98=E8=AE=A4=E7=9A=84=E5=A4=9A?=
+ =?UTF-8?q?=E7=BA=BF=E7=A8=8B=E6=B8=B2=E6=9F=93=EF=BC=8C=E7=95=8C=E9=9D=A2?=
+ =?UTF-8?q?=E5=8A=A8=E7=94=BB=E4=B8=8D=E6=8E=89=E5=B8=A7?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/main.cpp | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/app/main.cpp b/app/main.cpp
+index 2779f1a1..1704367f 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -631,7 +631,12 @@ int main(int argc, char *argv[])
+     }
+ #endif
+ 
+-#if !defined(Q_OS_WIN32) || QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
++#if (!defined(Q_OS_WIN32) || QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)) && !defined(Q_OS_MACOS)
++    // onedesk: mac-threaded-render. On macOS keep Qt's default (threaded) render loop. Measured 2026-12-12 on an M1
++    // (macOS 27, Qt 6, Metal): a plain moving rectangle drops 8-11 frames per 3 s with "basic" vs 1-4 with "threaded",
++    // and users saw our animated UI stutter. Upstream itself switched to the default loop (f57257cb) and only reverted
++    // because of a Qt5 Snap / Wayland hang on Linux (80b7a69c); stream rendering here no longer pumps the Qt loop.
++    //
+     // Moonlight requires the non-threaded renderer because we depend
+     // on being able to control the render thread by blocking in the
+     // main thread (and pumping events from the main thread when needed).
+-- 
+2.52.0.windows.1
+

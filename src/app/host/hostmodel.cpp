@@ -85,6 +85,9 @@ namespace onedesk::app {
         return;
       }
       if (auto s = reply->read<pb::Settings>()) {
+        if (m_loaded && m_error.isEmpty() && *s == m_settings) {
+          return;  // 没变就不通知：每 2 秒一次的通知会让本机设置页的权限、配对列表整个重建，动画跟着顿一下
+        }
         m_error.clear();
         m_loaded = true;
         m_settings = *s;

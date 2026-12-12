@@ -1,0 +1,47 @@
+From 4e57e34d68a2c3032b1e2499706766cda8f9b134 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 12:01:51 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20local-cursor=20=E8=A2=AB=E6=8E=A7?=
+ =?UTF-8?q?=E7=AB=AF=E4=B8=8D=E7=94=BB=E5=85=89=E6=A0=87=E6=97=B6=E4=B8=80?=
+ =?UTF-8?q?=E7=9B=B4=E6=98=BE=E7=A4=BA=E6=9C=AC=E6=9C=BA=E5=85=89=E6=A0=87?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/settings/streamingpreferences.h | 3 +++
+ app/streaming/input/input.cpp       | 3 ++-
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/app/settings/streamingpreferences.h b/app/settings/streamingpreferences.h
+index ad611f6a..f8d605ea 100644
+--- a/app/settings/streamingpreferences.h
++++ b/app/settings/streamingpreferences.h
+@@ -174,6 +174,9 @@ public:
+     bool enableMdns;
+     bool quitAppAfter;
+     bool absoluteMouseMode;
++    // onedesk: local-cursor. Show the local cursor over the video (not persisted; set per session by our session model).
++    // True when the host does not draw its cursor into the video (our Mac host, sunshine patch mac-no-cursor).
++    bool onedeskLocalCursor = false;
+     bool absoluteTouchMode;
+     bool framePacing;
+     bool connectionWarnings;
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+index 4efc0fc1..3c0f2b19 100644
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -26,7 +26,8 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
+       // 窗口）时显示本机光标（mouse.cpp 按进出画面切换）。2026-12-12 用户问“为什么远程的时候会显示两个鼠标”，选了这样改；
+       // 取代 show-cursor 的“默认显示本机光标”。代价（已告诉用户）：被控电脑没接鼠标时 Windows 不画光标，画面里会看不到鼠标，
+       // 这时按 Ctrl+Alt+Shift+C 显示本机光标。
+-      m_MouseCursorCapturedVisibilityState(SDL_DISABLE),
++      // onedesk: local-cursor. 被控端是 Mac 时它不把光标画进画面（sunshine 补丁 mac-no-cursor），这里一直显示本机光标。
++      m_MouseCursorCapturedVisibilityState(prefs.onedeskLocalCursor ? SDL_ENABLE : SDL_DISABLE),
+       m_LongPressTimer(0),
+       m_StreamWidth(streamWidth),
+       m_StreamHeight(streamHeight),
+-- 
+2.52.0.windows.1
+

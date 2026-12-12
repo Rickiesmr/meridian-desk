@@ -1,5 +1,5 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-11 ｜ 更新者：Claude
+> 最后更新：2026-12-12 ｜ 更新者：Claude
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
@@ -93,7 +93,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - R-035 反方向（2026-12-11，0.1.8）：被控端的发送浮窗不进推流画面（`captureguard.h`），控制者看不到、拖不上去；改成会话中被控端剪贴板里出现本机文件就由后台模式放上（`AgentModel` 里也用一个 `FileShelf`），ipc `OfferFiles`（被控端的 request_id）→ peer `OfferFiles`（`from_host`）→ 控制端 Connect 流 `peer_offers` → 面板“从对方拿文件”（`ShelfReceived.qml`、`ShelfPeerRow.qml`）；点下载 ipc `FetchFile` → peer `RequestFile`（`host_file`）→ 被控端 `HostEvent.file_wanted` → 后台模式 `SendFileChunk` 按块推，走 R-031 的路存进控制端「下载」。规则在 `src/svc/node/fileshelf_reverse.go`，测试 `tests/acceptance/test_file_shelf_reverse.py`。
 - R-036 公网 IPv6 直连（2026-12-11，0.1.9，设计 `docs/adr/0002-公网直连.md`）：被控端分享管理页「公网直连」（`ui/share/DirectCard.qml`，ipc `SetDirect`）在本机公网固定 IPv6 的 47911 开 TLS 入口（`src/svc/node/direct.go`，只放请求控制等 9 个方法），显示连接码（`src/svc/direct/code.go`：地址+端口+证书指纹）和 6 位 PIN（`direct/pin.go`：错 5 次锁 10 分钟换 PIN）；控制端设备页「用连接码连接」（`ui/devices/DirectConnectDialog.qml` → `SessionModel.connectDirect` → ipc Connect 带 `direct_code`）先 TLS 握手核对指纹再请求；允许弹窗写明公网直连和证书前 8 位；总是允许按 `direct:` 加客户端证书指纹记。直连会话不支持被控端往控制端推（`DIRECT_ONE_WAY`，工具条不显示文件传输）。假组网用回环 `::1`（`ONEDESK_FAKE_IPV6`）。测试 `tests/acceptance/test_direct.py`、`src/svc/node/direct_test.go`。没做：真机两台验（T-R036-3，先跑 `tools/dev/ipv6_probe.ps1`）、Mac 取公网地址。
 - R-032（2026-12-11，0.1.7）：向导第 1 步等浏览器授权时的等待卡片 `src/ui/wizard/LoginWaiting.qml`（三步、倒计时、再打开 / 复制链接 / 取消），WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`。登录仍在系统浏览器。
-- 需求 003 Mac 安装与权限引导（2026-12-12）：第一个 Mac 包 0.1.20 已在用户 M1 Mac 上编出（.pkg、临时签名、最低 macOS 27.2、不带自动更新），放在 Mac 桌面；推流进程自查屏幕录制和辅助功能、登记进系统设置、2 秒回报（`src/host/onedesk_host_mac.cpp`），授权屏幕录制后自己退出由守护重拉。安装、授权、Windows 控制 Mac 等真机项等用户装，见 `specs/003-Mac安装与权限引导/evidence.md`。
+- 需求 003 Mac 安装与权限引导（2026-12-12）：用户 M1 Mac 上 0.1.20～0.1.26 逐版真装，到 0.1.26 时 Windows 控制 Mac、Mac 控制 Windows 都通了（`specs/003-Mac安装与权限引导/evidence.md`）。打包：编译机就是用户的 Mac（`~/md-build/meridian-desk`），先 `eval "$(tools/build/mac_local_signing.sh)"` 再 `tools/build/package_mac.sh`。授权：推流进程用本地证书签名（升级不丢授权），自查权限，本进程查到没有时起子进程确认（`ONEDESK_PERMISSION_CHECK`），授权后自己重启；组网服务每个版本自动清一次失效授权（`guard/tcc_darwin.go`）。还没验：Mac 控制别人时光标延迟（已关垂直同步）、Mac 界面动画卡顿、防窥、拖文件。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定
@@ -107,7 +107,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
-- Mac 包最低 macOS 27.2：包里带的 Homebrew 库按编译机系统编。要支持更老的 Mac，得把 Qt、OpenSSL 等按低版本从源码编。临时签名：每个新版本的推流程序在系统眼里是新程序，屏幕录制、辅助功能要重新打开开关；有 Apple 开发者账号后设 `ONEDESK_MAC_SIGN_ID`、`ONEDESK_MAC_INSTALLER_ID`。
+- Mac 包最低 macOS 27.2：包里带的 Homebrew 库按编译机系统编。要支持更老的 Mac，得把 Qt、OpenSSL 等按低版本从源码编。签名：本地自签证书“Meridian Desk Local Signing”只在编译机的 `~/md-build/signing/` 里，换编译机要重新授权一次；有 Apple 开发者账号后设 `ONEDESK_MAC_SIGN_ID`、`ONEDESK_MAC_INSTALLER_ID`。
+- Mac 真机坑：`security -i` 一行约 4096 字节上限（钥匙串拆段存）；用户另装的 Sunshine 会占推流端口；官方 Tailscale 客户端开着时 Windows 看不到 Mac；系统隐私授权的查询结果缓存在进程里，进程运行中打开开关查不到；“读得到别的窗口标题”不代表有屏幕录制权限。
 - Windows 上内置 Tailscale 不开“无人值守”（`ForceDaemon`）时，组网服务每次重启都丢登录；`net/tsnode` `keepLogin` 启动时切回上次账号并打开它，别删。
 - 全隧道 VPN（如 Windows 自带 IKEv2，`SplitTunneling: False`）会让组网的 IPv4 流量走 VPN，打洞不通就走中继；Windows 在这种模式下拦掉所有不走 VPN 的外网 IPv4，软件绕不开（2026-12-11 实测，用户选不改 VPN）。这时只能靠公网 IPv6 直连，0.1.16 起已通的公网 IPv6 优先（Tailscale 补丁 prefer-public-ipv6）。Rickie 到 DESKTOP-4L4MS43（23 楼公司）曾一直中继：原因是 23 楼 OpenWrt 路由器开着流量卸载，41641↔41641 的连接记录卡在“未回复 + 已卸载”，把 Rickie 的包当成没人请求的拒掉；12-11 删掉这些记录后直连（用户确认）。0.1.19 起组网服务自己处理这种情况：某台电脑连续 3 分钟以上中继、两头都有公网 IPv6 时换一个本地端口重新打洞（`src/svc/node/repunch.go`，Tailscale 补丁 repunch-port、repunch-restun；每台最多一次、两次至少隔 10 分钟；重启服务回到 41641）。还不行时在路由器上 `conntrack -D -f ipv6 -p udp --orig-port-src 41641 --orig-port-dst 41641`，或给 41641 加免卸载规则；中继下开流靠 0.1.17 的 Sunshine 补丁（握手等 30 秒）。
 - 后台模式靠临时目录里的锁只留一个；断了线的旧后台模式会占着位置。组网服务拉起的后台模式带 `--replace` 会结束旧的接管（onedeskui.cpp），登录自启的不带。任务管理器里的名字来自打包时 `tools/build/winres.py` 写的版本信息（主界面自己的 meridian.rc 只放图标，开发版没有版本信息）。
@@ -150,6 +151,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：0.1.27——控制 Mac 时显示本机光标、Mac 截屏不带光标（Sunshine 0006、moonlight 0013，Mac 和 Win 要一起升级）；Mac 界面改用多线程渲染（moonlight 0014，实测掉帧从每 3 秒 8～11 帧降到 1～4 帧）；Mac 字体改取系统默认（数字不再被拉宽）；本机设置没变就不刷新。
+- 2026-12-12：0.1.21～0.1.26 Mac 真机修复：钥匙串拆段存、后台模式不进程坞、推流数据目录和端口占用提示（Sunshine 补丁 0005、`ipc Settings.host_problem`）、Mac 检测官方客户端、本地证书签名、自动清失效授权、子进程查权限并在授权后重启、Mac 开流关垂直同步、对方断开写“连接已结束”、侧栏红点缩小；Windows 和 Mac 互控通过。
 - 2026-12-12：需求 003 Mac 版：`tools/build/package_mac.sh`、`packaging/mac/`（pkg 前后脚本、安装器页面），推流进程 Mac 权限回报；在用户 M1 Mac 上打出 `Meridian-Desk-0.1.20-mac-arm64.pkg`，最低 macOS 27.2（Homebrew 库所限）。
 - 2026-12-12：0.1.20——防窥模式（R-037，本机设置默认开）：被控时每块屏幕盖满屏 Go 代码的「AI 操作中」画面（`host/PrivacyCover.qml`、`CodeRain.qml`、`gocode.js`），排除出采集、鼠标穿透，系统不接受排除就不盖，Mac 暂不盖；发送浮窗小方块改 38、能上下拖、展开不跳；串流时光标在画面里只显示对面的（Moonlight 补丁 0012，被控电脑没接鼠标时按 Ctrl+Alt+Shift+C）。
 - 2026-12-11：0.1.19——长时间中继自动换端口重新打洞（`node/repunch.go`、`Tailnet.Repunch`、`Node.PublicV6`，Tailscale 补丁 0002、0003）；没开通自动更新的包上「检查更新」的提示改正。0.1.19 是第一个编进发布仓库令牌的包（令牌只读 `meridian-desk-releases`，存令牌用 `tools/release/save_token.ps1`）；v0.1.19 已发布（发布仓库第一个版本），装了 0.1.19 的电脑之后的版本都能一键更新。
@@ -158,5 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：组网优先公网 IPv6（第一个 Tailscale 补丁，子模块改指私有仓库 `meridian-desk-tailscale`，CI 没令牌时拉官方基线再打补丁）；本机设置「关于」加「检查更新」/「更新到 x.y.z」，没查成写原因（`ipc.UpdateInfo.code`）；版本 0.1.16。
 - 2026-12-11：修 Windows 组网服务一重启（升级、重启电脑、托盘 / 远程重启）就丢 Tailscale 登录：启动时切回上次账号并打开无人值守（`net/tsnode` `keepLogin`）；版本 0.1.15。
 - 2026-12-11：托盘菜单加「重启」「退出」（`ipc.RestartService`，组网服务退出由系统拉起，`restart-agent` / `reopen-ui` 标记）；“远程重启服务”改成重启整个软件（`RemoteRestartRequest.whole`）；tailscaled 路径相关日志写进 svc.log；版本 0.1.14。
-- 2026-12-11：剪贴板同步图片（U-9 放宽，`ClipboardText.image` ≤ 1.5 MB，`clipboardsync.cpp` 压缩）；“从对方拿文件”改成面板里 Ctrl+V 才列出（`FileShelf::paste` 比先后）；版本 0.1.13。
-- 2026-12-11：修装完打开两次：主窗口单实例（`src/app/singlewindow.cpp`，moonlight 补丁 0010，测试 `test_single_window.py`）；版本 0.1.12。

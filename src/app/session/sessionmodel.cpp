@@ -218,6 +218,7 @@ namespace onedesk::app {
     m_endedAfterStream = false;
     m_direct = direct;
     m_deviceName = deviceName;
+    m_hostIsMac = device.value("os").toString() == QStringLiteral("mac");
     m_displays = device.value("displays").toList();
     m_display = 0;
     for (const QVariant &d : m_displays) {
@@ -364,6 +365,10 @@ namespace onedesk::app {
     // 锁在串流窗口里，移不到顶上的串流工具条，画质、显示器、断开都点不到（2026-12-11 用户反馈）；绝对鼠标下光标
     // 和对面的位置一一对应，也不会出现两边速度不一致。输入处理在 Session 里按偏好建，所以在这之前设；之后存画质时会一并存进设置文件，这本来就是本产品要的默认值。
     StreamingPreferences::get()->absoluteMouseMode = true;
+    // 被控端是 Mac：它截屏不带光标（Sunshine 补丁 0006 mac-no-cursor），这边一直显示本机光标。画进画面的光标要等
+    // 截屏、编码、网络、解码一整圈，Mac 的截屏又慢，2026-12-12 用户 Win 控制 Mac：“在 Mac 上看很流畅，看控制界面鼠标有延迟”。
+    // 代价：光标形状一直是本机的箭头，不跟着对方变成文字光标、调整大小的箭头。被控端是 Windows 时照旧只显示画面里的光标（0012）。
+    StreamingPreferences::get()->onedeskLocalCursor = m_hostIsMac;
 #ifdef Q_OS_MACOS
     // Mac 上关垂直同步：画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
     // 开着垂直同步时 Metal 每帧都等屏幕刷新、窗口模式再过一遍系统合成，光标明显跟不上手

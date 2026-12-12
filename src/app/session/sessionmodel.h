@@ -202,6 +202,7 @@ namespace onedesk::app {
     int m_secondsDown = 0;
     bool m_dropped = false;
     bool m_endedAfterStream = false;
+    bool m_hostIsMac = false;  // 这次连的是 Mac：它不把光标画进画面，开流时显示本机光标（startSession）
     bool m_peerReachable = false;  // 组网服务最近说到对方的连接通了：重开流失败后过一会儿再试
     QTimer *m_downTick = nullptr;  // 正在重连时每秒加一次 m_secondsDown
     QTimer *m_retry = nullptr;  // 重开流失败后隔一会儿再开

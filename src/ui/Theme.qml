@@ -90,8 +90,10 @@ QtObject {
     readonly property color coverComment: dark ? "#6E7681" : "#6E7681"
     readonly property color coverNumber: dark ? "#79C0FF" : "#79C0FF"
 
-    // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）
-    readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"
+    // 字体：Mac 用系统字体（SF + 苹方），Windows 用微软雅黑 UI（中英文都覆盖）。
+    // Mac 上不能写空字符串：2026-12-12 用户 Mac 上数字被拉得很宽、不整齐（“2 7 ·2 ·1”），在同一套 Qt 上实测
+    // font.family 为 "" 时 Qt 落到一种数字很宽的后备字体；取应用默认字体（.AppleSystemUIFont）就正常
+    readonly property string fontFamily: Qt.platform.os === "osx" ? Qt.application.font.family : "Microsoft YaHei UI"
     // 等宽：提交哈希、组网地址这类要逐字核对的（原型 .mono：SF Mono / Consolas）
     readonly property string fontMono: Qt.platform.os === "osx" ? "Menlo" : "Consolas"
     readonly property real fontCaption: 11.5
