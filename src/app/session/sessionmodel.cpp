@@ -378,6 +378,9 @@ namespace onedesk::app {
     constexpr bool clientIsMac = false;
 #endif
     StreamingPreferences::get()->onedeskSwapCtrlMeta = m_hostIsMac != clientIsMac;
+    // 控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 补丁 caps-switch-input，发 Control+空格“选择上一个输入法”）：
+    // 2026-12-12 用户：“只有控制 mac 时用 Caps Lock 切换语言”。代价：控制 Mac 时按不出大写锁定，要大写按住 Shift。
+    StreamingPreferences::get()->onedeskCapsSwitchesInput = m_hostIsMac;
 #ifdef Q_OS_MACOS
     // Mac 上关垂直同步：画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
     // 开着垂直同步时 Metal 每帧都等屏幕刷新、窗口模式再过一遍系统合成，光标明显跟不上手

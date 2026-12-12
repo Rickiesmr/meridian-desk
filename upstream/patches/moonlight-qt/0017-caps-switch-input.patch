@@ -1,0 +1,114 @@
+From 159368c331e7ae4b13a9f548c6928acea98c9e15 Mon Sep 17 00:00:00 2001
+From: onedesk <build@localhost>
+Date: Sat, 12 Dec 2026 18:06:03 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20caps-switch-input=20=E6=8E=A7?=
+ =?UTF-8?q?=E5=88=B6=20Mac=20=E6=97=B6=20Caps=20Lock=20=E5=8F=91=20Control?=
+ =?UTF-8?q?+=E7=A9=BA=E6=A0=BC=E5=88=87=E6=8D=A2=20Mac=20=E7=9A=84?=
+ =?UTF-8?q?=E8=BE=93=E5=85=A5=E6=B3=95?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ app/settings/streamingpreferences.h |  3 +++
+ app/streaming/input/input.cpp       |  1 +
+ app/streaming/input/input.h         |  2 ++
+ app/streaming/input/keyboard.cpp    | 36 +++++++++++++++++++++++++++++
+ 4 files changed, 42 insertions(+)
+
+diff --git a/app/settings/streamingpreferences.h b/app/settings/streamingpreferences.h
+index 9dd84dcc..2c631c4f 100644
+--- a/app/settings/streamingpreferences.h
++++ b/app/settings/streamingpreferences.h
+@@ -180,6 +180,9 @@ public:
+     // onedesk: swap-ctrl-cmd. Swap Ctrl and Win/Cmd on the wire (not persisted; set per session by our session model).
+     // True when exactly one side is a Mac, so Ctrl+C on a PC copies on a Mac (Cmd+C) and Cmd+C on a Mac copies on a PC.
+     bool onedeskSwapCtrlMeta = false;
++    // onedesk: caps-switch-input. Caps Lock switches the host's input source (not persisted; set per session).
++    // True when the host is a Mac: Caps Lock is sent as Control+Space ("select the previous input source").
++    bool onedeskCapsSwitchesInput = false;
+     bool absoluteTouchMode;
+     bool framePacing;
+     bool connectionWarnings;
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+index 577650ce..f0af4215 100644
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -29,6 +29,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
+       // onedesk: local-cursor. 被控端是 Mac 时它不把光标画进画面（sunshine 补丁 mac-no-cursor），这里一直显示本机光标。
+       m_MouseCursorCapturedVisibilityState(prefs.onedeskLocalCursor ? SDL_ENABLE : SDL_DISABLE),
+       m_SwapCtrlMeta(prefs.onedeskSwapCtrlMeta),
++      m_CapsSwitchesInput(prefs.onedeskCapsSwitchesInput),
+       m_LongPressTimer(0),
+       m_StreamWidth(streamWidth),
+       m_StreamHeight(streamHeight),
+diff --git a/app/streaming/input/input.h b/app/streaming/input/input.h
+index dcddb647..5f7a1df6 100644
+--- a/app/streaming/input/input.h
++++ b/app/streaming/input/input.h
+@@ -227,6 +227,8 @@ private:
+     StreamingPreferences::CaptureSysKeysMode m_CaptureSystemKeysMode;
+     int m_MouseCursorCapturedVisibilityState;
+     bool m_SwapCtrlMeta;  // onedesk: swap-ctrl-cmd
++    bool m_CapsSwitchesInput;  // onedesk: caps-switch-input
++    int m_CapsSkipEvents = 0;  // onedesk: caps-switch-input, our own Caps Lock toggle-back on Windows
+ 
+     struct {
+         KeyCombo keyCombo;
+diff --git a/app/streaming/input/keyboard.cpp b/app/streaming/input/keyboard.cpp
+index 310e9911..5a7fa924 100644
+--- a/app/streaming/input/keyboard.cpp
++++ b/app/streaming/input/keyboard.cpp
+@@ -2,6 +2,9 @@
+ 
+ #include <Limelight.h>
+ #include "SDL_compat.h"
++#ifdef Q_OS_WIN32
++#include <windows.h>  // onedesk: caps-switch-input (GetKeyState, keybd_event)
++#endif
+ 
+ #define VK_0 0x30
+ #define VK_A 0x41
+@@ -203,6 +206,39 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+         return;
+     }
+ 
++    // onedesk: caps-switch-input. Controlling a Mac, Caps Lock switches its input source: send Control+Space
++    // (macOS "select the previous input source", on by default) instead of Caps Lock itself. A synthetic Caps Lock
++    // doesn't reliably trigger macOS's own "Caps Lock switches to ABC" option. The wire codes are the Mac's Control
++    // and Space as-is, so the Ctrl/Cmd swap doesn't apply here.
++    if (m_CapsSwitchesInput && event->keysym.scancode == SDL_SCANCODE_CAPSLOCK) {
++#ifdef Q_OS_DARWIN
++        // On macOS each Caps Lock press arrives as a single event: down when it locks, up when it unlocks
++        const bool press = true;
++#else
++        const bool press = event->state == SDL_PRESSED;
++#endif
++#ifdef Q_OS_WIN32
++        // Windows toggles its own Caps Lock on the physical press; toggle it back once the key is released so the
++        // user doesn't come back to an all-caps PC. Our own synthetic press/release comes through here too: skip it.
++        if (m_CapsSkipEvents > 0) {
++            m_CapsSkipEvents--;
++            return;
++        }
++        if (!press && (GetKeyState(VK_CAPITAL) & 1)) {
++            m_CapsSkipEvents = 2;
++            keybd_event(VK_CAPITAL, 0x3A, 0, 0);
++            keybd_event(VK_CAPITAL, 0x3A, KEYEVENTF_KEYUP, 0);
++        }
++#endif
++        if (press) {
++            LiSendKeyboardEvent2(0x8000 | 0xA2, KEY_ACTION_DOWN, MODIFIER_CTRL, 0);
++            LiSendKeyboardEvent2(0x8000 | 0x20, KEY_ACTION_DOWN, MODIFIER_CTRL, 0);
++            LiSendKeyboardEvent2(0x8000 | 0x20, KEY_ACTION_UP, MODIFIER_CTRL, 0);
++            LiSendKeyboardEvent2(0x8000 | 0xA2, KEY_ACTION_UP, 0, 0);
++        }
++        return;
++    }
++
+     // Check for our special key combos
+     if ((event->state == SDL_PRESSED) &&
+             (event->keysym.mod & KMOD_CTRL) &&
+-- 
+2.52.0.windows.1
+
