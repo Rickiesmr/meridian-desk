@@ -151,6 +151,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：0.1.37——Mac 0.1.35/0.1.36 编进的令牌前面带 BOM（PowerShell 管道经 SSH 传令牌时加的），查更新一律 401；stamp.py 去 BOM 并校验格式。给 Mac 传令牌改用 bash 管道（`powershell.exe -Command ... | tr -d '\r' | ssh ...`）。0.1.36 已发布（防窥画面输入穿透）。
 - 2026-12-12：0.1.36——修开着防窥时 Win 控制 Win 鼠标不动：PrivacyCover.qml 的 flags 被 0.1.28 插进的 Mac 属性截断，丢了输入穿透；qml_imports 检查加“属性声明后续行”规则。0.1.35 已发布（结束旧名字程序、后台模式补 reducedMotion）。Mac 上发送浮窗卡顿还没查。
 - 2026-12-12：0.1.35——修 0.1.34 升级后 Win 控制 Win 鼠标键盘不动：安装包和组网服务原来只结束新名字的程序，0.1.33 留下的 onedesk-host.exe 占着端口；现在新旧名字都结束。后台模式补上 reducedMotion（发送浮窗动画开关，原来日志报 ReferenceError）。用户已发布 0.1.34；发布私钥路径仍是 `%USERPROFILE%\onedesk-release\`。
 - 2026-12-12：0.1.34——内部代号 onedesk 全改成 meridiandesk（程序文件、Win 服务 MeridianDesk、数据文件夹「Meridian Desk」、注册表、网卡、防火墙规则、Mac 登记名、钥匙串、设置文件、协议包名），升级时自动迁移，设备间协议新旧名字都认（specs/004、ADR 0003）；Mac 包标识和发布证书主题不改。防窥画面代码换成更复杂的底层代码、加行号。gen_theme.py 补上 Mac 字体修复（之前只改了生成的 Theme.qml）。
@@ -160,4 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-12：0.1.31 两个安装包推到 GitHub Packages（`ghcr.io/rickiesmr/meridian-desk:0.1.31` 和 `:latest`，私有、关联本仓库，用 ORAS 推拉，下载方法写在 README）；CI 只改文档的提交不跑、连推只跑最新一次（免费分钟被用完，账单要用户处理）。
 - 2026-12-12：加中英双语 README（`README.md` 英文、`README.zh-CN.md` 中文），格式照用户其他仓库：居中标题、徽章、目录、功能、原理、构建、测试、进度。
 - 2026-12-12：0.1.31——控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 0017，发 Control+空格，用户已确认）。
-- 2026-12-12：0.1.30（只出 Mac 包）——Mac 上点发送浮窗不再弹主界面（用户已确认）。

@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,10 +38,23 @@ def release_key() -> str:
     return f.read_text(encoding="utf-8").strip() if f.exists() else ""
 
 
+TOKEN_FORMAT = re.compile(r"(github_pat|ghp)_[A-Za-z0-9_]+")
+
+
+def update_token() -> str:
+    """发布仓库令牌：去掉首尾空白和 BOM，格式不对就停下，不把用不了的令牌编进去。
+    2026-12-12：从 Win 的 PowerShell 用管道经 SSH 把令牌传给 Mac 打包，PowerShell 在前面加了 UTF-8 BOM，
+    Mac 0.1.35、0.1.36 编进的是“BOM + 令牌”，GitHub 一律回 401，这两个版本在设置里查不了更新。出错时不打印令牌。"""
+    tok = os.environ.get("MERIDIANDESK_UPDATE_TOKEN", "").strip().lstrip("\ufeff").strip()
+    if tok and not TOKEN_FORMAT.fullmatch(tok):
+        raise SystemExit(f"MERIDIANDESK_UPDATE_TOKEN 格式不对（长度 {len(tok)}，开头不是 github_pat_ 或 ghp_，或带了别的字符）：检查传令牌的方式")
+    return tok
+
+
 def go_ldflags(extra: dict[str, str] | None = None) -> str:
     """组网服务入口（cmd/meridiandesk-svc/main.go）的 -X 参数。extra 覆盖或追加（如测试构建不需要发布证书公钥）。"""
     vals = {"version": version(), "commit": commit(), "releaseKey": release_key(),
-            "updateToken": os.environ.get("MERIDIANDESK_UPDATE_TOKEN", "").strip()}
+            "updateToken": update_token()}
     vals.update(extra or {})
     return " ".join(f"-X main.{k}={v}" for k, v in vals.items() if v)
 
