@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // maxNameRunes 是名字上限：Tailscale 机器名按 DNS 标签截到 63 个字符，再长后台显示和别的电脑上就对不上了。

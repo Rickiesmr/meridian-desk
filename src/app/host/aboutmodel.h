@@ -8,7 +8,7 @@
 #include <QObject>
 #include <QString>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML HostSettingsPage 的“关于”一节和“可以更新”卡片。
   class AboutModel: public QObject {
@@ -93,4 +93,4 @@ namespace onedesk::app {
     bool m_applyWhenFound = false;  // 这次检查是点「检查更新」发起的：查到新版本就更新
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

@@ -9,8 +9,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/peer"
 
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/update"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/update"
 )
 
 func TestUpdateNoticeJoinsNotes(t *testing.T) {

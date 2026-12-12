@@ -2,7 +2,7 @@
 // 左列键名、右列内容：版本（含提交哈希和更新状态，下面「检查更新」/「更新到 x.y.z」按钮）、许可证、源码地址、第三方组件和“查看全部许可证原文”。
 // 内容全部来自组网服务（ipc.GetAbout，构建时写进去的），按 README 从源码编出来的程序显示的版本号、提交哈希和发布包一致。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Grid {

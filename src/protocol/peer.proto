@@ -16,9 +16,9 @@
 // 流式调用（RequestControl）的错误放在消息里。消息大小上限 2 MB。
 syntax = "proto3";
 
-package onedesk.peer.v1;
+package meridiandesk.peer.v1;
 
-option go_package = "onedesk/svc/protocol/peerpb";
+option go_package = "meridiandesk/svc/protocol/peerpb";
 
 // Peer 是每台装了一体远控的电脑对外提供的服务。
 service Peer {
@@ -226,7 +226,7 @@ message Waiting {
 // 放行。
 message Allowed {
   // 一次性放行码，60 秒内有效，只能用一次，绑定控制端证书指纹和组网地址（安全设计：重放）。
-  // 控制端放进 Moonlight 开流请求的查询参数 onedesk_grant；第一次用掉后，会话期间同一（指纹，地址）再开流不再要放行码。
+  // 控制端放进 Moonlight 开流请求的查询参数 meridiandesk_grant；第一次用掉后，会话期间同一（指纹，地址）再开流不再要放行码。
   string grant_token = 1;
   // 推流进程监听的组网地址和端口，如 "100.101.7.22:47989"。
   string stream_endpoint = 2;

@@ -1,6 +1,6 @@
 // 设计系统基础组件：搜索框（设备列表“搜索电脑”）。放大镜 + 输入，Esc 清空；输入框样式照 styleguide.html（高 28、圆角 8）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: root

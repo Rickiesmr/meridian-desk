@@ -3,7 +3,7 @@
 // 不用断开）、断开。
 // 只画和发信号，展开面板、自动收起、左右拖动的位置在 StreamToolbar。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Rectangle {

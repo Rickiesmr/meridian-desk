@@ -5,8 +5,8 @@
   python tools/release/publish.py --notes "一句话更新说明。" [--version 0.1.7] [--msi 路径] [--pkg 路径] [--dry-run]
 
 做的事：
-  1. 版本号默认取仓库根目录 VERSION，Win 安装包默认 dist/onedesk-<版本>-win-x64.msi，要已用发布证书签过（打包时设了
-     ONEDESK_SIGN_THUMBPRINT）；Mac 的 pkg 有就一起发。
+  1. 版本号默认取仓库根目录 VERSION，Win 安装包默认 dist/Meridian-Desk-<版本>-win-x64.msi，要已用发布证书签过（打包时设了
+     MERIDIANDESK_SIGN_THUMBPRINT）；Mac 的 pkg 有就一起发。
   2. 发布仓库必须是私有的（2026-12-11 用户定：不公开给别人，只让软件用编进去的只读令牌读），而且还没有这个版本的发布。
   3. 在 dist/release-<版本>/ 写 update.json（版本、说明、每个安装包的文件名、大小、SHA-256），调 release_key.py sign 签名。
   4. 不加 --dry-run 时用 gh 建发布 v<版本>、标成“最新”，传安装包、update.json、update.json.sig；
@@ -30,7 +30,7 @@ import release_key  # noqa: E402  同目录的签名脚本
 
 ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist"
-# 和组网服务的 updateURL 指向同一个仓库（src/svc/cmd/onedesk-svc/main.go）
+# 和组网服务的 updateURL 指向同一个仓库（src/svc/cmd/meridiandesk-svc/main.go）
 REPO = "Rickiesmr/meridian-desk-releases"
 
 
@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="写更新清单、签名、发到私有发布仓库（R-028）")
     ap.add_argument("--notes", required=True, help="一句话更新说明，显示在“可以更新”的通知和设置页卡片上")
     ap.add_argument("--version", default=(ROOT / "VERSION").read_text(encoding="utf-8").strip())
-    ap.add_argument("--msi", help="Win 安装包，默认 dist/onedesk-<版本>-win-x64.msi")
+    ap.add_argument("--msi", help="Win 安装包，默认 dist/Meridian-Desk-<版本>-win-x64.msi")
     ap.add_argument("--pkg", help="Mac 安装包（有就一起发）")
     ap.add_argument("--repo", default=REPO)
     ap.add_argument("--pfx", default=str(release_key.DEFAULT_DIR / release_key.PFX_NAME))
@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
 
     tag = f"v{args.version}"
-    msi = Path(args.msi) if args.msi else DIST / f"onedesk-{args.version}-win-x64.msi"
+    msi = Path(args.msi) if args.msi else DIST / f"Meridian-Desk-{args.version}-win-x64.msi"
     packages = {"win": msi}
     if args.pkg:
         packages["mac"] = Path(args.pkg)
@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> None:
         if not p.exists():
             raise SystemExit(f"没有 {p}：先打包")
         if p.suffix == ".msi" and not signed(p):
-            raise SystemExit(f"{p.name} 没签名：打包前设 ONEDESK_SIGN_THUMBPRINT（docs/system/runbook.md「打包」第 5 步）")
+            raise SystemExit(f"{p.name} 没签名：打包前设 MERIDIANDESK_SIGN_THUMBPRINT（docs/system/runbook.md「打包」第 5 步）")
     if not args.notes.strip():
         raise SystemExit("更新说明不能为空")
     if not args.dry_run:

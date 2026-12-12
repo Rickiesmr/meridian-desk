@@ -23,7 +23,7 @@ func Usable(a netip.Addr) bool {
 // 它们的地址从外面连不进来，或者连进来的是虚拟机不是这台电脑。
 func virtualAdapter(name string) bool {
 	n := strings.ToLower(name)
-	for _, k := range []string{"tailscale", "meridian", "onedesk", "vethernet", "hyper-v", "vmware", "virtualbox", "loopback", "wsl"} {
+	for _, k := range []string{"tailscale", "meridian", "meridiandesk", "vethernet", "hyper-v", "vmware", "virtualbox", "loopback", "wsl"} {
 		if strings.Contains(n, k) {
 			return true
 		}

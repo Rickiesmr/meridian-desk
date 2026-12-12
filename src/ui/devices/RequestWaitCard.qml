@@ -1,6 +1,6 @@
 // 连接进度卡（design.md 3b RequestWaitCard；R-006 请求控制）：等对方允许的倒计时和排队位置、正在连接、失败原因。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Rectangle {

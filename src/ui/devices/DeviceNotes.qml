@@ -1,7 +1,7 @@
 // 检查器里状态说明和提示块（原型 .note、.callout）：离线多久、FileVault、要升级这些说明行（errors.md「检查器说明」），
 // 本机和分享来的电脑各一段说明，中继时点“查看原因”展开的处理步骤（有先后：先查防火墙，再看路由器和 IPv6，最后换网络）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Column {

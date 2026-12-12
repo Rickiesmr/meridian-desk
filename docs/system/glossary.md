@@ -10,9 +10,9 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 
 | 业务词 | 代码命名 | 含义（说清边界） | 不要叫成 | 来源 |
 |---|---|---|---|---|
-| Meridian Desk | `onedesk` | 用户确认的产品显示名，早期版本使用工作名「一体远控」 | — | D-10、R-023 |
+| Meridian Desk | `meridiandesk`（0.1.33 及以前是 `onedesk`，specs/004 改名；Mac 包标识 `com.onedesk.*` 和发布证书主题 `OneDesk Release` 不改） | 用户确认的产品显示名，早期版本使用工作名「一体远控」 | — | D-10、R-023 |
 | 控制端 | `controller` | 发起远程控制、看画面的那台电脑 | 客户端、主控 | 附件、D-01 |
-| 被控端 | `host`（设备间协议里的被控一方；推流进程另叫 `onedesk-host`） | 被远程控制的那台电脑；同一台电脑可以同时是控制端和被控端 | 主机、服务端、Host | 附件、D-01 |
+| 被控端 | `host`（设备间协议里的被控一方；推流进程另叫 `meridiandesk-host`） | 被远程控制的那台电脑；同一台电脑可以同时是控制端和被控端 | 主机、服务端、Host | 附件、D-01 |
 | 允许被控 | `allow_control` | 本机设置里的开关；关闭时别人看得到这台电脑但连不了 | 开放主机 | R-003 |
 | 组网 | `net`（模块 `src/svc/net/`） | 内嵌的 Tailscale 虚拟局域网，每台电脑一个固定的 100.x 地址 | VPN、内网穿透 | R-002 |
 | 组网账号 | `person_id`（Tailscale 用户编号） | 登录组网用的 Tailscale 官方账号；也是本软件里“人”的身份 | 用户名、软件账号 | D-05 |
@@ -39,16 +39,16 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 控制者显示名 | `controlled_by`、`who` | 提示条、占用提示里“谁在控制”的写法：人名用组网账号的显示名，提示条上再带控制端电脑名，例“alice（书房电脑）正在控制这台电脑”；占用提示只写人名，例“正在被 bob 控制” | 只写电脑名、写 IP | R-006、R-012；2026-12-08 第 2 步测试评审 |
 | 直连 / 中继 | `Link.kind`：`direct` / `relay` | 两台电脑之间的数据是点对点走，还是经 Tailscale 的中继服务器转发 | P2P / 转发 | R-008 |
 | 防窥模式 | `PrivacyCover`、`CodeRain`（`src/ui/host/`）；设置 `host/privacyCover` | 被控时这台电脑每块屏幕盖上满屏代码的「AI 操作中」画面，电脑前的人看不到对方在做什么，控制的人不受影响 | 隐私屏、黑屏模式 | R-037 |
-| 推流程序（Mac） | `Meridian Desk Host.app`，包标识 `com.onedesk.host`，程序 `onedesk-host`；放在 `Meridian Desk.app/Contents/Helpers/` | Mac 上被控时采集画面、注入键盘鼠标的程序。屏幕录制、辅助功能授权给它，系统设置的列表里显示这个名字 | Sunshine、助手程序 | R-038、R-040 |
+| 推流程序（Mac） | `Meridian Desk Host.app`，包标识 `com.onedesk.host`，程序 `meridiandesk-host`；放在 `Meridian Desk.app/Contents/Helpers/` | Mac 上被控时采集画面、注入键盘鼠标的程序。屏幕录制、辅助功能授权给它，系统设置的列表里显示这个名字 | Sunshine、助手程序 | R-038、R-040 |
 | Mac 安装包 | `dist/Meridian-Desk-<版本>-mac-arm64.pkg`，`tools/build/package_mac.sh`，`packaging/mac/` | 只给 M 芯片、macOS 27.2 以上的 .pkg，装到「应用程序」，装完自动打开首次向导 | dmg、安装镜像 | R-038 |
 | 换端口重新打洞 | `node.relayWatch`（`src/svc/node/repunch.go`）、`net.Tailnet.Repunch`、`net.Node.PublicV6`；Tailscale 补丁 repunch-port | 某台电脑连续 3 分钟以上走中继、两头都有公网 IPv6 时，组网服务换一个本地端口重新打洞，绕开路上路由器坏掉的连接记录 | 重连、重启网络 | R-008 |
-| 推流服务 | `onedesk-host` | 被控端负责采集画面声音、编码发出的部分（源自 Sunshine） | Sunshine（代码和文档里不再直接用上游名称指功能） | R-009 |
+| 推流服务 | `meridiandesk-host` | 被控端负责采集画面声音、编码发出的部分（源自 Sunshine） | Sunshine（代码和文档里不再直接用上游名称指功能） | R-009 |
 | 守护 | `daemon`（模块 `src/svc/daemon/`） | 监控推流服务、异常时自动重启的部分 | 看门狗 | R-009 |
-| 系统服务 | `onedesk-svc` | 开机即运行的后台部分，负责组网和守护；推流崩溃时它仍在。设计文档和协议注释里叫它“组网服务”，指同一个进程（界面和用户文档只用“系统服务”） | 后台进程、daemon | 评审意见 2；2026-12-08 一致性检查 |
-| 推流工作进程 | `onedesk-host` 进程 | 采集、编码、发送画面声音的进程，由守护拉起；设计文档和协议注释里简称“推流进程” | 推流服务进程 | 评审意见 2 |
+| 系统服务 | `meridiandesk-svc` | 开机即运行的后台部分，负责组网和守护；推流崩溃时它仍在。设计文档和协议注释里叫它“组网服务”，指同一个进程（界面和用户文档只用“系统服务”） | 后台进程、daemon | 评审意见 2；2026-12-08 一致性检查 |
+| 推流工作进程 | `meridiandesk-host` 进程 | 采集、编码、发送画面声音的进程，由守护拉起；设计文档和协议注释里简称“推流进程” | 推流服务进程 | 评审意见 2 |
 | 内置 VNC 查看器 | `VncSession`、`VncView`、`VncWindow`（`src/app/vnc/`、`src/ui/vnc/`） | Win 控制 Mac 时，软件自带的屏幕共享查看器：连那台 Mac 系统自带的屏幕共享，用 Mac 的账号密码登录（D-12）；界面上叫“屏幕共享窗口” | 内置远程桌面、VNC 客户端 | D-12 |
 | 兜底远程桌面 | `fallback_desktop`、`FallbackPlan` | 推流服务修不好时用的远程桌面：系统自带的（Mac 屏幕共享、Win 远程桌面），Win 控制 Mac 时用软件内置的屏幕共享查看器（D-12） | 备用通道、RustDesk | D-04 |
-| 主界面 | `onedesk`（moonlight-qt 分叉） | 用户看到的窗口：设备列表、设置、分享管理、首次向导、串流窗口 | 客户端 | design.md 3b |
+| 主界面 | `meridiandesk`（moonlight-qt 分叉） | 用户看到的窗口：设备列表、设置、分享管理、首次向导、串流窗口 | 客户端 | design.md 3b |
 | 后台模式 | `Agent` | 主界面关窗后常驻菜单栏 / 托盘的部分，负责提示条、允许弹窗、通知、剪贴板写入 | 托盘程序、守护 | design.md 3b |
 | 托盘图标 | `TrayIcon`（`src/app/agent/trayicon.*`） | 后台模式在 Windows 任务栏通知区域放的 Meridian Desk 图标：单击打开主界面，右键菜单「打开 Meridian Desk」「重启」「退出」（2026-12-11 加重启和退出）；可在系统设置里收进隐藏的图标 | 系统托盘程序、状态栏图标 | R-033 |
 | 被控提示条 | `Banner` | 被控时后台模式显示的窗口，显示后才放行推流；2026-12-12 起看不见（1 像素透明，用户不要蓝色胶囊条），原来是屏幕顶部写谁在控制、带“断开”的胶囊条 | 水印、通知 | R-012、D-15 |
@@ -73,8 +73,8 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 延迟采样 | `Link.latency_samples` | 组网服务每 5 秒 ping 一次在线电脑记下的延迟，最近 12 个（一分钟），检查器画延迟曲线 | 心跳、测速 | R-008、主界面对齐原型 |
 | 对端缓存 | `peers.json` | 组网服务记下的每台装了一体远控的电脑的上次握手结果，重启后列表仍能显示离线的电脑 | 设备库 | design.md 3c |
 | 安装编号 | `install_id` | 每次安装生成的 UUID，用来把同一台电脑的多个组网节点合成一行 | 设备 ID、机器码 | R-004 |
-| 设备间协议 | `peer`（`onedesk.peer.v1`） | 两台电脑的组网服务之间说话的接口，组网 TCP 47910 | 私有协议、API | design.md 3d、单向门 U-1 |
-| 本机接口 | `ipc`（`onedesk.ipc.v1`） | 主界面和组网服务之间的接口（命名管道 / Unix 套接字） | 后端 API | design.md 3d、单向门 U-7 |
+| 设备间协议 | `peer`（`meridiandesk.peer.v1`） | 两台电脑的组网服务之间说话的接口，组网 TCP 47910 | 私有协议、API | design.md 3d、单向门 U-1 |
+| 本机接口 | `ipc`（`meridiandesk.ipc.v1`） | 主界面和组网服务之间的接口（命名管道 / Unix 套接字） | 后端 API | design.md 3d、单向门 U-7 |
 | 推流授权 | `hostctl.AuthorizeStream` | 推流进程每来一个连接就问组网服务能不能放行，代替 Sunshine 的配对名单 | 配对检查 | 单向门 U-2 |
 | 状态标签 | `Device.label` | 设备列表上一行的状态文字；正常时为空，取值见 `src/protocol/errors.md` | 状态码 | R-004 |
 | 连接记录 | `history` | 被控端本机记下的“谁在什么时候连了多久”，分享管理页显示 | 日志、审计 | R-006 |
@@ -87,7 +87,7 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 自动更新 | `update`（`src/svc/update/`）、`ipc.CheckUpdate`、`ipc.ApplyUpdate` | 组网服务每天查一次发布页，有比本机新的版本就通知；本机主人在本机设置点“更新”后下载、验签、安装，设置和配对都保留 | 升级、热更新 | R-014、U-8 |
 | 更新清单 | `update.json`、`update.json.sig`（`update.Manifest`） | 发布页上说明最新版本的文件：版本号、更新说明、各平台安装包的网址、大小和 SHA-256，附发布证书私钥的签名 | 版本文件、配置 | R-014、U-8 |
 | 发布证书 | `releaseKey`（`packaging/release-key.pub`，私钥不进仓库） | 开发者本人生成的一把签名密钥：签安装包和更新清单；程序里写死它的公钥 | 证书文件、开发者账号 | D-09 |
-| 安装包 | `onedesk-<版本>-win-x64.msi`、`onedesk-<版本>-mac.pkg`（`tools/build/package_*.py`） | 一个文件装上组网服务、推流、主界面三个组件 | 安装程序、setup | R-001 |
+| 安装包 | `Meridian-Desk-<版本>-win-x64.msi`、`Meridian-Desk-<版本>-mac-arm64.pkg`（`tools/build/package_*.py`） | 一个文件装上组网服务、推流、主界面三个组件 | 安装程序、setup | R-001 |
 | 关于 | `ipc.GetAbout`、`about`（`src/svc/about/`）、`AboutModel`、`AboutSection` | 本机设置最下面一节：版本号、提交哈希、许可证、源码地址、第三方组件和许可证原文 | 版本信息、帮助 | R-015 |
 | 改名（电脑名） | `RenameDevice`（本机 IPC）、`Rename`（设备间协议）、`DeviceName`（检查器） | 在检查器里改一台电脑的名字；名字就是组网里的机器名（tailscaled 的 Hostname），改了别的电脑和 Tailscale 后台都跟着变。只能改本机和“我的电脑”里的 | 备注名、昵称 | R-027 |
 | 远程重启服务 | `RemoteRestart` | 本人在控制端让被控端的推流进程重新拉起、清零失败计数 | 重启电脑 | R-009 |

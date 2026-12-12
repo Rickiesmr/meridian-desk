@@ -1,6 +1,6 @@
 // 串流工具条的“切换显示器”菜单（design.md 3b StreamToolbar；R-007，K-04）：那台电脑的每块显示器一个按钮，正在推的那块高亮。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Column {

@@ -11,7 +11,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML WizardPage 和设备页（决定要不要先走向导）用的组网账号状态。
   class WizardModel: public QObject {
@@ -85,4 +85,4 @@ namespace onedesk::app {
     QTimer m_timeout;  // 等浏览器授权的时限
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

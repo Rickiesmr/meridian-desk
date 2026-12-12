@@ -25,7 +25,7 @@
 
 class QFile;
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 一次会话里放上去的文件；给 QML 面板用（SessionModel.shelf）。
   class FileShelf: public QObject {
@@ -127,4 +127,4 @@ namespace onedesk::app {
     QString m_message;
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

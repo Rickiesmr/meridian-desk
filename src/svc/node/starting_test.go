@@ -4,7 +4,7 @@ package node
 import (
 	"testing"
 
-	onet "onedesk/svc/net"
+	onet "meridiandesk/svc/net"
 )
 
 func TestAccountSaysStarting(t *testing.T) {

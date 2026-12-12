@@ -24,14 +24,14 @@ flowchart LR
 | Go 导出的函数、类型写文档注释 | 工具：golangci-lint 的 `revive` exported 规则 |
 | C++ 头文件里公开的类和函数写 `///` 文档注释（用途、参数、返回、错误、需求编号） | 工具：`tools/check/comments.py` 检查 `src/**/*.h` |
 | QML 组件文件开头写组件用途和用在哪个页面；对外的 `property` 和 `signal` 写注释 | 工具：`tools/check/comments.py` 检查 `src/ui/**/*.qml` |
-| 对上游的每个补丁提交，在改动处写 `// onedesk:` 开头的注释说明为什么改、对应哪条需求或 ADR，变基时据此判断能否丢掉 | 工具：`tools/check/upstream_patches.py` 检查补丁里的 `onedesk:` 标记 |
+| 对上游的每个补丁提交，在改动处写 `// meridiandesk:` 开头的注释说明为什么改、对应哪条需求或 ADR，变基时据此判断能否丢掉 | 工具：`tools/check/upstream_patches.py` 检查补丁里的 `meridiandesk:` 标记 |
 | 时间、次数、端口这类数字写来源，例：`60 秒无人响应自动拒绝（R-006 第 2 条）` | 评审 |
 | 绕过上游或系统问题的写法，写清绕的是什么、什么时候可以删 | 评审 |
 | 不写复述代码的注释；不留注释掉的旧代码；改代码同步改注释 | 评审（第 6 步整理、第 7 步检查一致性） |
 
 ## 语言
 
-注释用中文，命名用英文（命名以 `docs/system/glossary.md` 的「代码命名」为准）。上游代码里我们加的注释同样用中文，并以 `onedesk:` 开头，方便和上游原有注释区分。
+注释用中文，命名用英文（命名以 `docs/system/glossary.md` 的「代码命名」为准）。上游代码里我们加的注释同样用中文，并以 `meridiandesk:` 开头，方便和上游原有注释区分。
 
 ## 不使用
 

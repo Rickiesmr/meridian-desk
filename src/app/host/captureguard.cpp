@@ -10,7 +10,7 @@
 #  endif
 #endif
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
 #ifndef Q_OS_MACOS
   bool excludeFromCapture(QWindow *window) {
@@ -19,7 +19,7 @@ namespace onedesk::app {
     if (SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)) {
       return true;
     }
-    qWarning() << "onedesk: 提示条排除出屏幕采集失败" << GetLastError();
+    qWarning() << "meridiandesk: 提示条排除出屏幕采集失败" << GetLastError();
     return false;
 #  else
     Q_UNUSED(window)
@@ -44,4 +44,4 @@ namespace onedesk::app {
 #endif
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

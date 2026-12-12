@@ -100,20 +100,20 @@ oras pull ghcr.io/rickiesmr/meridian-desk:latest     # 或指定版本，比如 
 ```
  你的电脑                                                 对方电脑
  ────────                                                 ────────
- onedesk（主界面，Moonlight 分叉）                          onedesk --agent（后台模式）
+ meridiandesk（主界面，Moonlight 分叉）                          meridiandesk --agent（后台模式）
    │  ipc.Connect                                           ▲ 弹出允许询问、确认会话
    ▼                                                        │
- onedesk-svc（Go，内嵌 tailscaled）── peer.RequestControl ──► onedesk-svc
+ meridiandesk-svc（Go，内嵌 tailscaled）── peer.RequestControl ──► meridiandesk-svc
                                        经组网                  │ WhoIs 认人 → 准入状态机
                                                                │ 发一次性放行码
-   ◄──────────── 画面 / 键鼠（Moonlight 协议）───────────────── onedesk-host（Sunshine 分叉）
+   ◄──────────── 画面 / 键鼠（Moonlight 协议）───────────────── meridiandesk-host（Sunshine 分叉）
                                                                  每次开流调
                                                                  hostctl.AuthorizeStream
 ```
 
-- **`onedesk-svc`**：组网服务。Windows 上是系统服务（SYSTEM），Mac 上是 LaunchDaemon（root）。内嵌 `tailscaled`，在组网上跑设备间协议，决定谁能连进来。
-- **`onedesk-host`**：推流进程，Sunshine 的分叉。自己的软件之间不再用 PIN 配对，每次开流都向组网服务要授权。
-- **`onedesk`**：主界面，moonlight-qt 的分叉，界面用 QML 重写。关掉窗口后以后台模式常驻，负责弹出允许询问和发送浮窗。
+- **`meridiandesk-svc`**：组网服务。Windows 上是系统服务（SYSTEM），Mac 上是 LaunchDaemon（root）。内嵌 `tailscaled`，在组网上跑设备间协议，决定谁能连进来。
+- **`meridiandesk-host`**：推流进程，Sunshine 的分叉。自己的软件之间不再用 PIN 配对，每次开流都向组网服务要授权。
+- **`meridiandesk`**：主界面，moonlight-qt 的分叉，界面用 QML 重写。关掉窗口后以后台模式常驻，负责弹出允许询问和发送浮窗。
 - 接口契约在 `src/protocol/`：`peer.proto`（设备之间）、`ipc.proto`（主界面 ↔ 组网服务）、`hostctl.proto`（推流进程 ↔ 组网服务）。
 
 设计文档：[`specs/001-一体化远控/design.md`](specs/001-一体化远控/design.md)；架构决策：[`docs/adr/`](docs/adr/)。
@@ -149,22 +149,22 @@ oras pull ghcr.io/rickiesmr/meridian-desk:latest     # 或指定版本，比如 
 ```powershell
 cmd /c tools\build\moonlight.cmd                      # 主界面（qmake + MSVC）
 $env:MSYSTEM='UCRT64'; C:\msys64\usr\bin\bash.exe -lc "bash tools/build/sunshine.sh"
-python tools/build/package_win.py                     # → dist/onedesk-<版本>-win-x64.msi
+python tools/build/package_win.py                     # → dist/Meridian-Desk-<版本>-win-x64.msi
 ```
 
-签名用环境变量 `ONEDESK_SIGN_THUMBPRINT` 指定的证书。详细步骤、发布证书和更新清单见 [`docs/system/runbook.md`](docs/system/runbook.md)。
+签名用环境变量 `MERIDIANDESK_SIGN_THUMBPRINT` 指定的证书。详细步骤、发布证书和更新清单见 [`docs/system/runbook.md`](docs/system/runbook.md)。
 
 **macOS**（只支持 Apple 芯片）：用 Homebrew 装 `go cmake ninja qt protobuf …`。CMake 要 3.x，4.x 编不了 Sunshine 自带的 Boost。
 
 ```bash
 tools/build/mac_upstreams.sh
-ONEDESK_CMAKE=/path/to/cmake3 tools/build/package_mac.sh   # → dist/Meridian-Desk-<版本>-mac-arm64.pkg
+MERIDIANDESK_CMAKE=/path/to/cmake3 tools/build/package_mac.sh   # → dist/Meridian-Desk-<版本>-mac-arm64.pkg
 ```
 
 只编组网服务和 tailscaled（改服务时快速迭代用）：
 
 ```bash
-cd src/svc && go build -o ../../build/ ./cmd/onedesk-svc
+cd src/svc && go build -o ../../build/ ./cmd/meridiandesk-svc
 cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled
 ```
 

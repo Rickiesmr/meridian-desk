@@ -7,7 +7,7 @@
 import QtCore
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Window {

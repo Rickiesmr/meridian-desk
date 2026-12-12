@@ -5,7 +5,7 @@
 // 用户点 App 图标时由后台模式调它打开主界面。
 #pragma once
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 通知区域图标。建在后台模式的主线程上（窗口消息由 Qt 的事件循环分发），析构时拿掉图标
   class TrayIcon {
@@ -29,4 +29,4 @@ namespace onedesk::app {
     void *m_window = nullptr;  // 接收图标消息的隐藏窗口（HWND）
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

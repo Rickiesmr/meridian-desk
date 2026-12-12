@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"sync"
 
-	"onedesk/svc/trust"
+	"meridiandesk/svc/trust"
 )
 
 // Phone 是一部用 PIN 配对过的 iPhone（官方 Moonlight）。连接时证书指纹和 WhoIs 用户编号都要对上（design.md 安全设计 S5）。

@@ -5,13 +5,13 @@ package node
 import (
 	"time"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/daemon"
-	"onedesk/svc/guard"
-	"onedesk/svc/protocol/hostctlpb"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
-	"onedesk/svc/timing"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/daemon"
+	"meridiandesk/svc/guard"
+	"meridiandesk/svc/protocol/hostctlpb"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
+	"meridiandesk/svc/timing"
 )
 
 // handle 把一个准入事件交给状态机，并按顺序执行它要的动作（见包注释“并发”）。返回动作，调用方从里面取回复。

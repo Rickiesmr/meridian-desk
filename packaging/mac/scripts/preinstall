@@ -4,11 +4,22 @@
 APP="/Applications/Meridian Desk.app"
 uid=$(stat -f %u /dev/console)
 if [ "$uid" != 0 ]; then
+  launchctl bootout "gui/$uid/com.meridiandesk.agent" 2>/dev/null
+  launchctl bootout "gui/$uid/com.meridiandesk.host" 2>/dev/null
+  # 0.1.33 及以前的登记名是 com.onedesk.*（specs/004 R-403）
   launchctl bootout "gui/$uid/com.onedesk.agent" 2>/dev/null
   launchctl bootout "gui/$uid/com.onedesk.host" 2>/dev/null
 fi
 killall "Meridian Desk" 2>/dev/null
+if [ -x "$APP/Contents/MacOS/meridiandesk-svc" ]; then
+  "$APP/Contents/MacOS/meridiandesk-svc" uninstall 2>/dev/null
+fi
+# 从 0.1.33 及以前升级：旧组网服务用自己的 uninstall 卸下（它认得旧登记名），再把可能剩下的旧登记和旧程序删掉。
+# 旧程序文件不删的话会留在新的 .app 里，签名校验会因为多出来的文件失败。
 if [ -x "$APP/Contents/MacOS/onedesk-svc" ]; then
   "$APP/Contents/MacOS/onedesk-svc" uninstall 2>/dev/null
 fi
+launchctl bootout system/com.onedesk.svc 2>/dev/null
+rm -f /Library/LaunchDaemons/com.onedesk.svc.plist /Library/LaunchAgents/com.onedesk.agent.plist /Library/LaunchAgents/com.onedesk.host.plist
+rm -f "$APP/Contents/MacOS/onedesk-svc" "$APP/Contents/Helpers/Meridian Desk Host.app/Contents/MacOS/onedesk-host"
 exit 0

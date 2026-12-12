@@ -7,7 +7,7 @@ package guard
 import "os/exec"
 
 // officialProcesses 是官方客户端里持有网卡的进程：官网下载版的系统扩展、App Store 版的网络扩展、命令行装的 tailscaled。
-// 菜单栏里的 Tailscale 只是界面，退出它时网络扩展跟着停。我们自己的组网在 onedesk-svc 进程里，不会被认成官方的。
+// 菜单栏里的 Tailscale 只是界面，退出它时网络扩展跟着停。我们自己的组网在 meridiandesk-svc 进程里，不会被认成官方的。
 var officialProcesses = []string{"io.tailscale.ipn.macsys.network-extension", "IPNExtension", "tailscaled"}
 
 // OfficialClientRunning 看上面几个进程有没有在跑（pgrep 按进程名精确匹配）。查询失败当作没有：宁可漏提示，也不能把向导卡在第 1 步。

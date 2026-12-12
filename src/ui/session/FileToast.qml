@@ -3,7 +3,7 @@
 // 不抢焦点：串流窗口要一直拿着键盘鼠标。
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Window {

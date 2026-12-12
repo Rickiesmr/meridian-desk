@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	onet "onedesk/svc/net"
+	onet "meridiandesk/svc/net"
 )
 
 func TestWatchOfficialPushesChange(t *testing.T) {

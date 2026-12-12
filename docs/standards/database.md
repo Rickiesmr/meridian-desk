@@ -21,11 +21,11 @@ flowchart LR
 
 | 数据 | Windows | Mac |
 |---|---|---|
-| 服务的配置和状态（组网服务、守护、推流） | `C:\ProgramData\onedesk\` | `/Library/Application Support/onedesk/` |
-| 用户界面设置（窗口位置、画质默认值） | `%APPDATA%\onedesk\` | `~/Library/Application Support/onedesk/` |
+| 服务的配置和状态（组网服务、守护、推流） | `C:\ProgramData\meridiandesk\` | `/Library/Application Support/meridiandesk/` |
+| 用户界面设置（窗口位置、画质默认值） | `%APPDATA%\meridiandesk\` | `~/Library/Application Support/meridiandesk/` |
 | 敏感数据（推流证书私钥） | Windows DPAPI（机器范围）加密后存文件 | 系统钥匙串（System keychain） |
-| 组网登录状态 | tailscaled 自己的状态目录（`…\onedesk\tailscale\`） | 同左（`…/onedesk/tailscale/`） |
-| 日志 | `C:\ProgramData\onedesk\logs\` | `/Library/Logs/onedesk/` |
+| 组网登录状态 | tailscaled 自己的状态目录（`…\meridiandesk\tailscale\`） | 同左（`…/meridiandesk/tailscale/`） |
+| 日志 | `C:\ProgramData\meridiandesk\logs\` | `/Library/Logs/meridiandesk/` |
 
 ## 规则
 

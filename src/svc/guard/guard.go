@@ -11,7 +11,7 @@ import (
 	"errors"
 	"sync"
 
-	"onedesk/svc/config"
+	"meridiandesk/svc/config"
 )
 
 // System 是 guard 对操作系统的全部依赖。读状态的方法要快（实现自己缓存），Guard 会在持锁时读。

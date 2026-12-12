@@ -9,7 +9,7 @@ import (
 	"syscall"
 )
 
-// secureDir 删掉 dir 再新建成只有 root 能进（0700）。上层 /Library/Application Support/onedesk 本来就只有 root 能写。
+// secureDir 删掉 dir 再新建成只有 root 能进（0700）。上层 /Library/Application Support/meridiandesk 本来就只有 root 能写。
 func secureDir(dir string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err

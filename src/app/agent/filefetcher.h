@@ -13,7 +13,7 @@
 
 class QGrpcServerStream;
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML 发送浮窗用：点了哪个下载、下到哪。
   class FileFetcher: public QObject {
@@ -60,4 +60,4 @@ namespace onedesk::app {
     QString m_savedPath;  // FileReceiver::received 带出来的路径：accept 最后一块时同步发，紧接着记进那次下载
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

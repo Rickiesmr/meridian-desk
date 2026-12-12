@@ -1,7 +1,7 @@
 // 侧栏底部的本机卡片（原型 .me）：本机名字，“本机 100.x，可被控”，「允许被控」开关；开着但缺系统权限时一行橙字
 // 带到本机设置去授权（R-003）。开关和本机设置页是同一个设置（HostModel → 组网服务）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Rectangle {

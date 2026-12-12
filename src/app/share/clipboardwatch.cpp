@@ -4,7 +4,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   ClipboardWatch::ClipboardWatch(QObject *parent): QObject(parent) {
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &ClipboardWatch::textChanged);
@@ -18,4 +18,4 @@ namespace onedesk::app {
     QGuiApplication::clipboard()->setText(text);
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

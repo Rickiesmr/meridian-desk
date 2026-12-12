@@ -11,7 +11,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML HostSettingsPage、WizardPage 用的本机设置。
   class HostModel: public QObject {
@@ -116,4 +116,4 @@ namespace onedesk::app {
     QString m_pinMessage;
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

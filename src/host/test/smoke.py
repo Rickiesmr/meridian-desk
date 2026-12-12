@@ -40,11 +40,11 @@ def main() -> int:
     live.build()
     net = FakeNet()
     node = net.add("测试电脑", "我", "win", logged_in=True)
-    d = Path(tempfile.mkdtemp(prefix="onedesk-host-smoke-"))
+    d = Path(tempfile.mkdtemp(prefix="meridiandesk-host-smoke-"))
     (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": True}))
-    env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
-               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS="win")
-    svc = subprocess.Popen([str(live.BIN / ("onedesk-svc" + live.EXE))], env=env,
+    env = dict(os.environ, MERIDIANDESK_DATA_DIR=str(d), MERIDIANDESK_FAKENET=net.base, MERIDIANDESK_FAKENET_TOKEN=node.token,
+               MERIDIANDESK_INSTALL_ID=str(uuid.uuid4()), MERIDIANDESK_FAKE_OS="win")
+    svc = subprocess.Popen([str(live.BIN / ("meridiandesk-svc" + live.EXE))], env=env,
                            stdout=open(d / "svc.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
     f = d / "hostctl.addr"
     while not f.exists():
@@ -55,7 +55,7 @@ def main() -> int:
     addr = f.read_text().strip()
 
     # PATH 加 MSYS2 运行库（zlib、OpenSSL 等，打包时随推流进程一起带）
-    env = dict(os.environ, ONEDESK_HOSTCTL="http://" + addr, PATH=str(MSYS / "ucrt64" / "bin") + os.pathsep + os.environ["PATH"])
+    env = dict(os.environ, MERIDIANDESK_HOSTCTL="http://" + addr, PATH=str(MSYS / "ucrt64" / "bin") + os.pathsep + os.environ["PATH"])
     smoke = subprocess.Popen([str(OUT / "hostctl_smoke.exe")], env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     ok, killed_at, lost_in = False, None, None

@@ -1,7 +1,7 @@
 // 串流工具条的画质面板（R-007 窗口里能调分辨率、帧率、码率，K-04；照原型 prototype/index.html 的“画质”弹层）。
 // 选好后点“按新画质重新连接”才生效：每改一次 moonlight 都要断开再开流，不能边拖边重连。只影响这次连接。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Column {

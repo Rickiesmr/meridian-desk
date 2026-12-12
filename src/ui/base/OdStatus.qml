@@ -1,7 +1,7 @@
 // 设计系统基础组件：状态胶囊（原型 .st：圆点 + 文字）。颜色只表示状态，并且一定和文字一起出现（不只靠颜色区分）；
 // 直连、被控中的圆点带呼吸波纹（motion.liveDot）。放在选中的蓝底行上时（onAccent）改成半透明白底白字。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: root

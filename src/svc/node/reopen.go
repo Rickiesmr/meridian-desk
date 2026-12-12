@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"onedesk/svc/config"
+	"meridiandesk/svc/config"
 )
 
-// lastVersionFile 记上次运行的版本号，在数据目录（ProgramData\onedesk，覆盖升级保留）。
+// lastVersionFile 记上次运行的版本号，在数据目录（ProgramData\meridiandesk，覆盖升级保留）。
 const lastVersionFile = "last-version"
 
 // VersionChanged 读数据目录里上次运行的版本号，写成这次的；上次有记录而且和这次不同时返回 true。

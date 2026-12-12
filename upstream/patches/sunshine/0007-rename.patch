@@ -1,0 +1,496 @@
+From 29d52866bd75ea432a70f41506ccfc8001616ff5 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 21:27:46 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20rename=20=E5=86=85=E9=83=A8?=
+ =?UTF-8?q?=E4=BB=A3=E5=8F=B7=E4=BB=8E=20onedesk=20=E6=94=B9=E6=88=90=20me?=
+ =?UTF-8?q?ridiandesk?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+主仓库 specs/004：标记、标识、编译开关、命名空间跟着主仓库一起改名；主界面启动时先抄 0.1.33 及以前的旧设置（adoptLegacyNames）。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ cmake/targets/common.cmake    |  8 +--
+ src/httpcommon.cpp            |  2 +-
+ src/main.cpp                  | 34 ++++++------
+ src/nvhttp.cpp                | 98 +++++++++++++++++------------------
+ src/nvhttp.h                  |  6 +--
+ src/platform/macos/av_video.m |  4 +-
+ src/platform/macos/misc.mm    |  4 +-
+ src/rtsp.cpp                  |  2 +-
+ src/stream.cpp                | 12 ++---
+ src/video.cpp                 |  4 +-
+ 10 files changed, 87 insertions(+), 87 deletions(-)
+
+diff --git a/cmake/targets/common.cmake b/cmake/targets/common.cmake
+index 04530b64..4b757d31 100644
+--- a/cmake/targets/common.cmake
++++ b/cmake/targets/common.cmake
+@@ -10,10 +10,10 @@ foreach(dep ${SUNSHINE_TARGET_DEPENDENCIES})
+     add_dependencies(sunshine ${dep})  # compile these before sunshine
+ endforeach()
+ 
+-# onedesk: 推流授权挂钩。代码在主仓库 src/host/（onedesk_host.cmake），这里只接进来；不设这个变量就是原版 Sunshine。
+-if(ONEDESK_HOST_CMAKE)
+-    include("${ONEDESK_HOST_CMAKE}")
+-    onedesk_host_add(sunshine)
++# meridiandesk: 推流授权挂钩。代码在主仓库 src/host/（meridiandesk_host.cmake），这里只接进来；不设这个变量就是原版 Sunshine。
++if(MERIDIANDESK_HOST_CMAKE)
++    include("${MERIDIANDESK_HOST_CMAKE}")
++    meridiandesk_host_add(sunshine)
+ endif()
+ 
+ # platform specific target definitions
+diff --git a/src/httpcommon.cpp b/src/httpcommon.cpp
+index 86594ac2..f3fe65e5 100644
+--- a/src/httpcommon.cpp
++++ b/src/httpcommon.cpp
+@@ -63,7 +63,7 @@ namespace http {
+       config::nvhttp.pkey = (dir / ("pkey-"s + unique_id)).string();
+     }
+ 
+-#ifndef ONEDESK_HOST  // onedesk: 推流服务端证书由组网服务下发、不落盘（nvhttp::start），这里不生成
++#ifndef MERIDIANDESK_HOST  // meridiandesk: 推流服务端证书由组网服务下发、不落盘（nvhttp::start），这里不生成
+     if ((!fs::exists(config::nvhttp.pkey) || !fs::exists(config::nvhttp.cert)) && create_creds(config::nvhttp.pkey, config::nvhttp.cert)) {
+       return -1;
+     }
+diff --git a/src/main.cpp b/src/main.cpp
+index 8e12686a..e15d9549 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -31,8 +31,8 @@
+ #endif
+ 
+ // local includes
+-#ifdef ONEDESK_HOST
+-  #include "onedesk_host.h"  // onedesk: hostctl 客户端（主仓库 src/host/）
++#ifdef MERIDIANDESK_HOST
++  #include "meridiandesk_host.h"  // meridiandesk: hostctl 客户端（主仓库 src/host/）
+   #include "platform/common.h"
+   #include "rtsp.h"
+ #endif
+@@ -467,43 +467,43 @@ int main(int argc, char *argv[]) {
+     BOOST_LOG(error) << "Video failed to find working encoder"sv;
+   }
+ 
+-#ifdef ONEDESK_HOST
+-  // onedesk: 先连组网服务（hostctl）。kick 和指令流断开都立即断开全部客户端——同一时间只有一路会话，
++#ifdef MERIDIANDESK_HOST
++  // meridiandesk: 先连组网服务（hostctl）。kick 和指令流断开都立即断开全部客户端——同一时间只有一路会话，
+   // 不会误伤（第 4 步模型检查 F1、F2；单向门 U-4：不能有没有提示条的画面）。
+-  onedesk::host::start({
++  meridiandesk::host::start({
+     .kick = [](const std::string &fp) {
+       rtsp_stream::terminate_sessions();
+-      onedesk::host::kicked(fp);
++      meridiandesk::host::kicked(fp);
+     },
+-    // onedesk（K-04，D-13）：切显示器走 Sunshine 自带的 mail::switch_display（客户端 Ctrl+Alt+Shift+F1… 用的同一条路），
++    // meridiandesk（K-04，D-13）：切显示器走 Sunshine 自带的 mail::switch_display（客户端 Ctrl+Alt+Shift+F1… 用的同一条路），
+     // 采集线程收到后重新初始化到那块显示器，不断开会话
+     .switch_display = [](int position) {
+       mail::man->event<int>(mail::switch_display)->raise(position);
+     },
+-    // onedesk（K-11，R-019）：主人在本机设置里输入了 iPhone 上的 PIN。nvhttp::pin 会等 iPhone 走完配对（最长约 10 秒），
++    // meridiandesk（K-11，R-019）：主人在本机设置里输入了 iPhone 上的 PIN。nvhttp::pin 会等 iPhone 走完配对（最长约 10 秒），
+     // 另开线程，不堵 hostctl 的指令流；指纹在 pin 之前取，配对完成后会话就删了
+     .submit_pin = [](const std::string &id, const std::string &pin) {
+       std::thread([id, pin] {
+-        const auto client = nvhttp::onedesk_pairing_client(id);
++        const auto client = nvhttp::meridiandesk_pairing_client(id);
+         if (!client) {
+-          onedesk::host::pairing_finished(id, false, "", "PAIRING_NOT_FOUND");
++          meridiandesk::host::pairing_finished(id, false, "", "PAIRING_NOT_FOUND");
+           return;
+         }
+         const auto &[fp, name] = *client;
+         const bool ok = !fp.empty() && nvhttp::pin(id, pin, name.empty() ? "iPhone" : name);
+-        onedesk::host::pairing_finished(id, ok, ok ? fp : "", ok ? "" : "PIN_WRONG");
++        meridiandesk::host::pairing_finished(id, ok, ok ? fp : "", ok ? "" : "PIN_WRONG");
+       }).detach();
+     },
+     // 采集列表（platf::display_names，切显示器用的就是它的位置）配上 libdisplaydevice 的分辨率和“主显示器”。
+     // 有会话时不列：Win 列的时候要试一次桌面复制，会和正在采集的冲突
+-    .list_displays = []() -> std::optional<std::vector<onedesk::host::display_t>> {
++    .list_displays = []() -> std::optional<std::vector<meridiandesk::host::display_t>> {
+       if (rtsp_stream::session_count() > 0) {
+         return std::nullopt;
+       }
+       const auto devices = display_device::enumerate_devices();
+-      std::vector<onedesk::host::display_t> out;
++      std::vector<meridiandesk::host::display_t> out;
+       for (const auto &name : platf::display_names(platf::mem_type_e::system)) {
+-        onedesk::host::display_t d {.name = name};
++        meridiandesk::host::display_t d {.name = name};
+         for (const auto &dev : devices) {
+           if (dev.m_display_name == name && dev.m_info) {
+             d.primary = dev.m_info->m_primary;
+@@ -519,7 +519,7 @@ int main(int argc, char *argv[]) {
+       rtsp_stream::terminate_sessions();
+     },
+     .log = [](const std::string &line) {
+-      BOOST_LOG(info) << "onedesk: "sv << line;
++      BOOST_LOG(info) << "meridiandesk: "sv << line;
+     },
+   });
+ #endif
+@@ -551,7 +551,7 @@ int main(int argc, char *argv[]) {
+   }
+ 
+   std::jthread httpThread {nvhttp::start};
+-#ifndef ONEDESK_HOST  // onedesk: 不开 Sunshine 的网页管理界面，设置全在主界面里（design.md「进程分工」）
++#ifndef MERIDIANDESK_HOST  // meridiandesk: 不开 Sunshine 的网页管理界面，设置全在主界面里（design.md「进程分工」）
+   std::jthread configThread {confighttp::start};
+ #endif
+   std::jthread rtspThread {rtsp_stream::start};
+@@ -583,7 +583,7 @@ int main(int argc, char *argv[]) {
+   mainThreadLoop(shutdown_event);
+ 
+   httpThread.join();
+-#ifndef ONEDESK_HOST
++#ifndef MERIDIANDESK_HOST
+   configThread.join();
+ #endif
+   rtspThread.join();
+diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
+index de49f22e..6ee2eebd 100644
+--- a/src/nvhttp.cpp
++++ b/src/nvhttp.cpp
+@@ -38,10 +38,10 @@
+ #include "utility.h"
+ #include "uuid.h"
+ #include "video.h"
+-#ifdef ONEDESK_HOST
+-  // onedesk: 推流授权挂钩，规则和通信在主仓库 src/host/（design.md「推流授权」）
+-  #include "onedesk_host.h"
+-  #include "onedesk_host_x509.h"
++#ifdef MERIDIANDESK_HOST
++  // meridiandesk: 推流授权挂钩，规则和通信在主仓库 src/host/（design.md「推流授权」）
++  #include "meridiandesk_host.h"
++  #include "meridiandesk_host_x509.h"
+ #endif
+ 
+ using namespace std::literals;
+@@ -68,8 +68,8 @@ namespace nvhttp {
+   /**
+    * @brief HTTPS server backend that adds Sunshine's client-certificate verification.
+    */
+-#ifdef ONEDESK_HOST
+-  thread_local std::string onedesk_peer_addr;  ///< onedesk: 当前 TLS 握手的对端地址，给 verify 回调用
++#ifdef MERIDIANDESK_HOST
++  thread_local std::string meridiandesk_peer_addr;  ///< meridiandesk: 当前 TLS 握手的对端地址，给 verify 回调用
+ #endif
+ 
+   class SunshineHTTPSServer: public SimpleWeb::ServerBase<SunshineHTTPS> {
+@@ -90,11 +90,11 @@ namespace nvhttp {
+       context.use_private_key_file(private_key_file, boost::asio::ssl::context::pem);
+     }
+ 
+-#ifdef ONEDESK_HOST
+-    struct pem_t {};  ///< onedesk: 选用下面这个构造函数的标记
++#ifdef MERIDIANDESK_HOST
++    struct pem_t {};  ///< meridiandesk: 选用下面这个构造函数的标记
+ 
+     /**
+-     * @brief onedesk: 证书和私钥直接给 PEM 文本，不落盘（单向门 U-11：私钥由组网服务持有，只在内存里用）。
++     * @brief meridiandesk: 证书和私钥直接给 PEM 文本，不落盘（单向门 U-11：私钥由组网服务持有，只在内存里用）。
+      */
+     SunshineHTTPSServer(pem_t, const std::string &cert_pem, const std::string &key_pem):
+         ServerBase<SunshineHTTPS>::ServerBase(443),
+@@ -157,12 +157,12 @@ namespace nvhttp {
+               return;
+             }
+             if (!ec) {
+-#ifdef ONEDESK_HOST
+-              // onedesk: asio 的 TLS 走内存 BIO，verify 回调里拿不到套接字，先把对端地址记在本线程（verify 紧接着在同一线程同步调用）
++#ifdef MERIDIANDESK_HOST
++              // meridiandesk: asio 的 TLS 走内存 BIO，verify 回调里拿不到套接字，先把对端地址记在本线程（verify 紧接着在同一线程同步调用）
+               {
+                 SimpleWeb::error_code addr_ec;
+                 auto ep = session->connection->socket->lowest_layer().remote_endpoint(addr_ec);
+-                onedesk_peer_addr = addr_ec ? std::string {} : net::addr_to_normalized_string(ep.address());
++                meridiandesk_peer_addr = addr_ec ? std::string {} : net::addr_to_normalized_string(ep.address());
+               }
+ #endif
+               if (verify && !verify(session->connection->socket->native_handle())) {
+@@ -697,8 +697,8 @@ namespace nvhttp {
+     return result;
+   }
+ 
+-#ifdef ONEDESK_HOST
+-  std::optional<std::pair<std::string, std::string>> onedesk_pairing_client(const std::string_view pairing_id) {
++#ifdef MERIDIANDESK_HOST
++  std::optional<std::pair<std::string, std::string>> meridiandesk_pairing_client(const std::string_view pairing_id) {
+     std::scoped_lock lock {map_id_sess_mutex()};
+     const auto sess_it = std::ranges::find_if(map_id_sess, [&](const auto &entry) {
+       return entry.second.last_phase == PAIR_PHASE::NONE && entry.second.async_insert_pin.id == pairing_id;
+@@ -706,7 +706,7 @@ namespace nvhttp {
+     if (sess_it == map_id_sess.end()) {
+       return std::nullopt;
+     }
+-    return std::pair {onedesk::host::fingerprint_pem(sess_it->second.client.cert), sess_it->second.async_insert_pin.device_name};
++    return std::pair {meridiandesk::host::fingerprint_pem(sess_it->second.client.cert), sess_it->second.async_insert_pin.device_name};
+   }
+ #endif
+ 
+@@ -1030,9 +1030,9 @@ namespace nvhttp {
+       sess.async_insert_pin.response = response;
+     }
+ 
+-#ifdef ONEDESK_HOST
+-    const std::string onedesk_name = sess.async_insert_pin.device_name;
+-    const std::string onedesk_address = sess.async_insert_pin.address;
++#ifdef MERIDIANDESK_HOST
++    const std::string meridiandesk_name = sess.async_insert_pin.device_name;
++    const std::string meridiandesk_address = sess.async_insert_pin.address;
+ #endif
+     std::string pairing_id;
+     switch (insert_pair_session(std::move(sess), pairing_id)) {
+@@ -1052,11 +1052,11 @@ namespace nvhttp {
+         break;
+     }
+ 
+-#ifdef ONEDESK_HOST
+-    // onedesk（K-11，R-019）：组网服务先 WhoIs 这个地址，不是本机主人就取消这次配对、不提示输 PIN（防被分享人拿到本人级信任）；
++#ifdef MERIDIANDESK_HOST
++    // meridiandesk（K-11，R-019）：组网服务先 WhoIs 这个地址，不是本机主人就取消这次配对、不提示输 PIN（防被分享人拿到本人级信任）；
+     // 是本人时主人在一体远控的本机设置里输入，组网服务发 submit_pin 回来，main.cpp 里接到 nvhttp::pin
+-    if (!pin_stdin && !onedesk::host::pin_requested(pairing_id, onedesk_name, onedesk_address)) {
+-      BOOST_LOG(info) << "onedesk: 不是本机主人的设备发起配对，已取消"sv;
++    if (!pin_stdin && !meridiandesk::host::pin_requested(pairing_id, meridiandesk_name, meridiandesk_address)) {
++      BOOST_LOG(info) << "meridiandesk: 不是本机主人的设备发起配对，已取消"sv;
+       cancel_pairing(pairing_id);  // 给还挂着的配对请求写失败回应
+       return true;
+     }
+@@ -1381,26 +1381,26 @@ namespace nvhttp {
+     }
+   }
+ 
+-#ifdef ONEDESK_HOST
++#ifdef MERIDIANDESK_HOST
+   /**
+-   * @brief onedesk: 开流（/launch、/resume）前问组网服务能不能放行（design.md「请求控制和放行」第 4、5 条）。
++   * @brief meridiandesk: 开流（/launch、/resume）前问组网服务能不能放行（design.md「请求控制和放行」第 4、5 条）。
+    * @return true 表示被拒，tree 里已写好 401。
+    */
+-  bool onedesk_launch_denied(pt::ptree &tree, req_https_t &request, const args_t &args) {
+-    auto fp = onedesk::host::fingerprint_pem(last_verified_client_cert);
++  bool meridiandesk_launch_denied(pt::ptree &tree, req_https_t &request, const args_t &args) {
++    auto fp = meridiandesk::host::fingerprint_pem(last_verified_client_cert);
+     auto addr = net::addr_to_normalized_string(request->remote_endpoint().address());
+-    auto v = onedesk::host::authorize(fp, addr, get_arg(args, "onedesk_grant", ""), true);
++    auto v = meridiandesk::host::authorize(fp, addr, get_arg(args, "meridiandesk_grant", ""), true);
+     if (v.allowed) {
+       // K-04：推组网服务指定的显示器（0 = 主显示器；会话里切过的，调画质重开流后还推那块）。采集线程启动时先取这个，
+-      // 不先采 Sunshine 默认的第一块再切（video.cpp 的 onedesk 改动）。还没列出显示器时按 Sunshine 默认
+-      if (auto pos = onedesk::host::capture_position(v.display_index)) {
++      // 不先采 Sunshine 默认的第一块再切（video.cpp 的 meridiandesk 改动）。还没列出显示器时按 Sunshine 默认
++      if (auto pos = meridiandesk::host::capture_position(v.display_index)) {
+         mail::man->event<int>(mail::switch_display)->raise(*pos);
+       }
+       return false;
+     }
+-    BOOST_LOG(info) << "onedesk: 开流被拒 "sv << addr << " ("sv << v.code << ')';
++    BOOST_LOG(info) << "meridiandesk: 开流被拒 "sv << addr << " ("sv << v.code << ')';
+     tree.put("root.<xmlattr>.status_code", 401);
+-    tree.put("root.<xmlattr>.status_message", "onedesk: " + v.code);
++    tree.put("root.<xmlattr>.status_message", "meridiandesk: " + v.code);
+     return true;
+   }
+ #endif
+@@ -1434,8 +1434,8 @@ namespace nvhttp {
+     });
+ 
+     auto args = request->parse_query_string();
+-#ifdef ONEDESK_HOST
+-    if (onedesk_launch_denied(tree, request, args)) {
++#ifdef MERIDIANDESK_HOST
++    if (meridiandesk_launch_denied(tree, request, args)) {
+       return;
+     }
+ #endif
+@@ -1561,8 +1561,8 @@ namespace nvhttp {
+     }
+ 
+     auto args = request->parse_query_string();
+-#ifdef ONEDESK_HOST
+-    if (onedesk_launch_denied(tree, request, args)) {
++#ifdef MERIDIANDESK_HOST
++    if (meridiandesk_launch_denied(tree, request, args)) {
+       return;
+     }
+ #endif
+@@ -1709,17 +1709,17 @@ namespace nvhttp {
+       load_state();
+     }
+ 
+-#ifdef ONEDESK_HOST
+-    // onedesk: 推流服务端身份向组网服务要（单向门 U-11）；uniqueid 也用它保存的，重启不变（实验 E5）
+-    auto onedesk_id = onedesk::host::server_identity(30s);
+-    if (!onedesk_id) {
+-      BOOST_LOG(fatal) << "onedesk: 拿不到推流服务端身份，推流进程退出等组网服务重启它"sv;
++#ifdef MERIDIANDESK_HOST
++    // meridiandesk: 推流服务端身份向组网服务要（单向门 U-11）；uniqueid 也用它保存的，重启不变（实验 E5）
++    auto meridiandesk_id = meridiandesk::host::server_identity(30s);
++    if (!meridiandesk_id) {
++      BOOST_LOG(fatal) << "meridiandesk: 拿不到推流服务端身份，推流进程退出等组网服务重启它"sv;
+       shutdown_event->raise(true);
+       return;
+     }
+-    auto pkey = onedesk_id->key_pem;
+-    auto cert = onedesk_id->cert_pem;
+-    http::unique_id = onedesk_id->unique_id;
++    auto pkey = meridiandesk_id->key_pem;
++    auto cert = meridiandesk_id->cert_pem;
++    http::unique_id = meridiandesk_id->unique_id;
+ #else
+     auto pkey = file_handler::read_file(config::nvhttp.pkey.c_str());
+     auto cert = file_handler::read_file(config::nvhttp.cert.c_str());
+@@ -1730,7 +1730,7 @@ namespace nvhttp {
+     // launch will store it in host_audio
+     bool host_audio {};
+ 
+-#ifdef ONEDESK_HOST
++#ifdef MERIDIANDESK_HOST
+     https_server_t https_server {https_server_t::pem_t {}, cert, pkey};
+ #else
+     https_server_t https_server {config::nvhttp.cert, config::nvhttp.pkey};
+@@ -1761,17 +1761,17 @@ namespace nvhttp {
+         BOOST_LOG(debug) << subject_name << " -- "sv << (verified ? "verified"sv : "denied"sv);
+       });
+ 
+-#ifdef ONEDESK_HOST
++#ifdef MERIDIANDESK_HOST
+       {
+-        // onedesk: 不看 Sunshine 的已配对名单，改问组网服务（单向门 U-2）。TLS 校验时不带放行码，从不触发“等提示条”。
+-        auto v = onedesk::host::authorize(onedesk::host::fingerprint(x509.get()), onedesk_peer_addr, "", false);
++        // meridiandesk: 不看 Sunshine 的已配对名单，改问组网服务（单向门 U-2）。TLS 校验时不带放行码，从不触发“等提示条”。
++        auto v = meridiandesk::host::authorize(meridiandesk::host::fingerprint(x509.get()), meridiandesk_peer_addr, "", false);
+         if (!v.allowed) {
+-          BOOST_LOG(info) << "onedesk: TLS 被拒 "sv << onedesk_peer_addr << " ("sv << v.code << ')';
++          BOOST_LOG(info) << "meridiandesk: TLS 被拒 "sv << meridiandesk_peer_addr << " ("sv << v.code << ')';
+           return verified;
+         }
+         std::lock_guard lock {client_auth_mutex()};
+         last_verified_client_cert = crypto::pem(x509);
+-        last_verified_client_name = "onedesk";
++        last_verified_client_name = "meridiandesk";
+         verified = 1;
+         return verified;
+       }
+diff --git a/src/nvhttp.h b/src/nvhttp.h
+index e7abac99..1369d456 100644
+--- a/src/nvhttp.h
++++ b/src/nvhttp.h
+@@ -237,15 +237,15 @@ namespace nvhttp {
+    */
+   bool cancel_pairing(std::string_view pairing_id);
+ 
+-#ifdef ONEDESK_HOST
++#ifdef MERIDIANDESK_HOST
+   /**
+-   * @brief onedesk（K-11，R-019）：还在等 PIN 的那次配对的客户端证书指纹（SHA-256，小写十六进制）和设备名。
++   * @brief meridiandesk（K-11，R-019）：还在等 PIN 的那次配对的客户端证书指纹（SHA-256，小写十六进制）和设备名。
+    *
+    * 要在 pin() 之前取：配对完成后会话就删了。组网服务按这个指纹记已配对 iPhone，之后开流时核对。
+    * @param pairing_id 配对编号。
+    * @return 没有这次配对时为空。
+    */
+-  std::optional<std::pair<std::string, std::string>> onedesk_pairing_client(std::string_view pairing_id);
++  std::optional<std::pair<std::string, std::string>> meridiandesk_pairing_client(std::string_view pairing_id);
+ #endif
+ 
+   /**
+diff --git a/src/platform/macos/av_video.m b/src/platform/macos/av_video.m
+index 8529fc58..d3c307f5 100644
+--- a/src/platform/macos/av_video.m
++++ b/src/platform/macos/av_video.m
+@@ -30,8 +30,8 @@
+ 
+   AVCaptureScreenInput *screenInput = [[AVCaptureScreenInput alloc] initWithDisplayID:self.displayID];
+   [screenInput setMinFrameDuration:self.minFrameDuration];
+-#ifdef ONEDESK_HOST
+-  // onedesk: mac-no-cursor. Don't draw the cursor into the video: the controlling side shows its own cursor instead.
++#ifdef MERIDIANDESK_HOST
++  // meridiandesk: mac-no-cursor. Don't draw the cursor into the video: the controlling side shows its own cursor instead.
+   // A cursor baked into the frame waits for capture + encode + network + decode, and AVCaptureScreenInput adds
+   // noticeable capture latency, so it visibly trails the hand (2026-12-12 user feedback when controlling a Mac).
+   screenInput.capturesCursor = NO;
+diff --git a/src/platform/macos/misc.mm b/src/platform/macos/misc.mm
+index 3b4f8339..76552ee9 100644
+--- a/src/platform/macos/misc.mm
++++ b/src/platform/macos/misc.mm
+@@ -108,8 +108,8 @@ namespace platf {
+       homedir = getpwuid(geteuid())->pw_dir;
+     }
+ 
+-#ifdef ONEDESK_HOST
+-    // onedesk: 用自己的目录，不和同一台 Mac 上另装的 Sunshine 共用 ~/.config/sunshine（配置、日志、配对状态）。
++#ifdef MERIDIANDESK_HOST
++    // meridiandesk: 用自己的目录，不和同一台 Mac 上另装的 Sunshine 共用 ~/.config/sunshine（配置、日志、配对状态）。
+     // Windows 上 Sunshine 的目录本来就在程序旁边，天然分开；Mac 上 2026-12-12 用户另装着 Homebrew 的 Sunshine，两边写进了同一个目录。
+     return fs::path {homedir} / "Library/Application Support/Meridian Desk/host"sv;
+ #else
+diff --git a/src/rtsp.cpp b/src/rtsp.cpp
+index ece92fa4..9fdaee76 100644
+--- a/src/rtsp.cpp
++++ b/src/rtsp.cpp
+@@ -602,7 +602,7 @@ namespace rtsp_stream {
+       launch_event.raise(std::move(launch_session));
+ 
+       // Arm the timer to expire this launch session if the client times out
+-      // onedesk: 至少等 30 秒。走组网中继（DERP）时一个来回半秒多，RTSP 握手十几个来回，10 秒的 ping_timeout
++      // meridiandesk: 至少等 30 秒。走组网中继（DERP）时一个来回半秒多，RTSP 握手十几个来回，10 秒的 ping_timeout
+       // 会在最后的 PLAY 前把会话丢掉（客户端报 RTSP PLAY 失败 10054，2026-12-11 用户实测）。断线检测仍用 ping_timeout。
+       raised_timer.expires_after(std::max<std::chrono::milliseconds>(config::stream.ping_timeout, std::chrono::seconds(30)));
+       raised_timer.async_wait([this](const boost::system::error_code &ec) {
+diff --git a/src/stream.cpp b/src/stream.cpp
+index e24ac98c..c56bd687 100644
+--- a/src/stream.cpp
++++ b/src/stream.cpp
+@@ -23,9 +23,9 @@ extern "C" {
+ }
+ 
+ // local includes
+-#ifdef ONEDESK_HOST
+-  #include "onedesk_host.h"  // onedesk: 断开回报（主仓库 src/host/）
+-  #include "onedesk_host_x509.h"
++#ifdef MERIDIANDESK_HOST
++  #include "meridiandesk_host.h"  // meridiandesk: 断开回报（主仓库 src/host/）
++  #include "meridiandesk_host_x509.h"
+ #endif
+ #include "config.h"
+ #include "display_device.h"
+@@ -2260,9 +2260,9 @@ namespace stream {
+         platf::streaming_will_stop();
+       }
+ 
+-#ifdef ONEDESK_HOST
+-      // onedesk: 客户端断开，组网服务开始 60 秒重连宽限（R-018）；被 kick 时也会走到这里，组网服务按状态忽略
+-      onedesk::host::stream_ended(onedesk::host::fingerprint_pem(session.client_cert), false);
++#ifdef MERIDIANDESK_HOST
++      // meridiandesk: 客户端断开，组网服务开始 60 秒重连宽限（R-018）；被 kick 时也会走到这里，组网服务按状态忽略
++      meridiandesk::host::stream_ended(meridiandesk::host::fingerprint_pem(session.client_cert), false);
+ #endif
+       BOOST_LOG(debug) << "Session ended"sv;
+     }
+diff --git a/src/video.cpp b/src/video.cpp
+index 487c0bf0..31608c23 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -1591,8 +1591,8 @@ namespace video {
+     std::vector<std::string> display_names;
+     int display_p = -1;
+     refresh_displays(encoder.platform_formats->dev_type, display_names, display_p);
+-#ifdef ONEDESK_HOST
+-    // onedesk（K-04）：开流时已指定了显示器（nvhttp 的 onedesk_launch_denied），一开始就采它，免得先采默认那块再重新初始化
++#ifdef MERIDIANDESK_HOST
++    // meridiandesk（K-04）：开流时已指定了显示器（nvhttp 的 meridiandesk_launch_denied），一开始就采它，免得先采默认那块再重新初始化
+     if (switch_display_event->peek()) {
+       display_p = std::clamp(*switch_display_event->pop(), 0, static_cast<int>(display_names.size()) - 1);
+     }
+-- 
+2.52.0.windows.1
+

@@ -1,6 +1,6 @@
 // 被控端发送浮窗右上角的「收起」（用户 2026-12-11：“这个无法收起来”）：朝右的箭头，意思是收到屏幕右边去。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

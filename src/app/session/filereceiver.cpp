@@ -6,7 +6,7 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     /// 「下载」里没被占用的路径：name 被占就试“名字 (1).扩展名”“名字 (2).扩展名”……（.part 也算占用：可能另一个同名的正在收）
@@ -94,4 +94,4 @@ namespace onedesk::app {
     delete in;
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

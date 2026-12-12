@@ -8,9 +8,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/guard"
-	"onedesk/svc/protocol/hostctlpb"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/guard"
+	"meridiandesk/svc/protocol/hostctlpb"
 )
 
 // hostServer 是给推流进程的控制通道（hostctl.proto）。iPhone 配对（PinRequested、PairingFinished）在 node/pairing.go。

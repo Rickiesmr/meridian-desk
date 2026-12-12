@@ -1,22 +1,22 @@
 // 被控端的发送浮窗（R-031；用户 2026-12-11：“被控时拖拽文件显示发送浮窗，开启后，可在被控时向主控端发送文件”）。
 // 本机正被控制、本机设置「被控时拖拽文件显示发送浮窗」开着时，屏幕右侧竖着居中一张小卡片；电脑前的人把文件拖进来，
 // 就逐个发给正在控制的人（FileSender → 组网服务 → 控制端存进「下载」）。和提示条一样是独立顶层窗口：无边框、总在最前、
-// 不进任务栏、不抢焦点（拖放不需要焦点）；关不掉，要关去本机设置。开关存在 onedesk.ini 的 host/dropSendPad，主界面改了
+// 不进任务栏、不抢焦点（拖放不需要焦点）；关不掉，要关去本机设置。开关存在 meridiandesk.ini 的 host/dropSendPad，主界面改了
 // 这里每次会话开始时重读（后台模式和主界面是两个进程，Settings 不会自己同步）。
 // 控制端在串流工具条“文件传输”面板里放了文件时（R-035），卡片下半截列出“对方放上来的文件”（SharedFileList）；
 // 开关关着时卡片只显示这一截，有文件才出来；对方新放上文件时闪三下。本机复制的文件对方能下载时写一行（R-035 反方向）。
-// 和提示条不同，这张卡片进推流画面（onedeskui.cpp 按 objectName 放过）：控制者自己也能点「下载」，被控电脑前没人时文件也传得过去。
+// 和提示条不同，这张卡片进推流画面（meridiandeskui.cpp 按 objectName 放过）：控制者自己也能点「下载」，被控电脑前没人时文件也传得过去。
 // 可以收起（用户 2026-12-11：“这个无法收起来”）：收成屏幕右边的小方块（FileDropTab），照样能拖、会闪；每次新会话重新展开。
 import QtQuick
 import QtQuick.Window
 import QtCore
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 
 Window {
     id: root
-    objectName: "fileDropPad"  // onedeskui.cpp 认它：唯一进推流画面的后台模式窗口
+    objectName: "fileDropPad"  // meridiandeskui.cpp 认它：唯一进推流画面的后台模式窗口
 
     /// AgentModel：会话编号、控制者名字
     property var agent

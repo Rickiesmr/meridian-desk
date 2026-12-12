@@ -1,7 +1,7 @@
 // 分享管理页的“怎么邀请别人”三步（R-029）：分享仍在 Tailscale 里做（用户 2026-12-11 选继续用 Tailscale、不存 API 密钥，
 // 软件生成不了邀请链接），所以把那一下浏览器操作写成三步，一行排开，编号就是先后顺序。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Row {
     id: root

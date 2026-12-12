@@ -10,7 +10,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     constexpr int pollMs = 5000;  // 收回分享后 10 秒内页面要看得出来（R-006 第 4 条），5 秒一读够了
@@ -159,4 +159,4 @@ namespace onedesk::app {
     return tr("%1 小时 %2 分钟").arg(minutes / 60).arg(minutes % 60);
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

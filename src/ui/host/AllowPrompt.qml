@@ -4,7 +4,7 @@
 // 独立的顶层窗口，同 NoticeStack：无边框、总在最前、不进任务栏。要接焦点（键盘能点允许 / 拒绝），所以不设 WindowDoesNotAcceptFocus。
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Window {

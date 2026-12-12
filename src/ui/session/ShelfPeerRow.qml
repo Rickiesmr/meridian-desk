@@ -2,7 +2,7 @@
 // 存好了显示“已存进「下载」”、按钮换成「打开文件夹」。被控端拖到发送浮窗、直接存下的文件（R-031）也用它，一来就是存好的。
 // 文字取自 errors.md「文件传输」。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Item {

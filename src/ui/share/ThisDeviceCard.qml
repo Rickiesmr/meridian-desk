@@ -2,7 +2,7 @@
 // 上一行：“本设备”和「允许别人控制」开关（就是 HostModel 的允许被控，和侧栏本机卡片同一个开关）；
 // 下一行：本机名字（大字）、组网地址，右边「邀请别人控制」——在浏览器打开 Tailscale 里这台电脑的分享窗口。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Rectangle {

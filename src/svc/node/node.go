@@ -25,22 +25,22 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 
-	"onedesk/svc/about"
-	"onedesk/svc/admission"
-	"onedesk/svc/clock"
-	"onedesk/svc/config"
-	"onedesk/svc/daemon"
-	"onedesk/svc/guard"
-	"onedesk/svc/history"
-	onet "onedesk/svc/net"
-	"onedesk/svc/pairing"
-	"onedesk/svc/peercache"
-	"onedesk/svc/protocol/hostctlpb"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
-	"onedesk/svc/timing"
-	"onedesk/svc/trust"
-	"onedesk/svc/update"
+	"meridiandesk/svc/about"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/clock"
+	"meridiandesk/svc/config"
+	"meridiandesk/svc/daemon"
+	"meridiandesk/svc/guard"
+	"meridiandesk/svc/history"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/pairing"
+	"meridiandesk/svc/peercache"
+	"meridiandesk/svc/protocol/hostctlpb"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
+	"meridiandesk/svc/timing"
+	"meridiandesk/svc/trust"
+	"meridiandesk/svc/update"
 )
 
 // ProtocolMajor、ProtocolMinor 是本版本说的设备间协议版本（peer.proto 文件开头的版本规则）。
@@ -352,7 +352,7 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 		opts = append(opts, grpc.Creds(n.o.LocalCreds))
 	}
 	ipcSrv, hostSrv := grpc.NewServer(opts...), grpc.NewServer(opts...)
-	ipcpb.RegisterOnedeskServer(ipcSrv, &ipcServer{n: n})
+	ipcpb.RegisterMeridianDeskServer(ipcSrv, &ipcServer{n: n})
 	hostctlpb.RegisterHostCtlServer(hostSrv, &hostServer{n: n})
 	go n.discover(ctx)
 	go n.watchOfficial(ctx)
@@ -372,7 +372,7 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 func (n *Node) ServePeer(ctx context.Context, ln stdnet.Listener) error {
 	// 对方按 timing.PeerKeepalive 发心跳（dialPeer）；默认策略 5 分钟内超过两次心跳就断连接，要放宽
 	srv := grpc.NewServer(grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: timing.PeerKeepalive / 2}))
-	peerpb.RegisterPeerServer(srv, &peerServer{n: n})
+	registerPeer(srv, &peerServer{n: n})
 	return serve(ctx, map[*grpc.Server]stdnet.Listener{srv: ln})
 }
 
@@ -400,13 +400,14 @@ func (n *Node) dialPeer(addr string) (*grpc.ClientConn, error) {
 	if conn, ok, err := n.directDial(addr); ok { // 用连接码连的那台（R-036）：经公网 TLS
 		return conn, err
 	}
-	return grpc.NewClient("passthrough:///"+addr,
+	return grpc.NewClient("passthrough:///"+addr, append(peerDialOptions(),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		// 只在有流开着时发心跳：会话的 RequestControl 流靠它及时发现断网（R-018）
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: timing.PeerKeepalive, Timeout: timing.PeerKeepaliveTimeout}),
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (stdnet.Conn, error) {
 			return n.o.Net.Dial(ctx, addr, onet.PeerPort)
-		}))
+		}),
+	)...)
 }
 
 // newToken 生成放行码：128 位随机数（安全设计：放行码不可猜）。

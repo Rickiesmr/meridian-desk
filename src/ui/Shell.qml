@@ -5,8 +5,8 @@ import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "shell"
 import "pages"
 import "session"
@@ -17,7 +17,7 @@ Item {
     objectName: "shell"
     id: shell
 
-    /// 当前页：devices / shares / settings。后台模式通知上点“去更新”拉起的主窗口一开始就是 settings（onedeskui.cpp startView）
+    /// 当前页：devices / shares / settings。后台模式通知上点“去更新”拉起的主窗口一开始就是 settings（meridiandeskui.cpp startView）
     property string view: startView === "settings" ? "settings" : "devices"
     /// 根页面栈（MainWindow 的 stackView）：向导、串流页推到这里
     readonly property var stack: StackView.view
@@ -30,7 +30,7 @@ Item {
         onChanged: {
             if (known && !loggedIn && !shown && shell.active) {
                 shown = true
-                shell.stack.push("qrc:/onedesk/pages/WizardPage.qml")
+                shell.stack.push("qrc:/meridiandesk/pages/WizardPage.qml")
             }
         }
     }

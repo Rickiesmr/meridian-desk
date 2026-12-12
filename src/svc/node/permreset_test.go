@@ -4,7 +4,7 @@ package node
 import (
 	"testing"
 
-	"onedesk/svc/protocol/hostctlpb"
+	"meridiandesk/svc/protocol/hostctlpb"
 )
 
 func TestReportPermissionsResetsOnlyWhenMissing(t *testing.T) {

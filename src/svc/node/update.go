@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/timing"
-	"onedesk/svc/update"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/timing"
+	"meridiandesk/svc/update"
 )
 
 // checkTimeout 是一次后台检查（取清单和签名，几 KB）最长等多久。

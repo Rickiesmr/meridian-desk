@@ -1,6 +1,6 @@
 // 被控端发送浮窗的蓝底发送图标（R-031）：展开的卡片标题行和收起后的小方块（FileDropTab）共用。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

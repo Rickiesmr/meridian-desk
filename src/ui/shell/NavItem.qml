@@ -2,7 +2,7 @@
 // 图标块，蓝 / 绿 / 灰，块上半有一层高光）+ 名字。悬停时图标块微微放大、底色淡入，按下时缩一下；选中项名字加粗。
 // 选中的浮起卡片由 Sidebar 画（在几项之间滑动），这里只管内容。打开窗口时各项按 order 依次从左边滑入一次。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Item {

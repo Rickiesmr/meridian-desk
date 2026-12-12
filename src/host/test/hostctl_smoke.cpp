@@ -4,10 +4,10 @@
 #include <iostream>
 #include <thread>
 
-#include "onedesk_host.h"
+#include "meridiandesk_host.h"
 
 using namespace std::chrono_literals;
-namespace h = onedesk::host;
+namespace h = meridiandesk::host;
 
 static bool wait_for(auto cond, std::chrono::milliseconds t) {
   auto end = std::chrono::steady_clock::now() + t;

@@ -4,7 +4,7 @@
 // 各项是彩色图标块，悬停放大、按下回弹，打开窗口时依次滑入一次（NavItem）。
 import QtQuick
 import QtQuick.Effects
-import onedesk.theme
+import meridiandesk.theme
 import "../base/icons.js" as Icons
 
 Rectangle {
@@ -55,7 +55,7 @@ Rectangle {
             height: width
             Image {  // 底下一圈蓝色柔光阴影，像放在桌上的 App 图标
                 anchors.fill: parent
-                source: "qrc:/onedesk/meridian.svg"
+                source: "qrc:/meridiandesk/meridian.svg"
                 sourceSize.width: width
                 sourceSize.height: height
                 layer.enabled: true

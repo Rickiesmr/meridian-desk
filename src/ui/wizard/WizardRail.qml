@@ -2,7 +2,7 @@
 // 2026-12-10 起换步有动效：选中底色滑到当前步（和主侧栏同一条弹簧曲线），步与步之间的竖线做完一步就变绿，
 // 当前步的圆点轻轻放大。系统关了动画（reducedMotion）时直接跳到位。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: rail
@@ -25,7 +25,7 @@ Rectangle {
             width: Theme.sizeLogo
             height: width
             sourceSize: Qt.size(width * 2, height * 2)
-            source: "qrc:/onedesk/meridian.svg"
+            source: "qrc:/meridiandesk/meridian.svg"
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

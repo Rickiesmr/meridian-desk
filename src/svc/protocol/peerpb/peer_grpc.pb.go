@@ -36,20 +36,20 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Peer_Hello_FullMethodName          = "/onedesk.peer.v1.Peer/Hello"
-	Peer_GetStatus_FullMethodName      = "/onedesk.peer.v1.Peer/GetStatus"
-	Peer_WatchStatus_FullMethodName    = "/onedesk.peer.v1.Peer/WatchStatus"
-	Peer_RequestControl_FullMethodName = "/onedesk.peer.v1.Peer/RequestControl"
-	Peer_CancelRequest_FullMethodName  = "/onedesk.peer.v1.Peer/CancelRequest"
-	Peer_EndSession_FullMethodName     = "/onedesk.peer.v1.Peer/EndSession"
-	Peer_RemoteRestart_FullMethodName  = "/onedesk.peer.v1.Peer/RemoteRestart"
-	Peer_Rename_FullMethodName         = "/onedesk.peer.v1.Peer/Rename"
-	Peer_FallbackPlan_FullMethodName   = "/onedesk.peer.v1.Peer/FallbackPlan"
-	Peer_SwitchDisplay_FullMethodName  = "/onedesk.peer.v1.Peer/SwitchDisplay"
-	Peer_PushClipboard_FullMethodName  = "/onedesk.peer.v1.Peer/PushClipboard"
-	Peer_PushFileChunk_FullMethodName  = "/onedesk.peer.v1.Peer/PushFileChunk"
-	Peer_OfferFiles_FullMethodName     = "/onedesk.peer.v1.Peer/OfferFiles"
-	Peer_RequestFile_FullMethodName    = "/onedesk.peer.v1.Peer/RequestFile"
+	Peer_Hello_FullMethodName          = "/meridiandesk.peer.v1.Peer/Hello"
+	Peer_GetStatus_FullMethodName      = "/meridiandesk.peer.v1.Peer/GetStatus"
+	Peer_WatchStatus_FullMethodName    = "/meridiandesk.peer.v1.Peer/WatchStatus"
+	Peer_RequestControl_FullMethodName = "/meridiandesk.peer.v1.Peer/RequestControl"
+	Peer_CancelRequest_FullMethodName  = "/meridiandesk.peer.v1.Peer/CancelRequest"
+	Peer_EndSession_FullMethodName     = "/meridiandesk.peer.v1.Peer/EndSession"
+	Peer_RemoteRestart_FullMethodName  = "/meridiandesk.peer.v1.Peer/RemoteRestart"
+	Peer_Rename_FullMethodName         = "/meridiandesk.peer.v1.Peer/Rename"
+	Peer_FallbackPlan_FullMethodName   = "/meridiandesk.peer.v1.Peer/FallbackPlan"
+	Peer_SwitchDisplay_FullMethodName  = "/meridiandesk.peer.v1.Peer/SwitchDisplay"
+	Peer_PushClipboard_FullMethodName  = "/meridiandesk.peer.v1.Peer/PushClipboard"
+	Peer_PushFileChunk_FullMethodName  = "/meridiandesk.peer.v1.Peer/PushFileChunk"
+	Peer_OfferFiles_FullMethodName     = "/meridiandesk.peer.v1.Peer/OfferFiles"
+	Peer_RequestFile_FullMethodName    = "/meridiandesk.peer.v1.Peer/RequestFile"
 )
 
 // PeerClient is the client API for Peer service.
@@ -627,7 +627,7 @@ func _Peer_RequestFile_Handler(srv interface{}, ctx context.Context, dec func(in
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var Peer_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "onedesk.peer.v1.Peer",
+	ServiceName: "meridiandesk.peer.v1.Peer",
 	HandlerType: (*PeerServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{

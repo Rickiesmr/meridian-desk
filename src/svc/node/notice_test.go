@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	onet "onedesk/svc/net"
-	"onedesk/svc/peercache"
-	"onedesk/svc/protocol/ipcpb"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/peercache"
+	"meridiandesk/svc/protocol/ipcpb"
 )
 
 // alertNode 是带一台“我的电脑”（办公室电脑，握手过）的 Node，订阅了后台模式事件。

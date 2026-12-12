@@ -2,7 +2,7 @@
 // 点铅笔或双击名字换成输入框：回车或点 ✓ 保存，Esc 或点到别处取消。名字就是组网里的机器名，所以只有“我的电脑”（含本机）能改，
 // 别人分享来的电脑不出铅笔；检查和出错文字在组网服务（node/rename.go），这里不重复判断。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

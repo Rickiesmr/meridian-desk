@@ -11,7 +11,7 @@
 #include <QRectF>
 #include <memory>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   struct VncShared;
 
@@ -68,4 +68,4 @@ namespace onedesk::app {
     QSize m_frameSize;
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

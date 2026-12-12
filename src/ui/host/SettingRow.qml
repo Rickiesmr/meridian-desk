@@ -1,7 +1,7 @@
 // 设置页里的一行（原型 .li）：左边 28 像素的彩色图标块，中间标题 + 说明，右边开关（design.md 3b HostSettingsPage）。
 // 从 HostSettingsPage 拆出来：页面加了兜底远程桌面后超过 200 行。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Item {

@@ -6,7 +6,7 @@
 // 清单由 FileShelf（C++）同步给对方，对方在发送浮窗里点下载才发；每个文件下面写对方下载到哪一步。
 // 下半截“从对方拿文件”（ShelfReceived）列出对方复制的文件（点了下载）和这次收到的。文字取自 errors.md「文件传输」。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 FocusScope {

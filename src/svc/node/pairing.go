@@ -16,12 +16,12 @@ import (
 	"regexp"
 	"time"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/pairing"
-	"onedesk/svc/protocol/hostctlpb"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
-	"onedesk/svc/timing"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/pairing"
+	"meridiandesk/svc/protocol/hostctlpb"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
+	"meridiandesk/svc/timing"
 )
 
 // pinAsk 是一次等着主人输 PIN 的配对。

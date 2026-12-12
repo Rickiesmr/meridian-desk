@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"onedesk/svc/config"
+	"meridiandesk/svc/config"
 )
 
 type fakeSys struct {

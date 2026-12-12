@@ -15,13 +15,13 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/config"
-	"onedesk/svc/direct"
-	"onedesk/svc/guard"
-	"onedesk/svc/pairing"
-	"onedesk/svc/protocol/peerpb"
-	"onedesk/svc/trust"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/config"
+	"meridiandesk/svc/direct"
+	"meridiandesk/svc/guard"
+	"meridiandesk/svc/pairing"
+	"meridiandesk/svc/protocol/peerpb"
+	"meridiandesk/svc/trust"
 )
 
 func directNode(t *testing.T) (*Node, pairing.Identity) {

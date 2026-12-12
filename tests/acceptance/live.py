@@ -52,7 +52,7 @@ def build():
         BIN.mkdir(parents=True, exist_ok=True)
         # 版本号、提交哈希按发布构建的同一套规则写进去（tools/build/stamp.py），“关于”页测的就是发布包会显示的东西（T-R015-1）
         ldflags = stamp.go_ldflags({"releaseKey": "", "updateToken": ""})  # 测试构建的发布页公钥由驱动经环境变量给（ReleasePage）
-        for name, pkg in (("onedesk-svc", "./cmd/onedesk-svc"), ("testproxy", "./cmd/testproxy")):
+        for name, pkg in (("meridiandesk-svc", "./cmd/meridiandesk-svc"), ("testproxy", "./cmd/testproxy")):
             subprocess.run([_go(), "build", "-tags", "fakenet", "-ldflags", ldflags, "-o", str(BIN / (name + EXE)), pkg],
                            cwd=ROOT / "src" / "svc", check=True)
         _built = True
@@ -216,8 +216,8 @@ class Proxy:
         return out.get("msg", {})
 
 
-IPC = "/onedesk.ipc.v1.Onedesk/"
-HOST = "/onedesk.hostctl.v1.HostCtl/"
+IPC = "/meridiandesk.ipc.v1.MeridianDesk/"
+HOST = "/meridiandesk.hostctl.v1.HostCtl/"
 
 
 def poll(cond, timeout: float) -> bool:
@@ -244,7 +244,7 @@ def read_addr(f: Path, tries: int = 100) -> str:
 class ReleasePage:
     """扮演发布页（R-014）：update.json、它的签名 update.json.sig、安装包，挂在回环地址的 http 上。
     每个假组网一个（同一个用例里的电脑看同一个发布页，用例之间互不影响），签名用的是这里随机生成的 ECDSA P-256 私钥，
-    公钥经 ONEDESK_UPDATE_KEY 给测试构建的组网服务——和发布构建写死发布证书公钥是同一套校验（src/svc/update）。"""
+    公钥经 MERIDIANDESK_UPDATE_KEY 给测试构建的组网服务——和发布构建写死发布证书公钥是同一套校验（src/svc/update）。"""
 
     def __init__(self):
         from cryptography.hazmat.primitives import serialization
@@ -284,8 +284,8 @@ class ReleasePage:
         from cryptography.hazmat.primitives.asymmetric import ec
         files = {}
         for os_name, ext in (("win", "msi"), ("mac", "pkg")):
-            body = f"onedesk {version} {os_name}".encode()
-            path = f"/onedesk-{version}-{os_name}.{ext}"
+            body = f"meridiandesk {version} {os_name}".encode()
+            path = f"/meridiandesk-{version}-{os_name}.{ext}"
             self.files[path] = body
             files[os_name] = {"url": self.base + path, "size": len(body), "sha256": hashlib.sha256(body).hexdigest()}
         manifest = json.dumps({"version": version, "notes": notes, "files": files}, ensure_ascii=False).encode()
@@ -295,7 +295,7 @@ class ReleasePage:
 
     def swap_packages(self, version: str):
         """把已发布版本的安装包换成别的内容，清单和签名不动（发布页或下载途中被人换了包）。长度不变，只靠哈希才看得出来。"""
-        for path in [p for p in self.files if p.startswith(f"/onedesk-{version}-")]:
+        for path in [p for p in self.files if p.startswith(f"/meridiandesk-{version}-")]:
             self.files[path] = bytes(b ^ 1 for b in self.files[path])
 
 
@@ -309,14 +309,14 @@ class Live:
         self.node = net.add(name, owner, os_name, logged_in=ready)
         self.node.filevault, self.node.edition = filevault, edition
         self.install_id = str(uuid.uuid4())
-        self.dir = Path(tempfile.mkdtemp(prefix="onedesk-acc-"))
+        self.dir = Path(tempfile.mkdtemp(prefix="meridiandesk-acc-"))
         (self.dir / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready}))
-        self.env = dict(os.environ, ONEDESK_DATA_DIR=str(self.dir), ONEDESK_FAKENET=net.base,
-                        ONEDESK_FAKENET_TOKEN=self.node.token, ONEDESK_INSTALL_ID=self.install_id, ONEDESK_FAKE_OS=os_name,
-                        ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=VERSION_TABLE,
-                        ONEDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, ONEDESK_UPDATE_KEY=ReleasePage.of(net).pub,
+        self.env = dict(os.environ, MERIDIANDESK_DATA_DIR=str(self.dir), MERIDIANDESK_FAKENET=net.base,
+                        MERIDIANDESK_FAKENET_TOKEN=self.node.token, MERIDIANDESK_INSTALL_ID=self.install_id, MERIDIANDESK_FAKE_OS=os_name,
+                        MERIDIANDESK_FAKE_PROTOCOL=protocol, MERIDIANDESK_FAKE_VERSION_TABLE=VERSION_TABLE,
+                        MERIDIANDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, MERIDIANDESK_UPDATE_KEY=ReleasePage.of(net).pub,
                         # 公网直连（R-036）：有公网 IPv6 时组网服务拿回环 ::1 当公网地址，没有时设 none
-                        ONEDESK_FAKE_IPV6="::1" if ipv6 else "none")
+                        MERIDIANDESK_FAKE_IPV6="::1" if ipv6 else "none")
         # 推流客户端证书：每台电脑一张（主界面所在用户的目录里），这里只需要指纹
         self.cert_fp = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
         # Mac 推流进程查到的系统权限（hostctl.ReportPermissions）；新造的电脑权限齐全，刚装好的都没授权
@@ -364,7 +364,7 @@ class Live:
             (self.dir / f).unlink(missing_ok=True)
         with self.lock:
             self.devices, self.devices_at, self.banner, self.asks = [], 0.0, None, []
-        self.svc = _start([str(BIN / ("onedesk-svc" + EXE))], env=self.env,
+        self.svc = _start([str(BIN / ("meridiandesk-svc" + EXE))], env=self.env,
                           stdout=open(self.dir / "stdout.txt", "a", encoding="utf-8"), stderr=subprocess.STDOUT)
         self.ipc = self._addr("ipc.addr")
         self.hostctl = self._addr("hostctl.addr")

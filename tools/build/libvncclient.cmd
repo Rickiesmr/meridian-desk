@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 rem 编 Win 版内置 VNC 查看器用的 libvncclient 静态库（R-010、D-12，ADR 0001 定的 libvncclient，上游 upstream\libvncserver 固定 0.9.15、不打补丁）。
-rem 产物 build\libvncclient\vncclient.lib，主界面 src\ui\onedesk.pri 在 Windows 上链接它。只有 Win 要：Mac 控制 Mac 用系统屏幕共享。
+rem 产物 build\libvncclient\vncclient.lib，主界面 src\ui\meridiandesk.pri 在 Windows 上链接它。只有 Win 要：Mac 控制 Mac 用系统屏幕共享。
 rem 依赖都用主界面已有的：OpenSSL 用 moonlight 的预编译库（ARD 认证要 DH 和 AES，运行时就是 Moonlight.exe 旁边那份 libcrypto-3-x64.dll）；
 rem zlib 用 Qt6Core.dll 导出的那份（Qt 的 zconf.h 带 Z_PREFIX，函数名是 z_inflate 等，所以要 ZLIB_DLL 让声明变成 dllimport），
 rem 有了 zlib 才能用 ZRLE 编码，Retina 屏用原始像素太慢。JPEG、PNG、GnuTLS、gcrypt、SASL、示例和测试都关掉。

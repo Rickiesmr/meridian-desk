@@ -3,7 +3,7 @@
 // 之后和点列表里的电脑一样：设备页底部的等待卡显示“等待对方允许”、被拒原因（PIN 不对、连不上、证书对不上）。
 import QtQuick
 import QtQuick.Controls
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Popup {

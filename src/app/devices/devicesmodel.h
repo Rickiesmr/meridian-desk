@@ -11,7 +11,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML DevicesPage 用的设备列表，一行一台设备（ipc.Device），按分段控件和搜索框过滤后的结果。
   class DevicesModel: public QAbstractListModel {
@@ -158,4 +158,4 @@ namespace onedesk::app {
   /// 中继时的原因和处理步骤（errors.md「检查器说明」relay_step_*）；不是中继时为空
   QStringList relayHelpLines(const pb::Device &d);
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

@@ -1,8 +1,8 @@
 // 控制别的电脑时、画面出来前的等待页（R-005、R-007；2026-12-11 用户要求不用 moonlight 的转圈和英文阶段字）。
 // StreamSegue 负责开流，这一页只管画：本机和那台电脑之间一条“经线”，光点沿线流过去；开流每进一步线往前亮一段，接通变绿。黑底和随后的画面同色。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 import "../base/icons.js" as Icons
 

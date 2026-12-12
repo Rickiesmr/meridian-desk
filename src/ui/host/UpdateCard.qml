@@ -2,7 +2,7 @@
 // 只有发布页上有比本机新的版本时才显示：蓝色下载图标、“Meridian Desk 0.2.0 可以更新”、更新说明加“设置都会保留”，右边“更新”。
 // 点了以后按钮转圈（下载、校验要一阵），结束后在下面写结果：成功说正在安装，失败写错误码对应的话（签名不对、包被换过等）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

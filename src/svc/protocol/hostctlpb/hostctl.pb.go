@@ -1,6 +1,6 @@
 // 推流进程 ↔ 组网服务的本机控制通道（specs/001-一体化远控/design.md「推流授权」）。
 //
-// 传输：Win 命名管道 \\.\pipe\onedesk-host，Mac Unix 套接字 /var/run/onedesk-host.sock，gRPC。
+// 传输：Win 命名管道 \\.\pipe\meridiandesk-host，Mac Unix 套接字 /var/run/meridiandesk-host.sock，gRPC。
 // 服务端（组网服务）只接受推流进程本身：Win 校验对端进程映像路径和签名，Mac 用对端的 audit token 校验进程身份和代码签名（不用 pid，防复用）。
 // 推流进程（Sunshine 分叉）里的调用方集中在 src/host/，上游文件只留挂钩（docs/standards/upstream.md）。
 
@@ -34,7 +34,7 @@ type AuthorizeStreamRequest struct {
 	ClientCertSha256 string `protobuf:"bytes,1,opt,name=client_cert_sha256,json=clientCertSha256,proto3" json:"client_cert_sha256,omitempty"`
 	// 客户端的组网地址（不含端口）。
 	ClientAddress string `protobuf:"bytes,2,opt,name=client_address,json=clientAddress,proto3" json:"client_address,omitempty"`
-	// 客户端带来的一次性放行码（开流请求的查询参数 onedesk_grant）；非开流请求和官方 Moonlight（iPhone）为空。
+	// 客户端带来的一次性放行码（开流请求的查询参数 meridiandesk_grant）；非开流请求和官方 Moonlight（iPhone）为空。
 	GrantToken string `protobuf:"bytes,3,opt,name=grant_token,json=grantToken,proto3" json:"grant_token,omitempty"`
 	// 是不是开流请求（/launch、/resume）。
 	IsLaunch      bool `protobuf:"varint,4,opt,name=is_launch,json=isLaunch,proto3" json:"is_launch,omitempty"`
@@ -886,7 +886,7 @@ var File_hostctl_proto protoreflect.FileDescriptor
 
 const file_hostctl_proto_rawDesc = "" +
 	"\n" +
-	"\rhostctl.proto\x12\x12onedesk.hostctl.v1\"\xab\x01\n" +
+	"\rhostctl.proto\x12\x17meridiandesk.hostctl.v1\"\xab\x01\n" +
 	"\x16AuthorizeStreamRequest\x12,\n" +
 	"\x12client_cert_sha256\x18\x01 \x01(\tR\x10clientCertSha256\x12%\n" +
 	"\x0eclient_address\x18\x02 \x01(\tR\rclientAddress\x12\x1f\n" +
@@ -914,12 +914,12 @@ const file_hostctl_proto_rawDesc = "" +
 	"\akey_pem\x18\x02 \x01(\tR\x06keyPem\x12\x1b\n" +
 	"\tunique_id\x18\x03 \x01(\tR\buniqueId\"=\n" +
 	"\rKickedRequest\x12,\n" +
-	"\x12client_cert_sha256\x18\x01 \x01(\tR\x10clientCertSha256\"\xc5\x01\n" +
+	"\x12client_cert_sha256\x18\x01 \x01(\tR\x10clientCertSha256\"\xca\x01\n" +
 	"\vHostCommand\x127\n" +
 	"\x17kick_client_cert_sha256\x18\x01 \x01(\tH\x00R\x14kickClientCertSha256\x122\n" +
-	"\x14switch_display_index\x18\x02 \x01(\rH\x00R\x12switchDisplayIndex\x12>\n" +
+	"\x14switch_display_index\x18\x02 \x01(\rH\x00R\x12switchDisplayIndex\x12C\n" +
 	"\n" +
-	"submit_pin\x18\x03 \x01(\v2\x1d.onedesk.hostctl.v1.SubmitPinH\x00R\tsubmitPinB\t\n" +
+	"submit_pin\x18\x03 \x01(\v2\".meridiandesk.hostctl.v1.SubmitPinH\x00R\tsubmitPinB\t\n" +
 	"\acommand\"<\n" +
 	"\tSubmitPin\x12\x1d\n" +
 	"\n" +
@@ -933,25 +933,25 @@ const file_hostctl_proto_rawDesc = "" +
 	"\x04code\x18\x04 \x01(\tR\x04code\"^\n" +
 	"\vPermissions\x12)\n" +
 	"\x10screen_recording\x18\x01 \x01(\bR\x0fscreenRecording\x12$\n" +
-	"\raccessibility\x18\x02 \x01(\bR\raccessibility\"C\n" +
-	"\bDisplays\x127\n" +
-	"\bdisplays\x18\x01 \x03(\v2\x1b.onedesk.hostctl.v1.DisplayR\bdisplays\"g\n" +
+	"\raccessibility\x18\x02 \x01(\bR\raccessibility\"H\n" +
+	"\bDisplays\x12<\n" +
+	"\bdisplays\x18\x01 \x03(\v2 .meridiandesk.hostctl.v1.DisplayR\bdisplays\"g\n" +
 	"\aDisplay\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x14\n" +
 	"\x05width\x18\x03 \x01(\rR\x05width\x12\x16\n" +
 	"\x06height\x18\x04 \x01(\rR\x06height\"\a\n" +
-	"\x05Empty2\xe3\x05\n" +
-	"\aHostCtl\x12g\n" +
-	"\x0fAuthorizeStream\x12*.onedesk.hostctl.v1.AuthorizeStreamRequest\x1a(.onedesk.hostctl.v1.AuthorizeStreamReply\x12P\n" +
-	"\vStreamEnded\x12&.onedesk.hostctl.v1.StreamEndedRequest\x1a\x19.onedesk.hostctl.v1.Empty\x12J\n" +
-	"\fPinRequested\x12\x1e.onedesk.hostctl.v1.PinRequest\x1a\x1a.onedesk.hostctl.v1.Result\x12R\n" +
-	"\x11GetServerIdentity\x12\x19.onedesk.hostctl.v1.Empty\x1a\".onedesk.hostctl.v1.ServerIdentity\x12H\n" +
-	"\bCommands\x12\x19.onedesk.hostctl.v1.Empty\x1a\x1f.onedesk.hostctl.v1.HostCommand0\x01\x12F\n" +
-	"\x06Kicked\x12!.onedesk.hostctl.v1.KickedRequest\x1a\x19.onedesk.hostctl.v1.Empty\x12O\n" +
-	"\x0fPairingFinished\x12!.onedesk.hostctl.v1.PairingResult\x1a\x19.onedesk.hostctl.v1.Empty\x12O\n" +
-	"\x11ReportPermissions\x12\x1f.onedesk.hostctl.v1.Permissions\x1a\x19.onedesk.hostctl.v1.Empty\x12I\n" +
-	"\x0eReportDisplays\x12\x1c.onedesk.hostctl.v1.Displays\x1a\x19.onedesk.hostctl.v1.EmptyB Z\x1eonedesk/svc/protocol/hostctlpbb\x06proto3"
+	"\x05Empty2\xbd\x06\n" +
+	"\aHostCtl\x12q\n" +
+	"\x0fAuthorizeStream\x12/.meridiandesk.hostctl.v1.AuthorizeStreamRequest\x1a-.meridiandesk.hostctl.v1.AuthorizeStreamReply\x12Z\n" +
+	"\vStreamEnded\x12+.meridiandesk.hostctl.v1.StreamEndedRequest\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12T\n" +
+	"\fPinRequested\x12#.meridiandesk.hostctl.v1.PinRequest\x1a\x1f.meridiandesk.hostctl.v1.Result\x12\\\n" +
+	"\x11GetServerIdentity\x12\x1e.meridiandesk.hostctl.v1.Empty\x1a'.meridiandesk.hostctl.v1.ServerIdentity\x12R\n" +
+	"\bCommands\x12\x1e.meridiandesk.hostctl.v1.Empty\x1a$.meridiandesk.hostctl.v1.HostCommand0\x01\x12P\n" +
+	"\x06Kicked\x12&.meridiandesk.hostctl.v1.KickedRequest\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12Y\n" +
+	"\x0fPairingFinished\x12&.meridiandesk.hostctl.v1.PairingResult\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12Y\n" +
+	"\x11ReportPermissions\x12$.meridiandesk.hostctl.v1.Permissions\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12S\n" +
+	"\x0eReportDisplays\x12!.meridiandesk.hostctl.v1.Displays\x1a\x1e.meridiandesk.hostctl.v1.EmptyB%Z#meridiandesk/svc/protocol/hostctlpbb\x06proto3"
 
 var (
 	file_hostctl_proto_rawDescOnce sync.Once
@@ -967,42 +967,42 @@ func file_hostctl_proto_rawDescGZIP() []byte {
 
 var file_hostctl_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_hostctl_proto_goTypes = []any{
-	(*AuthorizeStreamRequest)(nil), // 0: onedesk.hostctl.v1.AuthorizeStreamRequest
-	(*AuthorizeStreamReply)(nil),   // 1: onedesk.hostctl.v1.AuthorizeStreamReply
-	(*StreamEndedRequest)(nil),     // 2: onedesk.hostctl.v1.StreamEndedRequest
-	(*PinRequest)(nil),             // 3: onedesk.hostctl.v1.PinRequest
-	(*Result)(nil),                 // 4: onedesk.hostctl.v1.Result
-	(*ServerIdentity)(nil),         // 5: onedesk.hostctl.v1.ServerIdentity
-	(*KickedRequest)(nil),          // 6: onedesk.hostctl.v1.KickedRequest
-	(*HostCommand)(nil),            // 7: onedesk.hostctl.v1.HostCommand
-	(*SubmitPin)(nil),              // 8: onedesk.hostctl.v1.SubmitPin
-	(*PairingResult)(nil),          // 9: onedesk.hostctl.v1.PairingResult
-	(*Permissions)(nil),            // 10: onedesk.hostctl.v1.Permissions
-	(*Displays)(nil),               // 11: onedesk.hostctl.v1.Displays
-	(*Display)(nil),                // 12: onedesk.hostctl.v1.Display
-	(*Empty)(nil),                  // 13: onedesk.hostctl.v1.Empty
+	(*AuthorizeStreamRequest)(nil), // 0: meridiandesk.hostctl.v1.AuthorizeStreamRequest
+	(*AuthorizeStreamReply)(nil),   // 1: meridiandesk.hostctl.v1.AuthorizeStreamReply
+	(*StreamEndedRequest)(nil),     // 2: meridiandesk.hostctl.v1.StreamEndedRequest
+	(*PinRequest)(nil),             // 3: meridiandesk.hostctl.v1.PinRequest
+	(*Result)(nil),                 // 4: meridiandesk.hostctl.v1.Result
+	(*ServerIdentity)(nil),         // 5: meridiandesk.hostctl.v1.ServerIdentity
+	(*KickedRequest)(nil),          // 6: meridiandesk.hostctl.v1.KickedRequest
+	(*HostCommand)(nil),            // 7: meridiandesk.hostctl.v1.HostCommand
+	(*SubmitPin)(nil),              // 8: meridiandesk.hostctl.v1.SubmitPin
+	(*PairingResult)(nil),          // 9: meridiandesk.hostctl.v1.PairingResult
+	(*Permissions)(nil),            // 10: meridiandesk.hostctl.v1.Permissions
+	(*Displays)(nil),               // 11: meridiandesk.hostctl.v1.Displays
+	(*Display)(nil),                // 12: meridiandesk.hostctl.v1.Display
+	(*Empty)(nil),                  // 13: meridiandesk.hostctl.v1.Empty
 }
 var file_hostctl_proto_depIdxs = []int32{
-	8,  // 0: onedesk.hostctl.v1.HostCommand.submit_pin:type_name -> onedesk.hostctl.v1.SubmitPin
-	12, // 1: onedesk.hostctl.v1.Displays.displays:type_name -> onedesk.hostctl.v1.Display
-	0,  // 2: onedesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> onedesk.hostctl.v1.AuthorizeStreamRequest
-	2,  // 3: onedesk.hostctl.v1.HostCtl.StreamEnded:input_type -> onedesk.hostctl.v1.StreamEndedRequest
-	3,  // 4: onedesk.hostctl.v1.HostCtl.PinRequested:input_type -> onedesk.hostctl.v1.PinRequest
-	13, // 5: onedesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> onedesk.hostctl.v1.Empty
-	13, // 6: onedesk.hostctl.v1.HostCtl.Commands:input_type -> onedesk.hostctl.v1.Empty
-	6,  // 7: onedesk.hostctl.v1.HostCtl.Kicked:input_type -> onedesk.hostctl.v1.KickedRequest
-	9,  // 8: onedesk.hostctl.v1.HostCtl.PairingFinished:input_type -> onedesk.hostctl.v1.PairingResult
-	10, // 9: onedesk.hostctl.v1.HostCtl.ReportPermissions:input_type -> onedesk.hostctl.v1.Permissions
-	11, // 10: onedesk.hostctl.v1.HostCtl.ReportDisplays:input_type -> onedesk.hostctl.v1.Displays
-	1,  // 11: onedesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> onedesk.hostctl.v1.AuthorizeStreamReply
-	13, // 12: onedesk.hostctl.v1.HostCtl.StreamEnded:output_type -> onedesk.hostctl.v1.Empty
-	4,  // 13: onedesk.hostctl.v1.HostCtl.PinRequested:output_type -> onedesk.hostctl.v1.Result
-	5,  // 14: onedesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> onedesk.hostctl.v1.ServerIdentity
-	7,  // 15: onedesk.hostctl.v1.HostCtl.Commands:output_type -> onedesk.hostctl.v1.HostCommand
-	13, // 16: onedesk.hostctl.v1.HostCtl.Kicked:output_type -> onedesk.hostctl.v1.Empty
-	13, // 17: onedesk.hostctl.v1.HostCtl.PairingFinished:output_type -> onedesk.hostctl.v1.Empty
-	13, // 18: onedesk.hostctl.v1.HostCtl.ReportPermissions:output_type -> onedesk.hostctl.v1.Empty
-	13, // 19: onedesk.hostctl.v1.HostCtl.ReportDisplays:output_type -> onedesk.hostctl.v1.Empty
+	8,  // 0: meridiandesk.hostctl.v1.HostCommand.submit_pin:type_name -> meridiandesk.hostctl.v1.SubmitPin
+	12, // 1: meridiandesk.hostctl.v1.Displays.displays:type_name -> meridiandesk.hostctl.v1.Display
+	0,  // 2: meridiandesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> meridiandesk.hostctl.v1.AuthorizeStreamRequest
+	2,  // 3: meridiandesk.hostctl.v1.HostCtl.StreamEnded:input_type -> meridiandesk.hostctl.v1.StreamEndedRequest
+	3,  // 4: meridiandesk.hostctl.v1.HostCtl.PinRequested:input_type -> meridiandesk.hostctl.v1.PinRequest
+	13, // 5: meridiandesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> meridiandesk.hostctl.v1.Empty
+	13, // 6: meridiandesk.hostctl.v1.HostCtl.Commands:input_type -> meridiandesk.hostctl.v1.Empty
+	6,  // 7: meridiandesk.hostctl.v1.HostCtl.Kicked:input_type -> meridiandesk.hostctl.v1.KickedRequest
+	9,  // 8: meridiandesk.hostctl.v1.HostCtl.PairingFinished:input_type -> meridiandesk.hostctl.v1.PairingResult
+	10, // 9: meridiandesk.hostctl.v1.HostCtl.ReportPermissions:input_type -> meridiandesk.hostctl.v1.Permissions
+	11, // 10: meridiandesk.hostctl.v1.HostCtl.ReportDisplays:input_type -> meridiandesk.hostctl.v1.Displays
+	1,  // 11: meridiandesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> meridiandesk.hostctl.v1.AuthorizeStreamReply
+	13, // 12: meridiandesk.hostctl.v1.HostCtl.StreamEnded:output_type -> meridiandesk.hostctl.v1.Empty
+	4,  // 13: meridiandesk.hostctl.v1.HostCtl.PinRequested:output_type -> meridiandesk.hostctl.v1.Result
+	5,  // 14: meridiandesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> meridiandesk.hostctl.v1.ServerIdentity
+	7,  // 15: meridiandesk.hostctl.v1.HostCtl.Commands:output_type -> meridiandesk.hostctl.v1.HostCommand
+	13, // 16: meridiandesk.hostctl.v1.HostCtl.Kicked:output_type -> meridiandesk.hostctl.v1.Empty
+	13, // 17: meridiandesk.hostctl.v1.HostCtl.PairingFinished:output_type -> meridiandesk.hostctl.v1.Empty
+	13, // 18: meridiandesk.hostctl.v1.HostCtl.ReportPermissions:output_type -> meridiandesk.hostctl.v1.Empty
+	13, // 19: meridiandesk.hostctl.v1.HostCtl.ReportDisplays:output_type -> meridiandesk.hostctl.v1.Empty
 	11, // [11:20] is the sub-list for method output_type
 	2,  // [2:11] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name

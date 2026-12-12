@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"onedesk/svc/config"
+	"meridiandesk/svc/config"
 )
 
 // TailnetRange 是组网地址段：推流和设备间协议只放行它。
@@ -24,15 +24,28 @@ const DirectPort = 47911
 
 // 规则名（Win 防火墙里看得到）。只用英文：netsh 的输出随系统语言变，按名字找。
 const (
-	RulePeer        = "onedesk-peer-tcp"
-	RuleStreamTCP   = "onedesk-stream-tcp"
-	RuleStreamUDP   = "onedesk-stream-udp"
-	RuleFallbackTCP = "onedesk-fallback-tcp"
+	RulePeer        = "meridiandesk-peer-tcp"
+	RuleStreamTCP   = "meridiandesk-stream-tcp"
+	RuleStreamUDP   = "meridiandesk-stream-udp"
+	RuleFallbackTCP = "meridiandesk-fallback-tcp"
 	// 公网直连（R-036）：入口和推流端口对公网 IPv6 开放。只在开着公网直连时建；谁能连由入口的 PIN、证书和推流授权钩子管
-	RuleDirectTCP       = "onedesk-direct-tcp"
-	RuleDirectStreamTCP = "onedesk-direct-stream-tcp"
-	RuleDirectStreamUDP = "onedesk-direct-stream-udp"
+	RuleDirectTCP       = "meridiandesk-direct-tcp"
+	RuleDirectStreamTCP = "meridiandesk-direct-stream-tcp"
+	RuleDirectStreamUDP = "meridiandesk-direct-stream-udp"
 )
+
+// LegacyRulePrefix 是 0.1.33 及以前的规则名前缀（内部代号 onedesk，specs/004 R-402）。升级后旧规则没人管，
+// 组网服务启动后第一次落实规则时删掉，免得旧的兜底规则还放行着已经不是本人的电脑。
+const LegacyRulePrefix = "onedesk-"
+
+// LegacyRules 返回旧版本可能留下的规则名：和现在的规则一一对应，只是前缀不同。
+func LegacyRules(names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, LegacyRulePrefix+strings.TrimPrefix(n, "meridiandesk-"))
+	}
+	return out
+}
 
 // 推流端口：Sunshine 以 47989 为基准的固定偏移（HTTPS -5、HTTP 0、RTSP +21；视频 +9、控制 +10、音频 +11、麦克风 +13）。
 // 网页管理端口（+1）不放行：我们不用 Sunshine 的网页配置。

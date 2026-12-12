@@ -3,7 +3,7 @@
 // Link.latency_samples），从左往右描出来。只在连得上（直连 / 中继）时显示。
 import QtQuick
 import QtQuick.Shapes
-import onedesk.theme
+import meridiandesk.theme
 
 Column {
     id: root

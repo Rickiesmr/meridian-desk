@@ -189,7 +189,7 @@ func (u *Updater) Apply(ctx context.Context) error {
 	if err := prepare(u.o.Dir); err != nil {
 		return fmt.Errorf("准备下载目录: %w", err)
 	}
-	path := filepath.Join(u.o.Dir, "onedesk-"+safeName(m.Version)+map[string]string{"win": ".msi", "mac": ".pkg"}[u.o.OS])
+	path := filepath.Join(u.o.Dir, "meridiandesk-"+safeName(m.Version)+map[string]string{"win": ".msi", "mac": ".pkg"}[u.o.OS])
 	if err := u.download(ctx, src, f.Size, path); err != nil {
 		return err
 	}

@@ -3,7 +3,7 @@
 
 #include <QHash>
 
-namespace onedesk::app::vnckeys {
+namespace meridiandesk::app::vnckeys {
 
   namespace {
     const QHash<int, quint32> &special() {
@@ -59,4 +59,4 @@ namespace onedesk::app::vnckeys {
     return 0;
   }
 
-}  // namespace onedesk::app::vnckeys
+}  // namespace meridiandesk::app::vnckeys

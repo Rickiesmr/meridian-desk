@@ -12,7 +12,7 @@ import (
 )
 
 // hostBundleID 是推流进程（Meridian Desk Host.app）的包标识，授权记录按它存。
-const hostBundleID = "com.onedesk.host"
+const hostBundleID = "com.meridiandesk.host"
 
 // PermissionReset 返回一个函数：推流进程回报某项权限没有时，每个版本最多清一次那几项的授权记录，返回清了哪几项。
 // marker 文件记已经清过的版本：没授权的记录（新装时系统登记的关着的条目）清掉也无害，但同一版本反复清，

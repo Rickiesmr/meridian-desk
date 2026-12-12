@@ -7,7 +7,7 @@
 #include <QString>
 #include <Qt>
 
-namespace onedesk::app::vnckeys {
+namespace meridiandesk::app::vnckeys {
 
   constexpr quint32 Command = 0xffeb;  // XK_Super_L
   constexpr quint32 Control = 0xffe3;  // XK_Control_L
@@ -18,4 +18,4 @@ namespace onedesk::app::vnckeys {
   /// key 是 Qt::Key，text 是这次按键产生的字符（按着 Ctrl 时是控制字符，改用 key 推算）。
   quint32 keysymFor(int key, const QString &text, Qt::KeyboardModifiers mods);
 
-}  // namespace onedesk::app::vnckeys
+}  // namespace meridiandesk::app::vnckeys

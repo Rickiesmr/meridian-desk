@@ -6,8 +6,8 @@
 // 新内容从另一侧滑入，打开向导时整块浮上来；系统关了动画（reducedMotion）时直接切换。
 import QtQuick
 import QtQuick.Controls
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../host"
 import "../wizard"
 

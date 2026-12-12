@@ -2,18 +2,18 @@
 group: 工程规范
 num: "06"
 title: 服务开发规范（Go 组网服务 / C++ 推流进程）
-summary: 组网服务 onedesk-svc（Go，含 tailscaled、守护、设备间协议）和推流进程 onedesk-host（Sunshine 分叉）的模块边界、错误、日志、权限和密钥规则。
+summary: 组网服务 meridiandesk-svc（Go，含 tailscaled、守护、设备间协议）和推流进程 meridiandesk-host（Sunshine 分叉）的模块边界、错误、日志、权限和密钥规则。
 ---
 
 ## 流程图
 
 ```mermaid
 flowchart LR
-    A["主界面"]:::start -->|本机 IPC| B["组网服务 onedesk-svc"]:::step
+    A["主界面"]:::start -->|本机 IPC| B["组网服务 meridiandesk-svc"]:::step
     B --> C["tailscaled 内核<br/>upstream/tailscale"]:::step
     B --> D["守护 src/svc/daemon"]:::step
     B --> E["设备间协议 src/svc/peer"]:::step
-    D -->|拉起 / 重启| F["推流进程 onedesk-host"]:::step
+    D -->|拉起 / 重启| F["推流进程 meridiandesk-host"]:::step
     E <-->|组网地址| G["其他电脑的组网服务"]:::branch
 ```
 

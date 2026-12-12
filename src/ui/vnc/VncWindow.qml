@@ -1,10 +1,10 @@
 // 内置 VNC 查看器窗口（R-010、D-12，K-08b）：Win 控制 Mac 的兜底远程桌面。DevicesPage 收到 DevicesModel.vncRequested 时建一扇，关窗即断开。
 // 先填那台 Mac 的登录账号和密码（不保存，只交给这一次认证），连上后画面铺满窗口、等比缩放；断开后可以重新连接。
-// 只在 Win 版里有（onedesk.pri 的 ONEDESK_VNC）：Mac 控制 Mac 用系统的屏幕共享。
+// 只在 Win 版里有（meridiandesk.pri 的 MERIDIANDESK_VNC）：Mac 控制 Mac 用系统的屏幕共享。
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
-import onedesk.vnc
+import meridiandesk.theme
+import meridiandesk.vnc
 import "../base"
 
 Window {

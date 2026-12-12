@@ -10,9 +10,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/guard"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/guard"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // WindowsAppURL 是微软 Windows App 在 Mac App Store 的页面（原“Microsoft Remote Desktop”，同一个编号）。
@@ -85,7 +85,7 @@ func (s *ipcServer) FallbackPlan(ctx context.Context, r *ipcpb.DeviceRef) (*ipcp
 
 // peerErr 是设备间协议一元调用的错误：错误码放在 google.rpc.ErrorInfo.reason（errors.md「怎么带」）。
 func peerErr(c codes.Code, reason string) error {
-	st, err := status.New(c, reason).WithDetails(&errdetails.ErrorInfo{Reason: reason, Domain: "onedesk"})
+	st, err := status.New(c, reason).WithDetails(&errdetails.ErrorInfo{Reason: reason, Domain: "meridiandesk"})
 	if err != nil {
 		return status.Error(c, reason)
 	}

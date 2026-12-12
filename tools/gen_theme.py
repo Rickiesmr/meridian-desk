@@ -58,8 +58,10 @@ def render(t: dict) -> str:
     ]
     for k in light:
         lines.append(f'    readonly property color {qml_name(k)}: dark ? "{qml_color(dark[k])}" : "{qml_color(light[k])}"')
-    lines += ["", "    // 字体：Mac 用系统字体（苹方 / SF），Windows 用微软雅黑 UI（中英文都覆盖）"]
-    lines.append('    readonly property string fontFamily: Qt.platform.os === "osx" ? "" : "Microsoft YaHei UI"')
+    lines += ["", "    // 字体：Mac 用系统字体（SF + 苹方），Windows 用微软雅黑 UI（中英文都覆盖）。",
+              "    // Mac 上不能写空字符串：2026-12-12 用户 Mac 上数字被拉得很宽、不整齐（“2 7 ·2 ·1”），在同一套 Qt 上实测",
+              "    // font.family 为 \"\" 时 Qt 落到一种数字很宽的后备字体；取应用默认字体（.AppleSystemUIFont）就正常"]
+    lines.append('    readonly property string fontFamily: Qt.platform.os === "osx" ? Qt.application.font.family : "Microsoft YaHei UI"')
     lines.append("    // 等宽：提交哈希、组网地址这类要逐字核对的（原型 .mono：SF Mono / Consolas）")
     lines.append('    readonly property string fontMono: Qt.platform.os === "osx" ? "Menlo" : "Consolas"')
     for k, v in t["fontSize"].items():

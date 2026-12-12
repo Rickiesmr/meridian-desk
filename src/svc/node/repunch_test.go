@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	onet "onedesk/svc/net"
+	onet "meridiandesk/svc/net"
 )
 
 // 长时间中继换端口（repunch.go）：什么时候换、换几次。

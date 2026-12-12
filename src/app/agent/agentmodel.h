@@ -20,7 +20,7 @@
 #include "../session/clipboardsync.h"
 #include "../session/fileshelf.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML 后台模式用：当前要不要显示提示条、显示什么。
   class AgentModel: public QObject {
@@ -40,7 +40,7 @@ namespace onedesk::app {
     /// 控制端放进串流工具条“文件传输”面板的文件（R-035）：[{ id, name, sizeText }]；会话结束清空
     Q_PROPERTY(QVariantList offers READ offers NOTIFY changed)
     /// 会话中在本机复制、给控制端下载的文件（R-035 反方向；FileShelf 的 files、message），发送浮窗列出
-    Q_PROPERTY(onedesk::app::FileShelf *shelf READ shelf CONSTANT)
+    Q_PROPERTY(meridiandesk::app::FileShelf *shelf READ shelf CONSTANT)
     /// 有等回答的允许请求（显示允许弹窗）
     Q_PROPERTY(bool askVisible READ askVisible NOTIFY askChanged)
     /// 队首请求者显示名
@@ -71,7 +71,7 @@ namespace onedesk::app {
     /// 允许弹窗上点了允许 / 拒绝；always 是勾了“总是允许此人”（只在允许时有用）
     Q_INVOKABLE void answer(bool allow, bool always);
 
-    /// 通知上点了“去更新”“去输入 PIN”：拉起主窗口，直接显示本机设置（环境变量 ONEDESK_START_VIEW，见 onedeskui.cpp）
+    /// 通知上点了“去更新”“去输入 PIN”：拉起主窗口，直接显示本机设置（环境变量 MERIDIANDESK_START_VIEW，见 meridiandeskui.cpp）
     Q_INVOKABLE void openSettings();
 
     bool bannerVisible() const { return !m_requestId.isEmpty(); }
@@ -128,4 +128,4 @@ namespace onedesk::app {
     FileShelf m_shelf;  // 本机复制、给控制端下载的文件（R-035 反方向）
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

@@ -7,7 +7,7 @@ package node
 import (
 	"time"
 
-	onet "onedesk/svc/net"
+	onet "meridiandesk/svc/net"
 )
 
 const (

@@ -6,7 +6,7 @@
 #include <QObject>
 #include <QString>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 剪贴板当前的文字，变了就通知。
   class ClipboardWatch: public QObject {
@@ -29,4 +29,4 @@ namespace onedesk::app {
     void textChanged();
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

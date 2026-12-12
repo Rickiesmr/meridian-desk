@@ -3,7 +3,7 @@
 // 状态说明和提示块（DeviceNotes），底部是按钮（InspectorActions）。换设备时内容淡入上浮、数字和曲线重来。
 // 数据都来自 DevicesModel.device()，这里不拼状态文字。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Rectangle {

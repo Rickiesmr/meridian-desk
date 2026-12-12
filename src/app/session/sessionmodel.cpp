@@ -27,7 +27,7 @@
   #include <windows.h>
 #endif
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
 
@@ -91,7 +91,7 @@ namespace onedesk::app {
             out.app = a;
           }
         }
-        computer->onedeskGrant = g.grantToken();  // 开流（/launch、/resume）时带上，补丁 client-skip-pin
+        computer->meridiandeskGrant = g.grantToken();  // 开流（/launch、/resume）时带上，补丁 client-skip-pin
         out.computer = computer.release();
       } catch (const GfeHttpResponseException &e) {
         out.error = tr("推流服务拒绝了连接（%1）").arg(e.toQString());
@@ -137,8 +137,8 @@ namespace onedesk::app {
   }
 
   bool SessionModel::fakeStream() const {
-    // 只在已用 ONEDESK_IPC 连假组网（开发、测试构建）时认，发布版正常安装时这两个都不设（同 ONEDESK_VNC_ADDR）
-    return !qEnvironmentVariableIsEmpty("ONEDESK_IPC") && qEnvironmentVariable("ONEDESK_FAKE_STREAM") == QLatin1String("1");
+    // 只在已用 MERIDIANDESK_IPC 连假组网（开发、测试构建）时认，发布版正常安装时这两个都不设（同 MERIDIANDESK_VNC_ADDR）
+    return !qEnvironmentVariableIsEmpty("MERIDIANDESK_IPC") && qEnvironmentVariable("MERIDIANDESK_FAKE_STREAM") == QLatin1String("1");
   }
 
   namespace {
@@ -166,7 +166,7 @@ namespace onedesk::app {
   }
 
   namespace {
-    const char *const matchDisplayKey = "onedesk/matchDisplay";
+    const char *const matchDisplayKey = "meridiandesk/matchDisplay";
   }  // namespace
 
   bool SessionModel::matchDisplay() const { return QSettings().value(matchDisplayKey, true).toBool(); }
@@ -368,7 +368,7 @@ namespace onedesk::app {
     // 被控端是 Mac：它截屏不带光标（Sunshine 补丁 0006 mac-no-cursor），这边一直显示本机光标。画进画面的光标要等
     // 截屏、编码、网络、解码一整圈，Mac 的截屏又慢，2026-12-12 用户 Win 控制 Mac：“在 Mac 上看很流畅，看控制界面鼠标有延迟”。
     // 代价：光标形状一直是本机的箭头，不跟着对方变成文字光标、调整大小的箭头。被控端是 Windows 时照旧只显示画面里的光标（0012）。
-    StreamingPreferences::get()->onedeskLocalCursor = m_hostIsMac;
+    StreamingPreferences::get()->meridiandeskLocalCursor = m_hostIsMac;
     // 一边是 Mac、一边是 PC 时对调 Ctrl 和 Win/Command（moonlight 补丁 swap-ctrl-cmd）：PC 上按 Ctrl+C 到 Mac 是 Command+C，
     // Mac 上按 Command+C 到 PC 是 Ctrl+C，复制、粘贴、全选、撤销都按各自习惯的键。2026-12-12 用户 Win 控制 Mac：“无法使用复制粘贴快捷键”。
     // 代价：PC 上要按 Mac 的 Control（如 Control+点按出右键菜单）得按 Win 键，且只在全屏抓系统键时才发得过去。
@@ -377,10 +377,10 @@ namespace onedesk::app {
 #else
     constexpr bool clientIsMac = false;
 #endif
-    StreamingPreferences::get()->onedeskSwapCtrlMeta = m_hostIsMac != clientIsMac;
+    StreamingPreferences::get()->meridiandeskSwapCtrlMeta = m_hostIsMac != clientIsMac;
     // 控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 补丁 caps-switch-input，发 Control+空格“选择上一个输入法”）：
     // 2026-12-12 用户：“只有控制 mac 时用 Caps Lock 切换语言”。代价：控制 Mac 时按不出大写锁定，要大写按住 Shift。
-    StreamingPreferences::get()->onedeskCapsSwitchesInput = m_hostIsMac;
+    StreamingPreferences::get()->meridiandeskCapsSwitchesInput = m_hostIsMac;
 #ifdef Q_OS_MACOS
     // Mac 上关垂直同步：画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
     // 开着垂直同步时 Metal 每帧都等屏幕刷新、窗口模式再过一遍系统合成，光标明显跟不上手
@@ -475,7 +475,7 @@ namespace onedesk::app {
     if (!m_computer) {
       return;
     }
-    m_computer->onedeskGrant.clear();  // 放行码早用掉了；重开流靠会话绑定（证书指纹，组网地址）
+    m_computer->meridiandeskGrant.clear();  // 放行码早用掉了；重开流靠会话绑定（证书指纹，组网地址）
     startSession();
   }
 
@@ -487,7 +487,7 @@ namespace onedesk::app {
   }
 
   void SessionModel::toggleWindowed() {
-    if (!windowAction(Session::OneDeskToggleFullscreen)) {
+    if (!windowAction(Session::MeridianDeskToggleFullscreen)) {
       return;
     }
     if (m_minimized) {
@@ -499,7 +499,7 @@ namespace onedesk::app {
   }
 
   void SessionModel::minimizeStream() {
-    if (windowAction(Session::OneDeskMinimize)) {
+    if (windowAction(Session::MeridianDeskMinimize)) {
       m_minimized = true;
     }
   }
@@ -590,7 +590,7 @@ namespace onedesk::app {
     emit changed();
     if (m_session) {
       m_relaunching = true;
-      m_computer->onedeskGrant.clear();  // 放行码只能用一次；重开流靠会话绑定（证书指纹，组网地址）
+      m_computer->meridiandeskGrant.clear();  // 放行码只能用一次；重开流靠会话绑定（证书指纹，组网地址）
       m_session->interrupt();
     }
   }
@@ -671,4 +671,4 @@ namespace onedesk::app {
     emit changed();
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

@@ -66,7 +66,7 @@ def main() -> None:
     ap.add_argument("--scale", type=float, default=1.5, help="本机显示缩放（150%% 写 1.5）")
     ap.add_argument("--shrink", type=int, default=2, help="拼好后缩小几倍（证据图不用全尺寸）")
     a = ap.parse_args()
-    with tempfile.TemporaryDirectory(prefix="onedesk-proto-") as work:
+    with tempfile.TemporaryDirectory(prefix="meridiandesk-proto-") as work:
         out = side_by_side(render(a.js, a.scale, Path(work)), Image.open(a.real), a.shrink)
     out.save(a.out, optimize=True)
     print(f"已拼好 {a.out}（{out.width}×{out.height}）")

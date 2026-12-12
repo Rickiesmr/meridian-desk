@@ -4,7 +4,7 @@
 // 自己的电脑还有“远程重启服务”“用兜底远程桌面连接”（只有电脑主人能用，R-006 第 6 条）。
 import QtQuick
 import QtQuick.Controls
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Row {

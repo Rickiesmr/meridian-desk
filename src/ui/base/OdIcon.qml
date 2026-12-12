@@ -2,7 +2,7 @@
 // 用 Shape 画而不是图片：深浅色、选中时变白都只是换颜色，放大不糊。
 import QtQuick
 import QtQuick.Shapes
-import onedesk.theme
+import meridiandesk.theme
 
 Item {
     id: root

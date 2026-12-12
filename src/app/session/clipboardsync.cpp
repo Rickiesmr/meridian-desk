@@ -14,7 +14,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     /// 图片的摘要：去掉透明通道再算（系统剪贴板的位图常丢透明通道），两端判断“是不是刚同步过的那张”
@@ -69,12 +69,12 @@ namespace onedesk::app {
     QClipboard *clipboard = QGuiApplication::clipboard();
     clipboard->setText(m_pending);
     if (clipboard->text() == m_pending) {
-      qInfo() << "onedesk: 写入对方复制的文字，字数" << m_pending.size() << "试了" << m_tries + 1 << "次";  // 只记字数
+      qInfo() << "meridiandesk: 写入对方复制的文字，字数" << m_pending.size() << "试了" << m_tries + 1 << "次";  // 只记字数
       m_pending.clear();
       return;
     }
     if (++m_tries >= 10) {
-      qWarning() << "onedesk: 对方复制的文字没写进去（被别的程序占着），字数" << m_pending.size();
+      qWarning() << "meridiandesk: 对方复制的文字没写进去（被别的程序占着），字数" << m_pending.size();
       m_pending.clear();
       return;
     }
@@ -88,13 +88,13 @@ namespace onedesk::app {
   void ClipboardSync::writeImage(const QByteArray &data) {
     const QImage image = QImage::fromData(data);
     if (image.isNull()) {
-      qInfo() << "onedesk: 对方复制的图片解不开，字节数" << data.size();
+      qInfo() << "meridiandesk: 对方复制的图片解不开，字节数" << data.size();
       return;
     }
     m_lastImage = imageKey(image);
     m_last.clear();
     QGuiApplication::clipboard()->setImage(image);
-    qInfo() << "onedesk: 写入对方复制的图片" << image.width() << "x" << image.height();  // 只记尺寸
+    qInfo() << "meridiandesk: 写入对方复制的图片" << image.width() << "x" << image.height();  // 只记尺寸
   }
 
   void ClipboardSync::pushCurrent() {
@@ -131,7 +131,7 @@ namespace onedesk::app {
       whenDone(ipc().PushClipboard(msg), this, [](QGrpcCallReply *reply, const QGrpcStatus &status) {
         auto r = reply->read<pb::Result>();
         if (!status.isOk() || !r || !r->code().isEmpty()) {
-          qInfo() << "onedesk: 复制的图片没同步过去" << (r ? r->code() : status.message());
+          qInfo() << "meridiandesk: 复制的图片没同步过去" << (r ? r->code() : status.message());
         }
       });
       return;
@@ -151,10 +151,10 @@ namespace onedesk::app {
         emit truncated();
       } else if (!status.isOk() || !r || !r->code().isEmpty()) {
         // 记下哪一段没过去（结果码），内容不记；用户报同步不了时按它查
-        qInfo() << "onedesk: 复制的文字没同步过去" << (r ? r->code() : status.message());
+        qInfo() << "meridiandesk: 复制的文字没同步过去" << (r ? r->code() : status.message());
       }
       // 其他失败（会话刚结束、对方不在）不打扰用户：剪贴板同步是顺带的，失败只是这一次没同步
     });
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

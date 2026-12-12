@@ -10,7 +10,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     QString tr(const char *s) {
@@ -117,4 +117,4 @@ namespace onedesk::app {
     QDesktopServices::openUrl(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath("licenses")));
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

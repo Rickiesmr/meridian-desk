@@ -4,7 +4,7 @@
 import QtQuick
 import QtQuick.Shapes
 import QtQuick.Effects
-import onedesk.theme
+import meridiandesk.theme
 import "art.js" as Art
 
 Item {

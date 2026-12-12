@@ -2,7 +2,7 @@
 // 左边头像圆（名字首字），中间名字和“已接受分享”，右边“总是允许”开关和“收回分享”。
 // 收回要在 Tailscale 后台确认（软件不存 API 密钥，D-S2-6）：点了先在行下面展开说明，再点“打开后台并收回”去浏览器。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Column {

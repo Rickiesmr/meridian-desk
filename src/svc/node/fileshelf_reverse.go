@@ -14,8 +14,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // reverseSince 是第一个能从被控端拿文件的版本：控制端更旧时它不认 from_host、FetchFile 也没有。

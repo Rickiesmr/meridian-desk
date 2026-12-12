@@ -7,7 +7,7 @@
 #include <QUuid>
 #include <utility>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   FileFetcher::FileFetcher(QObject *parent): QObject(parent) {
     connect(&m_receiver, &FileReceiver::received, this, [this](const QString &, const QString &path) { m_savedPath = path; });
@@ -93,7 +93,7 @@ namespace onedesk::app {
     const QString code = e.ended().code();
     if (!code.isEmpty()) {
       m_receiver.abort(transferId);
-      qInfo() << "onedesk: 下载控制端放上来的文件没成" << code;
+      qInfo() << "meridiandesk: 下载控制端放上来的文件没成" << code;
       setState(offerId, {{"state", "error"}, {"message", codeText(code)}});
     } else if (it->savedPath.isEmpty()) {
       setState(offerId, {{"state", "error"}, {"message", tr("没能存进「下载」：看看磁盘空间")}});
@@ -108,4 +108,4 @@ namespace onedesk::app {
     emit changed();
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

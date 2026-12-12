@@ -1,6 +1,6 @@
 // 发送浮窗（FileDropPad，R-031）里发文件时的细进度条。从 FileDropPad 拆出来，让它不超过 200 行。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     /// 发了多少 0～1

@@ -7,7 +7,7 @@
 //
 // 协议：标准输入每行一个请求，标准输出每行一个结果，都是 JSON。
 //
-//	请求 {"id":1,"target":"127.0.0.1:5000","method":"/onedesk.ipc.v1.Onedesk/Login","body":{}}
+//	请求 {"id":1,"target":"127.0.0.1:5000","method":"/meridiandesk.ipc.v1.MeridianDesk/Login","body":{}}
 //	取消 {"id":1,"cancel":true}（结束一条订阅）
 //	结果 {"id":1,"msg":{...}}（流式调用每条消息一行），最后 {"id":1,"end":true,"error":"..."}
 //
@@ -31,8 +31,8 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	_ "onedesk/svc/protocol/hostctlpb"
-	_ "onedesk/svc/protocol/ipcpb"
+	_ "meridiandesk/svc/protocol/hostctlpb"
+	_ "meridiandesk/svc/protocol/ipcpb"
 )
 
 type request struct {

@@ -5,7 +5,7 @@
 
 #include "vnckeys.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   VncView::VncView(QQuickItem *parent): QQuickPaintedItem(parent) {
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
@@ -125,4 +125,4 @@ namespace onedesk::app {
     QQuickPaintedItem::focusOutEvent(e);
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

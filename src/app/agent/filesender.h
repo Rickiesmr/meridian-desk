@@ -10,7 +10,7 @@
 
 class QFile;
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML 发送浮窗用：发哪次会话、现在发到哪。
   class FileSender: public QObject {
@@ -68,4 +68,4 @@ namespace onedesk::app {
     qint64 m_offset = 0;
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

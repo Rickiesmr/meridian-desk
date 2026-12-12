@@ -1,6 +1,6 @@
 // 设计系统基础组件：单行输入框（内置 VNC 查看器的账号、密码）。样子同搜索框（高 28、圆角 8，styleguide.html），去掉放大镜。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: root

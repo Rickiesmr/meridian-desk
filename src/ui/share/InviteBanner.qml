@@ -3,7 +3,7 @@
 // own —— 自己刚点过「邀请别人控制」后复制的链接：只说“已复制，发给对方即可”，几秒后自己收起。
 import QtQuick
 import QtQuick.Effects
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Rectangle {
@@ -61,7 +61,7 @@ Rectangle {
             width: Theme.sizeIconBox - Theme.space1
             height: width
             anchors.verticalCenter: parent.verticalCenter
-            source: "qrc:/onedesk/meridian.svg"
+            source: "qrc:/meridiandesk/meridian.svg"
             sourceSize: Qt.size(width * 2, height * 2)
         }
         Column {

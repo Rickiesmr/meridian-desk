@@ -1,4 +1,4 @@
-// 后台模式的根（onedesk --agent，design.md 3b「后台模式 Agent」）：没有主窗口，按 AgentModel 显示被控提示条和右上角的通知。
+// 后台模式的根（meridiandesk --agent，design.md 3b「后台模式 Agent」）：没有主窗口，按 AgentModel 显示被控提示条和右上角的通知。
 // 根直接是提示条窗口：Window 若嵌在没有窗口的 Item 里，Qt 会一直等“父窗口”显示，提示条永远出不来（K-01 实测踩过）。
 // 通知（K-10、K-12）：掉线、组网登录快过期（R-013）、有新版本（R-014）和本人 iPhone 请求配对（R-019）都进 NoticeStack；它是另一个顶层窗口，
 // 写在提示条里面但不跟着提示条显示隐藏（见 NoticeStack.qml）。
@@ -7,7 +7,7 @@
 // 提示条 2026-12-12 起只剩一个看不见的窗口，用来回报“已显示”放行推流（见 ControlBanner.qml）。
 import QtQuick
 import QtCore
-import onedesk.app
+import meridiandesk.app
 
 ControlBanner {
     id: root
@@ -50,7 +50,7 @@ ControlBanner {
     Instantiator {  // 每块屏幕一张防窥画面
         model: Qt.application.screens
         delegate: PrivacyCover {
-            objectName: "privacyCover"  // 后台模式的 C++ 按这个名字排除出屏幕采集（onedeskui.cpp）
+            objectName: "privacyCover"  // 后台模式的 C++ 按这个名字排除出屏幕采集（meridiandeskui.cpp）
             screen: modelData
             active: agent.bannerVisible && root.privacyOn
             onShownChanged: if (shown) raiseOthers.restart()

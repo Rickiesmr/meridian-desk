@@ -2,7 +2,7 @@
 // 换选中时蓝底在行之间滑过去（motion.select）。两层叠着：底层只画卡片和蓝底，上层画行的内容——
 // ListView 的高亮总在行下面，行自己又要画卡片白底，放在同一层蓝底会被盖住。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Item {
     id: root

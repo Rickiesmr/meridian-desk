@@ -2,7 +2,7 @@
 group: 工程规范
 num: "05"
 title: 主界面开发规范（QML / C++）
-summary: 主界面 onedesk 基于 moonlight-qt 分叉，Qt 6.11 QML + C++。规定目录、组件分层、状态归属、和组网服务通信的方式。
+summary: 主界面 meridiandesk 基于 moonlight-qt 分叉，Qt 6.11 QML + C++。规定目录、组件分层、状态归属、和组网服务通信的方式。
 ---
 
 ## 流程图

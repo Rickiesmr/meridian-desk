@@ -1,6 +1,6 @@
 // 推流进程 ↔ 组网服务的本机控制通道（specs/001-一体化远控/design.md「推流授权」）。
 //
-// 传输：Win 命名管道 \\.\pipe\onedesk-host，Mac Unix 套接字 /var/run/onedesk-host.sock，gRPC。
+// 传输：Win 命名管道 \\.\pipe\meridiandesk-host，Mac Unix 套接字 /var/run/meridiandesk-host.sock，gRPC。
 // 服务端（组网服务）只接受推流进程本身：Win 校验对端进程映像路径和签名，Mac 用对端的 audit token 校验进程身份和代码签名（不用 pid，防复用）。
 // 推流进程（Sunshine 分叉）里的调用方集中在 src/host/，上游文件只留挂钩（docs/standards/upstream.md）。
 
@@ -25,15 +25,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	HostCtl_AuthorizeStream_FullMethodName   = "/onedesk.hostctl.v1.HostCtl/AuthorizeStream"
-	HostCtl_StreamEnded_FullMethodName       = "/onedesk.hostctl.v1.HostCtl/StreamEnded"
-	HostCtl_PinRequested_FullMethodName      = "/onedesk.hostctl.v1.HostCtl/PinRequested"
-	HostCtl_GetServerIdentity_FullMethodName = "/onedesk.hostctl.v1.HostCtl/GetServerIdentity"
-	HostCtl_Commands_FullMethodName          = "/onedesk.hostctl.v1.HostCtl/Commands"
-	HostCtl_Kicked_FullMethodName            = "/onedesk.hostctl.v1.HostCtl/Kicked"
-	HostCtl_PairingFinished_FullMethodName   = "/onedesk.hostctl.v1.HostCtl/PairingFinished"
-	HostCtl_ReportPermissions_FullMethodName = "/onedesk.hostctl.v1.HostCtl/ReportPermissions"
-	HostCtl_ReportDisplays_FullMethodName    = "/onedesk.hostctl.v1.HostCtl/ReportDisplays"
+	HostCtl_AuthorizeStream_FullMethodName   = "/meridiandesk.hostctl.v1.HostCtl/AuthorizeStream"
+	HostCtl_StreamEnded_FullMethodName       = "/meridiandesk.hostctl.v1.HostCtl/StreamEnded"
+	HostCtl_PinRequested_FullMethodName      = "/meridiandesk.hostctl.v1.HostCtl/PinRequested"
+	HostCtl_GetServerIdentity_FullMethodName = "/meridiandesk.hostctl.v1.HostCtl/GetServerIdentity"
+	HostCtl_Commands_FullMethodName          = "/meridiandesk.hostctl.v1.HostCtl/Commands"
+	HostCtl_Kicked_FullMethodName            = "/meridiandesk.hostctl.v1.HostCtl/Kicked"
+	HostCtl_PairingFinished_FullMethodName   = "/meridiandesk.hostctl.v1.HostCtl/PairingFinished"
+	HostCtl_ReportPermissions_FullMethodName = "/meridiandesk.hostctl.v1.HostCtl/ReportPermissions"
+	HostCtl_ReportDisplays_FullMethodName    = "/meridiandesk.hostctl.v1.HostCtl/ReportDisplays"
 )
 
 // HostCtlClient is the client API for HostCtl service.
@@ -446,7 +446,7 @@ func _HostCtl_ReportDisplays_Handler(srv interface{}, ctx context.Context, dec f
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var HostCtl_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "onedesk.hostctl.v1.HostCtl",
+	ServiceName: "meridiandesk.hostctl.v1.HostCtl",
 	HandlerType: (*HostCtlServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{

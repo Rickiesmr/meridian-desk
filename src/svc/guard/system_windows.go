@@ -30,6 +30,7 @@ type windowsSystem struct {
 	fwChecked time.Time
 	fw        Firewall // 上次落实的规则：内容变了的规则删掉重建（兜底规则的来源地址随组网变）
 	fwOK      bool
+	legacyFW  bool // 旧版本（onedesk-*）的规则已经删过
 }
 
 // NewSystem 返回本平台的系统实现。组网服务以 SYSTEM 身份运行，防火墙和电源请求都要这个身份。
@@ -161,6 +162,14 @@ func (s *windowsSystem) Firewall(want Firewall) (bool, error) {
 		if err := enableRemoteDesktop(); err != nil {
 			return false, err
 		}
+	}
+	if !s.legacyFW {
+		for _, name := range LegacyRules(ourRules) {
+			if err := removeRule(name); err != nil {
+				return false, err
+			}
+		}
+		s.legacyFW = true
 	}
 	for _, name := range ourRules {
 		r, ok := want.Rule(name)

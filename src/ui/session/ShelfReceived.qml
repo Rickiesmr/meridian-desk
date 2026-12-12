@@ -5,7 +5,7 @@
 // 不教人拖到对方的「发送文件」浮窗：拖进去是被控端往这边发，控制者在远程画面里拖不出本机的文件。
 // 对方电脑前的人拖到浮窗、直接发来的文件（R-031）也列在这里。断开后和上半截一起清空。文字取自 errors.md「文件传输」。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Column {

@@ -1,7 +1,7 @@
 // 设计系统基础组件：分段控件（设备列表的 全部 / 我的电脑 / 分享给我的，design-system「基础组件」）。
 // 选中块滑到当前段；左右方向键切换。只发 activated，不自己改 current：当前值由用的人（视图模型）给。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: root

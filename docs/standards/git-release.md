@@ -27,4 +27,4 @@ flowchart LR
 | 版本号 `主.次.修订`；设备间协议版本单独管理（api.md） | 评审 |
 | 每次发布在 `CHANGELOG.md` 写：版本、改动、已知问题、回滚办法 | 评审 |
 | 发布产物：Win 安装包、Mac 安装包、对应提交的完整源码包（含子模块），满足 GPL（R-015） | 工具：发布工作流 |
-| 不用 `git push --force` 改 main 的历史；子模块分叉的 `onedesk` 分支变基后用 `--force-with-lease`，并在 PATCHES.md 记录 | 评审 |
+| 不用 `git push --force` 改 main 的历史；子模块分叉的 `meridiandesk` 分支变基后用 `--force-with-lease`，并在 PATCHES.md 记录 | 评审 |

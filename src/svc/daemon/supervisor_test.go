@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"onedesk/svc/clock"
+	"meridiandesk/svc/clock"
 )
 
 // fakeProc 是假的推流进程：exit 后 Wait 返回。

@@ -36,7 +36,7 @@ func (f DPAPIStore) Get() ([]byte, error) {
 func (f DPAPIStore) Put(b []byte) error {
 	in := windows.DataBlob{Size: uint32(len(b)), Data: unsafe.SliceData(b)}
 	var out windows.DataBlob
-	if err := windows.CryptProtectData(&in, windows.StringToUTF16Ptr("onedesk stream identity"), nil, 0, nil,
+	if err := windows.CryptProtectData(&in, windows.StringToUTF16Ptr("meridiandesk stream identity"), nil, 0, nil,
 		windows.CRYPTPROTECT_LOCAL_MACHINE|windows.CRYPTPROTECT_UI_FORBIDDEN, &out); err != nil {
 		return err
 	}

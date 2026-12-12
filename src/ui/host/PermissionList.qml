@@ -1,7 +1,7 @@
 // 「允许被控」要的系统权限清单（design.md 3b PermissionList；R-003）：每项显示“已授权”或“去授权”按钮。
 // 本机设置和首次向导共用。授权后不用重启软件：HostModel 每 2 秒重读，这里跟着变。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"onedesk/svc/config"
+	"meridiandesk/svc/config"
 )
 
 func TestFirewallPeerAlwaysStreamOnlyWhenAllowed(t *testing.T) {
@@ -76,5 +76,13 @@ func TestPFRulesPassOwnThenBlock(t *testing.T) {
 	}
 	if PFRules(FirewallFor(EditionMac, config.Settings{}, []string{"100.64.0.3"})) != "" {
 		t.Fatal("没开兜底时锚点应清空")
+	}
+}
+
+// T-R402-3：旧版本的规则名和现在的一一对应，前缀换成 onedesk-。
+func TestLegacyRules(t *testing.T) {
+	got := LegacyRules([]string{RulePeer, RuleDirectStreamUDP})
+	if len(got) != 2 || got[0] != "onedesk-peer-tcp" || got[1] != "onedesk-direct-stream-udp" {
+		t.Fatalf("got %v", got)
 	}
 }

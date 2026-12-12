@@ -7,12 +7,12 @@
 
 #include "vncsession.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// QML 里的 VncView { session: ... }；有焦点时键盘才发给对方。
   class VncView: public QQuickPaintedItem {
     Q_OBJECT
-    Q_PROPERTY(onedesk::app::VncSession *session READ session WRITE setSession NOTIFY sessionChanged)
+    Q_PROPERTY(meridiandesk::app::VncSession *session READ session WRITE setSession NOTIFY sessionChanged)
 
   public:
     /// 接收三个鼠标键和悬停移动；Tab 不拿来切焦点。
@@ -51,4 +51,4 @@ namespace onedesk::app {
     QHash<quint32, quint32> m_down;  // 物理键（扫描码）→ 按下时发的 keysym；松开要发同一个，失焦时全部松开
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

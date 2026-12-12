@@ -5,7 +5,7 @@
 // 位置取自 SessionModel.streamWindowRect()；取不到（替身画面、Mac）时窗口位置按屏幕中间 80% 估。系统关了动画时不播。
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
+import meridiandesk.theme
 
 Window {
     id: root

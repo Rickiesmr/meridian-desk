@@ -1,4 +1,4 @@
-module onedesk/svc
+module meridiandesk/svc
 
 go 1.27.4
 

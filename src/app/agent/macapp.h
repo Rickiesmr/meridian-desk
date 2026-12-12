@@ -4,9 +4,9 @@
 // 后台模式（launchd 拉起、退出就重拉）顶着程序坞图标退不掉，再点 App 图标时系统只把它叫到前面，主界面不出来。
 #pragma once
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 主界面进程调用：进程坞、菜单栏出现，并到前台。要在 QGuiApplication 建好之后调
   void showInDock();
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

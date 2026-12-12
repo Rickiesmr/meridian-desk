@@ -4,7 +4,7 @@
 // 重连没成、会话结束时换成“会话已断开”和原因，点“回到设备列表”收起。
 import QtQuick
 import QtQuick.Controls
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Popup {

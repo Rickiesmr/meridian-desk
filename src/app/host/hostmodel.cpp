@@ -7,7 +7,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     constexpr int pollMs = 2000;  // 授权后多快看到“已授权”：推流进程也是 2 秒自查一次（hostctl.ReportPermissions）
@@ -16,7 +16,7 @@ namespace onedesk::app {
       return QCoreApplication::translate("host", s);
     }
 
-    /// Mac 系统设置里对应的隐私页。授权对象是推流进程（onedesk-host），用户在列表里打开它的开关。
+    /// Mac 系统设置里对应的隐私页。授权对象是推流进程（meridiandesk-host），用户在列表里打开它的开关。
     QUrl macPrivacyPane(const QString &name) {
       if (name == QStringLiteral("屏幕录制")) {
         return QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
@@ -215,4 +215,4 @@ namespace onedesk::app {
     update(m_settings);
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

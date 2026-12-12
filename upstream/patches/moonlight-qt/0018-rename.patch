@@ -1,0 +1,481 @@
+From b5eed811cf3e59523ecce89aea3114b3b630a2f3 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 21:27:44 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20rename=20=E5=86=85=E9=83=A8?=
+ =?UTF-8?q?=E4=BB=A3=E5=8F=B7=E4=BB=8E=20onedesk=20=E6=94=B9=E6=88=90=20me?=
+ =?UTF-8?q?ridiandesk?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+主仓库 specs/004：标记、标识、编译开关、命名空间跟着主仓库一起改名；主界面启动时先抄 0.1.33 及以前的旧设置（adoptLegacyNames）。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/app.pro                         |  4 +-
+ app/backend/nvcomputer.h            |  4 +-
+ app/backend/nvhttp.cpp              |  6 +--
+ app/backend/nvhttp.h                |  2 +-
+ app/gui/StreamSegue.qml             | 26 ++++++-------
+ app/main.cpp                        | 58 +++++++++++++++--------------
+ app/settings/streamingpreferences.h | 12 +++---
+ app/streaming/input/input.cpp       | 10 ++---
+ app/streaming/input/input.h         |  6 +--
+ app/streaming/input/keyboard.cpp    |  8 ++--
+ app/streaming/session.cpp           | 14 +++----
+ app/streaming/session.h             |  4 +-
+ 12 files changed, 78 insertions(+), 76 deletions(-)
+
+diff --git a/app/app.pro b/app/app.pro
+index 090739c0..58ae1c5d 100644
+--- a/app/app.pro
++++ b/app/app.pro
+@@ -449,8 +449,8 @@ wayland {
+     HEADERS += streaming/video/ffmpeg-renderers/pacer/waylandvsyncsource.h
+ }
+ 
+-# onedesk: 一体远控主界面（src/ui/onedesk.pri），由 tools/build/moonlight.cmd 传 ONEDESK_UI_PRI；不传时照原样编
+-!isEmpty(ONEDESK_UI_PRI): include($$ONEDESK_UI_PRI)
++# meridiandesk: 一体远控主界面（src/ui/meridiandesk.pri），由 tools/build/moonlight.cmd 传 MERIDIANDESK_UI_PRI；不传时照原样编
++!isEmpty(MERIDIANDESK_UI_PRI): include($$MERIDIANDESK_UI_PRI)
+ 
+ RESOURCES += \
+     resources.qrc \
+diff --git a/app/backend/nvcomputer.h b/app/backend/nvcomputer.h
+index ac1a6734..66e16020 100644
+--- a/app/backend/nvcomputer.h
++++ b/app/backend/nvcomputer.h
+@@ -100,8 +100,8 @@ public:
+     int serverCodecModeSupport;
+     QString gpuModel;
+     bool isSupportedServerVersion;
+-    // onedesk: 一次性放行码（组网服务的 Allowed 给的），开流时带给推流进程；只在内存里，不持久化
+-    QString onedeskGrant;
++    // meridiandesk: 一次性放行码（组网服务的 Allowed 给的），开流时带给推流进程；只在内存里，不持久化
++    QString meridiandeskGrant;
+ 
+     // Persisted traits
+     NvAddress localAddress;
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+index 81432c3d..94316de0 100644
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -43,7 +43,7 @@ NvHTTP::NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert
+ NvHTTP::NvHTTP(NvComputer* computer, QNetworkAccessManager* nam) :
+     NvHTTP(computer->activeAddress, computer->activeHttpsPort, computer->serverCert, !computer->isNvidiaServerSoftware, nam)
+ {
+-    m_OnedeskGrant = computer->onedeskGrant; // onedesk: 放行码随这台电脑走
++    m_MeridianDeskGrant = computer->meridiandeskGrant; // meridiandesk: 放行码随这台电脑走
+ }
+ 
+ void NvHTTP::setServerCert(QSslCertificate serverCert)
+@@ -235,8 +235,8 @@ NvHTTP::startApp(QString verb,
+                                    "&remoteControllersBitmap="+QString::number(gamepadMask)+
+                                    "&gcmap="+QString::number(gamepadMask)+
+                                    "&gcpersist="+QString::number(persistGameControllersOnDisconnect ? 1 : 0)+
+-                                   // onedesk: 一次性放行码，推流进程据此问组网服务放不放行（design.md「请求控制和放行」第 4 条）
+-                                   (m_OnedeskGrant.isEmpty() ? QString() : "&onedesk_grant="+QUrl::toPercentEncoding(m_OnedeskGrant))+
++                                   // meridiandesk: 一次性放行码，推流进程据此问组网服务放不放行（design.md「请求控制和放行」第 4 条）
++                                   (m_MeridianDeskGrant.isEmpty() ? QString() : "&meridiandesk_grant="+QUrl::toPercentEncoding(m_MeridianDeskGrant))+
+                                    LiGetLaunchUrlQueryParameters(),
+                                    LAUNCH_TIMEOUT_MS);
+ 
+diff --git a/app/backend/nvhttp.h b/app/backend/nvhttp.h
+index 647fd05c..3e2ce59e 100644
+--- a/app/backend/nvhttp.h
++++ b/app/backend/nvhttp.h
+@@ -199,5 +199,5 @@ private:
+     QNetworkAccessManager* m_Nam;
+     QSslCertificate m_ServerCert;
+     bool m_UseTrueUid;
+-    QString m_OnedeskGrant; // onedesk: 开流时带上的一次性放行码（NvComputer::onedeskGrant）
++    QString m_MeridianDeskGrant; // meridiandesk: 开流时带上的一次性放行码（NvComputer::meridiandeskGrant）
+ };
+diff --git a/app/gui/StreamSegue.qml b/app/gui/StreamSegue.qml
+index b1916202..bf332669 100644
+--- a/app/gui/StreamSegue.qml
++++ b/app/gui/StreamSegue.qml
+@@ -14,11 +14,11 @@ Item {
+     property bool isResume : false
+     property bool quitAfter : false
+ 
+-    // onedesk: 一体远控自己的等待页要原文的阶段名，自己翻成中文、算进度
++    // meridiandesk: 一体远控自己的等待页要原文的阶段名，自己翻成中文、算进度
+     property string stageName
+-    // onedesk: loading-animate. 等待页的动画开关。不能直接读 stageSpinner.visible：它的父级 Row 被我们藏了起来，
++    // meridiandesk: loading-animate. 等待页的动画开关。不能直接读 stageSpinner.visible：它的父级 Row 被我们藏了起来，
+     // 读到的永远是 false，等待页的光点和呼吸圈就一直不动（2026-12-12 用户截图：“这里做成动态效果”）
+-    property bool onedeskAnimate: false
++    property bool meridiandeskAnimate: false
+ 
+     function stageStarting(stage)
+     {
+@@ -42,7 +42,7 @@ Item {
+         // Hide the UI contents so the user doesn't
+         // see them briefly when we pop off the StackView
+         stageSpinner.visible = false
+-        onedeskAnimate = false
++        meridiandeskAnimate = false
+         stageLabel.visible = false
+         hintText.visible = false
+ 
+@@ -177,7 +177,7 @@ Item {
+             // to prevent active animations from running during decoder probing,
+             // which causes re-entrant event loop livelocks with libdecor-gtk.
+             stageSpinner.visible = true
+-            onedeskAnimate = true
++            meridiandeskAnimate = true
+ 
+             // Don't wait unless we have toasts to display
+             startSessionTimer.interval = 0
+@@ -209,28 +209,28 @@ Item {
+         sourceComponent: Item {}
+     }
+ 
+-    // onedesk: 一体远控的主窗口是浅色（或系统材质透明底），原版靠深色主窗口衬白字；这里自己铺黑底、字写死白色，
++    // meridiandesk: 一体远控的主窗口是浅色（或系统材质透明底），原版靠深色主窗口衬白字；这里自己铺黑底、字写死白色，
+     // 和随后出来的画面同色，不随主窗口深浅色变（2026-12-11 用户反馈：远程时字是白的完全看不见）
+     Rectangle {
+         anchors.fill: parent
+         color: "black"
+     }
+ 
+-    // onedesk: 画面出来前显示一体远控自己设计的等待页（2026-12-11 用户要求不沿用 moonlight 的转圈和英文阶段字），
++    // meridiandesk: 画面出来前显示一体远控自己设计的等待页（2026-12-11 用户要求不沿用 moonlight 的转圈和英文阶段字），
+     // 原版的转圈、阶段字和提示照旧由下面的代码维护，只是不显示
+     Loader {
+         anchors.fill: parent
+-        source: "qrc:/onedesk/session/StreamLoading.qml"
++        source: "qrc:/meridiandesk/session/StreamLoading.qml"
+         onLoaded: {
+             item.stage = Qt.binding(() => stageName)
+-            item.running = Qt.binding(() => onedeskAnimate)
++            item.running = Qt.binding(() => meridiandeskAnimate)
+         }
+     }
+ 
+     Row {
+         anchors.centerIn: parent
+         spacing: 5
+-        visible: false // onedesk: 见上面的 Loader
++        visible: false // meridiandesk: 见上面的 Loader
+ 
+         BusyIndicator {
+             id: stageSpinner
+@@ -240,7 +240,7 @@ Item {
+ 
+         Label {
+             id: stageLabel
+-        color: "white" // onedesk: 见上面的黑底
++        color: "white" // meridiandesk: 见上面的黑底
+             height: stageSpinner.height
+             text: stageText
+             font.pointSize: 20
+@@ -252,8 +252,8 @@ Item {
+ 
+     Label {
+         id: hintText
+-        opacity: 0 // onedesk: 断开提示在一体远控的等待页里
+-        color: "white" // onedesk: 见上面的黑底
++        opacity: 0 // meridiandesk: 断开提示在一体远控的等待页里
++        color: "white" // meridiandesk: 见上面的黑底
+         anchors.bottom: parent.bottom
+         anchors.bottomMargin: 50
+         anchors.horizontalCenter: parent.horizontalCenter
+diff --git a/app/main.cpp b/app/main.cpp
+index 1704367f..ab5a887f 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -54,9 +54,9 @@
+ #include "streaming/session.h"
+ #include "settings/streamingpreferences.h"
+ #include "gui/sdlgamepadkeynavigation.h"
+-#ifdef ONEDESK_UI
+-// onedesk: 一体远控的界面和视图模型在主仓库 src/app、src/ui（onedesk.pri 挂进来）
+-#include "onedeskui.h"
++#ifdef MERIDIANDESK_UI
++// meridiandesk: 一体远控的界面和视图模型在主仓库 src/app、src/ui（meridiandesk.pri 挂进来）
++#include "meridiandeskui.h"
+ #endif
+ 
+ #if defined(Q_OS_WIN32)
+@@ -432,13 +432,15 @@ int main(int argc, char *argv[])
+     // Set these here to allow us to use the default QSettings constructor.
+     // These also ensure that our cache directory is named correctly. As such,
+     // it is critical that these be called before Path::initialize().
+-    // onedesk: 设置（画质默认值、推流客户端证书）和缓存放在自己的目录、存成普通 INI 文件，不和装在同一台电脑上的
++    // meridiandesk: 设置（画质默认值、推流客户端证书）和缓存放在自己的目录、存成普通 INI 文件，不和装在同一台电脑上的
+     // 官方 Moonlight 共用注册表：否则官方 Moonlight 改过的分辨率会变成我们的默认画质（R-007 默认 1080p60），
+     // 两个程序还会共用一张客户端证书（design.md 3c）
+-    QCoreApplication::setOrganizationName("onedesk");
+-    QCoreApplication::setOrganizationDomain("onedesk.local");
+-    QCoreApplication::setApplicationName("onedesk");
++    QCoreApplication::setOrganizationName("meridiandesk");
++    QCoreApplication::setOrganizationDomain("meridiandesk.local");
++    QCoreApplication::setApplicationName("meridiandesk");
+     QSettings::setDefaultFormat(QSettings::IniFormat);
++    // meridiandesk: 0.1.33 及以前的组织名、应用名是 onedesk，升级后把旧设置抄过来（主仓库 specs/004）
++    meridiandesk::ui::adoptLegacyNames();
+ 
+     if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
+         QSettings::setDefaultFormat(QSettings::IniFormat);
+@@ -632,7 +634,7 @@ int main(int argc, char *argv[])
+ #endif
+ 
+ #if (!defined(Q_OS_WIN32) || QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)) && !defined(Q_OS_MACOS)
+-    // onedesk: mac-threaded-render. On macOS keep Qt's default (threaded) render loop. Measured 2026-12-12 on an M1
++    // meridiandesk: mac-threaded-render. On macOS keep Qt's default (threaded) render loop. Measured 2026-12-12 on an M1
+     // (macOS 27, Qt 6, Metal): a plain moving rectangle drops 8-11 frames per 3 s with "basic" vs 1-4 with "threaded",
+     // and users saw our animated UI stutter. Upstream itself switched to the default loop (f57257cb) and only reverted
+     // because of a Qt5 Snap / Wayland hang on Linux (80b7a69c); stream rendering here no longer pumps the Qt loop.
+@@ -816,10 +818,10 @@ int main(int argc, char *argv[])
+     }
+ #endif
+ 
+-#ifdef ONEDESK_UI
+-    // onedesk: 后台模式（--agent，开机自启）不开主窗口，只显示被控提示条；放在命令行解析前，moonlight 的解析器不认这个参数
+-    if (onedesk::ui::isAgentMode(app.arguments())) {
+-        return onedesk::ui::runAgent(app);
++#ifdef MERIDIANDESK_UI
++    // meridiandesk: 后台模式（--agent，开机自启）不开主窗口，只显示被控提示条；放在命令行解析前，moonlight 的解析器不认这个参数
++    if (meridiandesk::ui::isAgentMode(app.arguments())) {
++        return meridiandesk::ui::runAgent(app);
+     }
+ #endif
+ 
+@@ -951,8 +953,8 @@ int main(int argc, char *argv[])
+     qputenv("SDL_VIDEO_X11_WMCLASS", "com.moonlight_stream.Moonlight");
+ 
+     // Register our C++ types for QML
+-#ifdef ONEDESK_UI
+-    onedesk::ui::registerTypes();
++#ifdef MERIDIANDESK_UI
++    meridiandesk::ui::registerTypes();
+ #endif
+     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
+     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
+@@ -1012,8 +1014,8 @@ int main(int argc, char *argv[])
+ 
+     switch (commandLineParserResult) {
+     case GlobalCommandLineParser::NormalStartRequested:
+-#ifdef ONEDESK_UI
+-        initialView = onedesk::ui::homeView(); // onedesk: 首页是设备列表（组网服务给的设备），不是 moonlight 的电脑列表
++#ifdef MERIDIANDESK_UI
++        initialView = meridiandesk::ui::homeView(); // meridiandesk: 首页是设备列表（组网服务给的设备），不是 moonlight 的电脑列表
+ #else
+         initialView = "qrc:/gui/PcView.qml";
+ #endif
+@@ -1063,22 +1065,22 @@ int main(int argc, char *argv[])
+         engine.rootContext()->setContextProperty("initialView", initialView);
+         engine.rootContext()->setContextProperty("runConfigChecks", commandLineParserResult == GlobalCommandLineParser::NormalStartRequested);
+ 
+-#ifdef ONEDESK_UI
+-        // onedesk: 普通启动用一体远控自己的主窗口（标题、窗口材质、侧栏）；命令行串流、配对等仍用 moonlight 的 main.qml
+-        const bool onedeskWindow = commandLineParserResult == GlobalCommandLineParser::NormalStartRequested;
+-        // onedesk: 主窗口每个用户只开一个（升级后组网服务重开一次、安装向导「打开软件」又开一次）：已开着就叫它到前面、这个退出
+-        if (onedeskWindow && !onedesk::ui::claimMainWindow(engine))
++#ifdef MERIDIANDESK_UI
++        // meridiandesk: 普通启动用一体远控自己的主窗口（标题、窗口材质、侧栏）；命令行串流、配对等仍用 moonlight 的 main.qml
++        const bool meridiandeskWindow = commandLineParserResult == GlobalCommandLineParser::NormalStartRequested;
++        // meridiandesk: 主窗口每个用户只开一个（升级后组网服务重开一次、安装向导「打开软件」又开一次）：已开着就叫它到前面、这个退出
++        if (meridiandeskWindow && !meridiandesk::ui::claimMainWindow(engine))
+             return 0;
+-        if (onedeskWindow)
+-            onedesk::ui::ensureAgentRunning();
+-        if (onedeskWindow) {
+-            onedesk::ui::prepareMainWindow(engine);
++        if (meridiandeskWindow)
++            meridiandesk::ui::ensureAgentRunning();
++        if (meridiandeskWindow) {
++            meridiandesk::ui::prepareMainWindow(engine);
+         }
+-        engine.load(QUrl(onedeskWindow ? onedesk::ui::mainWindow() : QStringLiteral("qrc:/gui/main.qml")));
++        engine.load(QUrl(meridiandeskWindow ? meridiandesk::ui::mainWindow() : QStringLiteral("qrc:/gui/main.qml")));
+         if (engine.rootObjects().isEmpty())
+             return -1;
+-        if (onedeskWindow) {
+-            onedesk::ui::decorateMainWindow(engine);
++        if (meridiandeskWindow) {
++            meridiandesk::ui::decorateMainWindow(engine);
+         }
+ #else
+         // Load the main.qml file
+diff --git a/app/settings/streamingpreferences.h b/app/settings/streamingpreferences.h
+index 2c631c4f..9cdb6c79 100644
+--- a/app/settings/streamingpreferences.h
++++ b/app/settings/streamingpreferences.h
+@@ -174,15 +174,15 @@ public:
+     bool enableMdns;
+     bool quitAppAfter;
+     bool absoluteMouseMode;
+-    // onedesk: local-cursor. Show the local cursor over the video (not persisted; set per session by our session model).
++    // meridiandesk: local-cursor. Show the local cursor over the video (not persisted; set per session by our session model).
+     // True when the host does not draw its cursor into the video (our Mac host, sunshine patch mac-no-cursor).
+-    bool onedeskLocalCursor = false;
+-    // onedesk: swap-ctrl-cmd. Swap Ctrl and Win/Cmd on the wire (not persisted; set per session by our session model).
++    bool meridiandeskLocalCursor = false;
++    // meridiandesk: swap-ctrl-cmd. Swap Ctrl and Win/Cmd on the wire (not persisted; set per session by our session model).
+     // True when exactly one side is a Mac, so Ctrl+C on a PC copies on a Mac (Cmd+C) and Cmd+C on a Mac copies on a PC.
+-    bool onedeskSwapCtrlMeta = false;
+-    // onedesk: caps-switch-input. Caps Lock switches the host's input source (not persisted; set per session).
++    bool meridiandeskSwapCtrlMeta = false;
++    // meridiandesk: caps-switch-input. Caps Lock switches the host's input source (not persisted; set per session).
+     // True when the host is a Mac: Caps Lock is sent as Control+Space ("select the previous input source").
+-    bool onedeskCapsSwitchesInput = false;
++    bool meridiandeskCapsSwitchesInput = false;
+     bool absoluteTouchMode;
+     bool framePacing;
+     bool connectionWarnings;
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+index f0af4215..735192a6 100644
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -22,14 +22,14 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
+       m_FakeMouseCaptureActive(false),
+       m_KeyboardCaptureActive(false),
+       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
+-      // onedesk: cursor-in-video. 光标在画面里时只显示对面画进画面的光标，移出画面（黑边、工具条——工具条是我们自己的
++      // meridiandesk: cursor-in-video. 光标在画面里时只显示对面画进画面的光标，移出画面（黑边、工具条——工具条是我们自己的
+       // 窗口）时显示本机光标（mouse.cpp 按进出画面切换）。2026-12-12 用户问“为什么远程的时候会显示两个鼠标”，选了这样改；
+       // 取代 show-cursor 的“默认显示本机光标”。代价（已告诉用户）：被控电脑没接鼠标时 Windows 不画光标，画面里会看不到鼠标，
+       // 这时按 Ctrl+Alt+Shift+C 显示本机光标。
+-      // onedesk: local-cursor. 被控端是 Mac 时它不把光标画进画面（sunshine 补丁 mac-no-cursor），这里一直显示本机光标。
+-      m_MouseCursorCapturedVisibilityState(prefs.onedeskLocalCursor ? SDL_ENABLE : SDL_DISABLE),
+-      m_SwapCtrlMeta(prefs.onedeskSwapCtrlMeta),
+-      m_CapsSwitchesInput(prefs.onedeskCapsSwitchesInput),
++      // meridiandesk: local-cursor. 被控端是 Mac 时它不把光标画进画面（sunshine 补丁 mac-no-cursor），这里一直显示本机光标。
++      m_MouseCursorCapturedVisibilityState(prefs.meridiandeskLocalCursor ? SDL_ENABLE : SDL_DISABLE),
++      m_SwapCtrlMeta(prefs.meridiandeskSwapCtrlMeta),
++      m_CapsSwitchesInput(prefs.meridiandeskCapsSwitchesInput),
+       m_LongPressTimer(0),
+       m_StreamWidth(streamWidth),
+       m_StreamHeight(streamHeight),
+diff --git a/app/streaming/input/input.h b/app/streaming/input/input.h
+index 5f7a1df6..76e6f5c2 100644
+--- a/app/streaming/input/input.h
++++ b/app/streaming/input/input.h
+@@ -226,9 +226,9 @@ private:
+     QStringList m_IgnoreDeviceGuids;
+     StreamingPreferences::CaptureSysKeysMode m_CaptureSystemKeysMode;
+     int m_MouseCursorCapturedVisibilityState;
+-    bool m_SwapCtrlMeta;  // onedesk: swap-ctrl-cmd
+-    bool m_CapsSwitchesInput;  // onedesk: caps-switch-input
+-    int m_CapsSkipEvents = 0;  // onedesk: caps-switch-input, our own Caps Lock toggle-back on Windows
++    bool m_SwapCtrlMeta;  // meridiandesk: swap-ctrl-cmd
++    bool m_CapsSwitchesInput;  // meridiandesk: caps-switch-input
++    int m_CapsSkipEvents = 0;  // meridiandesk: caps-switch-input, our own Caps Lock toggle-back on Windows
+ 
+     struct {
+         KeyCombo keyCombo;
+diff --git a/app/streaming/input/keyboard.cpp b/app/streaming/input/keyboard.cpp
+index 5a7fa924..bb8b1163 100644
+--- a/app/streaming/input/keyboard.cpp
++++ b/app/streaming/input/keyboard.cpp
+@@ -3,7 +3,7 @@
+ #include <Limelight.h>
+ #include "SDL_compat.h"
+ #ifdef Q_OS_WIN32
+-#include <windows.h>  // onedesk: caps-switch-input (GetKeyState, keybd_event)
++#include <windows.h>  // meridiandesk: caps-switch-input (GetKeyState, keybd_event)
+ #endif
+ 
+ #define VK_0 0x30
+@@ -187,7 +187,7 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
+ 
+ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+ {
+-    // onedesk: swap-ctrl-cmd. Cmd on a Mac client is sent even without system key capture when it becomes Ctrl
++    // meridiandesk: swap-ctrl-cmd. Cmd on a Mac client is sent even without system key capture when it becomes Ctrl
+     // on a PC host: macOS doesn't take Cmd+C/V for itself the way Windows takes the Win key, and copy/paste in a
+     // windowed session is the whole point. A PC client keeps the Win key behind capture (Start menu would open).
+ #ifdef Q_OS_DARWIN
+@@ -206,7 +206,7 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+         return;
+     }
+ 
+-    // onedesk: caps-switch-input. Controlling a Mac, Caps Lock switches its input source: send Control+Space
++    // meridiandesk: caps-switch-input. Controlling a Mac, Caps Lock switches its input source: send Control+Space
+     // (macOS "select the previous input source", on by default) instead of Caps Lock itself. A synthetic Caps Lock
+     // doesn't reliably trigger macOS's own "Caps Lock switches to ABC" option. The wire codes are the Mac's Control
+     // and Space as-is, so the Ctrl/Cmd swap doesn't apply here.
+@@ -544,7 +544,7 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+         }
+     }
+ 
+-    // onedesk: swap-ctrl-cmd. Swap the key itself too, so the host's modifier state follows the swapped key.
++    // meridiandesk: swap-ctrl-cmd. Swap the key itself too, so the host's modifier state follows the swapped key.
+     if (m_SwapCtrlMeta) {
+         switch (keyCode) {
+         case 0xA2: keyCode = 0x5B; modifiers |= MODIFIER_EXTENDED; break;   // LCtrl -> LWin (Cmd)
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 1d9900f3..45457308 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -28,7 +28,7 @@
+ #define SDL_CODE_GAMECONTROLLER_SET_MOTION_EVENT_STATE 103
+ #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
+ #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
+-#define SDL_CODE_ONEDESK_WINDOW_ACTION 106 // onedesk: 工具条的窗口 / 全屏、最小化
++#define SDL_CODE_MERIDIANDESK_WINDOW_ACTION 106 // meridiandesk: 工具条的窗口 / 全屏、最小化
+ 
+ #include <openssl/rand.h>
+ 
+@@ -1508,7 +1508,7 @@ void Session::requestWindowAction(int action)
+ {
+     SDL_Event event = {};
+     event.type = SDL_USEREVENT;
+-    event.user.code = SDL_CODE_ONEDESK_WINDOW_ACTION;
++    event.user.code = SDL_CODE_MERIDIANDESK_WINDOW_ACTION;
+     event.user.data1 = (void*)(uintptr_t)action;
+     SDL_PushEvent(&event);
+ }
+@@ -1854,7 +1854,7 @@ void Session::exec()
+ #ifdef Q_OS_DARWIN
+     std::string windowName = QString(m_Computer->name).toStdString();
+ #else
+-    // onedesk: 串流窗口标题写我们的产品名（用户 2026-12-11：左上角不要 moonlight 的名字）
++    // meridiandesk: 串流窗口标题写我们的产品名（用户 2026-12-11：左上角不要 moonlight 的名字）
+     std::string windowName = QString(m_Computer->name + " - Meridian Desk").toStdString();
+ #endif
+ 
+@@ -1890,8 +1890,8 @@ void Session::exec()
+ 
+     m_InputHandler->setWindow(m_Window);
+ 
+-    // onedesk: 串流窗口图标用我们的（主仓库 src/ui/onedesk.qrc）；没编进我们的界面时仍用原版图标
+-    QSvgRenderer svgIconRenderer(QFile::exists(":/onedesk/meridian.svg") ? QString(":/onedesk/meridian.svg")
++    // meridiandesk: 串流窗口图标用我们的（主仓库 src/ui/meridiandesk.qrc）；没编进我们的界面时仍用原版图标
++    QSvgRenderer svgIconRenderer(QFile::exists(":/meridiandesk/meridian.svg") ? QString(":/meridiandesk/meridian.svg")
+                                                                          : QString(":/res/moonlight.svg"));
+     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
+     svgImage.fill(0);
+@@ -2050,8 +2050,8 @@ void Session::exec()
+                 m_InputHandler->setAdaptiveTriggers((uint16_t)(uintptr_t)event.user.data1,
+                                                     (DualSenseOutputReport *)event.user.data2);
+                 break;
+-            case SDL_CODE_ONEDESK_WINDOW_ACTION:
+-                if ((uintptr_t)event.user.data1 == OneDeskMinimize) {
++            case SDL_CODE_MERIDIANDESK_WINDOW_ACTION:
++                if ((uintptr_t)event.user.data1 == MeridianDeskMinimize) {
+                     SDL_MinimizeWindow(m_Window);
+                 } else if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MINIMIZED) {
+                     SDL_RestoreWindow(m_Window); // 最小化着：先回到画面，再按一次才切全屏 / 窗口
+diff --git a/app/streaming/session.h b/app/streaming/session.h
+index 55fba03e..fd587f40 100644
+--- a/app/streaming/session.h
++++ b/app/streaming/session.h
+@@ -125,9 +125,9 @@ public:
+ 
+     void setShouldExit(bool quitHostApp = false);
+ 
+-    // onedesk: 串流工具条的“窗口 / 全屏”“最小化”（用户 2026-12-11：远程时要能回到本机处理事情，不用断开）。
++    // meridiandesk: 串流工具条的“窗口 / 全屏”“最小化”（用户 2026-12-11：远程时要能回到本机处理事情，不用断开）。
+     // 工具条在 Qt 那边，这里只往 SDL 事件队列投一个事件，真正改窗口在串流的事件循环里做（和快捷键同一条路）。
+-    enum OneDeskWindowAction { OneDeskToggleFullscreen = 0, OneDeskMinimize = 1 };
++    enum MeridianDeskWindowAction { MeridianDeskToggleFullscreen = 0, MeridianDeskMinimize = 1 };
+     void requestWindowAction(int action);
+ 
+ signals:
+-- 
+2.52.0.windows.1
+

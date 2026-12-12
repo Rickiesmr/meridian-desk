@@ -200,7 +200,7 @@ class FakeNet:
             for r in fw.get("rules", []):
                 if r["proto"] != proto or port not in r["ports"]:
                     continue
-                if r["name"] == "onedesk-fallback-tcp" and not fw.get("service"):
+                if r["name"] == "meridiandesk-fallback-tcp" and not fw.get("service"):
                     continue
                 if any(ipaddress.ip_address(src) in ipaddress.ip_network(f, strict=False) for f in r["from"]):
                     return True

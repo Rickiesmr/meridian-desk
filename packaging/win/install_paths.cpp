@@ -95,15 +95,26 @@ std::wstring appendFolder(const std::wstring& parent) {
     return (fs::path(parent) / L"Meridian Desk").native();
 }
 
+// 0.1.33 及以前的注册表键和服务名是内部代号 onedesk（specs/004 R-402）。从这些版本升级时新键还不存在，
+// 退回去读旧的，装到原来的文件夹、保留原来的开机自启选择。
+constexpr const wchar_t* kAppKey = L"SOFTWARE\\MeridianDesk";
+constexpr const wchar_t* kLegacyAppKey = L"SOFTWARE\\OneDesk";
+
+std::wstring readAppValue(const wchar_t* name) {
+    const auto value = readRegistry(kAppKey, name);
+    return value.empty() ? readRegistry(kLegacyAppKey, name) : value;
+}
+
 std::wstring previousPath() {
-    const auto path = readRegistry(L"SOFTWARE\\OneDesk", L"InstallPath");
+    const auto path = readAppValue(L"InstallPath");
     if (!path.empty()) return path;
-    const auto service = readRegistry(L"SYSTEM\\CurrentControlSet\\Services\\onedesk", L"ImagePath");
+    auto service = readRegistry(L"SYSTEM\\CurrentControlSet\\Services\\MeridianDesk", L"ImagePath");
+    if (service.empty()) service = readRegistry(L"SYSTEM\\CurrentControlSet\\Services\\onedesk", L"ImagePath");
     if (service.empty()) return {};
     const bool quoted = service.front() == L'"';
     const auto end = quoted ? service.find(L'"', 1) : service.size();
     const fs::path exe(service.substr(quoted ? 1 : 0, end - (quoted ? 1 : 0)));
-    return exe.is_absolute() && _wcsicmp(exe.filename().c_str(), L"onedesk-svc.exe") == 0 ? exe.parent_path().native() : L"";
+    return exe.is_absolute() && _wcsicmp(exe.filename().c_str(), L"meridiandesk-svc.exe") == 0 ? exe.parent_path().native() : L"";
 }
 
 std::wstring defaultFolder() {
@@ -157,7 +168,7 @@ extern "C" __declspec(dllexport) UINT __stdcall ResolveOptions(MSIHANDLE session
     const auto savedPath = previousPath();
     if (property(session, L"INSTALLFOLDER").empty() && !savedPath.empty()) MsiSetPropertyW(session, L"INSTALLFOLDER", savedPath.c_str());
     auto autostart = property(session, L"AUTOSTART");
-    if (autostart.empty()) autostart = readRegistry(L"SOFTWARE\\OneDesk", L"AutoStart") == L"0" ? L"0" : L"1";
+    if (autostart.empty()) autostart = readAppValue(L"AutoStart") == L"0" ? L"0" : L"1";
     if (autostart != L"0" && autostart != L"1") return ERROR_INSTALL_FAILURE;
     return MsiSetPropertyW(session, L"AUTOSTART", autostart.c_str());
 }
@@ -174,7 +185,7 @@ extern "C" __declspec(dllexport) UINT __stdcall SecureInstallFolder(MSIHANDLE se
 extern "C" __declspec(dllexport) UINT __stdcall ConfigureAutoStart(MSIHANDLE session) {
     const auto manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
     if (!manager) return ERROR_INSTALL_FAILURE;
-    const auto service = OpenServiceW(manager, L"onedesk", SERVICE_CHANGE_CONFIG);
+    const auto service = OpenServiceW(manager, L"MeridianDesk", SERVICE_CHANGE_CONFIG);
     BOOL changed = FALSE;
     if (service) {
         const DWORD mode = property(session, L"CustomActionData") == L"0" ? SERVICE_DEMAND_START : SERVICE_AUTO_START;

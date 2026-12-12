@@ -1,10 +1,10 @@
-// 本机设置里的「远程协助」一节（R-029、R-031）：两个开关都存在 onedesk.ini，主界面和后台模式共用一份。
+// 本机设置里的「远程协助」一节（R-029、R-031）：两个开关都存在 meridiandesk.ini，主界面和后台模式共用一份。
 //   - 远程协助剪贴板识别（R-029）：开关在 share/InviteWatcher 里（它在主界面里一直跑着），这里只是显示和改它；
 //   - 被控时拖拽文件显示发送浮窗（R-031，默认开）：后台模式的发送浮窗每次会话开始时读 host/dropSendPad；
 //   - 防窥模式（R-037，默认开）：后台模式每次会话开始时读 host/privacyCover。
 import QtQuick
 import QtCore
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

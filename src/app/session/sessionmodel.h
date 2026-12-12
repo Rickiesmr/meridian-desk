@@ -19,7 +19,7 @@
 #include "fileshelf.h"
 #include "streaming/session.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML 用的“当前这次连接”。同一时间只有一次连接（串流窗口只有一个）。
   class SessionModel: public QObject {
@@ -57,7 +57,7 @@ namespace onedesk::app {
     /// 失败提示说的是“看过画面以后会话结束了”（对方断开、被收回），不是没连上：设备页写“和某某的连接已结束”，
     /// moonlight 随后报的“会话已终止 错误代码 -1”不再弹（2026-12-12 用户在 Mac 上控制 Windows 时对方断开，两个提示都出来了）
     Q_PROPERTY(bool endedAfterStream READ endedAfterStream NOTIFY changed)
-    /// 开发用替身画面：假组网里没有推流进程，放行后不开 moonlight，只打开替身窗口验工具条（ONEDESK_FAKE_STREAM）
+    /// 开发用替身画面：假组网里没有推流进程，放行后不开 moonlight，只打开替身窗口验工具条（MERIDIANDESK_FAKE_STREAM）
     Q_PROPERTY(bool fakeStream READ fakeStream CONSTANT)
     /// 串流窗口现在是窗口（不是全屏）：工具条按钮写“全屏”还是“窗口”
     Q_PROPERTY(bool windowed READ windowed NOTIFY changed)
@@ -223,7 +223,7 @@ namespace onedesk::app {
   };
 
   /// 本机推流客户端证书（moonlight 的 IdentityManager，每个系统用户一张）的 SHA-256 指纹，小写十六进制；
-  /// 和推流进程 onedesk_host_x509.h 的算法一致（证书 DER 的 SHA-256）。
+  /// 和推流进程 meridiandesk_host_x509.h 的算法一致（证书 DER 的 SHA-256）。
   QString clientCertSha256();
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

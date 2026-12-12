@@ -2,7 +2,7 @@
 // loading 时文字换成“请稍候…”、不可点；按下时缩到 0.96。只依赖 Theme（docs/standards/frontend.md）。
 import QtQuick
 import QtQuick.Effects
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: root

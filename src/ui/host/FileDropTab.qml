@@ -3,7 +3,7 @@
 // 按住上下拖可以挪位置（用户 2026-12-12：“这个图标做小点，以及支持上下移动”）：只上下、不离开右边，免得挡住
 // 右边中间的东西又拖丢；移动超过一点点才算拖，松开时不算点击。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: root

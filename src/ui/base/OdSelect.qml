@@ -3,7 +3,7 @@
 // 只发 activated，不自己改 current：当前值由用的人（视图模型）给。K-13 主界面对齐原型时加。
 import QtQuick
 import QtQuick.Controls
-import onedesk.theme
+import meridiandesk.theme
 import "icons.js" as Icons
 
 Rectangle {

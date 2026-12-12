@@ -6,24 +6,24 @@
 #include <QHash>
 #include <QUrl>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   QString ipcUrl() {
-    QString env = qEnvironmentVariable("ONEDESK_IPC");
+    QString env = qEnvironmentVariable("MERIDIANDESK_IPC");
     if (!env.isEmpty()) {
       return env.contains("://") ? env : "http://" + env;
     }
 #ifdef Q_OS_WIN
-    return "unix://onedesk";
+    return "unix://meridiandesk";
 #else
-    return "unix:///var/run/onedesk.sock";
+    return "unix:///var/run/meridiandesk.sock";
 #endif
   }
 
-  pb::Onedesk::Client &ipc() {
+  pb::MeridianDesk::Client &ipc() {
     // 挂在 QCoreApplication 下，进程退出时随它释放；连不上时每次调用各自失败
     static auto *client = [] {
-      auto *c = new pb::Onedesk::Client(QCoreApplication::instance());
+      auto *c = new pb::MeridianDesk::Client(QCoreApplication::instance());
       c->attachChannel(std::make_shared<QGrpcHttp2Channel>(QUrl(ipcUrl())));
       return c;
     }();
@@ -105,4 +105,4 @@ namespace onedesk::app {
     return QStringLiteral("%1 %2").arg(v, 0, 'f', 1).arg(QLatin1String(units[u]));
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

@@ -1,7 +1,7 @@
 // 文件传输面板里的一行（R-035，FileShelfPanel）：文件名（太长时中间省略），下面是大小和对方下载到哪一步，右边「移除」。
 // 下载状态让放文件的人知道对方拿没拿到（用户 2026-12-11：“我是在控制端电脑粘贴的文件，那如何给到被控端下载”）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Item {

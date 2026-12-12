@@ -18,10 +18,10 @@ import (
 
 	"google.golang.org/grpc"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
-	"onedesk/svc/timing"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
+	"meridiandesk/svc/timing"
 )
 
 // ---- 被控端 ----

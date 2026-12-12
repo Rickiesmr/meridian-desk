@@ -1,8 +1,8 @@
 // 首次向导“允许被控”一步的卡片（design.md 3b PermissionList、WizardSteps；R-003）：开关 + 状态一句话 + 权限清单。
 // 和本机设置页同一个 HostModel、同一个 PermissionList，状态文案照原型「首次向导」第 3 步。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 
 Rectangle {

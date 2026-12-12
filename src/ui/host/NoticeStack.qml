@@ -5,7 +5,7 @@
 // 不这样设的话 Qt 要等“父窗口”显示了才显示它。无边框、总在最前、不进任务栏、不抢焦点。
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
+import meridiandesk.theme
 
 Window {
     id: stack

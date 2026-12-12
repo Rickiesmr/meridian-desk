@@ -181,7 +181,7 @@ func TestDownloadStopsAtManifestSize(t *testing.T) {
 	if err := f.u.Apply(context.Background()); !errors.Is(err, ErrHash) || f.installed != nil {
 		t.Fatalf("超大的包应回 ErrHash 且不安装，得到 %v", err)
 	}
-	st, err := os.Stat(filepath.Join(f.u.o.Dir, "onedesk-0.2.0.msi"))
+	st, err := os.Stat(filepath.Join(f.u.o.Dir, "meridiandesk-0.2.0.msi"))
 	if err != nil || st.Size() > int64(len("新安装包"))+1 {
 		t.Fatalf("下载的文件应在清单大小 +1 处截断，得到 %v，%v", st, err)
 	}

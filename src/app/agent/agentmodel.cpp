@@ -10,7 +10,7 @@
 #include <QTimer>
 #include <QUrl>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     constexpr int resubscribeMs = 1000;  // 同 DevicesModel：组网服务重启一两秒内回来
@@ -38,7 +38,7 @@ namespace onedesk::app {
       }
     }
     if (!urls.isEmpty()) {
-      qInfo() << "onedesk: 会话中本机复制了文件，放上给控制端下载，个数" << urls.size();  // 不记文件名
+      qInfo() << "meridiandesk: 会话中本机复制了文件，放上给控制端下载，个数" << urls.size();  // 不记文件名
       m_shelf.add(urls);
     }
   }
@@ -52,7 +52,7 @@ namespace onedesk::app {
       }
     });
     connect(stream, &QGrpcServerStream::finished, this, [this](const QGrpcStatus &status) {
-      qInfo() << "onedesk: 后台模式事件流断开" << status.message();
+      qInfo() << "meridiandesk: 后台模式事件流断开" << status.message();
       // 组网服务不在了：它重启后会话已不存在（推流进程按 F2 停推），提示条跟着收起
       hide();
       if (!m_asks.isEmpty()) {  // 组网服务重启后请求都没了（控制端会看到连接断开）
@@ -74,7 +74,7 @@ namespace onedesk::app {
   void AgentModel::onEvent(const pb::HostEvent &e) {
     if (e.hasShowBanner()) {
       const pb::Banner &b = e.showBanner();
-      qInfo() << "onedesk: 后台模式收到提示条" << b.requestId();
+      qInfo() << "meridiandesk: 后台模式收到提示条" << b.requestId();
       m_requestId = b.requestId();
       m_who = b.who();
       m_fromDevice = b.fromDevice();
@@ -90,7 +90,7 @@ namespace onedesk::app {
     } else if (e.hasFileOffers()) {
       // 只认提示条上那次会话的（会话结束时组网服务发一份空的，编号是刚结束那次）
       m_offers = e.fileOffers().requestId() == m_requestId ? e.fileOffers().offers() : QList<pb::FileOffer>();
-      qInfo() << "onedesk: 后台模式收到控制端放上来的文件清单，个数" << m_offers.size();
+      qInfo() << "meridiandesk: 后台模式收到控制端放上来的文件清单，个数" << m_offers.size();
       emit changed();
     } else if (e.hasFileWanted()) {
       m_shelf.serve(e.fileWanted());  // 控制端点了下载本机复制的文件（R-035 反方向）：按块推过去；不是这次会话的它不理
@@ -102,11 +102,11 @@ namespace onedesk::app {
       }
     } else if (e.hasAskQueue()) {
       m_asks = e.askQueue().asks();
-      qInfo() << "onedesk: 后台模式允许请求队列" << m_asks.size();
+      qInfo() << "meridiandesk: 后台模式允许请求队列" << m_asks.size();
       emit askChanged();
     } else if (e.hasNotice()) {
       const pb::Notice &n = e.notice();
-      qInfo() << "onedesk: 后台模式弹通知" << n.kind();
+      qInfo() << "meridiandesk: 后台模式弹通知" << n.kind();
       // 只有快过期的 target 是网址；掉线的 target 是设备编号，后台模式没有设备列表可跳，不给按钮
       QString title = n.title();
       // 旧版组网服务仍可能在更新通知中下发工作名（R-023）。
@@ -146,7 +146,7 @@ namespace onedesk::app {
       return;
     }
     m_reported.insert(key);
-    qInfo() << "onedesk: 提示条已显示，回报组网服务" << key;
+    qInfo() << "meridiandesk: 提示条已显示，回报组网服务" << key;
     pb::BannerShownReport report;
     report.setRequestId(m_requestId);
     report.setShowSeq(m_showSeq);
@@ -165,7 +165,7 @@ namespace onedesk::app {
     whenDone(ipc().AnswerRequest(m), this, [](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
       if (r && !r->code().isEmpty()) {
-        qWarning() << "onedesk: 回答允许请求失败" << r->code();
+        qWarning() << "meridiandesk: 回答允许请求失败" << r->code();
       }
     });
   }
@@ -179,12 +179,12 @@ namespace onedesk::app {
     // 叫它到前面后退出（src/app/singlewindow.cpp）
     QProcess p;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("ONEDESK_START_VIEW"), QStringLiteral("settings"));
+    env.insert(QStringLiteral("MERIDIANDESK_START_VIEW"), QStringLiteral("settings"));
     p.setProcessEnvironment(env);
     p.setProgram(QCoreApplication::applicationFilePath());
     if (!p.startDetached()) {
-      qWarning() << "onedesk: 拉不起主窗口" << p.errorString();
+      qWarning() << "meridiandesk: 拉不起主窗口" << p.errorString();
     }
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

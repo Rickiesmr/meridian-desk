@@ -2,8 +2,8 @@
 // 直接拿 WizardModel、HostModel 读状态和登录、拨开关；换步由 WizardPage 决定（它还管左边的步骤条）。
 // 允许被控这一步和本机设置用同一份权限清单，授权后不用重启软件。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 
 Column {

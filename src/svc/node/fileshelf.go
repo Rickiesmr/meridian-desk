@@ -18,8 +18,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // OfferLimit 是面板里最多放几个文件（R-035）：清单整份同步，太长的列表被控端的浮窗也放不下。

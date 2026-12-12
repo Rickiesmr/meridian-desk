@@ -432,7 +432,7 @@ type Status struct {
 	// 系统权限是否齐全（Mac 屏幕录制、辅助功能；Win 防火墙）。
 	PermissionsOk bool `protobuf:"varint,2,opt,name=permissions_ok,json=permissionsOk,proto3" json:"permissions_ok,omitempty"`
 	// 推流进程状态。
-	HostState HostState `protobuf:"varint,3,opt,name=host_state,json=hostState,proto3,enum=onedesk.peer.v1.HostState" json:"host_state,omitempty"`
+	HostState HostState `protobuf:"varint,3,opt,name=host_state,json=hostState,proto3,enum=meridiandesk.peer.v1.HostState" json:"host_state,omitempty"`
 	// 当前会话的控制者显示名（没有会话时为空）。显示名来自 WhoIs，不来自请求内容。
 	ControlledBy string `protobuf:"bytes,4,opt,name=controlled_by,json=controlledBy,proto3" json:"controlled_by,omitempty"`
 	// 被控端的显示器列表。
@@ -999,7 +999,7 @@ func (x *Waiting) GetQueuePosition() uint32 {
 type Allowed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 一次性放行码，60 秒内有效，只能用一次，绑定控制端证书指纹和组网地址（安全设计：重放）。
-	// 控制端放进 Moonlight 开流请求的查询参数 onedesk_grant；第一次用掉后，会话期间同一（指纹，地址）再开流不再要放行码。
+	// 控制端放进 Moonlight 开流请求的查询参数 meridiandesk_grant；第一次用掉后，会话期间同一（指纹，地址）再开流不再要放行码。
 	GrantToken string `protobuf:"bytes,1,opt,name=grant_token,json=grantToken,proto3" json:"grant_token,omitempty"`
 	// 推流进程监听的组网地址和端口，如 "100.101.7.22:47989"。
 	StreamEndpoint string `protobuf:"bytes,2,opt,name=stream_endpoint,json=streamEndpoint,proto3" json:"stream_endpoint,omitempty"`
@@ -1368,7 +1368,7 @@ func (x *FallbackPlanRequest) GetControllerOs() string {
 type FallbackPlanReply struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 结果。
-	Kind FallbackKind `protobuf:"varint,1,opt,name=kind,proto3,enum=onedesk.peer.v1.FallbackKind" json:"kind,omitempty"`
+	Kind FallbackKind `protobuf:"varint,1,opt,name=kind,proto3,enum=meridiandesk.peer.v1.FallbackKind" json:"kind,omitempty"`
 	// 能连时：被控端组网地址。
 	Address string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
 	// 要另装程序时：下载链接（Mac 控制 Win 专业版时是微软 Windows App）。
@@ -1893,19 +1893,19 @@ var File_peer_proto protoreflect.FileDescriptor
 const file_peer_proto_rawDesc = "" +
 	"\n" +
 	"\n" +
-	"peer.proto\x12\x0fonedesk.peer.v1\"=\n" +
+	"peer.proto\x12\x14meridiandesk.peer.v1\"=\n" +
 	"\x0fProtocolVersion\x12\x14\n" +
 	"\x05major\x18\x01 \x01(\rR\x05major\x12\x14\n" +
-	"\x05minor\x18\x02 \x01(\rR\x05minor\"\xbc\x01\n" +
-	"\fHelloRequest\x12K\n" +
-	"\x10protocol_version\x18\x01 \x01(\v2 .onedesk.peer.v1.ProtocolVersionR\x0fprotocolVersion\x12\x1f\n" +
+	"\x05minor\x18\x02 \x01(\rR\x05minor\"\xc1\x01\n" +
+	"\fHelloRequest\x12P\n" +
+	"\x10protocol_version\x18\x01 \x01(\v2%.meridiandesk.peer.v1.ProtocolVersionR\x0fprotocolVersion\x12\x1f\n" +
 	"\vapp_version\x18\x02 \x01(\tR\n" +
 	"appVersion\x12\x1d\n" +
 	"\n" +
-	"install_id\x18\x03 \x01(\tR\tinstallIdJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\xb2\x02\n" +
+	"install_id\x18\x03 \x01(\tR\tinstallIdJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\xb7\x02\n" +
 	"\n" +
-	"HelloReply\x12K\n" +
-	"\x10protocol_version\x18\x01 \x01(\v2 .onedesk.peer.v1.ProtocolVersionR\x0fprotocolVersion\x12\x1f\n" +
+	"HelloReply\x12P\n" +
+	"\x10protocol_version\x18\x01 \x01(\v2%.meridiandesk.peer.v1.ProtocolVersionR\x0fprotocolVersion\x12\x1f\n" +
 	"\vapp_version\x18\x02 \x01(\tR\n" +
 	"appVersion\x12\x1d\n" +
 	"\n" +
@@ -1916,14 +1916,14 @@ const file_peer_proto_rawDesc = "" +
 	"\x0fmin_app_version\x18\a \x01(\tR\rminAppVersion\x12\x1f\n" +
 	"\vform_factor\x18\b \x01(\tR\n" +
 	"formFactorJ\x04\b\x04\x10\x05R\x19stream_client_cert_sha256\"\x12\n" +
-	"\x10GetStatusRequest\"\xd2\x02\n" +
+	"\x10GetStatusRequest\"\xdc\x02\n" +
 	"\x06Status\x12#\n" +
 	"\rallow_control\x18\x01 \x01(\bR\fallowControl\x12%\n" +
-	"\x0epermissions_ok\x18\x02 \x01(\bR\rpermissionsOk\x129\n" +
+	"\x0epermissions_ok\x18\x02 \x01(\bR\rpermissionsOk\x12>\n" +
 	"\n" +
-	"host_state\x18\x03 \x01(\x0e2\x1a.onedesk.peer.v1.HostStateR\thostState\x12#\n" +
-	"\rcontrolled_by\x18\x04 \x01(\tR\fcontrolledBy\x124\n" +
-	"\bdisplays\x18\x05 \x03(\v2\x18.onedesk.peer.v1.DisplayR\bdisplays\x12)\n" +
+	"host_state\x18\x03 \x01(\x0e2\x1f.meridiandesk.peer.v1.HostStateR\thostState\x12#\n" +
+	"\rcontrolled_by\x18\x04 \x01(\tR\fcontrolledBy\x129\n" +
+	"\bdisplays\x18\x05 \x03(\v2\x1d.meridiandesk.peer.v1.DisplayR\bdisplays\x12)\n" +
 	"\x10fallback_enabled\x18\x06 \x01(\bR\x0ffallbackEnabled\x12\x1d\n" +
 	"\n" +
 	"os_edition\x18\a \x01(\tR\tosEdition\x12\x1c\n" +
@@ -1942,13 +1942,13 @@ const file_peer_proto_rawDesc = "" +
 	"\x06resume\x18\x04 \x01(\bR\x06resume\x12\x10\n" +
 	"\x03pin\x18\x05 \x01(\tR\x03pin\x12%\n" +
 	"\x0erequester_name\x18\x06 \x01(\tR\rrequesterName\x12)\n" +
-	"\x10requester_device\x18\a \x01(\tR\x0frequesterDevice\"\xa1\x02\n" +
-	"\rControlUpdate\x124\n" +
-	"\awaiting\x18\x01 \x01(\v2\x18.onedesk.peer.v1.WaitingH\x00R\awaiting\x124\n" +
-	"\aallowed\x18\x02 \x01(\v2\x18.onedesk.peer.v1.AllowedH\x00R\aallowed\x124\n" +
-	"\arefused\x18\x03 \x01(\v2\x18.onedesk.peer.v1.RefusedH\x00R\arefused\x12.\n" +
-	"\x05ended\x18\x04 \x01(\v2\x16.onedesk.peer.v1.EndedH\x00R\x05ended\x124\n" +
-	"\aresumed\x18\x05 \x01(\v2\x18.onedesk.peer.v1.ResumedH\x00R\aresumedB\b\n" +
+	"\x10requester_device\x18\a \x01(\tR\x0frequesterDevice\"\xba\x02\n" +
+	"\rControlUpdate\x129\n" +
+	"\awaiting\x18\x01 \x01(\v2\x1d.meridiandesk.peer.v1.WaitingH\x00R\awaiting\x129\n" +
+	"\aallowed\x18\x02 \x01(\v2\x1d.meridiandesk.peer.v1.AllowedH\x00R\aallowed\x129\n" +
+	"\arefused\x18\x03 \x01(\v2\x1d.meridiandesk.peer.v1.RefusedH\x00R\arefused\x123\n" +
+	"\x05ended\x18\x04 \x01(\v2\x1b.meridiandesk.peer.v1.EndedH\x00R\x05ended\x129\n" +
+	"\aresumed\x18\x05 \x01(\v2\x1d.meridiandesk.peer.v1.ResumedH\x00R\aresumedB\b\n" +
 	"\x06update\"\t\n" +
 	"\aResumed\"\x1b\n" +
 	"\x05Ended\x12\x12\n" +
@@ -1978,9 +1978,9 @@ const file_peer_proto_rawDesc = "" +
 	"\rRenameRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\":\n" +
 	"\x13FallbackPlanRequest\x12#\n" +
-	"\rcontroller_os\x18\x01 \x01(\tR\fcontrollerOs\"\x81\x01\n" +
-	"\x11FallbackPlanReply\x121\n" +
-	"\x04kind\x18\x01 \x01(\x0e2\x1d.onedesk.peer.v1.FallbackKindR\x04kind\x12\x18\n" +
+	"\rcontroller_os\x18\x01 \x01(\tR\fcontrollerOs\"\x86\x01\n" +
+	"\x11FallbackPlanReply\x126\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\".meridiandesk.peer.v1.FallbackKindR\x04kind\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x1f\n" +
 	"\vinstall_url\x18\x03 \x01(\tR\n" +
 	"installUrl\"\x88\x01\n" +
@@ -2005,10 +2005,10 @@ const file_peer_proto_rawDesc = "" +
 	"\tFileOffer\x12\x19\n" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04size\x18\x03 \x01(\x04R\x04size\"]\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\"b\n" +
 	"\n" +
-	"FileOffers\x122\n" +
-	"\x06offers\x18\x01 \x03(\v2\x1a.onedesk.peer.v1.FileOfferR\x06offers\x12\x1b\n" +
+	"FileOffers\x127\n" +
+	"\x06offers\x18\x01 \x03(\v2\x1f.meridiandesk.peer.v1.FileOfferR\x06offers\x12\x1b\n" +
 	"\tfrom_host\x18\x02 \x01(\bR\bfromHost\"f\n" +
 	"\vFileRequest\x12\x19\n" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x1f\n" +
@@ -2030,24 +2030,24 @@ const file_peer_proto_rawDesc = "" +
 	"\x13FALLBACK_KIND_MSTSC\x10\x03\x12\"\n" +
 	"\x1eFALLBACK_KIND_NEED_WINDOWS_APP\x10\x04\x12\x1d\n" +
 	"\x19FALLBACK_KIND_UNSUPPORTED\x10\x05\x12\x15\n" +
-	"\x11FALLBACK_KIND_OFF\x10\x062\x90\b\n" +
-	"\x04Peer\x12C\n" +
-	"\x05Hello\x12\x1d.onedesk.peer.v1.HelloRequest\x1a\x1b.onedesk.peer.v1.HelloReply\x12G\n" +
-	"\tGetStatus\x12!.onedesk.peer.v1.GetStatusRequest\x1a\x17.onedesk.peer.v1.Status\x12K\n" +
-	"\vWatchStatus\x12!.onedesk.peer.v1.GetStatusRequest\x1a\x17.onedesk.peer.v1.Status0\x01\x12S\n" +
-	"\x0eRequestControl\x12\x1f.onedesk.peer.v1.ControlRequest\x1a\x1e.onedesk.peer.v1.ControlUpdate0\x01\x12L\n" +
-	"\rCancelRequest\x12%.onedesk.peer.v1.CancelRequestMessage\x1a\x14.onedesk.peer.v1.Ack\x12F\n" +
+	"\x11FALLBACK_KIND_OFF\x10\x062\x9c\t\n" +
+	"\x04Peer\x12M\n" +
+	"\x05Hello\x12\".meridiandesk.peer.v1.HelloRequest\x1a .meridiandesk.peer.v1.HelloReply\x12Q\n" +
+	"\tGetStatus\x12&.meridiandesk.peer.v1.GetStatusRequest\x1a\x1c.meridiandesk.peer.v1.Status\x12U\n" +
+	"\vWatchStatus\x12&.meridiandesk.peer.v1.GetStatusRequest\x1a\x1c.meridiandesk.peer.v1.Status0\x01\x12]\n" +
+	"\x0eRequestControl\x12$.meridiandesk.peer.v1.ControlRequest\x1a#.meridiandesk.peer.v1.ControlUpdate0\x01\x12V\n" +
+	"\rCancelRequest\x12*.meridiandesk.peer.v1.CancelRequestMessage\x1a\x19.meridiandesk.peer.v1.Ack\x12P\n" +
 	"\n" +
-	"EndSession\x12\".onedesk.peer.v1.EndSessionRequest\x1a\x14.onedesk.peer.v1.Ack\x12L\n" +
-	"\rRemoteRestart\x12%.onedesk.peer.v1.RemoteRestartRequest\x1a\x14.onedesk.peer.v1.Ack\x12>\n" +
-	"\x06Rename\x12\x1e.onedesk.peer.v1.RenameRequest\x1a\x14.onedesk.peer.v1.Ack\x12X\n" +
-	"\fFallbackPlan\x12$.onedesk.peer.v1.FallbackPlanRequest\x1a\".onedesk.peer.v1.FallbackPlanReply\x12L\n" +
-	"\rSwitchDisplay\x12%.onedesk.peer.v1.SwitchDisplayRequest\x1a\x14.onedesk.peer.v1.Ack\x12E\n" +
-	"\rPushClipboard\x12\x1e.onedesk.peer.v1.ClipboardText\x1a\x14.onedesk.peer.v1.Ack\x12A\n" +
-	"\rPushFileChunk\x12\x1a.onedesk.peer.v1.FileChunk\x1a\x14.onedesk.peer.v1.Ack\x12?\n" +
+	"EndSession\x12'.meridiandesk.peer.v1.EndSessionRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12V\n" +
+	"\rRemoteRestart\x12*.meridiandesk.peer.v1.RemoteRestartRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12H\n" +
+	"\x06Rename\x12#.meridiandesk.peer.v1.RenameRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12b\n" +
+	"\fFallbackPlan\x12).meridiandesk.peer.v1.FallbackPlanRequest\x1a'.meridiandesk.peer.v1.FallbackPlanReply\x12V\n" +
+	"\rSwitchDisplay\x12*.meridiandesk.peer.v1.SwitchDisplayRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12O\n" +
+	"\rPushClipboard\x12#.meridiandesk.peer.v1.ClipboardText\x1a\x19.meridiandesk.peer.v1.Ack\x12K\n" +
+	"\rPushFileChunk\x12\x1f.meridiandesk.peer.v1.FileChunk\x1a\x19.meridiandesk.peer.v1.Ack\x12I\n" +
 	"\n" +
-	"OfferFiles\x12\x1b.onedesk.peer.v1.FileOffers\x1a\x14.onedesk.peer.v1.Ack\x12A\n" +
-	"\vRequestFile\x12\x1c.onedesk.peer.v1.FileRequest\x1a\x14.onedesk.peer.v1.AckB\x1dZ\x1bonedesk/svc/protocol/peerpbb\x06proto3"
+	"OfferFiles\x12 .meridiandesk.peer.v1.FileOffers\x1a\x19.meridiandesk.peer.v1.Ack\x12K\n" +
+	"\vRequestFile\x12!.meridiandesk.peer.v1.FileRequest\x1a\x19.meridiandesk.peer.v1.AckB\"Z meridiandesk/svc/protocol/peerpbb\x06proto3"
 
 var (
 	file_peer_proto_rawDescOnce sync.Once
@@ -2064,75 +2064,75 @@ func file_peer_proto_rawDescGZIP() []byte {
 var file_peer_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_peer_proto_goTypes = []any{
-	(HostState)(0),               // 0: onedesk.peer.v1.HostState
-	(FallbackKind)(0),            // 1: onedesk.peer.v1.FallbackKind
-	(*ProtocolVersion)(nil),      // 2: onedesk.peer.v1.ProtocolVersion
-	(*HelloRequest)(nil),         // 3: onedesk.peer.v1.HelloRequest
-	(*HelloReply)(nil),           // 4: onedesk.peer.v1.HelloReply
-	(*GetStatusRequest)(nil),     // 5: onedesk.peer.v1.GetStatusRequest
-	(*Status)(nil),               // 6: onedesk.peer.v1.Status
-	(*Display)(nil),              // 7: onedesk.peer.v1.Display
-	(*ControlRequest)(nil),       // 8: onedesk.peer.v1.ControlRequest
-	(*ControlUpdate)(nil),        // 9: onedesk.peer.v1.ControlUpdate
-	(*Resumed)(nil),              // 10: onedesk.peer.v1.Resumed
-	(*Ended)(nil),                // 11: onedesk.peer.v1.Ended
-	(*Waiting)(nil),              // 12: onedesk.peer.v1.Waiting
-	(*Allowed)(nil),              // 13: onedesk.peer.v1.Allowed
-	(*Refused)(nil),              // 14: onedesk.peer.v1.Refused
-	(*CancelRequestMessage)(nil), // 15: onedesk.peer.v1.CancelRequestMessage
-	(*EndSessionRequest)(nil),    // 16: onedesk.peer.v1.EndSessionRequest
-	(*RemoteRestartRequest)(nil), // 17: onedesk.peer.v1.RemoteRestartRequest
-	(*RenameRequest)(nil),        // 18: onedesk.peer.v1.RenameRequest
-	(*FallbackPlanRequest)(nil),  // 19: onedesk.peer.v1.FallbackPlanRequest
-	(*FallbackPlanReply)(nil),    // 20: onedesk.peer.v1.FallbackPlanReply
-	(*SwitchDisplayRequest)(nil), // 21: onedesk.peer.v1.SwitchDisplayRequest
-	(*ClipboardText)(nil),        // 22: onedesk.peer.v1.ClipboardText
-	(*FileChunk)(nil),            // 23: onedesk.peer.v1.FileChunk
-	(*FileOffer)(nil),            // 24: onedesk.peer.v1.FileOffer
-	(*FileOffers)(nil),           // 25: onedesk.peer.v1.FileOffers
-	(*FileRequest)(nil),          // 26: onedesk.peer.v1.FileRequest
-	(*Ack)(nil),                  // 27: onedesk.peer.v1.Ack
+	(HostState)(0),               // 0: meridiandesk.peer.v1.HostState
+	(FallbackKind)(0),            // 1: meridiandesk.peer.v1.FallbackKind
+	(*ProtocolVersion)(nil),      // 2: meridiandesk.peer.v1.ProtocolVersion
+	(*HelloRequest)(nil),         // 3: meridiandesk.peer.v1.HelloRequest
+	(*HelloReply)(nil),           // 4: meridiandesk.peer.v1.HelloReply
+	(*GetStatusRequest)(nil),     // 5: meridiandesk.peer.v1.GetStatusRequest
+	(*Status)(nil),               // 6: meridiandesk.peer.v1.Status
+	(*Display)(nil),              // 7: meridiandesk.peer.v1.Display
+	(*ControlRequest)(nil),       // 8: meridiandesk.peer.v1.ControlRequest
+	(*ControlUpdate)(nil),        // 9: meridiandesk.peer.v1.ControlUpdate
+	(*Resumed)(nil),              // 10: meridiandesk.peer.v1.Resumed
+	(*Ended)(nil),                // 11: meridiandesk.peer.v1.Ended
+	(*Waiting)(nil),              // 12: meridiandesk.peer.v1.Waiting
+	(*Allowed)(nil),              // 13: meridiandesk.peer.v1.Allowed
+	(*Refused)(nil),              // 14: meridiandesk.peer.v1.Refused
+	(*CancelRequestMessage)(nil), // 15: meridiandesk.peer.v1.CancelRequestMessage
+	(*EndSessionRequest)(nil),    // 16: meridiandesk.peer.v1.EndSessionRequest
+	(*RemoteRestartRequest)(nil), // 17: meridiandesk.peer.v1.RemoteRestartRequest
+	(*RenameRequest)(nil),        // 18: meridiandesk.peer.v1.RenameRequest
+	(*FallbackPlanRequest)(nil),  // 19: meridiandesk.peer.v1.FallbackPlanRequest
+	(*FallbackPlanReply)(nil),    // 20: meridiandesk.peer.v1.FallbackPlanReply
+	(*SwitchDisplayRequest)(nil), // 21: meridiandesk.peer.v1.SwitchDisplayRequest
+	(*ClipboardText)(nil),        // 22: meridiandesk.peer.v1.ClipboardText
+	(*FileChunk)(nil),            // 23: meridiandesk.peer.v1.FileChunk
+	(*FileOffer)(nil),            // 24: meridiandesk.peer.v1.FileOffer
+	(*FileOffers)(nil),           // 25: meridiandesk.peer.v1.FileOffers
+	(*FileRequest)(nil),          // 26: meridiandesk.peer.v1.FileRequest
+	(*Ack)(nil),                  // 27: meridiandesk.peer.v1.Ack
 }
 var file_peer_proto_depIdxs = []int32{
-	2,  // 0: onedesk.peer.v1.HelloRequest.protocol_version:type_name -> onedesk.peer.v1.ProtocolVersion
-	2,  // 1: onedesk.peer.v1.HelloReply.protocol_version:type_name -> onedesk.peer.v1.ProtocolVersion
-	0,  // 2: onedesk.peer.v1.Status.host_state:type_name -> onedesk.peer.v1.HostState
-	7,  // 3: onedesk.peer.v1.Status.displays:type_name -> onedesk.peer.v1.Display
-	12, // 4: onedesk.peer.v1.ControlUpdate.waiting:type_name -> onedesk.peer.v1.Waiting
-	13, // 5: onedesk.peer.v1.ControlUpdate.allowed:type_name -> onedesk.peer.v1.Allowed
-	14, // 6: onedesk.peer.v1.ControlUpdate.refused:type_name -> onedesk.peer.v1.Refused
-	11, // 7: onedesk.peer.v1.ControlUpdate.ended:type_name -> onedesk.peer.v1.Ended
-	10, // 8: onedesk.peer.v1.ControlUpdate.resumed:type_name -> onedesk.peer.v1.Resumed
-	1,  // 9: onedesk.peer.v1.FallbackPlanReply.kind:type_name -> onedesk.peer.v1.FallbackKind
-	24, // 10: onedesk.peer.v1.FileOffers.offers:type_name -> onedesk.peer.v1.FileOffer
-	3,  // 11: onedesk.peer.v1.Peer.Hello:input_type -> onedesk.peer.v1.HelloRequest
-	5,  // 12: onedesk.peer.v1.Peer.GetStatus:input_type -> onedesk.peer.v1.GetStatusRequest
-	5,  // 13: onedesk.peer.v1.Peer.WatchStatus:input_type -> onedesk.peer.v1.GetStatusRequest
-	8,  // 14: onedesk.peer.v1.Peer.RequestControl:input_type -> onedesk.peer.v1.ControlRequest
-	15, // 15: onedesk.peer.v1.Peer.CancelRequest:input_type -> onedesk.peer.v1.CancelRequestMessage
-	16, // 16: onedesk.peer.v1.Peer.EndSession:input_type -> onedesk.peer.v1.EndSessionRequest
-	17, // 17: onedesk.peer.v1.Peer.RemoteRestart:input_type -> onedesk.peer.v1.RemoteRestartRequest
-	18, // 18: onedesk.peer.v1.Peer.Rename:input_type -> onedesk.peer.v1.RenameRequest
-	19, // 19: onedesk.peer.v1.Peer.FallbackPlan:input_type -> onedesk.peer.v1.FallbackPlanRequest
-	21, // 20: onedesk.peer.v1.Peer.SwitchDisplay:input_type -> onedesk.peer.v1.SwitchDisplayRequest
-	22, // 21: onedesk.peer.v1.Peer.PushClipboard:input_type -> onedesk.peer.v1.ClipboardText
-	23, // 22: onedesk.peer.v1.Peer.PushFileChunk:input_type -> onedesk.peer.v1.FileChunk
-	25, // 23: onedesk.peer.v1.Peer.OfferFiles:input_type -> onedesk.peer.v1.FileOffers
-	26, // 24: onedesk.peer.v1.Peer.RequestFile:input_type -> onedesk.peer.v1.FileRequest
-	4,  // 25: onedesk.peer.v1.Peer.Hello:output_type -> onedesk.peer.v1.HelloReply
-	6,  // 26: onedesk.peer.v1.Peer.GetStatus:output_type -> onedesk.peer.v1.Status
-	6,  // 27: onedesk.peer.v1.Peer.WatchStatus:output_type -> onedesk.peer.v1.Status
-	9,  // 28: onedesk.peer.v1.Peer.RequestControl:output_type -> onedesk.peer.v1.ControlUpdate
-	27, // 29: onedesk.peer.v1.Peer.CancelRequest:output_type -> onedesk.peer.v1.Ack
-	27, // 30: onedesk.peer.v1.Peer.EndSession:output_type -> onedesk.peer.v1.Ack
-	27, // 31: onedesk.peer.v1.Peer.RemoteRestart:output_type -> onedesk.peer.v1.Ack
-	27, // 32: onedesk.peer.v1.Peer.Rename:output_type -> onedesk.peer.v1.Ack
-	20, // 33: onedesk.peer.v1.Peer.FallbackPlan:output_type -> onedesk.peer.v1.FallbackPlanReply
-	27, // 34: onedesk.peer.v1.Peer.SwitchDisplay:output_type -> onedesk.peer.v1.Ack
-	27, // 35: onedesk.peer.v1.Peer.PushClipboard:output_type -> onedesk.peer.v1.Ack
-	27, // 36: onedesk.peer.v1.Peer.PushFileChunk:output_type -> onedesk.peer.v1.Ack
-	27, // 37: onedesk.peer.v1.Peer.OfferFiles:output_type -> onedesk.peer.v1.Ack
-	27, // 38: onedesk.peer.v1.Peer.RequestFile:output_type -> onedesk.peer.v1.Ack
+	2,  // 0: meridiandesk.peer.v1.HelloRequest.protocol_version:type_name -> meridiandesk.peer.v1.ProtocolVersion
+	2,  // 1: meridiandesk.peer.v1.HelloReply.protocol_version:type_name -> meridiandesk.peer.v1.ProtocolVersion
+	0,  // 2: meridiandesk.peer.v1.Status.host_state:type_name -> meridiandesk.peer.v1.HostState
+	7,  // 3: meridiandesk.peer.v1.Status.displays:type_name -> meridiandesk.peer.v1.Display
+	12, // 4: meridiandesk.peer.v1.ControlUpdate.waiting:type_name -> meridiandesk.peer.v1.Waiting
+	13, // 5: meridiandesk.peer.v1.ControlUpdate.allowed:type_name -> meridiandesk.peer.v1.Allowed
+	14, // 6: meridiandesk.peer.v1.ControlUpdate.refused:type_name -> meridiandesk.peer.v1.Refused
+	11, // 7: meridiandesk.peer.v1.ControlUpdate.ended:type_name -> meridiandesk.peer.v1.Ended
+	10, // 8: meridiandesk.peer.v1.ControlUpdate.resumed:type_name -> meridiandesk.peer.v1.Resumed
+	1,  // 9: meridiandesk.peer.v1.FallbackPlanReply.kind:type_name -> meridiandesk.peer.v1.FallbackKind
+	24, // 10: meridiandesk.peer.v1.FileOffers.offers:type_name -> meridiandesk.peer.v1.FileOffer
+	3,  // 11: meridiandesk.peer.v1.Peer.Hello:input_type -> meridiandesk.peer.v1.HelloRequest
+	5,  // 12: meridiandesk.peer.v1.Peer.GetStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
+	5,  // 13: meridiandesk.peer.v1.Peer.WatchStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
+	8,  // 14: meridiandesk.peer.v1.Peer.RequestControl:input_type -> meridiandesk.peer.v1.ControlRequest
+	15, // 15: meridiandesk.peer.v1.Peer.CancelRequest:input_type -> meridiandesk.peer.v1.CancelRequestMessage
+	16, // 16: meridiandesk.peer.v1.Peer.EndSession:input_type -> meridiandesk.peer.v1.EndSessionRequest
+	17, // 17: meridiandesk.peer.v1.Peer.RemoteRestart:input_type -> meridiandesk.peer.v1.RemoteRestartRequest
+	18, // 18: meridiandesk.peer.v1.Peer.Rename:input_type -> meridiandesk.peer.v1.RenameRequest
+	19, // 19: meridiandesk.peer.v1.Peer.FallbackPlan:input_type -> meridiandesk.peer.v1.FallbackPlanRequest
+	21, // 20: meridiandesk.peer.v1.Peer.SwitchDisplay:input_type -> meridiandesk.peer.v1.SwitchDisplayRequest
+	22, // 21: meridiandesk.peer.v1.Peer.PushClipboard:input_type -> meridiandesk.peer.v1.ClipboardText
+	23, // 22: meridiandesk.peer.v1.Peer.PushFileChunk:input_type -> meridiandesk.peer.v1.FileChunk
+	25, // 23: meridiandesk.peer.v1.Peer.OfferFiles:input_type -> meridiandesk.peer.v1.FileOffers
+	26, // 24: meridiandesk.peer.v1.Peer.RequestFile:input_type -> meridiandesk.peer.v1.FileRequest
+	4,  // 25: meridiandesk.peer.v1.Peer.Hello:output_type -> meridiandesk.peer.v1.HelloReply
+	6,  // 26: meridiandesk.peer.v1.Peer.GetStatus:output_type -> meridiandesk.peer.v1.Status
+	6,  // 27: meridiandesk.peer.v1.Peer.WatchStatus:output_type -> meridiandesk.peer.v1.Status
+	9,  // 28: meridiandesk.peer.v1.Peer.RequestControl:output_type -> meridiandesk.peer.v1.ControlUpdate
+	27, // 29: meridiandesk.peer.v1.Peer.CancelRequest:output_type -> meridiandesk.peer.v1.Ack
+	27, // 30: meridiandesk.peer.v1.Peer.EndSession:output_type -> meridiandesk.peer.v1.Ack
+	27, // 31: meridiandesk.peer.v1.Peer.RemoteRestart:output_type -> meridiandesk.peer.v1.Ack
+	27, // 32: meridiandesk.peer.v1.Peer.Rename:output_type -> meridiandesk.peer.v1.Ack
+	20, // 33: meridiandesk.peer.v1.Peer.FallbackPlan:output_type -> meridiandesk.peer.v1.FallbackPlanReply
+	27, // 34: meridiandesk.peer.v1.Peer.SwitchDisplay:output_type -> meridiandesk.peer.v1.Ack
+	27, // 35: meridiandesk.peer.v1.Peer.PushClipboard:output_type -> meridiandesk.peer.v1.Ack
+	27, // 36: meridiandesk.peer.v1.Peer.PushFileChunk:output_type -> meridiandesk.peer.v1.Ack
+	27, // 37: meridiandesk.peer.v1.Peer.OfferFiles:output_type -> meridiandesk.peer.v1.Ack
+	27, // 38: meridiandesk.peer.v1.Peer.RequestFile:output_type -> meridiandesk.peer.v1.Ack
 	25, // [25:39] is the sub-list for method output_type
 	11, // [11:25] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name

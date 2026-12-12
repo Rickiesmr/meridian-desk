@@ -1,6 +1,6 @@
 // 本机 IPC：主界面（窗口和后台模式）↔ 组网服务（specs/001-一体化远控/design.md「接口」，docs/standards/api.md）。
 //
-// 传输：Win 命名管道 \\.\pipe\onedesk，Mac Unix 套接字 /var/run/onedesk.sock，gRPC。
+// 传输：Win 命名管道 \\.\pipe\meridiandesk，Mac Unix 套接字 /var/run/meridiandesk.sock，gRPC。
 // 权限（单向门 U-7）：本机任何交互式登录用户能连；标了“危险操作”的接口只接受当前控制台会话的用户，
 // 并且本机被控期间一律回 IN_SESSION（防止远程控制者经被控电脑的界面改设置）。
 // 跳板限制（单向门 U-10）：本机正被非本人控制时（含 60 秒重连宽限），Connect、RemoteRestart、FallbackPlan 回 IN_SESSION，
@@ -3710,7 +3710,7 @@ var File_ipc_proto protoreflect.FileDescriptor
 
 const file_ipc_proto_rawDesc = "" +
 	"\n" +
-	"\tipc.proto\x12\x0eonedesk.ipc.v1\"\a\n" +
+	"\tipc.proto\x12\x13meridiandesk.ipc.v1\"\a\n" +
 	"\x05Empty\"4\n" +
 	"\x06Result\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
@@ -3730,10 +3730,10 @@ const file_ipc_proto_rawDesc = "" +
 	"\bstarting\x18\t \x01(\bR\bstarting\"'\n" +
 	"\n" +
 	"LoginReply\x12\x19\n" +
-	"\bauth_url\x18\x01 \x01(\tR\aauthUrl\">\n" +
+	"\bauth_url\x18\x01 \x01(\tR\aauthUrl\"C\n" +
 	"\n" +
-	"DeviceList\x120\n" +
-	"\adevices\x18\x01 \x03(\v2\x16.onedesk.ipc.v1.DeviceR\adevices\"\xb8\x05\n" +
+	"DeviceList\x125\n" +
+	"\adevices\x18\x01 \x03(\v2\x1b.meridiandesk.ipc.v1.DeviceR\adevices\"\xc2\x05\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -3750,15 +3750,15 @@ const file_ipc_proto_rawDesc = "" +
 	"\x05label\x18\n" +
 	" \x01(\tR\x05label\x12\x1f\n" +
 	"\vcan_connect\x18\v \x01(\bR\n" +
-	"canConnect\x12(\n" +
-	"\x04link\x18\f \x01(\v2\x14.onedesk.ipc.v1.LinkR\x04link\x12#\n" +
+	"canConnect\x12-\n" +
+	"\x04link\x18\f \x01(\v2\x19.meridiandesk.ipc.v1.LinkR\x04link\x12#\n" +
 	"\rdisplay_count\x18\r \x01(\rR\fdisplayCount\x12\x1c\n" +
 	"\tfilevault\x18\x0e \x01(\bR\tfilevault\x12#\n" +
 	"\rowner_actions\x18\x0f \x01(\bR\fownerActions\x12\x17\n" +
 	"\ais_self\x18\x10 \x01(\bR\x06isSelf\x12#\n" +
 	"\rcontrolled_by\x18\x11 \x01(\tR\fcontrolledBy\x12!\n" +
-	"\fupgrade_self\x18\x12 \x01(\bR\vupgradeSelf\x123\n" +
-	"\bdisplays\x18\x13 \x03(\v2\x17.onedesk.ipc.v1.DisplayR\bdisplays\x12(\n" +
+	"\fupgrade_self\x18\x12 \x01(\bR\vupgradeSelf\x128\n" +
+	"\bdisplays\x18\x13 \x03(\v2\x1c.meridiandesk.ipc.v1.DisplayR\bdisplays\x12(\n" +
 	"\x10open_for_control\x18\x14 \x01(\bR\x0eopenForControl\x12&\n" +
 	"\x0fmin_app_version\x18\x15 \x01(\tR\rminAppVersion\x12\x1f\n" +
 	"\vform_factor\x18\x16 \x01(\tR\n" +
@@ -3790,21 +3790,21 @@ const file_ipc_proto_rawDesc = "" +
 	"\x19stream_client_cert_sha256\x18\x03 \x01(\tR\x16streamClientCertSha256\x12\x1f\n" +
 	"\vdirect_code\x18\x04 \x01(\tR\n" +
 	"directCode\x12\x10\n" +
-	"\x03pin\x18\x05 \x01(\tR\x03pin\"\x97\x05\n" +
+	"\x03pin\x18\x05 \x01(\tR\x03pin\"\xc4\x05\n" +
 	"\rConnectUpdate\x122\n" +
-	"\x14waiting_seconds_left\x18\x01 \x01(\rH\x00R\x12waitingSecondsLeft\x12-\n" +
-	"\x05grant\x18\x02 \x01(\v2\x15.onedesk.ipc.v1.GrantH\x00R\x05grant\x122\n" +
-	"\arefused\x18\x03 \x01(\v2\x16.onedesk.ipc.v1.ResultH\x00R\arefused\x12.\n" +
-	"\x05ended\x18\x05 \x01(\v2\x16.onedesk.ipc.v1.ResultH\x00R\x05ended\x12=\n" +
-	"\tclipboard\x18\x06 \x01(\v2\x1d.onedesk.ipc.v1.ClipboardTextH\x00R\tclipboard\x12B\n" +
-	"\freconnecting\x18\b \x01(\v2\x1c.onedesk.ipc.v1.ReconnectingH\x00R\freconnecting\x121\n" +
-	"\aresumed\x18\t \x01(\v2\x15.onedesk.ipc.v1.EmptyH\x00R\aresumed\x12:\n" +
+	"\x14waiting_seconds_left\x18\x01 \x01(\rH\x00R\x12waitingSecondsLeft\x122\n" +
+	"\x05grant\x18\x02 \x01(\v2\x1a.meridiandesk.ipc.v1.GrantH\x00R\x05grant\x127\n" +
+	"\arefused\x18\x03 \x01(\v2\x1b.meridiandesk.ipc.v1.ResultH\x00R\arefused\x123\n" +
+	"\x05ended\x18\x05 \x01(\v2\x1b.meridiandesk.ipc.v1.ResultH\x00R\x05ended\x12B\n" +
+	"\tclipboard\x18\x06 \x01(\v2\".meridiandesk.ipc.v1.ClipboardTextH\x00R\tclipboard\x12G\n" +
+	"\freconnecting\x18\b \x01(\v2!.meridiandesk.ipc.v1.ReconnectingH\x00R\freconnecting\x126\n" +
+	"\aresumed\x18\t \x01(\v2\x1a.meridiandesk.ipc.v1.EmptyH\x00R\aresumed\x12?\n" +
 	"\n" +
 	"file_chunk\x18\n" +
-	" \x01(\v2\x19.onedesk.ipc.v1.FileChunkH\x00R\tfileChunk\x12>\n" +
-	"\vfile_wanted\x18\v \x01(\v2\x1b.onedesk.ipc.v1.FileRequestH\x00R\n" +
-	"fileWanted\x12=\n" +
-	"\vpeer_offers\x18\f \x01(\v2\x1a.onedesk.ipc.v1.FileOffersH\x00R\n" +
+	" \x01(\v2\x1e.meridiandesk.ipc.v1.FileChunkH\x00R\tfileChunk\x12C\n" +
+	"\vfile_wanted\x18\v \x01(\v2 .meridiandesk.ipc.v1.FileRequestH\x00R\n" +
+	"fileWanted\x12B\n" +
+	"\vpeer_offers\x18\f \x01(\v2\x1f.meridiandesk.ipc.v1.FileOffersH\x00R\n" +
 	"peerOffers\x12%\n" +
 	"\x0equeue_position\x18\a \x01(\rR\rqueuePosition\x12\x1d\n" +
 	"\n" +
@@ -3851,43 +3851,43 @@ const file_ipc_proto_rawDesc = "" +
 	"\tFileOffer\x12\x19\n" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04size\x18\x03 \x01(\x04R\x04size\"^\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\"c\n" +
 	"\n" +
 	"FileOffers\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x121\n" +
-	"\x06offers\x18\x02 \x03(\v2\x19.onedesk.ipc.v1.FileOfferR\x06offers\"h\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x126\n" +
+	"\x06offers\x18\x02 \x03(\v2\x1e.meridiandesk.ipc.v1.FileOfferR\x06offers\"h\n" +
 	"\vFileRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x19\n" +
 	"\boffer_id\x18\x02 \x01(\tR\aofferId\x12\x1f\n" +
 	"\vtransfer_id\x18\x03 \x01(\tR\n" +
-	"transferId\"{\n" +
-	"\rDownloadEvent\x121\n" +
-	"\x05chunk\x18\x01 \x01(\v2\x19.onedesk.ipc.v1.FileChunkH\x00R\x05chunk\x12.\n" +
-	"\x05ended\x18\x02 \x01(\v2\x16.onedesk.ipc.v1.ResultH\x00R\x05endedB\a\n" +
+	"transferId\"\x85\x01\n" +
+	"\rDownloadEvent\x126\n" +
+	"\x05chunk\x18\x01 \x01(\v2\x1e.meridiandesk.ipc.v1.FileChunkH\x00R\x05chunk\x123\n" +
+	"\x05ended\x18\x02 \x01(\v2\x1b.meridiandesk.ipc.v1.ResultH\x00R\x05endedB\a\n" +
 	"\x05event\"v\n" +
 	"\x11FallbackPlanReply\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x1f\n" +
 	"\vinstall_url\x18\x03 \x01(\tR\n" +
 	"installUrl\x12\x12\n" +
-	"\x04code\x18\x04 \x01(\tR\x04code\"\xe7\x03\n" +
-	"\tHostEvent\x127\n" +
-	"\task_queue\x18\x01 \x01(\v2\x18.onedesk.ipc.v1.AskQueueH\x00R\baskQueue\x129\n" +
-	"\vshow_banner\x18\x02 \x01(\v2\x16.onedesk.ipc.v1.BannerH\x00R\n" +
+	"\x04code\x18\x04 \x01(\tR\x04code\"\x8a\x04\n" +
+	"\tHostEvent\x12<\n" +
+	"\task_queue\x18\x01 \x01(\v2\x1d.meridiandesk.ipc.v1.AskQueueH\x00R\baskQueue\x12>\n" +
+	"\vshow_banner\x18\x02 \x01(\v2\x1b.meridiandesk.ipc.v1.BannerH\x00R\n" +
 	"showBanner\x12.\n" +
-	"\x12hide_banner_reason\x18\x03 \x01(\tH\x00R\x10hideBannerReason\x12=\n" +
-	"\tclipboard\x18\x04 \x01(\v2\x1d.onedesk.ipc.v1.ClipboardTextH\x00R\tclipboard\x12=\n" +
-	"\rpin_requested\x18\x05 \x01(\v2\x16.onedesk.ipc.v1.PinAskH\x00R\fpinRequested\x120\n" +
-	"\x06notice\x18\x06 \x01(\v2\x16.onedesk.ipc.v1.NoticeH\x00R\x06notice\x12=\n" +
-	"\vfile_offers\x18\a \x01(\v2\x1a.onedesk.ipc.v1.FileOffersH\x00R\n" +
-	"fileOffers\x12>\n" +
-	"\vfile_wanted\x18\b \x01(\v2\x1b.onedesk.ipc.v1.FileRequestH\x00R\n" +
+	"\x12hide_banner_reason\x18\x03 \x01(\tH\x00R\x10hideBannerReason\x12B\n" +
+	"\tclipboard\x18\x04 \x01(\v2\".meridiandesk.ipc.v1.ClipboardTextH\x00R\tclipboard\x12B\n" +
+	"\rpin_requested\x18\x05 \x01(\v2\x1b.meridiandesk.ipc.v1.PinAskH\x00R\fpinRequested\x125\n" +
+	"\x06notice\x18\x06 \x01(\v2\x1b.meridiandesk.ipc.v1.NoticeH\x00R\x06notice\x12B\n" +
+	"\vfile_offers\x18\a \x01(\v2\x1f.meridiandesk.ipc.v1.FileOffersH\x00R\n" +
+	"fileOffers\x12C\n" +
+	"\vfile_wanted\x18\b \x01(\v2 .meridiandesk.ipc.v1.FileRequestH\x00R\n" +
 	"fileWantedB\a\n" +
-	"\x05event\"3\n" +
-	"\bAskQueue\x12'\n" +
-	"\x04asks\x18\x01 \x03(\v2\x13.onedesk.ipc.v1.AskR\x04asks\"\xaf\x01\n" +
+	"\x05event\"8\n" +
+	"\bAskQueue\x12,\n" +
+	"\x04asks\x18\x01 \x03(\v2\x18.meridiandesk.ipc.v1.AskR\x04asks\"\xaf\x01\n" +
 	"\x03Ask\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x10\n" +
@@ -3924,15 +3924,15 @@ const file_ipc_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
 	"\x05allow\x18\x02 \x01(\bR\x05allow\x12\x16\n" +
-	"\x06always\x18\x03 \x01(\bR\x06always\"\xfd\x02\n" +
+	"\x06always\x18\x03 \x01(\bR\x06always\"\x8c\x03\n" +
 	"\bSettings\x12#\n" +
 	"\rallow_control\x18\x01 \x01(\bR\fallowControl\x12)\n" +
 	"\x10fallback_desktop\x18\x02 \x01(\bR\x0ffallbackDesktop\x12)\n" +
-	"\x11no_sleep_on_power\x18\x03 \x01(\bR\x0enoSleepOnPower\x12<\n" +
-	"\vpermissions\x18\x04 \x03(\v2\x1a.onedesk.ipc.v1.PermissionR\vpermissions\x12-\n" +
-	"\x12fallback_supported\x18\x05 \x01(\bR\x11fallbackSupported\x123\n" +
-	"\x06paired\x18\x06 \x03(\v2\x1b.onedesk.ipc.v1.PairedPhoneR\x06paired\x121\n" +
-	"\bpin_asks\x18\a \x03(\v2\x16.onedesk.ipc.v1.PinAskR\apinAsks\x12!\n" +
+	"\x11no_sleep_on_power\x18\x03 \x01(\bR\x0enoSleepOnPower\x12A\n" +
+	"\vpermissions\x18\x04 \x03(\v2\x1f.meridiandesk.ipc.v1.PermissionR\vpermissions\x12-\n" +
+	"\x12fallback_supported\x18\x05 \x01(\bR\x11fallbackSupported\x128\n" +
+	"\x06paired\x18\x06 \x03(\v2 .meridiandesk.ipc.v1.PairedPhoneR\x06paired\x126\n" +
+	"\bpin_asks\x18\a \x03(\v2\x1b.meridiandesk.ipc.v1.PinAskR\apinAsks\x12!\n" +
 	"\fhost_problem\x18\b \x01(\tR\vhostProblem\":\n" +
 	"\n" +
 	"Permission\x12\x12\n" +
@@ -3948,23 +3948,23 @@ const file_ipc_proto_rawDesc = "" +
 	"PinMessage\x12\x10\n" +
 	"\x03pin\x18\x01 \x01(\tR\x03pin\x12\x1d\n" +
 	"\n" +
-	"pairing_id\x18\x02 \x01(\tR\tpairingId\"\xa3\x01\n" +
-	"\x06Shares\x12-\n" +
-	"\x06shares\x18\x01 \x03(\v2\x15.onedesk.ipc.v1.ShareR\x06shares\x126\n" +
-	"\ahistory\x18\x02 \x03(\v2\x1c.onedesk.ipc.v1.HistoryEntryR\ahistory\x122\n" +
-	"\x06direct\x18\x03 \x01(\v2\x1a.onedesk.ipc.v1.DirectInfoR\x06direct\"7\n" +
+	"pairing_id\x18\x02 \x01(\tR\tpairingId\"\xb2\x01\n" +
+	"\x06Shares\x122\n" +
+	"\x06shares\x18\x01 \x03(\v2\x1a.meridiandesk.ipc.v1.ShareR\x06shares\x12;\n" +
+	"\ahistory\x18\x02 \x03(\v2!.meridiandesk.ipc.v1.HistoryEntryR\ahistory\x127\n" +
+	"\x06direct\x18\x03 \x01(\v2\x1f.meridiandesk.ipc.v1.DirectInfoR\x06direct\"7\n" +
 	"\fDirectSwitch\x12\x0e\n" +
 	"\x02on\x18\x01 \x01(\bR\x02on\x12\x17\n" +
-	"\anew_pin\x18\x02 \x01(\bR\x06newPin\"\xe4\x01\n" +
+	"\anew_pin\x18\x02 \x01(\bR\x06newPin\"\xee\x01\n" +
 	"\n" +
 	"DirectInfo\x12\x0e\n" +
 	"\x02on\x18\x01 \x01(\bR\x02on\x12!\n" +
 	"\fconnect_code\x18\x02 \x01(\tR\vconnectCode\x12\x10\n" +
 	"\x03pin\x18\x03 \x01(\tR\x03pin\x12\x18\n" +
 	"\aaddress\x18\x04 \x01(\tR\aaddress\x12\x18\n" +
-	"\aproblem\x18\x05 \x01(\tR\aproblem\x12-\n" +
-	"\x06people\x18\x06 \x03(\v2\x15.onedesk.ipc.v1.ShareR\x06people\x12.\n" +
-	"\x06result\x18\a \x01(\v2\x16.onedesk.ipc.v1.ResultR\x06result\"\x80\x01\n" +
+	"\aproblem\x18\x05 \x01(\tR\aproblem\x122\n" +
+	"\x06people\x18\x06 \x03(\v2\x1a.meridiandesk.ipc.v1.ShareR\x06people\x123\n" +
+	"\x06result\x18\a \x01(\v2\x1b.meridiandesk.ipc.v1.ResultR\x06result\"\x80\x01\n" +
 	"\x05Share\x12\x1b\n" +
 	"\tperson_id\x18\x01 \x01(\tR\bpersonId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
@@ -3987,56 +3987,56 @@ const file_ipc_proto_rawDesc = "" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
 	"\x05notes\x18\x03 \x01(\tR\x05notes\x12\x12\n" +
-	"\x04code\x18\x04 \x01(\tR\x04code\"\xae\x01\n" +
+	"\x04code\x18\x04 \x01(\tR\x04code\"\xb3\x01\n" +
 	"\x05About\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06commit\x18\x02 \x01(\tR\x06commit\x12\x18\n" +
 	"\alicense\x18\x03 \x01(\tR\alicense\x12\x1d\n" +
 	"\n" +
-	"source_url\x18\x04 \x01(\tR\tsourceUrl\x12:\n" +
-	"\vthird_party\x18\x05 \x03(\v2\x19.onedesk.ipc.v1.ComponentR\n" +
+	"source_url\x18\x04 \x01(\tR\tsourceUrl\x12?\n" +
+	"\vthird_party\x18\x05 \x03(\v2\x1e.meridiandesk.ipc.v1.ComponentR\n" +
 	"thirdParty\"S\n" +
 	"\tComponent\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\alicense\x18\x02 \x01(\tR\alicense\x12\x18\n" +
-	"\aversion\x18\x03 \x01(\tR\aversion2\xa3\x12\n" +
-	"\aOnedesk\x12@\n" +
-	"\fWatchAccount\x12\x15.onedesk.ipc.v1.Empty\x1a\x17.onedesk.ipc.v1.Account0\x01\x12:\n" +
-	"\x05Login\x12\x15.onedesk.ipc.v1.Empty\x1a\x1a.onedesk.ipc.v1.LoginReply\x127\n" +
-	"\x06Logout\x12\x15.onedesk.ipc.v1.Empty\x1a\x16.onedesk.ipc.v1.Result\x12C\n" +
-	"\fWatchDevices\x12\x15.onedesk.ipc.v1.Empty\x1a\x1a.onedesk.ipc.v1.DeviceList0\x01\x12<\n" +
-	"\aRecheck\x12\x19.onedesk.ipc.v1.DeviceRef\x1a\x16.onedesk.ipc.v1.Result\x12H\n" +
-	"\x0eRestartService\x12\x1e.onedesk.ipc.v1.RestartRequest\x1a\x16.onedesk.ipc.v1.Result\x12J\n" +
-	"\aConnect\x12\x1e.onedesk.ipc.v1.ConnectRequest\x1a\x1d.onedesk.ipc.v1.ConnectUpdate0\x01\x12<\n" +
-	"\x06Cancel\x12\x1a.onedesk.ipc.v1.RequestRef\x1a\x16.onedesk.ipc.v1.Result\x12@\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion2\xfc\x14\n" +
+	"\fMeridianDesk\x12J\n" +
+	"\fWatchAccount\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1c.meridiandesk.ipc.v1.Account0\x01\x12D\n" +
+	"\x05Login\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1f.meridiandesk.ipc.v1.LoginReply\x12A\n" +
+	"\x06Logout\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1b.meridiandesk.ipc.v1.Result\x12M\n" +
+	"\fWatchDevices\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1f.meridiandesk.ipc.v1.DeviceList0\x01\x12F\n" +
+	"\aRecheck\x12\x1e.meridiandesk.ipc.v1.DeviceRef\x1a\x1b.meridiandesk.ipc.v1.Result\x12R\n" +
+	"\x0eRestartService\x12#.meridiandesk.ipc.v1.RestartRequest\x1a\x1b.meridiandesk.ipc.v1.Result\x12T\n" +
+	"\aConnect\x12#.meridiandesk.ipc.v1.ConnectRequest\x1a\".meridiandesk.ipc.v1.ConnectUpdate0\x01\x12F\n" +
+	"\x06Cancel\x12\x1f.meridiandesk.ipc.v1.RequestRef\x1a\x1b.meridiandesk.ipc.v1.Result\x12J\n" +
 	"\n" +
-	"Disconnect\x12\x1a.onedesk.ipc.v1.RequestRef\x1a\x16.onedesk.ipc.v1.Result\x12D\n" +
-	"\fReportStream\x12\x1c.onedesk.ipc.v1.StreamReport\x1a\x16.onedesk.ipc.v1.Result\x12M\n" +
-	"\rSwitchDisplay\x12$.onedesk.ipc.v1.SwitchDisplayRequest\x1a\x16.onedesk.ipc.v1.Result\x12F\n" +
-	"\rPushClipboard\x12\x1d.onedesk.ipc.v1.ClipboardText\x1a\x16.onedesk.ipc.v1.Result\x12B\n" +
-	"\rSendFileChunk\x12\x19.onedesk.ipc.v1.FileChunk\x1a\x16.onedesk.ipc.v1.Result\x12@\n" +
+	"Disconnect\x12\x1f.meridiandesk.ipc.v1.RequestRef\x1a\x1b.meridiandesk.ipc.v1.Result\x12N\n" +
+	"\fReportStream\x12!.meridiandesk.ipc.v1.StreamReport\x1a\x1b.meridiandesk.ipc.v1.Result\x12W\n" +
+	"\rSwitchDisplay\x12).meridiandesk.ipc.v1.SwitchDisplayRequest\x1a\x1b.meridiandesk.ipc.v1.Result\x12P\n" +
+	"\rPushClipboard\x12\".meridiandesk.ipc.v1.ClipboardText\x1a\x1b.meridiandesk.ipc.v1.Result\x12L\n" +
+	"\rSendFileChunk\x12\x1e.meridiandesk.ipc.v1.FileChunk\x1a\x1b.meridiandesk.ipc.v1.Result\x12J\n" +
 	"\n" +
-	"OfferFiles\x12\x1a.onedesk.ipc.v1.FileOffers\x1a\x16.onedesk.ipc.v1.Result\x12L\n" +
-	"\fDownloadFile\x12\x1b.onedesk.ipc.v1.FileRequest\x1a\x1d.onedesk.ipc.v1.DownloadEvent0\x01\x12@\n" +
-	"\tFetchFile\x12\x1b.onedesk.ipc.v1.FileRequest\x1a\x16.onedesk.ipc.v1.Result\x12B\n" +
-	"\rRemoteRestart\x12\x19.onedesk.ipc.v1.DeviceRef\x1a\x16.onedesk.ipc.v1.Result\x12K\n" +
-	"\fRenameDevice\x12#.onedesk.ipc.v1.RenameDeviceRequest\x1a\x16.onedesk.ipc.v1.Result\x12L\n" +
-	"\fFallbackPlan\x12\x19.onedesk.ipc.v1.DeviceRef\x1a!.onedesk.ipc.v1.FallbackPlanReply\x12?\n" +
-	"\tWatchHost\x12\x15.onedesk.ipc.v1.Empty\x1a\x19.onedesk.ipc.v1.HostEvent0\x01\x12N\n" +
-	"\x11ReportBannerShown\x12!.onedesk.ipc.v1.BannerShownReport\x1a\x16.onedesk.ipc.v1.Result\x12M\n" +
-	"\rAnswerRequest\x12$.onedesk.ipc.v1.AnswerRequestMessage\x1a\x16.onedesk.ipc.v1.Result\x12A\n" +
-	"\x10EndHostedSession\x12\x15.onedesk.ipc.v1.Empty\x1a\x16.onedesk.ipc.v1.Result\x12>\n" +
-	"\vGetSettings\x12\x15.onedesk.ipc.v1.Empty\x1a\x18.onedesk.ipc.v1.Settings\x12B\n" +
-	"\x0eUpdateSettings\x12\x18.onedesk.ipc.v1.Settings\x1a\x16.onedesk.ipc.v1.Result\x12F\n" +
-	"\x10SubmitPairingPin\x12\x1a.onedesk.ipc.v1.PinMessage\x1a\x16.onedesk.ipc.v1.Result\x12;\n" +
-	"\x06Unpair\x12\x19.onedesk.ipc.v1.PairedRef\x1a\x16.onedesk.ipc.v1.Result\x12:\n" +
-	"\tGetShares\x12\x15.onedesk.ipc.v1.Empty\x1a\x16.onedesk.ipc.v1.Shares\x12L\n" +
-	"\x0eSetAlwaysAllow\x12\".onedesk.ipc.v1.AlwaysAllowMessage\x1a\x16.onedesk.ipc.v1.Result\x12?\n" +
-	"\fSharePageUrl\x12\x15.onedesk.ipc.v1.Empty\x1a\x18.onedesk.ipc.v1.UrlReply\x12E\n" +
-	"\tSetDirect\x12\x1c.onedesk.ipc.v1.DirectSwitch\x1a\x1a.onedesk.ipc.v1.DirectInfo\x12@\n" +
-	"\vCheckUpdate\x12\x15.onedesk.ipc.v1.Empty\x1a\x1a.onedesk.ipc.v1.UpdateInfo\x12<\n" +
-	"\vApplyUpdate\x12\x15.onedesk.ipc.v1.Empty\x1a\x16.onedesk.ipc.v1.Result\x128\n" +
-	"\bGetAbout\x12\x15.onedesk.ipc.v1.Empty\x1a\x15.onedesk.ipc.v1.AboutB\x1cZ\x1aonedesk/svc/protocol/ipcpbb\x06proto3"
+	"OfferFiles\x12\x1f.meridiandesk.ipc.v1.FileOffers\x1a\x1b.meridiandesk.ipc.v1.Result\x12V\n" +
+	"\fDownloadFile\x12 .meridiandesk.ipc.v1.FileRequest\x1a\".meridiandesk.ipc.v1.DownloadEvent0\x01\x12J\n" +
+	"\tFetchFile\x12 .meridiandesk.ipc.v1.FileRequest\x1a\x1b.meridiandesk.ipc.v1.Result\x12L\n" +
+	"\rRemoteRestart\x12\x1e.meridiandesk.ipc.v1.DeviceRef\x1a\x1b.meridiandesk.ipc.v1.Result\x12U\n" +
+	"\fRenameDevice\x12(.meridiandesk.ipc.v1.RenameDeviceRequest\x1a\x1b.meridiandesk.ipc.v1.Result\x12V\n" +
+	"\fFallbackPlan\x12\x1e.meridiandesk.ipc.v1.DeviceRef\x1a&.meridiandesk.ipc.v1.FallbackPlanReply\x12I\n" +
+	"\tWatchHost\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1e.meridiandesk.ipc.v1.HostEvent0\x01\x12X\n" +
+	"\x11ReportBannerShown\x12&.meridiandesk.ipc.v1.BannerShownReport\x1a\x1b.meridiandesk.ipc.v1.Result\x12W\n" +
+	"\rAnswerRequest\x12).meridiandesk.ipc.v1.AnswerRequestMessage\x1a\x1b.meridiandesk.ipc.v1.Result\x12K\n" +
+	"\x10EndHostedSession\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1b.meridiandesk.ipc.v1.Result\x12H\n" +
+	"\vGetSettings\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1d.meridiandesk.ipc.v1.Settings\x12L\n" +
+	"\x0eUpdateSettings\x12\x1d.meridiandesk.ipc.v1.Settings\x1a\x1b.meridiandesk.ipc.v1.Result\x12P\n" +
+	"\x10SubmitPairingPin\x12\x1f.meridiandesk.ipc.v1.PinMessage\x1a\x1b.meridiandesk.ipc.v1.Result\x12E\n" +
+	"\x06Unpair\x12\x1e.meridiandesk.ipc.v1.PairedRef\x1a\x1b.meridiandesk.ipc.v1.Result\x12D\n" +
+	"\tGetShares\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1b.meridiandesk.ipc.v1.Shares\x12V\n" +
+	"\x0eSetAlwaysAllow\x12'.meridiandesk.ipc.v1.AlwaysAllowMessage\x1a\x1b.meridiandesk.ipc.v1.Result\x12I\n" +
+	"\fSharePageUrl\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1d.meridiandesk.ipc.v1.UrlReply\x12O\n" +
+	"\tSetDirect\x12!.meridiandesk.ipc.v1.DirectSwitch\x1a\x1f.meridiandesk.ipc.v1.DirectInfo\x12J\n" +
+	"\vCheckUpdate\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1f.meridiandesk.ipc.v1.UpdateInfo\x12F\n" +
+	"\vApplyUpdate\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1b.meridiandesk.ipc.v1.Result\x12B\n" +
+	"\bGetAbout\x12\x1a.meridiandesk.ipc.v1.Empty\x1a\x1a.meridiandesk.ipc.v1.AboutB!Z\x1fmeridiandesk/svc/protocol/ipcpbb\x06proto3"
 
 var (
 	file_ipc_proto_rawDescOnce sync.Once
@@ -4052,156 +4052,156 @@ func file_ipc_proto_rawDescGZIP() []byte {
 
 var file_ipc_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_ipc_proto_goTypes = []any{
-	(*Empty)(nil),                // 0: onedesk.ipc.v1.Empty
-	(*Result)(nil),               // 1: onedesk.ipc.v1.Result
-	(*Account)(nil),              // 2: onedesk.ipc.v1.Account
-	(*LoginReply)(nil),           // 3: onedesk.ipc.v1.LoginReply
-	(*DeviceList)(nil),           // 4: onedesk.ipc.v1.DeviceList
-	(*Device)(nil),               // 5: onedesk.ipc.v1.Device
-	(*Display)(nil),              // 6: onedesk.ipc.v1.Display
-	(*Link)(nil),                 // 7: onedesk.ipc.v1.Link
-	(*RestartRequest)(nil),       // 8: onedesk.ipc.v1.RestartRequest
-	(*DeviceRef)(nil),            // 9: onedesk.ipc.v1.DeviceRef
-	(*RenameDeviceRequest)(nil),  // 10: onedesk.ipc.v1.RenameDeviceRequest
-	(*ConnectRequest)(nil),       // 11: onedesk.ipc.v1.ConnectRequest
-	(*ConnectUpdate)(nil),        // 12: onedesk.ipc.v1.ConnectUpdate
-	(*Reconnecting)(nil),         // 13: onedesk.ipc.v1.Reconnecting
-	(*StreamReport)(nil),         // 14: onedesk.ipc.v1.StreamReport
-	(*Grant)(nil),                // 15: onedesk.ipc.v1.Grant
-	(*RequestRef)(nil),           // 16: onedesk.ipc.v1.RequestRef
-	(*SwitchDisplayRequest)(nil), // 17: onedesk.ipc.v1.SwitchDisplayRequest
-	(*ClipboardText)(nil),        // 18: onedesk.ipc.v1.ClipboardText
-	(*FileChunk)(nil),            // 19: onedesk.ipc.v1.FileChunk
-	(*FileOffer)(nil),            // 20: onedesk.ipc.v1.FileOffer
-	(*FileOffers)(nil),           // 21: onedesk.ipc.v1.FileOffers
-	(*FileRequest)(nil),          // 22: onedesk.ipc.v1.FileRequest
-	(*DownloadEvent)(nil),        // 23: onedesk.ipc.v1.DownloadEvent
-	(*FallbackPlanReply)(nil),    // 24: onedesk.ipc.v1.FallbackPlanReply
-	(*HostEvent)(nil),            // 25: onedesk.ipc.v1.HostEvent
-	(*AskQueue)(nil),             // 26: onedesk.ipc.v1.AskQueue
-	(*Ask)(nil),                  // 27: onedesk.ipc.v1.Ask
-	(*Banner)(nil),               // 28: onedesk.ipc.v1.Banner
-	(*BannerShownReport)(nil),    // 29: onedesk.ipc.v1.BannerShownReport
-	(*PinAsk)(nil),               // 30: onedesk.ipc.v1.PinAsk
-	(*Notice)(nil),               // 31: onedesk.ipc.v1.Notice
-	(*AnswerRequestMessage)(nil), // 32: onedesk.ipc.v1.AnswerRequestMessage
-	(*Settings)(nil),             // 33: onedesk.ipc.v1.Settings
-	(*Permission)(nil),           // 34: onedesk.ipc.v1.Permission
-	(*PairedPhone)(nil),          // 35: onedesk.ipc.v1.PairedPhone
-	(*PairedRef)(nil),            // 36: onedesk.ipc.v1.PairedRef
-	(*PinMessage)(nil),           // 37: onedesk.ipc.v1.PinMessage
-	(*Shares)(nil),               // 38: onedesk.ipc.v1.Shares
-	(*DirectSwitch)(nil),         // 39: onedesk.ipc.v1.DirectSwitch
-	(*DirectInfo)(nil),           // 40: onedesk.ipc.v1.DirectInfo
-	(*Share)(nil),                // 41: onedesk.ipc.v1.Share
-	(*HistoryEntry)(nil),         // 42: onedesk.ipc.v1.HistoryEntry
-	(*AlwaysAllowMessage)(nil),   // 43: onedesk.ipc.v1.AlwaysAllowMessage
-	(*UrlReply)(nil),             // 44: onedesk.ipc.v1.UrlReply
-	(*UpdateInfo)(nil),           // 45: onedesk.ipc.v1.UpdateInfo
-	(*About)(nil),                // 46: onedesk.ipc.v1.About
-	(*Component)(nil),            // 47: onedesk.ipc.v1.Component
+	(*Empty)(nil),                // 0: meridiandesk.ipc.v1.Empty
+	(*Result)(nil),               // 1: meridiandesk.ipc.v1.Result
+	(*Account)(nil),              // 2: meridiandesk.ipc.v1.Account
+	(*LoginReply)(nil),           // 3: meridiandesk.ipc.v1.LoginReply
+	(*DeviceList)(nil),           // 4: meridiandesk.ipc.v1.DeviceList
+	(*Device)(nil),               // 5: meridiandesk.ipc.v1.Device
+	(*Display)(nil),              // 6: meridiandesk.ipc.v1.Display
+	(*Link)(nil),                 // 7: meridiandesk.ipc.v1.Link
+	(*RestartRequest)(nil),       // 8: meridiandesk.ipc.v1.RestartRequest
+	(*DeviceRef)(nil),            // 9: meridiandesk.ipc.v1.DeviceRef
+	(*RenameDeviceRequest)(nil),  // 10: meridiandesk.ipc.v1.RenameDeviceRequest
+	(*ConnectRequest)(nil),       // 11: meridiandesk.ipc.v1.ConnectRequest
+	(*ConnectUpdate)(nil),        // 12: meridiandesk.ipc.v1.ConnectUpdate
+	(*Reconnecting)(nil),         // 13: meridiandesk.ipc.v1.Reconnecting
+	(*StreamReport)(nil),         // 14: meridiandesk.ipc.v1.StreamReport
+	(*Grant)(nil),                // 15: meridiandesk.ipc.v1.Grant
+	(*RequestRef)(nil),           // 16: meridiandesk.ipc.v1.RequestRef
+	(*SwitchDisplayRequest)(nil), // 17: meridiandesk.ipc.v1.SwitchDisplayRequest
+	(*ClipboardText)(nil),        // 18: meridiandesk.ipc.v1.ClipboardText
+	(*FileChunk)(nil),            // 19: meridiandesk.ipc.v1.FileChunk
+	(*FileOffer)(nil),            // 20: meridiandesk.ipc.v1.FileOffer
+	(*FileOffers)(nil),           // 21: meridiandesk.ipc.v1.FileOffers
+	(*FileRequest)(nil),          // 22: meridiandesk.ipc.v1.FileRequest
+	(*DownloadEvent)(nil),        // 23: meridiandesk.ipc.v1.DownloadEvent
+	(*FallbackPlanReply)(nil),    // 24: meridiandesk.ipc.v1.FallbackPlanReply
+	(*HostEvent)(nil),            // 25: meridiandesk.ipc.v1.HostEvent
+	(*AskQueue)(nil),             // 26: meridiandesk.ipc.v1.AskQueue
+	(*Ask)(nil),                  // 27: meridiandesk.ipc.v1.Ask
+	(*Banner)(nil),               // 28: meridiandesk.ipc.v1.Banner
+	(*BannerShownReport)(nil),    // 29: meridiandesk.ipc.v1.BannerShownReport
+	(*PinAsk)(nil),               // 30: meridiandesk.ipc.v1.PinAsk
+	(*Notice)(nil),               // 31: meridiandesk.ipc.v1.Notice
+	(*AnswerRequestMessage)(nil), // 32: meridiandesk.ipc.v1.AnswerRequestMessage
+	(*Settings)(nil),             // 33: meridiandesk.ipc.v1.Settings
+	(*Permission)(nil),           // 34: meridiandesk.ipc.v1.Permission
+	(*PairedPhone)(nil),          // 35: meridiandesk.ipc.v1.PairedPhone
+	(*PairedRef)(nil),            // 36: meridiandesk.ipc.v1.PairedRef
+	(*PinMessage)(nil),           // 37: meridiandesk.ipc.v1.PinMessage
+	(*Shares)(nil),               // 38: meridiandesk.ipc.v1.Shares
+	(*DirectSwitch)(nil),         // 39: meridiandesk.ipc.v1.DirectSwitch
+	(*DirectInfo)(nil),           // 40: meridiandesk.ipc.v1.DirectInfo
+	(*Share)(nil),                // 41: meridiandesk.ipc.v1.Share
+	(*HistoryEntry)(nil),         // 42: meridiandesk.ipc.v1.HistoryEntry
+	(*AlwaysAllowMessage)(nil),   // 43: meridiandesk.ipc.v1.AlwaysAllowMessage
+	(*UrlReply)(nil),             // 44: meridiandesk.ipc.v1.UrlReply
+	(*UpdateInfo)(nil),           // 45: meridiandesk.ipc.v1.UpdateInfo
+	(*About)(nil),                // 46: meridiandesk.ipc.v1.About
+	(*Component)(nil),            // 47: meridiandesk.ipc.v1.Component
 }
 var file_ipc_proto_depIdxs = []int32{
-	5,  // 0: onedesk.ipc.v1.DeviceList.devices:type_name -> onedesk.ipc.v1.Device
-	7,  // 1: onedesk.ipc.v1.Device.link:type_name -> onedesk.ipc.v1.Link
-	6,  // 2: onedesk.ipc.v1.Device.displays:type_name -> onedesk.ipc.v1.Display
-	15, // 3: onedesk.ipc.v1.ConnectUpdate.grant:type_name -> onedesk.ipc.v1.Grant
-	1,  // 4: onedesk.ipc.v1.ConnectUpdate.refused:type_name -> onedesk.ipc.v1.Result
-	1,  // 5: onedesk.ipc.v1.ConnectUpdate.ended:type_name -> onedesk.ipc.v1.Result
-	18, // 6: onedesk.ipc.v1.ConnectUpdate.clipboard:type_name -> onedesk.ipc.v1.ClipboardText
-	13, // 7: onedesk.ipc.v1.ConnectUpdate.reconnecting:type_name -> onedesk.ipc.v1.Reconnecting
-	0,  // 8: onedesk.ipc.v1.ConnectUpdate.resumed:type_name -> onedesk.ipc.v1.Empty
-	19, // 9: onedesk.ipc.v1.ConnectUpdate.file_chunk:type_name -> onedesk.ipc.v1.FileChunk
-	22, // 10: onedesk.ipc.v1.ConnectUpdate.file_wanted:type_name -> onedesk.ipc.v1.FileRequest
-	21, // 11: onedesk.ipc.v1.ConnectUpdate.peer_offers:type_name -> onedesk.ipc.v1.FileOffers
-	20, // 12: onedesk.ipc.v1.FileOffers.offers:type_name -> onedesk.ipc.v1.FileOffer
-	19, // 13: onedesk.ipc.v1.DownloadEvent.chunk:type_name -> onedesk.ipc.v1.FileChunk
-	1,  // 14: onedesk.ipc.v1.DownloadEvent.ended:type_name -> onedesk.ipc.v1.Result
-	26, // 15: onedesk.ipc.v1.HostEvent.ask_queue:type_name -> onedesk.ipc.v1.AskQueue
-	28, // 16: onedesk.ipc.v1.HostEvent.show_banner:type_name -> onedesk.ipc.v1.Banner
-	18, // 17: onedesk.ipc.v1.HostEvent.clipboard:type_name -> onedesk.ipc.v1.ClipboardText
-	30, // 18: onedesk.ipc.v1.HostEvent.pin_requested:type_name -> onedesk.ipc.v1.PinAsk
-	31, // 19: onedesk.ipc.v1.HostEvent.notice:type_name -> onedesk.ipc.v1.Notice
-	21, // 20: onedesk.ipc.v1.HostEvent.file_offers:type_name -> onedesk.ipc.v1.FileOffers
-	22, // 21: onedesk.ipc.v1.HostEvent.file_wanted:type_name -> onedesk.ipc.v1.FileRequest
-	27, // 22: onedesk.ipc.v1.AskQueue.asks:type_name -> onedesk.ipc.v1.Ask
-	34, // 23: onedesk.ipc.v1.Settings.permissions:type_name -> onedesk.ipc.v1.Permission
-	35, // 24: onedesk.ipc.v1.Settings.paired:type_name -> onedesk.ipc.v1.PairedPhone
-	30, // 25: onedesk.ipc.v1.Settings.pin_asks:type_name -> onedesk.ipc.v1.PinAsk
-	41, // 26: onedesk.ipc.v1.Shares.shares:type_name -> onedesk.ipc.v1.Share
-	42, // 27: onedesk.ipc.v1.Shares.history:type_name -> onedesk.ipc.v1.HistoryEntry
-	40, // 28: onedesk.ipc.v1.Shares.direct:type_name -> onedesk.ipc.v1.DirectInfo
-	41, // 29: onedesk.ipc.v1.DirectInfo.people:type_name -> onedesk.ipc.v1.Share
-	1,  // 30: onedesk.ipc.v1.DirectInfo.result:type_name -> onedesk.ipc.v1.Result
-	47, // 31: onedesk.ipc.v1.About.third_party:type_name -> onedesk.ipc.v1.Component
-	0,  // 32: onedesk.ipc.v1.Onedesk.WatchAccount:input_type -> onedesk.ipc.v1.Empty
-	0,  // 33: onedesk.ipc.v1.Onedesk.Login:input_type -> onedesk.ipc.v1.Empty
-	0,  // 34: onedesk.ipc.v1.Onedesk.Logout:input_type -> onedesk.ipc.v1.Empty
-	0,  // 35: onedesk.ipc.v1.Onedesk.WatchDevices:input_type -> onedesk.ipc.v1.Empty
-	9,  // 36: onedesk.ipc.v1.Onedesk.Recheck:input_type -> onedesk.ipc.v1.DeviceRef
-	8,  // 37: onedesk.ipc.v1.Onedesk.RestartService:input_type -> onedesk.ipc.v1.RestartRequest
-	11, // 38: onedesk.ipc.v1.Onedesk.Connect:input_type -> onedesk.ipc.v1.ConnectRequest
-	16, // 39: onedesk.ipc.v1.Onedesk.Cancel:input_type -> onedesk.ipc.v1.RequestRef
-	16, // 40: onedesk.ipc.v1.Onedesk.Disconnect:input_type -> onedesk.ipc.v1.RequestRef
-	14, // 41: onedesk.ipc.v1.Onedesk.ReportStream:input_type -> onedesk.ipc.v1.StreamReport
-	17, // 42: onedesk.ipc.v1.Onedesk.SwitchDisplay:input_type -> onedesk.ipc.v1.SwitchDisplayRequest
-	18, // 43: onedesk.ipc.v1.Onedesk.PushClipboard:input_type -> onedesk.ipc.v1.ClipboardText
-	19, // 44: onedesk.ipc.v1.Onedesk.SendFileChunk:input_type -> onedesk.ipc.v1.FileChunk
-	21, // 45: onedesk.ipc.v1.Onedesk.OfferFiles:input_type -> onedesk.ipc.v1.FileOffers
-	22, // 46: onedesk.ipc.v1.Onedesk.DownloadFile:input_type -> onedesk.ipc.v1.FileRequest
-	22, // 47: onedesk.ipc.v1.Onedesk.FetchFile:input_type -> onedesk.ipc.v1.FileRequest
-	9,  // 48: onedesk.ipc.v1.Onedesk.RemoteRestart:input_type -> onedesk.ipc.v1.DeviceRef
-	10, // 49: onedesk.ipc.v1.Onedesk.RenameDevice:input_type -> onedesk.ipc.v1.RenameDeviceRequest
-	9,  // 50: onedesk.ipc.v1.Onedesk.FallbackPlan:input_type -> onedesk.ipc.v1.DeviceRef
-	0,  // 51: onedesk.ipc.v1.Onedesk.WatchHost:input_type -> onedesk.ipc.v1.Empty
-	29, // 52: onedesk.ipc.v1.Onedesk.ReportBannerShown:input_type -> onedesk.ipc.v1.BannerShownReport
-	32, // 53: onedesk.ipc.v1.Onedesk.AnswerRequest:input_type -> onedesk.ipc.v1.AnswerRequestMessage
-	0,  // 54: onedesk.ipc.v1.Onedesk.EndHostedSession:input_type -> onedesk.ipc.v1.Empty
-	0,  // 55: onedesk.ipc.v1.Onedesk.GetSettings:input_type -> onedesk.ipc.v1.Empty
-	33, // 56: onedesk.ipc.v1.Onedesk.UpdateSettings:input_type -> onedesk.ipc.v1.Settings
-	37, // 57: onedesk.ipc.v1.Onedesk.SubmitPairingPin:input_type -> onedesk.ipc.v1.PinMessage
-	36, // 58: onedesk.ipc.v1.Onedesk.Unpair:input_type -> onedesk.ipc.v1.PairedRef
-	0,  // 59: onedesk.ipc.v1.Onedesk.GetShares:input_type -> onedesk.ipc.v1.Empty
-	43, // 60: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:input_type -> onedesk.ipc.v1.AlwaysAllowMessage
-	0,  // 61: onedesk.ipc.v1.Onedesk.SharePageUrl:input_type -> onedesk.ipc.v1.Empty
-	39, // 62: onedesk.ipc.v1.Onedesk.SetDirect:input_type -> onedesk.ipc.v1.DirectSwitch
-	0,  // 63: onedesk.ipc.v1.Onedesk.CheckUpdate:input_type -> onedesk.ipc.v1.Empty
-	0,  // 64: onedesk.ipc.v1.Onedesk.ApplyUpdate:input_type -> onedesk.ipc.v1.Empty
-	0,  // 65: onedesk.ipc.v1.Onedesk.GetAbout:input_type -> onedesk.ipc.v1.Empty
-	2,  // 66: onedesk.ipc.v1.Onedesk.WatchAccount:output_type -> onedesk.ipc.v1.Account
-	3,  // 67: onedesk.ipc.v1.Onedesk.Login:output_type -> onedesk.ipc.v1.LoginReply
-	1,  // 68: onedesk.ipc.v1.Onedesk.Logout:output_type -> onedesk.ipc.v1.Result
-	4,  // 69: onedesk.ipc.v1.Onedesk.WatchDevices:output_type -> onedesk.ipc.v1.DeviceList
-	1,  // 70: onedesk.ipc.v1.Onedesk.Recheck:output_type -> onedesk.ipc.v1.Result
-	1,  // 71: onedesk.ipc.v1.Onedesk.RestartService:output_type -> onedesk.ipc.v1.Result
-	12, // 72: onedesk.ipc.v1.Onedesk.Connect:output_type -> onedesk.ipc.v1.ConnectUpdate
-	1,  // 73: onedesk.ipc.v1.Onedesk.Cancel:output_type -> onedesk.ipc.v1.Result
-	1,  // 74: onedesk.ipc.v1.Onedesk.Disconnect:output_type -> onedesk.ipc.v1.Result
-	1,  // 75: onedesk.ipc.v1.Onedesk.ReportStream:output_type -> onedesk.ipc.v1.Result
-	1,  // 76: onedesk.ipc.v1.Onedesk.SwitchDisplay:output_type -> onedesk.ipc.v1.Result
-	1,  // 77: onedesk.ipc.v1.Onedesk.PushClipboard:output_type -> onedesk.ipc.v1.Result
-	1,  // 78: onedesk.ipc.v1.Onedesk.SendFileChunk:output_type -> onedesk.ipc.v1.Result
-	1,  // 79: onedesk.ipc.v1.Onedesk.OfferFiles:output_type -> onedesk.ipc.v1.Result
-	23, // 80: onedesk.ipc.v1.Onedesk.DownloadFile:output_type -> onedesk.ipc.v1.DownloadEvent
-	1,  // 81: onedesk.ipc.v1.Onedesk.FetchFile:output_type -> onedesk.ipc.v1.Result
-	1,  // 82: onedesk.ipc.v1.Onedesk.RemoteRestart:output_type -> onedesk.ipc.v1.Result
-	1,  // 83: onedesk.ipc.v1.Onedesk.RenameDevice:output_type -> onedesk.ipc.v1.Result
-	24, // 84: onedesk.ipc.v1.Onedesk.FallbackPlan:output_type -> onedesk.ipc.v1.FallbackPlanReply
-	25, // 85: onedesk.ipc.v1.Onedesk.WatchHost:output_type -> onedesk.ipc.v1.HostEvent
-	1,  // 86: onedesk.ipc.v1.Onedesk.ReportBannerShown:output_type -> onedesk.ipc.v1.Result
-	1,  // 87: onedesk.ipc.v1.Onedesk.AnswerRequest:output_type -> onedesk.ipc.v1.Result
-	1,  // 88: onedesk.ipc.v1.Onedesk.EndHostedSession:output_type -> onedesk.ipc.v1.Result
-	33, // 89: onedesk.ipc.v1.Onedesk.GetSettings:output_type -> onedesk.ipc.v1.Settings
-	1,  // 90: onedesk.ipc.v1.Onedesk.UpdateSettings:output_type -> onedesk.ipc.v1.Result
-	1,  // 91: onedesk.ipc.v1.Onedesk.SubmitPairingPin:output_type -> onedesk.ipc.v1.Result
-	1,  // 92: onedesk.ipc.v1.Onedesk.Unpair:output_type -> onedesk.ipc.v1.Result
-	38, // 93: onedesk.ipc.v1.Onedesk.GetShares:output_type -> onedesk.ipc.v1.Shares
-	1,  // 94: onedesk.ipc.v1.Onedesk.SetAlwaysAllow:output_type -> onedesk.ipc.v1.Result
-	44, // 95: onedesk.ipc.v1.Onedesk.SharePageUrl:output_type -> onedesk.ipc.v1.UrlReply
-	40, // 96: onedesk.ipc.v1.Onedesk.SetDirect:output_type -> onedesk.ipc.v1.DirectInfo
-	45, // 97: onedesk.ipc.v1.Onedesk.CheckUpdate:output_type -> onedesk.ipc.v1.UpdateInfo
-	1,  // 98: onedesk.ipc.v1.Onedesk.ApplyUpdate:output_type -> onedesk.ipc.v1.Result
-	46, // 99: onedesk.ipc.v1.Onedesk.GetAbout:output_type -> onedesk.ipc.v1.About
+	5,  // 0: meridiandesk.ipc.v1.DeviceList.devices:type_name -> meridiandesk.ipc.v1.Device
+	7,  // 1: meridiandesk.ipc.v1.Device.link:type_name -> meridiandesk.ipc.v1.Link
+	6,  // 2: meridiandesk.ipc.v1.Device.displays:type_name -> meridiandesk.ipc.v1.Display
+	15, // 3: meridiandesk.ipc.v1.ConnectUpdate.grant:type_name -> meridiandesk.ipc.v1.Grant
+	1,  // 4: meridiandesk.ipc.v1.ConnectUpdate.refused:type_name -> meridiandesk.ipc.v1.Result
+	1,  // 5: meridiandesk.ipc.v1.ConnectUpdate.ended:type_name -> meridiandesk.ipc.v1.Result
+	18, // 6: meridiandesk.ipc.v1.ConnectUpdate.clipboard:type_name -> meridiandesk.ipc.v1.ClipboardText
+	13, // 7: meridiandesk.ipc.v1.ConnectUpdate.reconnecting:type_name -> meridiandesk.ipc.v1.Reconnecting
+	0,  // 8: meridiandesk.ipc.v1.ConnectUpdate.resumed:type_name -> meridiandesk.ipc.v1.Empty
+	19, // 9: meridiandesk.ipc.v1.ConnectUpdate.file_chunk:type_name -> meridiandesk.ipc.v1.FileChunk
+	22, // 10: meridiandesk.ipc.v1.ConnectUpdate.file_wanted:type_name -> meridiandesk.ipc.v1.FileRequest
+	21, // 11: meridiandesk.ipc.v1.ConnectUpdate.peer_offers:type_name -> meridiandesk.ipc.v1.FileOffers
+	20, // 12: meridiandesk.ipc.v1.FileOffers.offers:type_name -> meridiandesk.ipc.v1.FileOffer
+	19, // 13: meridiandesk.ipc.v1.DownloadEvent.chunk:type_name -> meridiandesk.ipc.v1.FileChunk
+	1,  // 14: meridiandesk.ipc.v1.DownloadEvent.ended:type_name -> meridiandesk.ipc.v1.Result
+	26, // 15: meridiandesk.ipc.v1.HostEvent.ask_queue:type_name -> meridiandesk.ipc.v1.AskQueue
+	28, // 16: meridiandesk.ipc.v1.HostEvent.show_banner:type_name -> meridiandesk.ipc.v1.Banner
+	18, // 17: meridiandesk.ipc.v1.HostEvent.clipboard:type_name -> meridiandesk.ipc.v1.ClipboardText
+	30, // 18: meridiandesk.ipc.v1.HostEvent.pin_requested:type_name -> meridiandesk.ipc.v1.PinAsk
+	31, // 19: meridiandesk.ipc.v1.HostEvent.notice:type_name -> meridiandesk.ipc.v1.Notice
+	21, // 20: meridiandesk.ipc.v1.HostEvent.file_offers:type_name -> meridiandesk.ipc.v1.FileOffers
+	22, // 21: meridiandesk.ipc.v1.HostEvent.file_wanted:type_name -> meridiandesk.ipc.v1.FileRequest
+	27, // 22: meridiandesk.ipc.v1.AskQueue.asks:type_name -> meridiandesk.ipc.v1.Ask
+	34, // 23: meridiandesk.ipc.v1.Settings.permissions:type_name -> meridiandesk.ipc.v1.Permission
+	35, // 24: meridiandesk.ipc.v1.Settings.paired:type_name -> meridiandesk.ipc.v1.PairedPhone
+	30, // 25: meridiandesk.ipc.v1.Settings.pin_asks:type_name -> meridiandesk.ipc.v1.PinAsk
+	41, // 26: meridiandesk.ipc.v1.Shares.shares:type_name -> meridiandesk.ipc.v1.Share
+	42, // 27: meridiandesk.ipc.v1.Shares.history:type_name -> meridiandesk.ipc.v1.HistoryEntry
+	40, // 28: meridiandesk.ipc.v1.Shares.direct:type_name -> meridiandesk.ipc.v1.DirectInfo
+	41, // 29: meridiandesk.ipc.v1.DirectInfo.people:type_name -> meridiandesk.ipc.v1.Share
+	1,  // 30: meridiandesk.ipc.v1.DirectInfo.result:type_name -> meridiandesk.ipc.v1.Result
+	47, // 31: meridiandesk.ipc.v1.About.third_party:type_name -> meridiandesk.ipc.v1.Component
+	0,  // 32: meridiandesk.ipc.v1.MeridianDesk.WatchAccount:input_type -> meridiandesk.ipc.v1.Empty
+	0,  // 33: meridiandesk.ipc.v1.MeridianDesk.Login:input_type -> meridiandesk.ipc.v1.Empty
+	0,  // 34: meridiandesk.ipc.v1.MeridianDesk.Logout:input_type -> meridiandesk.ipc.v1.Empty
+	0,  // 35: meridiandesk.ipc.v1.MeridianDesk.WatchDevices:input_type -> meridiandesk.ipc.v1.Empty
+	9,  // 36: meridiandesk.ipc.v1.MeridianDesk.Recheck:input_type -> meridiandesk.ipc.v1.DeviceRef
+	8,  // 37: meridiandesk.ipc.v1.MeridianDesk.RestartService:input_type -> meridiandesk.ipc.v1.RestartRequest
+	11, // 38: meridiandesk.ipc.v1.MeridianDesk.Connect:input_type -> meridiandesk.ipc.v1.ConnectRequest
+	16, // 39: meridiandesk.ipc.v1.MeridianDesk.Cancel:input_type -> meridiandesk.ipc.v1.RequestRef
+	16, // 40: meridiandesk.ipc.v1.MeridianDesk.Disconnect:input_type -> meridiandesk.ipc.v1.RequestRef
+	14, // 41: meridiandesk.ipc.v1.MeridianDesk.ReportStream:input_type -> meridiandesk.ipc.v1.StreamReport
+	17, // 42: meridiandesk.ipc.v1.MeridianDesk.SwitchDisplay:input_type -> meridiandesk.ipc.v1.SwitchDisplayRequest
+	18, // 43: meridiandesk.ipc.v1.MeridianDesk.PushClipboard:input_type -> meridiandesk.ipc.v1.ClipboardText
+	19, // 44: meridiandesk.ipc.v1.MeridianDesk.SendFileChunk:input_type -> meridiandesk.ipc.v1.FileChunk
+	21, // 45: meridiandesk.ipc.v1.MeridianDesk.OfferFiles:input_type -> meridiandesk.ipc.v1.FileOffers
+	22, // 46: meridiandesk.ipc.v1.MeridianDesk.DownloadFile:input_type -> meridiandesk.ipc.v1.FileRequest
+	22, // 47: meridiandesk.ipc.v1.MeridianDesk.FetchFile:input_type -> meridiandesk.ipc.v1.FileRequest
+	9,  // 48: meridiandesk.ipc.v1.MeridianDesk.RemoteRestart:input_type -> meridiandesk.ipc.v1.DeviceRef
+	10, // 49: meridiandesk.ipc.v1.MeridianDesk.RenameDevice:input_type -> meridiandesk.ipc.v1.RenameDeviceRequest
+	9,  // 50: meridiandesk.ipc.v1.MeridianDesk.FallbackPlan:input_type -> meridiandesk.ipc.v1.DeviceRef
+	0,  // 51: meridiandesk.ipc.v1.MeridianDesk.WatchHost:input_type -> meridiandesk.ipc.v1.Empty
+	29, // 52: meridiandesk.ipc.v1.MeridianDesk.ReportBannerShown:input_type -> meridiandesk.ipc.v1.BannerShownReport
+	32, // 53: meridiandesk.ipc.v1.MeridianDesk.AnswerRequest:input_type -> meridiandesk.ipc.v1.AnswerRequestMessage
+	0,  // 54: meridiandesk.ipc.v1.MeridianDesk.EndHostedSession:input_type -> meridiandesk.ipc.v1.Empty
+	0,  // 55: meridiandesk.ipc.v1.MeridianDesk.GetSettings:input_type -> meridiandesk.ipc.v1.Empty
+	33, // 56: meridiandesk.ipc.v1.MeridianDesk.UpdateSettings:input_type -> meridiandesk.ipc.v1.Settings
+	37, // 57: meridiandesk.ipc.v1.MeridianDesk.SubmitPairingPin:input_type -> meridiandesk.ipc.v1.PinMessage
+	36, // 58: meridiandesk.ipc.v1.MeridianDesk.Unpair:input_type -> meridiandesk.ipc.v1.PairedRef
+	0,  // 59: meridiandesk.ipc.v1.MeridianDesk.GetShares:input_type -> meridiandesk.ipc.v1.Empty
+	43, // 60: meridiandesk.ipc.v1.MeridianDesk.SetAlwaysAllow:input_type -> meridiandesk.ipc.v1.AlwaysAllowMessage
+	0,  // 61: meridiandesk.ipc.v1.MeridianDesk.SharePageUrl:input_type -> meridiandesk.ipc.v1.Empty
+	39, // 62: meridiandesk.ipc.v1.MeridianDesk.SetDirect:input_type -> meridiandesk.ipc.v1.DirectSwitch
+	0,  // 63: meridiandesk.ipc.v1.MeridianDesk.CheckUpdate:input_type -> meridiandesk.ipc.v1.Empty
+	0,  // 64: meridiandesk.ipc.v1.MeridianDesk.ApplyUpdate:input_type -> meridiandesk.ipc.v1.Empty
+	0,  // 65: meridiandesk.ipc.v1.MeridianDesk.GetAbout:input_type -> meridiandesk.ipc.v1.Empty
+	2,  // 66: meridiandesk.ipc.v1.MeridianDesk.WatchAccount:output_type -> meridiandesk.ipc.v1.Account
+	3,  // 67: meridiandesk.ipc.v1.MeridianDesk.Login:output_type -> meridiandesk.ipc.v1.LoginReply
+	1,  // 68: meridiandesk.ipc.v1.MeridianDesk.Logout:output_type -> meridiandesk.ipc.v1.Result
+	4,  // 69: meridiandesk.ipc.v1.MeridianDesk.WatchDevices:output_type -> meridiandesk.ipc.v1.DeviceList
+	1,  // 70: meridiandesk.ipc.v1.MeridianDesk.Recheck:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 71: meridiandesk.ipc.v1.MeridianDesk.RestartService:output_type -> meridiandesk.ipc.v1.Result
+	12, // 72: meridiandesk.ipc.v1.MeridianDesk.Connect:output_type -> meridiandesk.ipc.v1.ConnectUpdate
+	1,  // 73: meridiandesk.ipc.v1.MeridianDesk.Cancel:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 74: meridiandesk.ipc.v1.MeridianDesk.Disconnect:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 75: meridiandesk.ipc.v1.MeridianDesk.ReportStream:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 76: meridiandesk.ipc.v1.MeridianDesk.SwitchDisplay:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 77: meridiandesk.ipc.v1.MeridianDesk.PushClipboard:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 78: meridiandesk.ipc.v1.MeridianDesk.SendFileChunk:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 79: meridiandesk.ipc.v1.MeridianDesk.OfferFiles:output_type -> meridiandesk.ipc.v1.Result
+	23, // 80: meridiandesk.ipc.v1.MeridianDesk.DownloadFile:output_type -> meridiandesk.ipc.v1.DownloadEvent
+	1,  // 81: meridiandesk.ipc.v1.MeridianDesk.FetchFile:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 82: meridiandesk.ipc.v1.MeridianDesk.RemoteRestart:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 83: meridiandesk.ipc.v1.MeridianDesk.RenameDevice:output_type -> meridiandesk.ipc.v1.Result
+	24, // 84: meridiandesk.ipc.v1.MeridianDesk.FallbackPlan:output_type -> meridiandesk.ipc.v1.FallbackPlanReply
+	25, // 85: meridiandesk.ipc.v1.MeridianDesk.WatchHost:output_type -> meridiandesk.ipc.v1.HostEvent
+	1,  // 86: meridiandesk.ipc.v1.MeridianDesk.ReportBannerShown:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 87: meridiandesk.ipc.v1.MeridianDesk.AnswerRequest:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 88: meridiandesk.ipc.v1.MeridianDesk.EndHostedSession:output_type -> meridiandesk.ipc.v1.Result
+	33, // 89: meridiandesk.ipc.v1.MeridianDesk.GetSettings:output_type -> meridiandesk.ipc.v1.Settings
+	1,  // 90: meridiandesk.ipc.v1.MeridianDesk.UpdateSettings:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 91: meridiandesk.ipc.v1.MeridianDesk.SubmitPairingPin:output_type -> meridiandesk.ipc.v1.Result
+	1,  // 92: meridiandesk.ipc.v1.MeridianDesk.Unpair:output_type -> meridiandesk.ipc.v1.Result
+	38, // 93: meridiandesk.ipc.v1.MeridianDesk.GetShares:output_type -> meridiandesk.ipc.v1.Shares
+	1,  // 94: meridiandesk.ipc.v1.MeridianDesk.SetAlwaysAllow:output_type -> meridiandesk.ipc.v1.Result
+	44, // 95: meridiandesk.ipc.v1.MeridianDesk.SharePageUrl:output_type -> meridiandesk.ipc.v1.UrlReply
+	40, // 96: meridiandesk.ipc.v1.MeridianDesk.SetDirect:output_type -> meridiandesk.ipc.v1.DirectInfo
+	45, // 97: meridiandesk.ipc.v1.MeridianDesk.CheckUpdate:output_type -> meridiandesk.ipc.v1.UpdateInfo
+	1,  // 98: meridiandesk.ipc.v1.MeridianDesk.ApplyUpdate:output_type -> meridiandesk.ipc.v1.Result
+	46, // 99: meridiandesk.ipc.v1.MeridianDesk.GetAbout:output_type -> meridiandesk.ipc.v1.About
 	66, // [66:100] is the sub-list for method output_type
 	32, // [32:66] is the sub-list for method input_type
 	32, // [32:32] is the sub-list for extension type_name

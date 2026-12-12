@@ -516,7 +516,7 @@ void primaryAction(Wizard& w) {
         updatePage(w, 2);
         SetEvent(w.input);
     } else if (w.step == 3 && w.succeeded) {
-        const auto exe = (std::filesystem::path(w.folder) / L"onedesk.exe").native();
+        const auto exe = (std::filesystem::path(w.folder) / L"meridiandesk.exe").native();
         ShellExecuteW(w.window, L"open", exe.c_str(), nullptr, w.folder.c_str(), SW_SHOWNORMAL);
         DestroyWindow(w.window);
     }
@@ -713,8 +713,14 @@ extern "C" __declspec(dllexport) UINT __stdcall InitializeEmbeddedUI(MSIHANDLE s
     else {
         wchar_t prior[8]{};
         DWORD size = sizeof prior;
-        if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\OneDesk", L"AutoStart", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, prior, &size) == ERROR_SUCCESS)
-            wizard->autostart = wcscmp(prior, L"0") != 0;
+        // 新键没有时读 0.1.33 及以前的旧键 SOFTWARE\\OneDesk（specs/004 R-402）
+        for (const auto key : {L"SOFTWARE\\MeridianDesk", L"SOFTWARE\\OneDesk"}) {
+            size = sizeof prior;
+            if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"AutoStart", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, prior, &size) == ERROR_SUCCESS) {
+                wizard->autostart = wcscmp(prior, L"0") != 0;
+                break;
+            }
+        }
     }
     BOOL animation = TRUE;
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animation, 0);

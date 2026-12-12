@@ -4,7 +4,7 @@ package node
 import (
 	"testing"
 
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 func TestPeerLabelPrecedence(t *testing.T) {

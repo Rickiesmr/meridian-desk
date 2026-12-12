@@ -11,9 +11,9 @@ import (
 
 	grpcpeer "google.golang.org/grpc/peer"
 
-	onet "onedesk/svc/net"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 func TestTruncateUTF8(t *testing.T) {

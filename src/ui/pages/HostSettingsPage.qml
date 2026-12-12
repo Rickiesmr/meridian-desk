@@ -5,8 +5,8 @@
 // iPhone 配对（R-019，K-11）在 host/PairingPinBox。有新版本时顶上多一张 host/UpdateCard，最下面是 host/AboutSection
 // （R-014、R-015，K-12，数据在 AboutModel：建好时读一次、之后页面每次显示时重读；侧栏角标也看它有没有新版本）。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 import "../base/icons.js" as Icons
 import "../host"

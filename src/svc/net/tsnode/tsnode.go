@@ -38,19 +38,22 @@ import (
 	// 内嵌入口不经过 tailscaled 的 condregister；系统网卡模式需要注册平台路由实现。
 	_ "tailscale.com/wgengine/router/osrouter"
 
-	onet "onedesk/svc/net"
+	onet "meridiandesk/svc/net"
 )
 
 // Options 是启动内嵌 tailscaled 的参数。
 type Options struct {
-	StateDir string      // 组网状态目录（design.md「文件」：…/onedesk/tailscale/，节点密钥在这里，不进日志）
+	StateDir string      // 组网状态目录（design.md「文件」：…/meridiandesk/tailscale/，节点密钥在这里，不进日志）
 	Logf     logger.Logf // tailscaled 的日志
 }
+
+// legacyTunName 是 0.1.33 及以前 Win 上的网卡名，只用来清旧设置。
+const legacyTunName = "onedesk"
 
 // TunName 是我们的系统网卡名。Win 不用官方客户端的 “Tailscale”，两者同时装着时网卡不会撞名（D-11）；Mac 由系统分配 utunN。
 func TunName() string {
 	if runtime.GOOS == "windows" {
-		return "onedesk"
+		return "MeridianDesk"
 	}
 	return "utun"
 }
@@ -80,6 +83,11 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 	// 上次异常退出时留下的 DNS、路由设置先清掉（照 tailscaled.go run）
 	dns.CleanUp(logf, netMon, sys.Bus.Get(), sys.HealthTracker.Get(), TunName())
 	router.CleanUp(logf, netMon, TunName())
+	if runtime.GOOS == "windows" {
+		// 0.1.33 及以前的网卡叫 onedesk（specs/004 R-402）：升级前异常退出留下的 DNS、路由一并清掉
+		dns.CleanUp(logf, netMon, sys.Bus.Get(), sys.HealthTracker.Get(), legacyTunName)
+		router.CleanUp(logf, netMon, legacyTunName)
+	}
 
 	dialer := &tsdial.Dialer{Logf: logf}
 	dialer.SetBus(sys.Bus.Get())
@@ -358,9 +366,9 @@ func keepLogin(lb loginBackend, st ipn.StateStore, logf logger.Logf) {
 					continue
 				}
 				if err := lb.SwitchProfile(p.ID()); err != nil {
-					logf("onedesk: 沿用上次的组网登录失败: %v", err)
+					logf("meridiandesk: 沿用上次的组网登录失败: %v", err)
 				} else {
-					logf("onedesk: 沿用上次的组网登录")
+					logf("meridiandesk: 沿用上次的组网登录")
 				}
 				break
 			}
@@ -370,8 +378,8 @@ func keepLogin(lb loginBackend, st ipn.StateStore, logf logger.Logf) {
 		return
 	}
 	if _, err := lb.EditPrefs(&ipn.MaskedPrefs{Prefs: ipn.Prefs{ForceDaemon: true}, ForceDaemonSet: true}); err != nil {
-		logf("onedesk: 打开无人值守失败，重启后要重新登录: %v", err)
+		logf("meridiandesk: 打开无人值守失败，重启后要重新登录: %v", err)
 		return
 	}
-	logf("onedesk: 打开无人值守，重启后沿用登录")
+	logf("meridiandesk: 打开无人值守，重启后沿用登录")
 }

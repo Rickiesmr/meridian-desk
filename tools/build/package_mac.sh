@@ -4,18 +4,18 @@
 #
 # 包里的样子：
 #   Meridian Desk.app/Contents/MacOS/Meridian Desk          主界面（moonlight-qt + src/ui），也是后台模式（--agent）
-#   Meridian Desk.app/Contents/MacOS/onedesk-svc            组网服务，LaunchDaemon（root）
+#   Meridian Desk.app/Contents/MacOS/meridiandesk-svc            组网服务，LaunchDaemon（root）
 #   Meridian Desk.app/Contents/Helpers/Meridian Desk Host.app  推流（Sunshine），登录用户的 LaunchAgent，由组网服务守护拉起
 # 推流单独放一个 .app：屏幕录制、辅助功能按程序授权，系统设置里显示的是这个 .app 的名字和图标（“Meridian Desk Host”），
 # 不是一个看不懂的命令行程序名；它也有自己的 Info.plist（不在程序坞里出现）。
 #
 # 签名：没有 Apple 开发者账号（2026-12-12 用户：都按推荐，没提供），先用临时签名（ad-hoc）。代价写在 spec「待复核」：
 # 第一次打开 .pkg 要在「隐私与安全性」里点「仍要打开」，每个新版本的推流程序在系统眼里是新程序，授权要重新打开一次。
-# 有了开发者账号后设 ONEDESK_MAC_SIGN_ID（Developer ID Application）和 ONEDESK_MAC_INSTALLER_ID（Developer ID Installer）。
-# 没有账号时可以先用编译机上的本地证书：eval "$(tools/build/mac_local_signing.sh)" 设好 ONEDESK_MAC_SIGN_ID 和
-# ONEDESK_MAC_SIGN_KEYCHAIN，同一张证书签的各个版本，系统的隐私授权升级后仍有效（0.1.23 起）。
+# 有了开发者账号后设 MERIDIANDESK_MAC_SIGN_ID（Developer ID Application）和 MERIDIANDESK_MAC_INSTALLER_ID（Developer ID Installer）。
+# 没有账号时可以先用编译机上的本地证书：eval "$(tools/build/mac_local_signing.sh)" 设好 MERIDIANDESK_MAC_SIGN_ID 和
+# MERIDIANDESK_MAC_SIGN_KEYCHAIN，同一张证书签的各个版本，系统的隐私授权升级后仍有效（0.1.23 起）。
 #
-# 发布仓库令牌和 Win 一样从环境变量 ONEDESK_UPDATE_TOKEN 编进组网服务（stamp.py；docs/system/runbook.md「发布仓库令牌」），
+# 发布仓库令牌和 Win 一样从环境变量 MERIDIANDESK_UPDATE_TOKEN 编进组网服务（stamp.py；docs/system/runbook.md「发布仓库令牌」），
 # 有了它本机设置里才能检查和安装更新（2026-12-12 用户：“mac 也要支持在本机设置里更新软件”）。没设时照样能打包，只是不能更新。
 # 令牌只经 -ldflags 进 go build，本脚本不开 set -x，不进构建日志。
 #
@@ -32,9 +32,9 @@ B="$ROOT/build/mac"
 STAGE="$B/stage"
 APP="$STAGE/Applications/Meridian Desk.app"
 HOSTAPP="$APP/Contents/Helpers/Meridian Desk Host.app"
-SIGN_ID="${ONEDESK_MAC_SIGN_ID:--}"
+SIGN_ID="${MERIDIANDESK_MAC_SIGN_ID:--}"
 SIGN_KC=()
-[ -n "${ONEDESK_MAC_SIGN_KEYCHAIN:-}" ] && SIGN_KC=(--keychain "$ONEDESK_MAC_SIGN_KEYCHAIN")
+[ -n "${MERIDIANDESK_MAC_SIGN_KEYCHAIN:-}" ] && SIGN_KC=(--keychain "$MERIDIANDESK_MAC_SIGN_KEYCHAIN")
 # 最低系统版本：包里带的 Homebrew 动态库是按编译机的系统编的（Qt 的 QtQuick、QtGrpc 要 27.0，freetype、harfbuzz、
 # miniupnpc 等要 27.2），所以整包最低 27.2（需求 003 原定 13，2026-12-12 实测改，写进 spec「待复核」）。
 # 拼好后逐个检查包里的程序和库，高于它就失败。要支持更老的系统，得自己按低版本把这些库从源码编一遍。
@@ -42,24 +42,24 @@ MIN_OS=27.2
 export MACOSX_DEPLOYMENT_TARGET="$MIN_OS"   # go build 的 cgo 部分也按它编（不设时按编译机系统）
 mkdir -p "$B" dist
 # Sunshine 这版自带的 Boost 1.89（Homebrew 的 1.92 版本不对，它会自己下源码编）用 CMake 4.5 配置会报 source_group 错，
-# 要 CMake 3.31：ONEDESK_CMAKE 指向一个 3.x 的 cmake（如 python3 -m venv 里 pip install "cmake<4"），不设就用 PATH 里的
-CMAKE="${ONEDESK_CMAKE:-cmake}"
+# 要 CMake 3.31：MERIDIANDESK_CMAKE 指向一个 3.x 的 cmake（如 python3 -m venv 里 pip install "cmake<4"），不设就用 PATH 里的
+CMAKE="${MERIDIANDESK_CMAKE:-cmake}"
 
 step() { echo; echo "== $*"; }
 
-step "组网服务 onedesk-svc"
-if [ -z "${ONEDESK_UPDATE_TOKEN:-}" ]; then
-  echo "注意：没设 ONEDESK_UPDATE_TOKEN，这个包装好后不能在本机设置里更新（docs/system/runbook.md「发布仓库令牌」）"
+step "组网服务 meridiandesk-svc"
+if [ -z "${MERIDIANDESK_UPDATE_TOKEN:-}" ]; then
+  echo "注意：没设 MERIDIANDESK_UPDATE_TOKEN，这个包装好后不能在本机设置里更新（docs/system/runbook.md「发布仓库令牌」）"
 fi
 ldflags="$(python3 tools/build/stamp.py --ldflags) -s -w"
-(cd src/svc && CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o "$B/onedesk-svc" ./cmd/onedesk-svc)
+(cd src/svc && CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o "$B/meridiandesk-svc" ./cmd/meridiandesk-svc)
 
 step "推流 Sunshine"
 "$CMAKE" -B "$B/sunshine" -G Ninja -S upstream/sunshine \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_DOCS=OFF -DBUILD_TESTS=OFF -DSUNSHINE_ENABLE_TRAY=OFF \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_OS -DCMAKE_OSX_ARCHITECTURES=arm64 \
   -DCMAKE_PREFIX_PATH="$QT" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
-  -DONEDESK_HOST_CMAKE="$ROOT/src/host/onedesk_host.cmake" \
+  -DMERIDIANDESK_HOST_CMAKE="$ROOT/src/host/meridiandesk_host.cmake" \
   -DCMAKE_INSTALL_PREFIX="$B/sunshine-install"
 ninja -C "$B/sunshine"
 rm -rf "$B/sunshine-install"
@@ -69,7 +69,7 @@ step "主界面 moonlight-qt"
 (cd upstream/moonlight-qt && python3 setup-deps.py)   # 官方预编译依赖（FFmpeg、SDL2 等）到 libs/mac
 mkdir -p "$B/mlq"
 (cd "$B/mlq" && qmake -r "$ROOT/upstream/moonlight-qt/moonlight-qt.pro" CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS=arm64 \
-   QMAKE_MACOSX_DEPLOYMENT_TARGET=$MIN_OS "ONEDESK_UI_PRI=$ROOT/src/ui/onedesk.pri" PROTOC="$(brew --prefix protobuf)/bin/protoc" \
+   QMAKE_MACOSX_DEPLOYMENT_TARGET=$MIN_OS "MERIDIANDESK_UI_PRI=$ROOT/src/ui/meridiandesk.pri" PROTOC="$(brew --prefix protobuf)/bin/protoc" \
    && make -j"$(sysctl -n hw.logicalcpu)" release)
 
 step "拼 Meridian Desk.app"
@@ -77,7 +77,7 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/Applications"
 cp -R "$B/mlq/app/Moonlight.app" "$APP"
 mv "$APP/Contents/MacOS/Moonlight" "$APP/Contents/MacOS/Meridian Desk"
-cp "$B/onedesk-svc" "$APP/Contents/MacOS/onedesk-svc"
+cp "$B/meridiandesk-svc" "$APP/Contents/MacOS/meridiandesk-svc"
 plist() { plutil -replace "$2" "-$3" "$4" "$1"; }   # 文件 键 类型 值：有就改、没有就加
 P="$APP/Contents/Info.plist"
 plist "$P" CFBundleExecutable string "Meridian Desk"
@@ -112,9 +112,9 @@ macdeployqt "$APP" -qmldir="$ROOT/src/ui" -qmldir="$ROOT/upstream/moonlight-qt/a
 
 mkdir -p "$APP/Contents/Helpers"
 cp -R "$B/sunshine-install/Sunshine.app" "$HOSTAPP"
-mv "$HOSTAPP/Contents/MacOS/Sunshine" "$HOSTAPP/Contents/MacOS/onedesk-host"
+mv "$HOSTAPP/Contents/MacOS/Sunshine" "$HOSTAPP/Contents/MacOS/meridiandesk-host"
 P="$HOSTAPP/Contents/Info.plist"
-plist "$P" CFBundleExecutable string "onedesk-host"
+plist "$P" CFBundleExecutable string "meridiandesk-host"
 plist "$P" CFBundleName string "Meridian Desk Host"
 plist "$P" CFBundleDisplayName string "Meridian Desk Host"
 plist "$P" CFBundleIdentifier string "com.onedesk.host"
@@ -139,7 +139,7 @@ done < <(find "$APP" -type f -print0)
 step "签名（$([ "$SIGN_ID" = - ] && echo 临时签名 || echo "$SIGN_ID")）"
 xattr -rc "$APP"
 codesign --force --deep --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$HOSTAPP"
-codesign --force --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$APP/Contents/MacOS/onedesk-svc"
+codesign --force --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$APP/Contents/MacOS/meridiandesk-svc"
 codesign --force --deep --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$APP"
 codesign --verify --deep --strict "$APP"
 
@@ -156,7 +156,7 @@ pkgbuild --root "$STAGE" --component-plist "$B/components.plist" --scripts packa
   --identifier com.onedesk.meridian.pkg --version "$VERSION" --install-location / "$B/component.pkg"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@MIN_OS@/$MIN_OS/g" packaging/mac/distribution.xml > "$B/distribution.xml"
 INSTALLER_SIGN=()
-[ -n "${ONEDESK_MAC_INSTALLER_ID:-}" ] && INSTALLER_SIGN=(--sign "$ONEDESK_MAC_INSTALLER_ID")
+[ -n "${MERIDIANDESK_MAC_INSTALLER_ID:-}" ] && INSTALLER_SIGN=(--sign "$MERIDIANDESK_MAC_INSTALLER_ID")
 # macOS 自带的 bash 3.2 在 set -u 下展开空数组会报错，所以写成 ${a[@]+"${a[@]}"}
 productbuild --distribution "$B/distribution.xml" --package-path "$B" --resources packaging/mac/resources ${INSTALLER_SIGN[@]+"${INSTALLER_SIGN[@]}"} "$PKG"
 ls -la "$PKG"

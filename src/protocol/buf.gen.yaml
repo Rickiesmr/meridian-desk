@@ -6,7 +6,7 @@ version: v2
 plugins:
   - local: protoc-gen-go
     out: ../svc
-    opt: module=onedesk/svc
+    opt: module=meridiandesk/svc
   - local: protoc-gen-go-grpc
     out: ../svc
-    opt: module=onedesk/svc
+    opt: module=meridiandesk/svc

@@ -12,11 +12,11 @@ import (
 	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/admission"
-	onet "onedesk/svc/net"
-	"onedesk/svc/peercache"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/admission"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/peercache"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // peerServer 是设备间协议的服务端（peer.proto）。身份一律按 TCP 对端地址 WhoIs，消息里不带身份。

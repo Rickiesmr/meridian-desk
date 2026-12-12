@@ -8,7 +8,7 @@
 #include <QProcess>
 
 #include "../ipc/ipcclient.h"
-#include "../onedeskui.h"
+#include "../meridiandeskui.h"
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -16,7 +16,7 @@
 #include <windowsx.h>
 #endif
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
 #ifdef Q_OS_WIN
   namespace {
@@ -142,12 +142,12 @@ namespace onedesk::app {
       if (message == WM_TIMER && wParam == retryTimer) {
         if (addIcon(hwnd)) {
           KillTimer(hwnd, retryTimer);
-          qInfo() << "onedesk: 通知区域图标加上了（重试）";
+          qInfo() << "meridiandesk: 通知区域图标加上了（重试）";
         }
         return 0;
       }
       if (taskbarCreated && message == taskbarCreated) {
-        qInfo() << "onedesk: 任务栏重新建好，重新加通知区域图标" << addIcon(hwnd);
+        qInfo() << "meridiandesk: 任务栏重新建好，重新加通知区域图标" << addIcon(hwnd);
         return 0;
       }
       return DefWindowProcW(hwnd, message, wParam, lParam);
@@ -164,16 +164,16 @@ namespace onedesk::app {
     const HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, windowClass, L"Meridian Desk 通知区域", WS_POPUP, 0, 0, 0, 0, nullptr,
                                       nullptr, wc.hInstance, nullptr);
     if (!hwnd) {
-      qWarning() << "onedesk: 建不了通知区域图标的窗口" << GetLastError();
+      qWarning() << "meridiandesk: 建不了通知区域图标的窗口" << GetLastError();
       return;
     }
     m_window = hwnd;
     allowDarkMenus();
     if (addIcon(hwnd)) {
-      qInfo() << "onedesk: 通知区域图标加上了";
+      qInfo() << "meridiandesk: 通知区域图标加上了";
     } else {
       // 刚登录时任务栏可能还没起来：每 2 秒再试；任务栏起来后也会广播 TaskbarCreated
-      qInfo() << "onedesk: 通知区域图标暂时加不上，稍后再试" << GetLastError();
+      qInfo() << "meridiandesk: 通知区域图标暂时加不上，稍后再试" << GetLastError();
       SetTimer(hwnd, retryTimer, 2000, nullptr);
     }
   }
@@ -203,18 +203,18 @@ namespace onedesk::app {
                        L"正在进行的远程控制会断开，也会重新尝试直连。\n\n要重启吗？")) {
       return;
     }
-    const bool wasOpen = onedesk::ui::quitMainWindow();
+    const bool wasOpen = meridiandesk::ui::quitMainWindow();
     pb::RestartRequest req;
     req.setReopenUi(wasOpen);
     whenDone(ipc().RestartService(req), qApp, [hwnd, wasOpen](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto r = reply->read<pb::Result>();
       if (status.isOk() && r && r->code().isEmpty()) {
-        qInfo() << "onedesk: 组网服务要重启了，后台模式先退出，等它起来后再被拉起";
+        qInfo() << "meridiandesk: 组网服务要重启了，后台模式先退出，等它起来后再被拉起";
         QCoreApplication::quit();
         return;
       }
       const QString why = r ? codeText(r->code()) : status.message();
-      qWarning() << "onedesk: 重启组网服务没成功" << (r ? r->code() : status.message());
+      qWarning() << "meridiandesk: 重启组网服务没成功" << (r ? r->code() : status.message());
       const std::wstring text = (QStringLiteral("没能重启：") + why).toStdWString();
       MessageBoxW(hwnd, text.c_str(), L"Meridian Desk", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
       if (wasOpen) TrayIcon::openMainWindow();
@@ -226,8 +226,8 @@ namespace onedesk::app {
                                            L"再打开 Meridian Desk 就恢复。\n\n要退出吗？")) {
       return;
     }
-    onedesk::ui::quitMainWindow();
-    qInfo() << "onedesk: 托盘菜单退出";
+    meridiandesk::ui::quitMainWindow();
+    qInfo() << "meridiandesk: 托盘菜单退出";
     QCoreApplication::quit();
   }
 
@@ -241,25 +241,25 @@ namespace onedesk::app {
     lastLaunch.setRemainingTime(3000);
     AllowSetForegroundWindow(ASFW_ANY);  // 新开的主界面要能自己到前台
     if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {})) {
-      qWarning() << "onedesk: 拉不起主界面";
+      qWarning() << "meridiandesk: 拉不起主界面";
     }
   }
 
 #else
   TrayIcon::TrayIcon() = default;
   TrayIcon::~TrayIcon() = default;
-  // Mac：后台模式在用户点 App 图标（访达、启动台、程序坞）时调这里（onedeskui.cpp runAgent）。
+  // Mac：后台模式在用户点 App 图标（访达、启动台、程序坞）时调这里（meridiandeskui.cpp runAgent）。
   // 主界面已开着时新进程把它叫到前面后自己退出（claimMainWindow），所以这里不用先找窗口。
   void TrayIcon::openMainWindow() {
     static QDeadlineTimer lastLaunch;  // 激活事件可能连着来几次，窗口还没出来时不要再开一个
     if (!lastLaunch.hasExpired()) return;
     lastLaunch.setRemainingTime(3000);
     if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {})) {
-      qWarning() << "onedesk: 拉不起主界面";
+      qWarning() << "meridiandesk: 拉不起主界面";
     }
   }
   void TrayIcon::restart(void *) {}
   void TrayIcon::quit(void *) {}
 #endif
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

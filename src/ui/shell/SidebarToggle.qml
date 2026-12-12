@@ -3,7 +3,7 @@
 // 窗口窄于 Theme.breakMedium 时侧栏本来就只剩图标、张不开，Sidebar 把它藏起来。
 import QtQuick
 import QtQuick.Effects
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

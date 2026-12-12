@@ -1,7 +1,7 @@
 // 设计系统基础组件：勾选框（原型 .ask .chk：15 像素方框 + 一行字，整行都能点）。第一处用在允许弹窗的“总是允许此人”（K-06）。
 // 和 OdSwitch 不同，勾选框的真值就在界面上（点“允许”时才一起交给组网服务），所以自己改 checked。只依赖 Theme。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "icons.js" as Icons
 
 Item {

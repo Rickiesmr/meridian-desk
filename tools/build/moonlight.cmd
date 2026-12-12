@@ -1,15 +1,15 @@
 @echo off
 rem 用 MSVC + Qt 6.11.3 编主界面 moonlight-qt（实验 E6）。产物在 build\mlq\app\release\Moonlight.exe。
 rem 第一次编之前先在 upstream\moonlight-qt 里运行 setup-deps.ps1，取官方预编译依赖。
-rem 内置 VNC 查看器用的 libvncclient 先编好（onedesk.pri 链接它；只编一次，删掉 build\libvncclient 可重编）
+rem 内置 VNC 查看器用的 libvncclient 先编好（meridiandesk.pri 链接它；只编一次，删掉 build\libvncclient 可重编）
 if not exist "%~dp0..\..\build\libvncclient\vncclient.lib" call "%~dp0libvncclient.cmd" || exit /b 5
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 set PATH=C:\Qt\6.11.3\msvc2022_64\bin;%PATH%
 if not exist "%~dp0..\..\build\mlq" mkdir "%~dp0..\..\build\mlq"
 cd /d "%~dp0..\..\build\mlq"
-rem ONEDESK_UI_PRI：挂上一体远控的界面（src\ui\onedesk.pri），qmake 时用 protoc 生成本机接口代码，protoc 要在 PATH 里
+rem MERIDIANDESK_UI_PRI：挂上一体远控的界面（src\ui\meridiandesk.pri），qmake 时用 protoc 生成本机接口代码，protoc 要在 PATH 里
 rem -r：子项目的 Makefile 也按这次的参数重新生成（不加的话已有构建目录里的 app\Makefile 记着旧参数，界面挂不上）
-qmake.exe -r "%~dp0..\..\upstream\moonlight-qt\moonlight-qt.pro" CONFIG+=release "ONEDESK_UI_PRI=%~dp0..\..\src\ui\onedesk.pri" || exit /b 2
+qmake.exe -r "%~dp0..\..\upstream\moonlight-qt\moonlight-qt.pro" CONFIG+=release "MERIDIANDESK_UI_PRI=%~dp0..\..\src\ui\meridiandesk.pri" || exit /b 2
 nmake /nologo release || exit /b 3
 rem Moonlight.exe 依赖 AntiHooking.dll，nmake 不会把它放到 exe 旁边；少了它启动时报 0xC0000135（实验 E5 踩过）
 copy /y AntiHooking\release\AntiHooking.dll app\release\ >nul || exit /b 4

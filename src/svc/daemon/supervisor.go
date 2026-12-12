@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"onedesk/svc/clock"
+	"meridiandesk/svc/clock"
 )
 
 // Process 是拉起来的推流进程。

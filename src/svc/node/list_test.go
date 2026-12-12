@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/clock"
-	"onedesk/svc/guard"
-	onet "onedesk/svc/net"
-	"onedesk/svc/peercache"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/clock"
+	"meridiandesk/svc/guard"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/peercache"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // stubNet 是只给出组网状态的假组网。

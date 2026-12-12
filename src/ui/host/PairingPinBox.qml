@@ -2,7 +2,7 @@
 // 输入 iPhone 上 Moonlight 显示的 4 位 PIN，下面列出已配对的 iPhone，每部可以取消配对（先在下面展开确认，和兜底的确认一样）。
 // 组网服务只把本机主人自己的 iPhone 的配对请求推到这里（别人的直接拒绝），所以有 iPhone 在等时写出它的名字。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

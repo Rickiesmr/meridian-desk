@@ -1,13 +1,13 @@
 // 推流进程 ↔ 组网服务的本机控制通道（specs/001-一体化远控/design.md「推流授权」）。
 //
-// 传输：Win 命名管道 \\.\pipe\onedesk-host，Mac Unix 套接字 /var/run/onedesk-host.sock，gRPC。
+// 传输：Win 命名管道 \\.\pipe\meridiandesk-host，Mac Unix 套接字 /var/run/meridiandesk-host.sock，gRPC。
 // 服务端（组网服务）只接受推流进程本身：Win 校验对端进程映像路径和签名，Mac 用对端的 audit token 校验进程身份和代码签名（不用 pid，防复用）。
 // 推流进程（Sunshine 分叉）里的调用方集中在 src/host/，上游文件只留挂钩（docs/standards/upstream.md）。
 syntax = "proto3";
 
-package onedesk.hostctl.v1;
+package meridiandesk.hostctl.v1;
 
-option go_package = "onedesk/svc/protocol/hostctlpb";
+option go_package = "meridiandesk/svc/protocol/hostctlpb";
 
 // HostCtl 由组网服务提供，推流进程调用。
 service HostCtl {
@@ -63,7 +63,7 @@ message AuthorizeStreamRequest {
   string client_cert_sha256 = 1;
   // 客户端的组网地址（不含端口）。
   string client_address = 2;
-  // 客户端带来的一次性放行码（开流请求的查询参数 onedesk_grant）；非开流请求和官方 Moonlight（iPhone）为空。
+  // 客户端带来的一次性放行码（开流请求的查询参数 meridiandesk_grant）；非开流请求和官方 Moonlight（iPhone）为空。
   string grant_token = 3;
   // 是不是开流请求（/launch、/resume）。
   bool is_launch = 4;

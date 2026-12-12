@@ -1,7 +1,7 @@
 """QML 结构检查（docs/standards/frontend.md 05、component.md 09）。
 
 - 目录和命名：src/ui/base/ 下组件以 Od 开头；src/ui/pages/ 下以 Page 结尾；文件名首字母大写；
-- 基础组件不引用视图模型（名字以 Vm 结尾或 import onedesk.app 的对象）；
+- 基础组件不引用视图模型（名字以 Vm 结尾或 import meridiandesk.app 的对象）；
 - QML 不直接发网络请求、不读写文件（XMLHttpRequest、FileIO、Qt.openUrlExternally 以外的文件 URL）；
 - 业务组件不跨模块 import 另一个业务模块；
 - 单个文件超过 200 行报警。
@@ -17,7 +17,7 @@ from _common import iter_files, rel, run  # noqa: E402
 
 MAX_LINES = 200
 FORBIDDEN = re.compile(r"\bXMLHttpRequest\b|\bFileIO\b|\bLocalStorage\b")
-VIEWMODEL = re.compile(r"\b\w+Vm\b|^\s*import\s+onedesk\.app\b")
+VIEWMODEL = re.compile(r"\b\w+Vm\b|^\s*import\s+meridiandesk\.app\b")
 MODULE_IMPORT = re.compile(r'^\s*import\s+"\.\./(\w+)"')
 
 

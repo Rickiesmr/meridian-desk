@@ -54,7 +54,7 @@ const (
 	UpdateCheckEvery = 24 * time.Hour
 
 	// PhoneBannerWait：已配对 iPhone 开流时等提示条回报的最长时间（R-019，design.md「iPhone」：这条路径最长 2 秒）。
-	// 推流进程那边最多等 3 秒（src/host/onedesk_host.h authorize），这里要比它短，超时撤回请求、收起提示条。
+	// 推流进程那边最多等 3 秒（src/host/meridiandesk_host.h authorize），这里要比它短，超时撤回请求、收起提示条。
 	PhoneBannerWait = 2 * time.Second
 
 	// PairingReply 是 ipc.SubmitPairingPin 等推流进程回报配对结果的最长时间。Sunshine 判断 PIN 错要等到它自己的

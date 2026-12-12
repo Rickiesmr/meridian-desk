@@ -3,7 +3,7 @@
 // 展开时从工具条下面落下来（淡入、下移、放大），收起时往上收、淡出，播完才真的收（用户 2026-12-11：“弹出窗口要有动画效果”）；
 // 系统关了动画（reducedMotion）时直接显示、收起。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: box

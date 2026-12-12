@@ -21,7 +21,7 @@ extern "C" {
 #include <rfb/rfbclient.h>
 }
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     // 失败说明，和 src/protocol/errors.md「检查器说明」的 vnc_* 几行对应；改文字先改那张表
@@ -80,7 +80,7 @@ namespace onedesk::app {
       va_end(args);
       classify(buf);
       // 只记协议进度和错误；libvncclient 不打印账号密码
-      qDebug().noquote() << "onedesk vnc:" << QString::fromUtf8(buf).trimmed();
+      qDebug().noquote() << "meridiandesk vnc:" << QString::fromUtf8(buf).trimmed();
     }
 
     std::once_flag g_logOnce;
@@ -322,4 +322,4 @@ namespace onedesk::app {
     emit stateChanged();
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

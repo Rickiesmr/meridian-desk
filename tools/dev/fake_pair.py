@@ -2,9 +2,9 @@
 
 主界面没有 Mac 也能在一台 Windows 上看设备页、点连接、看对方提示条、走首次向导、看本机设置的权限清单：
   python tools/dev/fake_pair.py [--fresh] [--mac-perms none|all]
-  set ONEDESK_IPC=<控制端地址> && build\\mlq\\app\\release\\Moonlight.exe            （设备页 / 首次向导）
-  set ONEDESK_IPC=<被控端地址> && build\\mlq\\app\\release\\Moonlight.exe --agent    （后台模式提示条）
-  set ONEDESK_IPC=<被控端地址> && build\\mlq\\app\\release\\Moonlight.exe            （Mac 那台的本机设置：权限清单）
+  set MERIDIANDESK_IPC=<控制端地址> && build\\mlq\\app\\release\\Moonlight.exe            （设备页 / 首次向导）
+  set MERIDIANDESK_IPC=<被控端地址> && build\\mlq\\app\\release\\Moonlight.exe --agent    （后台模式提示条）
+  set MERIDIANDESK_IPC=<被控端地址> && build\\mlq\\app\\release\\Moonlight.exe            （Mac 那台的本机设置：权限清单）
 --fresh：控制端“刚装好”——没登录组网、没开允许被控，主界面会先走首次向导；向导里点登录后 3 秒假浏览器自动完成授权。
 --mac-perms：Mac 推流进程回报的权限，默认 all（K-01 的连接流程要它）；none 时 Mac 显示“缺少权限”，
   运行中输入 `grant 屏幕录制` / `grant 辅助功能` 模拟用户在系统设置里授权（R-003 不用重启软件）。
@@ -14,15 +14,15 @@
 --fallback：兜底远程桌面（K-08，R-010）——再加开了兜底的家里台式机（Win 专业版）、妈妈的笔记本（Win 家庭版）
   和工作室 iMac（Mac，配一个本机 5901 上的假屏幕共享 tools/dev/fake_vnc.py），MacBook Pro 没开兜底。
   在检查器里点“用兜底远程桌面连接”：台式机会真的打开系统的远程桌面连接（连假地址，连不上，关掉即可），
-  工作室 iMac 打开内置 VNC 查看器（主界面要再设 ONEDESK_VNC_ADDR=127.0.0.1:5901，K-08b），另外两台说明为什么不能连。控制端自己的本机设置里能拨「兜底远程桌面」看开启前的确认。
+  工作室 iMac 打开内置 VNC 查看器（主界面要再设 MERIDIANDESK_VNC_ADDR=127.0.0.1:5901，K-08b），另外两台说明为什么不能连。控制端自己的本机设置里能拨「兜底远程桌面」看开启前的确认。
 运行中输入 `crash`：MacBook Pro 的推流进程连着 3 次拉起后马上退出，列表上它变成“推流服务异常”，
   在检查器里点“远程重启服务”恢复（K-07，R-009）。组网服务守护的是测试构建的占位进程（fakehost），不是真推流。
 断网重连（K-09，R-018）：连上后输入 `drop 书房电脑`（或 MacBook Pro）断网，主界面盖上“正在重连”；`restore 书房电脑`
   恢复，工具条下方提示“已恢复画面”。`advance 61` 把假时钟拨过 60 秒，看“会话已断开”（假组网的时钟不自己走）。
 iPhone 配对（K-11，R-019）：输入 `iphone add` 模拟 alice 的 iPhone 在 Moonlight 里添加 MacBook Pro，打印它显示的 PIN；
-  在 MacBook Pro 的主界面（ONEDESK_IPC=被控端地址）本机设置「iPhone 配对」里输入。`iphone connect` 模拟它开流：
+  在 MacBook Pro 的主界面（MERIDIANDESK_IPC=被控端地址）本机设置「iPhone 配对」里输入。`iphone connect` 模拟它开流：
   被控端提示条写“alice（iPhone）正在控制这台电脑”。`iphone add bob` 模拟 bob 的 iPhone（组网服务拒绝，设置页不提示）。
-  被控端的后台模式（`--agent`，同一个 ONEDESK_IPC）在屏幕右上角弹“「iPhone」在请求配对”（K-10）。
+  被控端的后台模式（`--agent`，同一个 MERIDIANDESK_IPC）在屏幕右上角弹“「iPhone」在请求配对”（K-10）。
 掉线和过期提醒（K-10，R-013）：`drop 书房电脑` 再 `advance 601`，alice 其他电脑的后台模式弹“书房电脑 离线了”；
   `expire MacBook Pro 14` 让 MacBook Pro 的组网登录 14 天后过期，它的后台模式弹“本机的组网登录 14 天后过期”和“去后台关闭过期”。
 --share：分享与允许（K-06，R-006）——MacBook Pro 分享给了 bob 和 carol（已接受），再起 bob 的电脑、carol 的笔记本，
@@ -76,16 +76,16 @@ def start(net: FakeNet, name: str, os_name: str, ready: bool, owner: str = "alic
     files：起服务前先写进数据目录的文件（--share 的连接记录 history.jsonl）。"""
     node = net.add(name, owner, os_name, logged_in=ready)
     node.filevault, node.edition = filevault, edition
-    d = Path(tempfile.mkdtemp(prefix="onedesk-dev-"))
+    d = Path(tempfile.mkdtemp(prefix="meridiandesk-dev-"))
     (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": ready, "fallback_desktop": fallback}))
     for fname, text in (files or {}).items():
         (d / fname).write_text(text, encoding="utf-8", newline="\n")
-    env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
-               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name, ONEDESK_FAKE_FORM=form, ONEDESK_LATENCY_EVERY="5s",
-               ONEDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, ONEDESK_UPDATE_KEY=ReleasePage.of(net).pub)
+    env = dict(os.environ, MERIDIANDESK_DATA_DIR=str(d), MERIDIANDESK_FAKENET=net.base, MERIDIANDESK_FAKENET_TOKEN=node.token,
+               MERIDIANDESK_INSTALL_ID=str(uuid.uuid4()), MERIDIANDESK_FAKE_OS=os_name, MERIDIANDESK_FAKE_FORM=form, MERIDIANDESK_LATENCY_EVERY="5s",
+               MERIDIANDESK_UPDATE_URL=ReleasePage.of(net).manifest_url, MERIDIANDESK_UPDATE_KEY=ReleasePage.of(net).pub)
     if protocol:
-        env.update(ONEDESK_FAKE_PROTOCOL=protocol, ONEDESK_FAKE_VERSION_TABLE=FLEET_TABLE)
-    p = subprocess.Popen([str(BIN / ("onedesk-svc" + EXE))], env=env,
+        env.update(MERIDIANDESK_FAKE_PROTOCOL=protocol, MERIDIANDESK_FAKE_VERSION_TABLE=FLEET_TABLE)
+    p = subprocess.Popen([str(BIN / ("meridiandesk-svc" + EXE))], env=env,
                          stdout=open(d / "stdout.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
     return p, d
 
@@ -240,7 +240,7 @@ def main() -> int:
             files = {"history.jsonl": sample_history(time.time())} if args.share and os_name == "mac" else None
             p, d = start(net, name, os_name, ready, protocol=proto, files=files)
             procs.append(p)
-            print(f"{role}「{name}」ONEDESK_IPC={addr(d, p)}  日志 {d / 'stdout.txt'}", flush=True)
+            print(f"{role}「{name}」MERIDIANDESK_IPC={addr(d, p)}  日志 {d / 'stdout.txt'}", flush=True)
             hostctl = read_addr(d / "hostctl.addr")
             act_as_stream_process(proxy, hostctl, name, displays=2 if os_name == "mac" else 1)
             if os_name == "mac":
@@ -254,19 +254,19 @@ def main() -> int:
                 p, d = start(net, name, os_name, True, edition=edition, fallback=True, form=form)
                 addr(d, p)
                 procs.append(p)
-            # 工作室 iMac 的“屏幕共享”：假的，在本机 5901 上（假组网的 100.64 地址本机连不到，主界面靠 ONEDESK_VNC_ADDR 改连这里）
+            # 工作室 iMac 的“屏幕共享”：假的，在本机 5901 上（假组网的 100.64 地址本机连不到，主界面靠 MERIDIANDESK_VNC_ADDR 改连这里）
             procs.append(subprocess.Popen([sys.executable, "-X", "utf8", str(ROOT / "tools/dev/fake_vnc.py"), "--port", "5901",
                                            "--user", VNC_USER, "--password", VNC_PASSWORD, "--name", "工作室 iMac"],
                                           # 显式交出标准输出：Windows 上不指定时子进程拿不到父进程的管道，第一次打印就崩（vnc_smoke.py 读它的事件）。
                                           # 标准输入给空设备：本脚本一直同步读着自己的标准输入（管道时），子进程共用同一个管道会在启动时卡住
                                           stdin=subprocess.DEVNULL, stdout=sys.stdout, stderr=sys.stderr))
-            print(f"工作室 iMac 的假屏幕共享：ONEDESK_VNC_ADDR=127.0.0.1:5901，账号 {VNC_USER}，密码 {VNC_PASSWORD}", flush=True)
+            print(f"工作室 iMac 的假屏幕共享：MERIDIANDESK_VNC_ADDR=127.0.0.1:5901，账号 {VNC_USER}，密码 {VNC_PASSWORD}", flush=True)
         if args.share:
             mbp = next(n for n in net.nodes.values() if n.name == "MacBook Pro")
             for who, name, form in (("bob", "bob 的电脑", ""), ("carol", "carol 的笔记本", "laptop")):
                 p, d = start(net, name, "win", True, owner=who, form=form)
                 guests[who] = addr(d, p)
-                print(f"被分享人「{name}」ONEDESK_IPC={guests[who]}", flush=True)
+                print(f"被分享人「{name}」MERIDIANDESK_IPC={guests[who]}", flush=True)
                 procs.append(p)
             net.update(lambda: mbp.shared_to.update({"bob", "carol"}))
             print("MacBook Pro 已分享给 bob、carol。输入 ask bob / ask carol 发控制请求", flush=True)

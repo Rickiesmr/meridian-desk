@@ -13,7 +13,7 @@
 
 class QFile;
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 一次会话里收文件；写失败只扔掉那个文件，不影响会话。
   class FileReceiver: public QObject {
@@ -50,4 +50,4 @@ namespace onedesk::app {
     QHash<QString, Incoming *> m_open;  // 传输编号 → 正在收的文件
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

@@ -24,7 +24,7 @@ flowchart LR
 
 ### settings.json（组网服务设置）
 
-- 位置：Windows `C:\ProgramData\onedesk\settings.json`；Mac `/Library/Application Support/onedesk/settings.json`。
+- 位置：Windows `C:\ProgramData\meridiandesk\settings.json`；Mac `/Library/Application Support/meridiandesk/settings.json`。
 - 归属模块：`src/svc/config/`（`store.go`）。
 - 当前版本：1。
 
@@ -62,7 +62,7 @@ flowchart LR
 
 ### 推流服务端身份（stream-identity）
 
-- 位置：Win 是和 settings.json 同目录的 `stream-identity.bin`，内容用 DPAPI 机器范围加密；Mac 是 System 钥匙串里服务名 `onedesk-stream-identity`、账户 `onedesk` 的通用密码（存十六进制）。测试构建存明文 `stream-identity.json`。
+- 位置：Win 是和 settings.json 同目录的 `stream-identity.bin`，内容用 DPAPI 机器范围加密；Mac 是 System 钥匙串里服务名 `meridiandesk-stream-identity`、账户 `meridiandesk` 的通用密码（存十六进制）。测试构建存明文 `stream-identity.json`。
 - 归属模块：`src/svc/pairing/`。首次启动生成，推流进程启动时经 `hostctl.GetServerIdentity` 取走，只在内存里用（单向门 U-11）。
 - 敏感度：高（私钥）。不进日志。内容坏了或被删就重新生成；控制端每次开流都从 `Allowed` 拿最新证书，不受影响。
 - 当前版本：1（字段增减时按 JSON 字段名兼容，不单独写 schema_version）。
@@ -123,9 +123,9 @@ flowchart LR
 
 ### ui.json（主界面偏好）
 
-> K-04 实现时没有用这个文件（待用户确认，见 design.md「K-04 设计补充」第 2 条）：画质默认值和推流客户端证书存在 moonlight 自己的设置文件 `onedesk.ini`（moonlight 补丁 `own-settings`；键 `width`、`height`、`fps`、`bitrate` 等由 moonlight 定义），不和官方 Moonlight 共用注册表。下表保留原设计，确认后删或改。
+> K-04 实现时没有用这个文件（待用户确认，见 design.md「K-04 设计补充」第 2 条）：画质默认值和推流客户端证书存在 moonlight 自己的设置文件 `meridiandesk.ini`（moonlight 补丁 `own-settings`；键 `width`、`height`、`fps`、`bitrate` 等由 moonlight 定义），不和官方 Moonlight 共用注册表。下表保留原设计，确认后删或改。
 
-- 位置：Windows `%APPDATA%/onedesk/ui.json`；Mac `~/Library/Application Support/onedesk/ui.json`（每个系统用户一份，界面自己读写，不经组网服务）。
+- 位置：Windows `%APPDATA%/meridiandesk/ui.json`；Mac `~/Library/Application Support/meridiandesk/ui.json`（每个系统用户一份，界面自己读写，不经组网服务）。
 - 归属模块：`src/ui/`（moonlight-qt 分叉里的偏好读写）。
 - 当前版本：1。
 

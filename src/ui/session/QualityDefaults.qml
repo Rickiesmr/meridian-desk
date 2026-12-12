@@ -1,8 +1,8 @@
 // 本机设置里的「画质默认值（控制别的电脑时）」（R-007 默认 1080p60，K-04；照原型 prototype/index.html 设置页同名一节）。
 // 改了立即存盘，下次连接起生效；串流工具条“画质”里改的只影响那一次连接。从 HostSettingsPage 拆出来：页面要保持在 200 行内。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 
 Column {

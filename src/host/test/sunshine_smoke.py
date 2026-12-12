@@ -1,10 +1,10 @@
-"""打了 onedesk 挂钩的 Sunshine 冒烟测试（K-01 推流授权挂钩，单机能验的部分）。
+"""打了 meridiandesk 挂钩的 Sunshine 冒烟测试（K-01 推流授权挂钩，单机能验的部分）。
 
 起一个真实组网服务（测试构建、假组网）和打了补丁的 Sunshine（端口 49989，和本机已装的 Sunshine 分开），验：
 1. Sunshine 订阅上 hostctl 指令流；
 2. HTTPS 出示的服务端证书就是组网服务下发的那张，HTTP serverinfo 的 uniqueid 是组网服务保存的那个；
 3. 证书、私钥没有落盘（配置里的 cert / pkey 路径下没有文件）；
-4. 没有放行码的客户端在 TLS 校验处被拒（401），日志里有 onedesk 的拒绝记录；
+4. 没有放行码的客户端在 TLS 校验处被拒（401），日志里有 meridiandesk 的拒绝记录；
 5. 不是本机主人的设备发起 PIN 配对（K-11，R-019）：组网服务 WhoIs 不到本机主人，Sunshine 取消这次配对，不等 PIN；
 6. 组网服务退出后 Sunshine 记下指令流断开。
 本机主人的 iPhone 输 PIN 配对成功要真 iPhone（假组网的地址不在本机网卡上，WhoIs 不到本人），在 T-R019-3 真机实测里验。
@@ -59,15 +59,15 @@ def client_cert(d: Path) -> tuple[Path, Path]:
 
 def main() -> int:
     live.build()
-    work = Path(tempfile.mkdtemp(prefix="onedesk-sun-smoke-"))
+    work = Path(tempfile.mkdtemp(prefix="meridiandesk-sun-smoke-"))
     net = FakeNet()
     node = net.add("测试电脑", "我", "win", logged_in=True)
     svc_dir = work / "svc"
     svc_dir.mkdir()
     (svc_dir / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": True}))
-    env = dict(os.environ, ONEDESK_DATA_DIR=str(svc_dir), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
-               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS="win")
-    svc = subprocess.Popen([str(live.BIN / ("onedesk-svc" + live.EXE))], env=env,
+    env = dict(os.environ, MERIDIANDESK_DATA_DIR=str(svc_dir), MERIDIANDESK_FAKENET=net.base, MERIDIANDESK_FAKENET_TOKEN=node.token,
+               MERIDIANDESK_INSTALL_ID=str(uuid.uuid4()), MERIDIANDESK_FAKE_OS="win")
+    svc = subprocess.Popen([str(live.BIN / ("meridiandesk-svc" + live.EXE))], env=env,
                            stdout=open(work / "svc.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
     sun = None
     ok = False
@@ -81,14 +81,14 @@ def main() -> int:
         log = run / "sunshine.log"
         conf = run / "sunshine.conf"
         conf.write_text("\n".join([
-            f"port = {PORT}", "sunshine_name = onedesk-smoke",
+            f"port = {PORT}", "sunshine_name = meridiandesk-smoke",
             f"file_state = {(run / 'state.json').as_posix()}",
             f"credentials_file = {(run / 'credentials.json').as_posix()}",
             f"pkey = {(run / 'key.pem').as_posix()}", f"cert = {(run / 'cert.pem').as_posix()}",
             f"file_apps = {(run / 'apps.json').as_posix()}", f"log_path = {log.as_posix()}",
             "min_log_level = info", "origin_web_ui_allowed = pc", ""]), encoding="utf-8")
         (run / "apps.json").write_text(json.dumps({"env": {}, "apps": [{"name": "Desktop", "image-path": "desktop.png"}]}))
-        senv = dict(os.environ, ONEDESK_HOSTCTL="http://" + hostctl,
+        senv = dict(os.environ, MERIDIANDESK_HOSTCTL="http://" + hostctl,
                     PATH=str(MSYS / "ucrt64" / "bin") + os.pathsep + os.environ["PATH"])
         sun = subprocess.Popen([str(SUN), str(conf)], env=senv, cwd=str(SUN.parent),  # 着色器等资源按工作目录找
                                stdout=open(work / "sun-stdout.txt", "w", encoding="utf-8", errors="replace"),
@@ -122,7 +122,7 @@ def main() -> int:
         ctx.load_cert_chain(str(crt), str(key))
         body = urllib.request.urlopen(f"https://127.0.0.1:{HTTPS_PORT}/serverinfo", context=ctx, timeout=5).read().decode()
         assert 'status_code="401"' in body, "没有放行码却没被拒：" + body[:200]
-        wait(lambda: "onedesk: TLS 被拒" in text(), 5, "日志里的拒绝记录")
+        wait(lambda: "meridiandesk: TLS 被拒" in text(), 5, "日志里的拒绝记录")
         print("4 没有放行码在 TLS 校验处被拒：通过")
 
         q = urllib.parse.urlencode({"uniqueid": "0123456789ABCDEF", "devicename": "iPhone", "updateState": 1,

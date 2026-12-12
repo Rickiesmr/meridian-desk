@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"onedesk/svc/config"
+	"meridiandesk/svc/config"
 )
 
 // CurrentVersion 是本版本写出的 schema_version。

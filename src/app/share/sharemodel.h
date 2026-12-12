@@ -13,7 +13,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 给 QML SharePage：分享名单、总是允许开关、连接记录。
   class ShareModel: public QObject {
@@ -83,4 +83,4 @@ namespace onedesk::app {
     void takeDirect(const pb::DirectInfo &d);
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

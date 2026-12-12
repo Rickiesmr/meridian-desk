@@ -2,7 +2,7 @@
 // 点了由 FileFetcher 存进本机「下载」；下载中显示进度，下完显示“已存进「下载」”，按钮换成「打开文件夹」。
 // 只收自己点了下载的：控制端不能往这台电脑硬塞文件（node/fileshelf.go）。文字取自 errors.md「文件传输」。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Column {

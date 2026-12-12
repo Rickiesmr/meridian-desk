@@ -5,7 +5,7 @@ package daemon
 import (
 	"time"
 
-	"onedesk/svc/timing"
+	"meridiandesk/svc/timing"
 )
 
 // State 是守护对推流进程的判断，界面上显示成对应的状态标签。

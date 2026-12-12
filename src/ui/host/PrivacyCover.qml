@@ -1,13 +1,13 @@
 // 防窥模式的遮挡画面（R-037，用户 2026-12-12 要求）：被控时盖住这台电脑的一块屏幕（每块屏幕一个，AgentRoot 里按屏幕建），
 // 满屏是一行行冒出来的 Go 代码，中间写「AI 操作中」，电脑前的人看不到对方在做什么。
 // 控制的人不受影响，靠两件事，缺一不可：
-//   - 不进推流画面：和提示条一样由后台模式在显示前排除出屏幕采集（onedeskui.cpp → captureguard），系统接受了才把
+//   - 不进推流画面：和提示条一样由后台模式在显示前排除出屏幕采集（meridiandeskui.cpp → captureguard），系统接受了才把
 //     captureExcluded 置真；没接受（老系统、以后新插的屏幕还没处理）就不显示——宁可这块屏幕不防窥，也不能让控制的人只看到代码；
 //   - 不挡操作：鼠标键盘穿过去（WindowTransparentForInput），不抢焦点。
 // Mac 先不显示：有开发者反馈 macOS 15 起屏幕录制不一定认“不采集这个窗口”，要真机验过（spec「待复核」R-037）。
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
+import meridiandesk.theme
 
 Window {
     id: root

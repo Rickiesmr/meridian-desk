@@ -17,7 +17,7 @@ package admission
 import (
 	"time"
 
-	"onedesk/svc/timing"
+	"meridiandesk/svc/timing"
 )
 
 // PersonID 是 Tailscale 用户编号，准入只按它认人（单向门 U-3），显示名会变、不可信。

@@ -3,7 +3,7 @@
   python -X utf8 tools/dev/vnc_smoke.py
 
 要先编好主界面（tools/build/moonlight.cmd）。只在 Windows 上跑（查看器只在 Win 版里）。步骤和断言：
-1. fake_pair.py --fallback 起假组网和工作室 iMac（开了兜底，配本机 5901 的 tools/dev/fake_vnc.py）；主界面设 ONEDESK_VNC_ADDR 连它。
+1. fake_pair.py --fallback 起假组网和工作室 iMac（开了兜底，配本机 5901 的 tools/dev/fake_vnc.py）；主界面设 MERIDIANDESK_VNC_ADDR 连它。
 2. 点工作室 iMac → “···” → “用兜底远程桌面连接”：弹出“工作室 iMac 的屏幕”窗口。
 3. 错的密码：假屏幕共享解出账号、判失败；窗口写“账号或密码不对”。（同时证明 ARD 认证的 DH + AES 两边对得上）
 4. 对的密码：认证通过，客户端申请的编码里有 ZRLE（16，靠 Qt 的 zlib）。
@@ -108,8 +108,8 @@ def main() -> int:
         if not line or not ev.wait(lambda l: l.startswith("跑着呢"), 120):
             print("假组网没起来：\n" + "\n".join(ev.lines))
             return 1
-        ipc = line.split("ONEDESK_IPC=")[1].split()[0]
-        env = dict(os.environ, ONEDESK_IPC=ipc, ONEDESK_VNC_ADDR="127.0.0.1:5901", PATH=QT_BIN + os.pathsep + os.environ["PATH"])
+        ipc = line.split("MERIDIANDESK_IPC=")[1].split()[0]
+        env = dict(os.environ, MERIDIANDESK_IPC=ipc, MERIDIANDESK_VNC_ADDR="127.0.0.1:5901", PATH=QT_BIN + os.pathsep + os.environ["PATH"])
         ui = subprocess.Popen([str(EXE)], cwd=EXE.parent, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pid = str(ui.pid)
 

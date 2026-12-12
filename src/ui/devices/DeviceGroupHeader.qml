@@ -1,6 +1,6 @@
 // 设备列表的分组标题（R-004：“我的电脑”“分享给我的”）。ListView 的 section.delegate，组名由 ListView 给。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Text {
     required property string section  // ListView 给的组名：mine / shared

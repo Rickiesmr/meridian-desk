@@ -4,7 +4,7 @@
 // 开发时（SessionModel.fakeStream）用替身画面代替 moonlight 的串流窗口。由设备页放一个，不显示任何东西。
 // 串流窗口切全屏、窗口、最小化时播 WindowMorph 过渡（从哪到哪在 morph() 里算）。
 import QtQuick
-import onedesk.app
+import meridiandesk.app
 
 Item {
     id: layer

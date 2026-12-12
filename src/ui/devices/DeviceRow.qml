@@ -2,7 +2,7 @@
 // 点行选中、右侧检查器显示详情和“连接”（行上没有连接按钮，原型如此：先看清状态再连）。离线的行图标和名字变淡。
 // 只画内容：分组卡片的白底和选中的蓝底由 DeviceList 的底层画（蓝底在行之间滑动）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 

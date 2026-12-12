@@ -11,7 +11,7 @@
 #include <QUrl>
 #include <QUuid>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     constexpr qint64 chunkSize = 1 << 20;  // ipc.proto FileChunk.data ≤ 1 MB
@@ -346,4 +346,4 @@ namespace onedesk::app {
     emit changed();
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

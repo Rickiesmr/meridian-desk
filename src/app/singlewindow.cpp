@@ -1,10 +1,10 @@
-// 主窗口每个用户只开一个（onedeskui.h 的 claimMainWindow；2026-12-11 用户反馈“每次安装完后，打开软件会重复打开两次”）：
+// 主窗口每个用户只开一个（meridiandeskui.h 的 claimMainWindow；2026-12-11 用户反馈“每次安装完后，打开软件会重复打开两次”）：
 // 升级时组网服务看到版本变了会自己重开主界面（R-028，src/svc/node/reopen.go），安装向导最后一页的「打开软件」又开一个；
 // 后台模式通知上点“去更新”（AgentModel::openSettings）主窗口已开着时也会多开。后开的那个把要去的页面转给已开的、叫它到前面，自己退出。
-// 占位置用用户临时目录里的锁文件（同 onedeskui.cpp 后台模式的做法：进程退出、崩溃后自动失效），
+// 占位置用用户临时目录里的锁文件（同 meridiandeskui.cpp 后台模式的做法：进程退出、崩溃后自动失效），
 // 后来者用本机套接字（Win 命名管道）把要去的页面发给先开的那个。管道名是全机共享的，按临时目录（每个用户不同）取摘要，
 // 快速切换用户时两个用户的主窗口互不干扰。放弃“后来者找到窗口句柄直接 SetForegroundWindow”：切不了页面，Mac 上也没有。
-#include "onedeskui.h"
+#include "meridiandeskui.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -23,12 +23,12 @@
 #include <windows.h>
 #endif
 
-namespace onedesk::ui {
+namespace meridiandesk::ui {
 
   namespace {
 
     QString serverName() {
-      return QStringLiteral("onedesk-main-") +
+      return QStringLiteral("meridiandesk-main-") +
              QString::fromLatin1(QCryptographicHash::hash(QDir::tempPath().toUtf8(), QCryptographicHash::Sha256).toHex().left(16));
     }
 
@@ -65,19 +65,19 @@ namespace onedesk::ui {
   }
 
   void ensureAgentRunning() {
-    // 后台模式占着用户临时目录里的锁（onedeskui.cpp runAgent）；占得上就说明没有，马上放开、拉一个
-    QLockFile probe(QDir::temp().filePath(QStringLiteral("onedesk-agent.lock")));
+    // 后台模式占着用户临时目录里的锁（meridiandeskui.cpp runAgent）；占得上就说明没有，马上放开、拉一个
+    QLockFile probe(QDir::temp().filePath(QStringLiteral("meridiandesk-agent.lock")));
     if (!probe.tryLock(0)) {
       return;
     }
     probe.unlock();
-    qInfo() << "onedesk: 这个会话没有后台模式（托盘菜单退出过），拉一个";
+    qInfo() << "meridiandesk: 这个会话没有后台模式（托盘菜单退出过），拉一个";
     QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--agent")});
   }
 
   bool claimMainWindow(QQmlApplicationEngine &engine) {
-    static QLockFile lock(QDir::temp().filePath(QStringLiteral("onedesk-main.lock")));
-    const QString view = qEnvironmentVariable("ONEDESK_START_VIEW", QStringLiteral("devices"));
+    static QLockFile lock(QDir::temp().filePath(QStringLiteral("meridiandesk-main.lock")));
+    const QString view = qEnvironmentVariable("MERIDIANDESK_START_VIEW", QStringLiteral("devices"));
     if (!lock.tryLock(0)) {
 #ifdef Q_OS_WIN
       // 后来者是用户点出来的，有权把前台交出去；不放权的话先开的那个只会在任务栏上闪
@@ -91,7 +91,7 @@ namespace onedesk::ui {
           socket.write(view.toUtf8() + '\n');
           socket.waitForBytesWritten(1000);
           socket.disconnectFromServer();
-          qInfo() << "onedesk: 主窗口已经开着，叫它到前面后退出";
+          qInfo() << "meridiandesk: 主窗口已经开着，叫它到前面后退出";
           return false;
         }
         if (lock.tryLock(0)) {
@@ -101,7 +101,7 @@ namespace onedesk::ui {
       }
       if (!lock.isLocked()) {
         // 锁被占着却始终连不上（卡死的旧进程）：照常再开一个，好过点了没反应
-        qWarning() << "onedesk: 连不上已开的主窗口，照常打开";
+        qWarning() << "meridiandesk: 连不上已开的主窗口，照常打开";
         return true;
       }
     }
@@ -109,7 +109,7 @@ namespace onedesk::ui {
     server->setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(serverName());  // Mac 上崩溃留下的套接字文件
     if (!server->listen(serverName())) {
-      qWarning() << "onedesk: 主窗口单实例监听失败" << server->errorString();
+      qWarning() << "meridiandesk: 主窗口单实例监听失败" << server->errorString();
       return true;
     }
     QObject::connect(server, &QLocalServer::newConnection, &engine, [server, &engine] {
@@ -119,7 +119,7 @@ namespace onedesk::ui {
             const QString what = QString::fromUtf8(socket->readLine()).trimmed();
             socket->disconnectFromServer();
             if (what == QStringLiteral("quit")) {
-              qInfo() << "onedesk: 托盘菜单要求主窗口退出";
+              qInfo() << "meridiandesk: 托盘菜单要求主窗口退出";
               QCoreApplication::quit();  // 正在控制别人时串流也随进程结束（托盘菜单的确认框写明会断开）
             } else {
               bringForward(engine, what);
@@ -132,4 +132,4 @@ namespace onedesk::ui {
     return true;
   }
 
-}  // namespace onedesk::ui
+}  // namespace meridiandesk::ui

@@ -17,7 +17,7 @@ fetch() {  # 名字 地址 标签 补丁目录 是否带子模块
     git -C "$dir" submodule update -q --init --recursive --depth 1
   fi
   if ls "$root/upstream/patches/$patches"/*.patch >/dev/null 2>&1; then
-    git -C "$dir" -c user.name=onedesk -c user.email=build@localhost am -q --whitespace=nowarn "$root/upstream/patches/$patches"/*.patch
+    git -C "$dir" -c user.name=meridiandesk -c user.email=build@localhost am -q --whitespace=nowarn "$root/upstream/patches/$patches"/*.patch
   fi
   git -C "$dir" log --oneline -1
 }

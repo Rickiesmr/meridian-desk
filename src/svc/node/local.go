@@ -2,7 +2,7 @@
 //
 // 提示条回报、允许弹窗的回答、后台模式的订阅只认当前控制台会话里、安装时登记过的主界面程序：快速切换用户后
 // 后台会话里的后台模式、别的程序冒充的回报都不算。身份由发布构建的本机通道在建连接时从对端进程取
-// （cmd/onedesk-svc/localcreds_*.go），放进 gRPC 的 AuthInfo；这里只按它判断。
+// （cmd/meridiandesk-svc/localcreds_*.go），放进 gRPC 的 AuthInfo；这里只按它判断。
 package node
 
 import (

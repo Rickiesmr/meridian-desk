@@ -9,7 +9,7 @@
 #include <QTimer>
 #include <QUrl>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     constexpr int resubscribeMs = 1000;  // 组网服务重启通常一两秒内回来；太快重订只会刷日志
@@ -63,7 +63,7 @@ namespace onedesk::app {
     const QString root = QStringLiteral("/Library/Application Support");
 #endif
     if (root.isEmpty()) return;
-    QDir directory(QDir(root).filePath("onedesk/logs"));
+    QDir directory(QDir(root).filePath("meridiandesk/logs"));
     if (!directory.exists()) directory.setPath(root);
     QDesktopServices::openUrl(QUrl::fromLocalFile(directory.absolutePath()));
   }
@@ -390,12 +390,12 @@ namespace onedesk::app {
       QDesktopServices::openUrl(QUrl(plan.installUrl()));  // 顺手打开 App Store 页面
       return tr("要先在这台 Mac 上装微软 Windows App，装好后再点一次：%1").arg(plan.installUrl());
     } else if (kind == "builtin_vnc") {
-#ifdef ONEDESK_VNC
+#ifdef MERIDIANDESK_VNC
       // 内置查看器（D-12）：账号密码在它自己的窗口里输
       QString target = addr;
-      // 开发时连本机的假屏幕共享（tools/dev/fake_vnc.py）：只在已用 ONEDESK_IPC 连假组网时认 ONEDESK_VNC_ADDR，假组网的 100.64 地址在本机连不到
-      if (!qEnvironmentVariableIsEmpty("ONEDESK_IPC") && !qEnvironmentVariableIsEmpty("ONEDESK_VNC_ADDR")) {
-        target = qEnvironmentVariable("ONEDESK_VNC_ADDR");
+      // 开发时连本机的假屏幕共享（tools/dev/fake_vnc.py）：只在已用 MERIDIANDESK_IPC 连假组网时认 MERIDIANDESK_VNC_ADDR，假组网的 100.64 地址在本机连不到
+      if (!qEnvironmentVariableIsEmpty("MERIDIANDESK_IPC") && !qEnvironmentVariableIsEmpty("MERIDIANDESK_VNC_ADDR")) {
+        target = qEnvironmentVariable("MERIDIANDESK_VNC_ADDR");
       }
       emit vncRequested(device(m_acting).value("name").toString(), target);
       return tr("已打开屏幕共享窗口：输入那台 Mac 的账号密码登录");
@@ -529,4 +529,4 @@ namespace onedesk::app {
     return lines;
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

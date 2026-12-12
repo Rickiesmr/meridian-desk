@@ -1,6 +1,6 @@
 // 本机 IPC：主界面（窗口和后台模式）↔ 组网服务（specs/001-一体化远控/design.md「接口」，docs/standards/api.md）。
 //
-// 传输：Win 命名管道 \\.\pipe\onedesk，Mac Unix 套接字 /var/run/onedesk.sock，gRPC。
+// 传输：Win 命名管道 \\.\pipe\meridiandesk，Mac Unix 套接字 /var/run/meridiandesk.sock，gRPC。
 // 权限（单向门 U-7）：本机任何交互式登录用户能连；标了“危险操作”的接口只接受当前控制台会话的用户，
 // 并且本机被控期间一律回 IN_SESSION（防止远程控制者经被控电脑的界面改设置）。
 // 跳板限制（单向门 U-10）：本机正被非本人控制时（含 60 秒重连宽限），Connect、RemoteRestart、FallbackPlan 回 IN_SESSION，
@@ -8,12 +8,12 @@
 // 版本规则同设备间协议：只加字段不删字段；主界面和服务一般同版本，升级中途可能不同。
 syntax = "proto3";
 
-package onedesk.ipc.v1;
+package meridiandesk.ipc.v1;
 
-option go_package = "onedesk/svc/protocol/ipcpb";
+option go_package = "meridiandesk/svc/protocol/ipcpb";
 
-// Onedesk 由组网服务提供。
-service Onedesk {
+// MeridianDesk 由组网服务提供。
+service MeridianDesk {
   // ---- 组网（R-002、R-013） ----
   // WatchAccount 订阅登录状态、本机组网地址、过期时间、官方客户端是否在运行（D-11）。
   rpc WatchAccount(Empty) returns (stream Account);
@@ -74,7 +74,7 @@ service Onedesk {
 
   // ---- 本机被控（R-003、R-006、R-010、R-011、R-012、R-016、R-019） ----
   // WatchHost 后台模式订阅：允许请求队列、当前会话、要显示的提示条、要写入的剪贴板、要输入 PIN 的提示。
-  // 只有当前控制台会话里、映像路径和签名校验通过的 onedesk 进程收得到事件（design.md「提示条判定规则」）。
+  // 只有当前控制台会话里、映像路径和签名校验通过的 meridiandesk 进程收得到事件（design.md「提示条判定规则」）。
   rpc WatchHost(Empty) returns (stream HostEvent);
   // ReportBannerShown 后台模式回报提示条已经显示（单向门 U-4：没回报就不推流）。来源校验同 WatchHost，不合格的回报忽略。
   // 只认 request_id、show_seq 都等于组网服务正在等的那一次：前一次请求、前一次显示的迟到回报不算（第 4 步模型检查 F4、F5）。

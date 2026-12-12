@@ -4,8 +4,8 @@ package node
 import (
 	"testing"
 
-	"onedesk/svc/guard"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/guard"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 func TestFallbackMatrix(t *testing.T) {

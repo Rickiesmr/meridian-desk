@@ -28,6 +28,7 @@ type darwinSystem struct {
 	fv        bool
 	fvChecked time.Time
 	fw        Firewall
+	legacyFW  bool // 旧版本的锚点（com.apple/onedesk）已经清过
 	fwOK      bool
 	fwChecked time.Time
 }
@@ -48,7 +49,10 @@ func (*darwinSystem) Edition() string { return EditionMac }
 
 // pfAnchor：系统自带的 /etc/pf.conf 里有 anchor "com.apple/*"，挂在它下面的子锚点会被求值，不用改 pf.conf
 // （改 pf.conf 系统升级会还原）。
-const pfAnchor = "com.apple/onedesk"
+const pfAnchor = "com.apple/meridiandesk"
+
+// legacyPFAnchor 是 0.1.33 及以前用的锚点名，只用来清旧规则。
+const legacyPFAnchor = "com.apple/onedesk"
 
 // Firewall：推流和设备间协议只在 utun 上监听组网地址，不用建规则（Mac 自带的应用防火墙按程序签名放行，默认关着）。
 // 兜底远程桌面是系统的屏幕共享，它在所有网卡上听 5900：开兜底时用 pf 只放行本人其他电脑，其余一律挡掉（单向门 U-5）。
@@ -60,6 +64,14 @@ func (s *darwinSystem) Firewall(want Firewall) (bool, error) {
 		return true, nil
 	}
 	s.fw, s.fwChecked, s.fwOK = want, time.Now(), false
+	if !s.legacyFW {
+		// 0.1.33 及以前挂在 com.apple/onedesk 下（specs/004 R-403）。pf 规则重启就没，但升级不重启时旧兜底规则还在，清掉；
+		// 锚点里本来就空时 pfctl 也返回成功
+		if out, err := exec.Command("pfctl", "-a", legacyPFAnchor, "-F", "all").CombinedOutput(); err != nil {
+			return false, fmt.Errorf("pfctl 清旧锚点：%w（%s）", err, strings.TrimSpace(string(out)))
+		}
+		s.legacyFW = true
+	}
 	rules := PFRules(want)
 	load := exec.Command("pfctl", "-a", pfAnchor, "-f", "-")
 	load.Stdin = strings.NewReader(rules)

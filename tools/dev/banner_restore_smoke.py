@@ -25,11 +25,11 @@ procs = []
 
 def start(name, os_name):
     node = net.add(name, "alice", os_name, logged_in=True)
-    d = Path(tempfile.mkdtemp(prefix="onedesk-k05-"))
+    d = Path(tempfile.mkdtemp(prefix="meridiandesk-k05-"))
     (d / "settings.json").write_text(json.dumps({"schema_version": 1, "allow_control": True}))
-    env = dict(os.environ, ONEDESK_DATA_DIR=str(d), ONEDESK_FAKENET=net.base, ONEDESK_FAKENET_TOKEN=node.token,
-               ONEDESK_INSTALL_ID=str(uuid.uuid4()), ONEDESK_FAKE_OS=os_name)
-    p = subprocess.Popen([str(BIN / ("onedesk-svc" + EXE))], env=env,
+    env = dict(os.environ, MERIDIANDESK_DATA_DIR=str(d), MERIDIANDESK_FAKENET=net.base, MERIDIANDESK_FAKENET_TOKEN=node.token,
+               MERIDIANDESK_INSTALL_ID=str(uuid.uuid4()), MERIDIANDESK_FAKE_OS=os_name)
+    p = subprocess.Popen([str(BIN / ("meridiandesk-svc" + EXE))], env=env,
                          stdout=open(d / "stdout.txt", "w", encoding="utf-8"), stderr=subprocess.STDOUT)
     procs.append(p)
     while not (d / "hostctl.addr").exists():
@@ -53,7 +53,7 @@ proxy.watch(host_hostctl, HOST + "Commands", {}, on_cmd)
 
 agent_log = open(host_dir / "agent.txt", "w", encoding="utf-8")
 exe = ROOT / "build" / "mlq" / "app" / "release" / "Moonlight.exe"
-env = dict(os.environ, ONEDESK_IPC=host_ipc, PATH=r"C:\Qt\6.11.3\msvc2022_64\bin;" + os.environ["PATH"])
+env = dict(os.environ, MERIDIANDESK_IPC=host_ipc, PATH=r"C:\Qt\6.11.3\msvc2022_64\bin;" + os.environ["PATH"])
 agent = subprocess.Popen([str(exe), "--agent"], env=env, stdout=agent_log, stderr=subprocess.STDOUT)
 procs.append(agent)
 time.sleep(4)
@@ -108,4 +108,4 @@ for p in procs:
         p.kill()
 print("后台模式日志：")
 agent_log.close()
-print("\n".join(l for l in (host_dir / "agent.txt").read_text(encoding="utf-8", errors="replace").splitlines() if "onedesk" in l))
+print("\n".join(l for l in (host_dir / "agent.txt").read_text(encoding="utf-8", errors="replace").splitlines() if "meridiandesk" in l))

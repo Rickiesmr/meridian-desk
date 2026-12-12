@@ -2,7 +2,7 @@
 // 用 Qt Quick Controls 的 Slider 拿键盘操作和读屏，外观只用 Theme 令牌：细轨道、走过的部分是强调色、白色圆钮。
 import QtQuick
 import QtQuick.Controls
-import onedesk.theme
+import meridiandesk.theme
 
 Slider {
     id: root

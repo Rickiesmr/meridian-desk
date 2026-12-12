@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"unicode/utf8"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/protocol/hostctlpb"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/protocol/hostctlpb"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // ClipboardLimit 是一次同步的剪贴板文本上限（单向门 U-9）。设备间消息上限 2 MB（评审 G9），留出余量。

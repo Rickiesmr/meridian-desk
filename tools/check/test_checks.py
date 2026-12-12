@@ -22,7 +22,7 @@ class Tree:
     """临时仓库目录。"""
 
     def __init__(self):
-        self.root = Path(tempfile.mkdtemp(prefix="onedesk-check-"))
+        self.root = Path(tempfile.mkdtemp(prefix="meridiandesk-check-"))
 
     def write(self, rel: str, text: str):
         p = self.root / rel
@@ -159,9 +159,9 @@ class CheckDemos(unittest.TestCase):
         g("commit", "-qam", "随便改改")
         self.assertCatches(upstream_patches, 3)  # 标题、没登记、没注释
         g("reset", "-q", "--hard", "v1")
-        (mod / "a.c").write_text("int a;\nint b; // onedesk: 只监听组网地址（R-004）\n", encoding="utf-8")
-        g("commit", "-qam", "onedesk: 只监听组网地址")
-        self.t.write("upstream/PATCHES.md", "| 名字 | 标签 |\n|---|---|\n| demo | `v1` |\n\n| demo | x | onedesk: 只监听组网地址 |\n")
+        (mod / "a.c").write_text("int a;\nint b; // meridiandesk: 只监听组网地址（R-004）\n", encoding="utf-8")
+        g("commit", "-qam", "meridiandesk: 只监听组网地址")
+        self.t.write("upstream/PATCHES.md", "| 名字 | 标签 |\n|---|---|\n| demo | `v1` |\n\n| demo | x | meridiandesk: 只监听组网地址 |\n")
         self.assertClean(upstream_patches)
 
 

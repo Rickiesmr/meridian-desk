@@ -3,7 +3,7 @@
 # 为什么：临时签名的程序，系统的隐私授权（屏幕录制、辅助功能）按这一个版本的代码摘要记；每装一个新版本，
 # 系统设置里的开关看着还开着，对新版本却不算数（2026-12-12 用户装 0.1.22 后辅助功能一直显示没授权）。
 # 用同一张证书签，授权按“这个标识 + 这张证书”记，升级后不用重新授权。没有 Apple 开发者账号时这是能做到的最好办法；
-# 有了账号后改用 Developer ID（ONEDESK_MAC_SIGN_ID），这张本地证书就不用了。
+# 有了账号后改用 Developer ID（MERIDIANDESK_MAC_SIGN_ID），这张本地证书就不用了。
 # 证书和私钥放在单独的钥匙串文件里（不进登录钥匙串），钥匙串密码随机生成、存成只有本人能读的文件。
 # 用法：tools/build/mac_local_signing.sh [目录，默认 ~/md-build/signing]；已建过就直接打印要设的环境变量。
 set -euo pipefail
@@ -42,4 +42,4 @@ EOF
 fi
 security unlock-keychain -p "$(cat "$PASS_FILE")" "$KC"
 HASH="$(security find-certificate -c "$NAME" -Z "$KC" | awk '/SHA-1/{print $3}')"
-echo "export ONEDESK_MAC_SIGN_ID=$HASH ONEDESK_MAC_SIGN_KEYCHAIN=$KC"
+echo "export MERIDIANDESK_MAC_SIGN_ID=$HASH MERIDIANDESK_MAC_SIGN_KEYCHAIN=$KC"

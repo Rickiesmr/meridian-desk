@@ -2,7 +2,7 @@
 // 第一处用在分享管理页的“最近谁连过”（K-06，R-006 第 5 条；设计系统样张 OdTable）。放在 OdGroupCard 里，左右已留边。
 // 列宽按 widths 的比例分；格子里的字太长时省略号截断，不换行（一行一条记录，好扫读）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Column {
     id: table

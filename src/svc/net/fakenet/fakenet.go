@@ -24,9 +24,9 @@ import (
 	"sync"
 	"time"
 
-	"onedesk/svc/clock"
-	"onedesk/svc/guard"
-	onet "onedesk/svc/net"
+	"meridiandesk/svc/clock"
+	"meridiandesk/svc/guard"
+	onet "meridiandesk/svc/net"
 )
 
 // Net 是假组网的客户端。

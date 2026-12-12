@@ -1,7 +1,7 @@
 // 分享管理页里名单或连接记录为空时的一行（原型 .empty 的简化：卡片里居中一行标题、一行说明；K-06）。
 // 空状态写下一步能做什么（分享名单为空时指向“打开分享页”）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Column {
     /// 标题

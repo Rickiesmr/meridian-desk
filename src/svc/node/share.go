@@ -8,12 +8,12 @@ import (
 	"sort"
 	"time"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/direct"
-	"onedesk/svc/history"
-	onet "onedesk/svc/net"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/timing"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/direct"
+	"meridiandesk/svc/history"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/timing"
 )
 
 // historyShown 是分享管理页“最近谁连过”最多显示几条。

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	onet "onedesk/svc/net"
+	onet "meridiandesk/svc/net"
 )
 
 // latencySamples 是检查器曲线的点数：每 5 秒一个，正好一分钟（ipc.proto Link.latency_samples）。

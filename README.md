@@ -100,20 +100,20 @@ Three processes per computer. The network service is the single owner of permiss
 ```
  your computer                                          the other computer
  ─────────────                                          ──────────────────
- onedesk (UI, Moonlight fork)                           onedesk --agent (background mode)
+ meridiandesk (UI, Moonlight fork)                           meridiandesk --agent (background mode)
    │  ipc.Connect                                         ▲ shows prompts, confirms the session
    ▼                                                      │
- onedesk-svc (Go, embeds tailscaled) ── peer.RequestControl ──► onedesk-svc
+ meridiandesk-svc (Go, embeds tailscaled) ── peer.RequestControl ──► meridiandesk-svc
                                         over the tailnet          │ WhoIs → admission state machine
                                                                   │ one-time stream grant
-   ◄────────────── video / input (Moonlight protocol) ─────────── onedesk-host (Sunshine fork)
+   ◄────────────── video / input (Moonlight protocol) ─────────── meridiandesk-host (Sunshine fork)
                                                                     calls hostctl.AuthorizeStream
                                                                     on every stream start
 ```
 
-- **`onedesk-svc`** runs as a Windows service (SYSTEM) or a macOS LaunchDaemon (root). It embeds `tailscaled`, speaks the device-to-device protocol on the tailnet, and decides who may connect.
-- **`onedesk-host`** is the Sunshine fork. It no longer uses PIN pairing between our own apps: each stream asks the network service for permission.
-- **`onedesk`** is the Moonlight fork with a new QML interface. When the window closes it keeps running in background mode, which shows the allow prompt and the file drop pad.
+- **`meridiandesk-svc`** runs as a Windows service (SYSTEM) or a macOS LaunchDaemon (root). It embeds `tailscaled`, speaks the device-to-device protocol on the tailnet, and decides who may connect.
+- **`meridiandesk-host`** is the Sunshine fork. It no longer uses PIN pairing between our own apps: each stream asks the network service for permission.
+- **`meridiandesk`** is the Moonlight fork with a new QML interface. When the window closes it keeps running in background mode, which shows the allow prompt and the file drop pad.
 - Contracts live in `src/protocol/`: `peer.proto` (device to device), `ipc.proto` (UI ↔ service), `hostctl.proto` (streaming process ↔ service).
 
 Design notes: [`specs/001-一体化远控/design.md`](specs/001-一体化远控/design.md). Architecture decisions: [`docs/adr/`](docs/adr/).
@@ -149,22 +149,22 @@ Design notes: [`specs/001-一体化远控/design.md`](specs/001-一体化远控/
 ```powershell
 cmd /c tools\build\moonlight.cmd                      # UI (qmake + MSVC)
 $env:MSYSTEM='UCRT64'; C:\msys64\usr\bin\bash.exe -lc "bash tools/build/sunshine.sh"
-python tools/build/package_win.py                     # → dist/onedesk-<version>-win-x64.msi
+python tools/build/package_win.py                     # → dist/Meridian-Desk-<version>-win-x64.msi
 ```
 
-Signing uses the certificate named by `ONEDESK_SIGN_THUMBPRINT`. Step-by-step notes, release certificate and update manifest: [`docs/system/runbook.md`](docs/system/runbook.md).
+Signing uses the certificate named by `MERIDIANDESK_SIGN_THUMBPRINT`. Step-by-step notes, release certificate and update manifest: [`docs/system/runbook.md`](docs/system/runbook.md).
 
 **macOS** (Apple silicon only): Homebrew `go cmake ninja qt protobuf …`. CMake must be 3.x; 4.x can't build Sunshine's bundled Boost.
 
 ```bash
 tools/build/mac_upstreams.sh
-ONEDESK_CMAKE=/path/to/cmake3 tools/build/package_mac.sh   # → dist/Meridian-Desk-<version>-mac-arm64.pkg
+MERIDIANDESK_CMAKE=/path/to/cmake3 tools/build/package_mac.sh   # → dist/Meridian-Desk-<version>-mac-arm64.pkg
 ```
 
 Only the network service and tailscaled, for quick iteration:
 
 ```bash
-cd src/svc && go build -o ../../build/ ./cmd/onedesk-svc
+cd src/svc && go build -o ../../build/ ./cmd/meridiandesk-svc
 cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled
 ```
 

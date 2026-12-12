@@ -7,7 +7,7 @@ import (
 	"context"
 	"time"
 
-	"onedesk/svc/daemon"
+	"meridiandesk/svc/daemon"
 )
 
 // hostProblem 是 ipc Settings.host_problem：推流进程在跑、在等登录或没守护时为空。

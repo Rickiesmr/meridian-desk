@@ -8,7 +8,7 @@
 
 #include "../ipc/ipcclient.h"
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     constexpr qint64 chunkSize = 1 << 20;  // ipc.proto FileChunk.data ≤ 1 MB
@@ -133,4 +133,4 @@ namespace onedesk::app {
     next();
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

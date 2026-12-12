@@ -2,7 +2,7 @@
 // 一打开就是满的（用户 2026-12-12：“整个屏幕布满代码”）。各列不同时冒行，看起来像几个程序在同时跑。
 // 代码和上色在 gocode.js；这里只排版和计时。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "gocode.js" as GoCode
 
 Item {
@@ -30,8 +30,8 @@ Item {
 
     Repeater {
         id: columns
-        // 一列 64 个字宽：Go 代码一般不超过这个宽度，宽屏上多分几列铺满
-        model: Math.max(1, Math.floor(root.width / (glyph.advanceWidth * 64)))
+        // 一列 80 个字宽：行号 7 个字加上最长约 70 个字的代码行（gocode.js），宽屏上多分几列铺满
+        model: Math.max(1, Math.floor(root.width / (glyph.advanceWidth * 80)))
         delegate: Text {
             /// 这一列的代码行（已上色），旧的在前
             property var lines: []

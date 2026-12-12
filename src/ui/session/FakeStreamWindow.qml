@@ -1,10 +1,10 @@
 // 开发用替身画面（K-04）：假组网里没有推流进程，放行后主界面不开 moonlight，打开这个窗口代替串流窗口，
-// 用来验串流工具条（调画质、切显示器、剪贴板、断开）走真组网服务。只在设了 ONEDESK_IPC 和 ONEDESK_FAKE_STREAM=1 时出现
+// 用来验串流工具条（调画质、切显示器、剪贴板、断开）走真组网服务。只在设了 MERIDIANDESK_IPC 和 MERIDIANDESK_FAKE_STREAM=1 时出现
 // （SessionModel.fakeStream），发布版正常安装时不会有。窗口上写清现在“推”的是哪块显示器、什么画质。
 import QtQuick
 import QtQuick.Window
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 
 Window {
     id: root

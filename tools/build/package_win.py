@@ -1,8 +1,8 @@
 """打 Win 安装包（R-001，K-12；docs/standards/deploy.md「打包、安装与更新」）：python tools/build/package_win.py
 
-一个 MSI 装全部三个组件：组网服务 onedesk-svc.exe（注册成自动启动的系统服务，崩溃后 5 秒重启）、推流程序 onedesk-host.exe
-（Sunshine 分叉，组网服务守护它）、主界面 onedesk.exe（moonlight-qt 分叉；任何用户登录后以 --agent 起后台模式），
-加上 wintun.dll（原样分发，不改名）和 licenses 文件夹（每个第三方组件的许可证原文）。产物：dist/onedesk-<版本>-win-x64.msi。
+一个 MSI 装全部三个组件：组网服务 meridiandesk-svc.exe（注册成自动启动的系统服务，崩溃后 5 秒重启）、推流程序 meridiandesk-host.exe
+（Sunshine 分叉，组网服务守护它）、主界面 meridiandesk.exe（moonlight-qt 分叉；任何用户登录后以 --agent 起后台模式），
+加上 wintun.dll（原样分发，不改名）和 licenses 文件夹（每个第三方组件的许可证原文）。产物：dist/Meridian-Desk-<版本>-win-x64.msi。
 
 先编好三个组件：主界面 tools/build/moonlight.cmd、推流 tools/build/sunshine.sh；组网服务由本脚本按发布构建编
 （版本号、提交哈希、发布证书公钥用 tools/build/stamp.py 写进去）。wintun 放在 build/wintun/（wintun.net 官方发布包里的
@@ -10,9 +10,9 @@ bin/amd64/wintun.dll 和 LICENSE.txt）。
 
 为什么这样打：
 - 用 WiX 4.0.4（MS-RL）：Sunshine 上游打包用的同一版，本机构建 Sunshine 时已经装过；更新的 WiX 6 起要接受额外的维护费条款。
-- 服务注册写在 MSI 里（ServiceInstall），不调 onedesk-svc install：卸载、升级时 MSI 自己停服务、删服务，不留残余。
+- 服务注册写在 MSI 里（ServiceInstall），不调 meridiandesk-svc install：卸载、升级时 MSI 自己停服务、删服务，不留残余。
   崩溃后 5 秒重启由服务启动时自己设（service_windows.go setRecovery）：MSI 的失败操作表不可靠（WiX 警告 WIX1149）。
-- 后台模式的登录自启写 HKLM Run（和 install 子命令同一个值名 onedesk-agent）：组网服务据此认主界面程序（node/local.go）。
+- 后台模式的登录自启写 HKLM Run（和 install 子命令同一个值名 meridiandesk-agent）：组网服务据此认主界面程序（node/local.go）。
 - MajorUpgrade（允许降级）：装新版本先卸旧版、保留 ProgramData 里的设置和状态；手动装上一版的安装包也能回退
   （docs/standards/deploy.md 回滚规则）。防降级只管自动更新（update 包）：发布页上的旧版本不会被自动装上。
 - 官方 Tailscale 客户端（D-11）：第一次安装时它的窗口程序 tailscale-ipn.exe 在运行，就弹提示请用户先退出（WiX 工具扩展的
@@ -21,7 +21,7 @@ bin/amd64/wintun.dll 和 LICENSE.txt）。
   窗口程序退出后（非“无人值守”模式）它就断开，不要求用户卸载。升级（自动更新是 msiexec /qn 静默装）不检查：第一次装时已经确认过。
 - 推流程序用 MSYS2 编，依赖的 MinGW DLL 从 MSYS2 的 ucrt64/bin 按导入表逐层找齐；和主界面的 DLL 同名不同内容就报错，不悄悄覆盖。
 
-签名（D-09）：设了 ONEDESK_SIGN_THUMBPRINT（发布证书在本机证书库里的指纹）时用 signtool 签 exe 和 MSI；没设时打出未签名的包并提示。
+签名（D-09）：设了 MERIDIANDESK_SIGN_THUMBPRINT（发布证书在本机证书库里的指纹）时用 signtool 签 exe 和 MSI；没设时打出未签名的包并提示。
 """
 from __future__ import annotations
 
@@ -43,10 +43,10 @@ import winres  # noqa: E402
 
 ROOT = stamp.ROOT
 BUILD = ROOT / "build"
-STAGE = BUILD / "package" / "win" / "OneDesk"
+STAGE = BUILD / "package" / "win" / "MeridianDesk"
 DIST = ROOT / "dist"
-QT = Path(os.environ.get("ONEDESK_QT", r"C:\Qt\6.11.3\msvc2022_64"))
-MSYS_BIN = Path(os.environ.get("ONEDESK_MSYS_BIN", r"C:\msys64\ucrt64\bin"))
+QT = Path(os.environ.get("MERIDIANDESK_QT", r"C:\Qt\6.11.3\msvc2022_64"))
+MSYS_BIN = Path(os.environ.get("MERIDIANDESK_MSYS_BIN", r"C:\msys64\ucrt64\bin"))
 VS_REDIST = Path(r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Redist\MSVC")
 # 本机编 Sunshine 时它的 CMake 已经装过同一版（build/sunshine/.wix），有就直接用；没有再装进 build/.wix
 WIX = next((p for p in (BUILD / ".wix" / "wix.exe", BUILD / "sunshine" / ".wix" / "wix.exe") if p.exists()), BUILD / ".wix" / "wix.exe")
@@ -63,16 +63,16 @@ OFFICIAL_PROMPT = ("检测到 Tailscale 官方客户端正在运行。它和 Mer
 
 # 升级码：同一个产品的所有版本共用，MajorUpgrade 靠它认出旧版本。发布后永远不能改（改了新旧版本会并排装两份）
 UPGRADE_CODE = "5779d8e3-faf6-4281-bab3-b6099f85e788"
-SERVICE = "onedesk"         # 同 cmd/onedesk-svc/service_windows.go serviceName
-AGENT_VALUE = "onedesk-agent"  # 同 service_windows.go agentValue
+SERVICE = "MeridianDesk"         # 同 cmd/meridiandesk-svc/service_windows.go serviceName
+AGENT_VALUE = "meridiandesk-agent"  # 同 service_windows.go agentValue
 # 组件 → 安装包里的文件名（驱动层 installed_components 按这张表认，tests/acceptance/driver.py）
-COMPONENTS = {"组网服务": "onedesk-svc.exe", "推流": "onedesk-host.exe", "主界面": "onedesk.exe"}
+COMPONENTS = {"组网服务": "meridiandesk-svc.exe", "推流": "meridiandesk-host.exe", "主界面": "meridiandesk.exe"}
 
 
 def run(cmd, **kw):
     # 发布仓库令牌经 -ldflags 传给 go build（stamp.py）：打印命令时遮掉，不进构建日志
     shown = " ".join(str(c) for c in cmd)
-    token = os.environ.get("ONEDESK_UPDATE_TOKEN", "").strip()
+    token = os.environ.get("MERIDIANDESK_UPDATE_TOKEN", "").strip()
     print("  $", shown.replace(token, "***") if token else shown, flush=True)
     subprocess.run([str(c) for c in cmd], check=True, **kw)
 
@@ -93,7 +93,7 @@ def copy(src: Path, dst: Path, seen: dict[str, Path]):
 def build_svc():
     print("编组网服务（发布构建）", flush=True)
     run(["go", "build", "-trimpath", "-ldflags", stamp.go_ldflags() + " -s -w", "-o", STAGE / COMPONENTS["组网服务"],
-         "./cmd/onedesk-svc"], cwd=ROOT / "src" / "svc")
+         "./cmd/meridiandesk-svc"], cwd=ROOT / "src" / "svc")
 
 
 def stage_ui(seen):
@@ -170,7 +170,7 @@ def stage_licenses(seen, with_wintun: bool):
     print("许可证原文", flush=True)
     lic = STAGE / "licenses"
     lic.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / "LICENSE", lic / "onedesk-GPL-3.0-only.txt")
+    shutil.copy2(ROOT / "LICENSE", lic / "meridiandesk-GPL-3.0-only.txt")
     table = json.loads((ROOT / "src/svc/about/third_party.json").read_text(encoding="utf-8"))
     for c in table:
         if c.get("os") not in (None, "win") or (c["name"] == "wintun" and not with_wintun):
@@ -179,9 +179,9 @@ def stage_licenses(seen, with_wintun: bool):
 
 
 def sign(files: list[Path]):
-    thumb = os.environ.get("ONEDESK_SIGN_THUMBPRINT")
+    thumb = os.environ.get("MERIDIANDESK_SIGN_THUMBPRINT")
     if not thumb:
-        print("  ！没设 ONEDESK_SIGN_THUMBPRINT：安装包没签名（D-09 的发布证书由开发者本人生成，见 docs/system/runbook.md）", flush=True)
+        print("  ！没设 MERIDIANDESK_SIGN_THUMBPRINT：安装包没签名（D-09 的发布证书由开发者本人生成，见 docs/system/runbook.md）", flush=True)
         return
     tool = shutil.which("signtool") or next(iter(sorted(Path(r"C:\Program Files (x86)\Windows Kits\10\bin").glob("*/x64/signtool.exe"))), None)
     if not tool:
@@ -271,22 +271,22 @@ def wxs(version: str) -> str:
           <!-- 安装文件夹不继承上级权限（R-020/R-022）：第二块硬盘根目录给已验证用户的“修改”是可继承的，继承下来
                普通用户就能替换 SYSTEM 服务的程序。只给 SYSTEM、管理员完全控制，Users 读和运行；子文件夹和文件照此继承。 -->
           <CreateFolder><PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)" /></CreateFolder>
-          <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
-          <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="AgentPath" Type="string" Value="[INSTALLFOLDER]{COMPONENTS["主界面"]}" />
-          <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="AutoStart" Type="string" Value="[AUTOSTART]" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\\MeridianDesk" Name="InstallPath" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\\MeridianDesk" Name="AgentPath" Type="string" Value="[INSTALLFOLDER]{COMPONENTS["主界面"]}" />
+          <RegistryValue Root="HKLM" Key="SOFTWARE\\MeridianDesk" Name="AutoStart" Type="string" Value="[AUTOSTART]" />
         </Component>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="startMenu" Guid="{uuid.uuid5(uuid.UUID(UPGRADE_CODE), "start-menu")}">
         <Shortcut Id="appShortcut" Name="{PRODUCT_NAME}" Target="[INSTALLFOLDER]{COMPONENTS["主界面"]}" WorkingDirectory="INSTALLFOLDER" Icon="MeridianIcon" />
-        <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="startMenu" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\\MeridianDesk" Name="startMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
     <StandardDirectory Id="DesktopFolder">
       <Component Id="desktopLink" Guid="{uuid.uuid5(uuid.UUID(UPGRADE_CODE), "desktop")}">
         <Shortcut Id="desktopShortcut" Name="{PRODUCT_NAME}" Target="[INSTALLFOLDER]{COMPONENTS["主界面"]}" WorkingDirectory="INSTALLFOLDER" Icon="MeridianIcon" />
-        <RegistryValue Root="HKLM" Key="SOFTWARE\\OneDesk" Name="desktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\\MeridianDesk" Name="desktopShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>
     <Feature Id="Main" Title="{PRODUCT_NAME}">
@@ -307,7 +307,7 @@ def close_old_programs() -> str:
     （提示条没能显示），旧推流进程占着一半端口（那台电脑没有认出这台电脑）——2026-12-11 用户从 0.1.5 升 0.1.6 后两样都遇到。
     直接结束进程（TerminateProcess，等 WiX 默认的几秒），不发 WM_CLOSE：主界面关窗口只是收到托盘，推流进程没有窗口。
     装好后新的组网服务拉起推流进程和后台模式，按“版本变了”重新打开主界面（src/svc/node/reopen.go）；组网服务启动时
-    也会结束残留的推流进程（cmd/onedesk-svc/host_windows.go），这里是第一道。
+    也会结束残留的推流进程（cmd/meridiandesk-svc/host_windows.go），这里是第一道。
     第一次装不检查：那时不会有我们的程序在跑，开发机上开着的开发版不该被安装包关掉。"""
     cond = quoteattr('WIX_UPGRADE_DETECTED OR REMOVE~="ALL"')
     return "\n    ".join(f'<util:CloseApplication Id="{i}" Target="{t}" TerminateProcess="0" RebootPrompt="no" Condition={cond} />'
@@ -333,7 +333,7 @@ def util_ext() -> Path:
 
 def stamp_source_url() -> str:
     # 按正则取：gofmt 会随同组变量名的长短改对齐空格（加 updateURL 后从两个空格变成三个，0.1.7 打包时踩到）
-    src = (ROOT / "src/svc/cmd/onedesk-svc/main.go").read_text(encoding="utf-8")
+    src = (ROOT / "src/svc/cmd/meridiandesk-svc/main.go").read_text(encoding="utf-8")
     m = re.search(r'\bsourceURL\s*=\s*"([^"]+)"', src)
     if not m:
         raise SystemExit("main.go 里找不到 sourceURL")
@@ -352,9 +352,9 @@ def main():
     ap.add_argument("--allow-missing-wintun", action="store_true", help="没有 wintun.dll 也打（只用来看体积和安装流程）")
     args = ap.parse_args()
     version = stamp.version()
-    if not os.environ.get("ONEDESK_UPDATE_TOKEN", "").strip():
+    if not os.environ.get("MERIDIANDESK_UPDATE_TOKEN", "").strip():
         # 没有令牌编出来的组网服务读不了私有发布仓库，当开发构建：装好后永远查不到新版本（R-028）。不拦，测试包照样能打
-        print("注意：没设 ONEDESK_UPDATE_TOKEN，这个包装好后不会自动更新（docs/system/runbook.md「发布仓库令牌」）", flush=True)
+        print("注意：没设 MERIDIANDESK_UPDATE_TOKEN，这个包装好后不会自动更新（docs/system/runbook.md「发布仓库令牌」）", flush=True)
     run(["cmd", "/d", "/c", ROOT / "tools" / "build" / "meridian_installer.cmd"])
     if STAGE.exists():
         shutil.rmtree(STAGE)
@@ -369,10 +369,10 @@ def main():
     stamp_versions(version)
     sign([INSTALLER_UI, *(STAGE / n for n in COMPONENTS.values())])
     ensure_wix()
-    src = BUILD / "package" / "win" / "onedesk.wxs"
+    src = BUILD / "package" / "win" / "meridiandesk.wxs"
     src.write_text(wxs(version), encoding="utf-8", newline="\n")
     DIST.mkdir(exist_ok=True)
-    out = DIST / f"onedesk-{version}-win-x64.msi"
+    out = DIST / f"Meridian-Desk-{version}-win-x64.msi"
     print("打 MSI", flush=True)
     run([WIX, "build", src, "-arch", "x64", "-ext", util_ext(), "-o", out])
     sign([out])

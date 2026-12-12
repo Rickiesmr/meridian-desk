@@ -29,12 +29,12 @@ import (
 	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/direct"
-	onet "onedesk/svc/net"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
-	"onedesk/svc/timing"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/direct"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
+	"meridiandesk/svc/timing"
 )
 
 // directRecheck 是重新找公网地址的间隔：运营商换了前缀（家用宽带重拨），一分钟内跟上，分享管理页上的连接码随之变。
@@ -45,15 +45,15 @@ const directPreflight = 8 * time.Second
 
 // directMethods 是公网入口放行的方法。状态订阅、远程重启、兜底、改名这些只给组网里的自己人，公网上不开。
 var directMethods = map[string]bool{
-	"/onedesk.peer.v1.Peer/Hello":          true,
-	"/onedesk.peer.v1.Peer/RequestControl": true,
-	"/onedesk.peer.v1.Peer/CancelRequest":  true,
-	"/onedesk.peer.v1.Peer/EndSession":     true,
-	"/onedesk.peer.v1.Peer/SwitchDisplay":  true,
-	"/onedesk.peer.v1.Peer/PushClipboard":  true,
-	"/onedesk.peer.v1.Peer/PushFileChunk":  true,
-	"/onedesk.peer.v1.Peer/OfferFiles":     true,
-	"/onedesk.peer.v1.Peer/RequestFile":    true,
+	"/meridiandesk.peer.v1.Peer/Hello":          true,
+	"/meridiandesk.peer.v1.Peer/RequestControl": true,
+	"/meridiandesk.peer.v1.Peer/CancelRequest":  true,
+	"/meridiandesk.peer.v1.Peer/EndSession":     true,
+	"/meridiandesk.peer.v1.Peer/SwitchDisplay":  true,
+	"/meridiandesk.peer.v1.Peer/PushClipboard":  true,
+	"/meridiandesk.peer.v1.Peer/PushFileChunk":  true,
+	"/meridiandesk.peer.v1.Peer/OfferFiles":     true,
+	"/meridiandesk.peer.v1.Peer/RequestFile":    true,
 }
 
 // directState 是被控端公网入口此刻的样子。除 mu 外由 Node.mu 保护。
@@ -130,18 +130,18 @@ func (n *Node) reconcileDirect() {
 	srv := grpc.NewServer(grpc.Creds(credentials.NewTLS(cfg)),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: timing.PeerKeepalive / 2}),
 		grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
-			if !directMethods[info.FullMethod] {
+			if !directMethods[peerMethod(info.FullMethod)] {
 				return nil, status.Error(codes.PermissionDenied, "公网直连不开放这个方法")
 			}
 			return h(ctx, req)
 		}),
 		grpc.ChainStreamInterceptor(func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) error {
-			if !directMethods[info.FullMethod] {
+			if !directMethods[peerMethod(info.FullMethod)] {
 				return status.Error(codes.PermissionDenied, "公网直连不开放这个方法")
 			}
 			return h(srv, ss)
 		}))
-	peerpb.RegisterPeerServer(srv, &peerServer{n: n, direct: true})
+	registerPeer(srv, &peerServer{n: n, direct: true})
 	go func() { _ = srv.Serve(ln) }()
 	port := uint16(ln.Addr().(*stdnet.TCPAddr).Port)
 	n.mu.Lock()
@@ -368,8 +368,8 @@ func (n *Node) directDial(addr string) (*grpc.ClientConn, bool, error) {
 	if cfg == nil {
 		return nil, false, nil
 	}
-	conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(credentials.NewTLS(cfg)),
-		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: timing.PeerKeepalive, Timeout: timing.PeerKeepaliveTimeout}))
+	conn, err := grpc.NewClient("passthrough:///"+addr, append(peerDialOptions(), grpc.WithTransportCredentials(credentials.NewTLS(cfg)),
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: timing.PeerKeepalive, Timeout: timing.PeerKeepaliveTimeout}))...)
 	return conn, true, err
 }
 

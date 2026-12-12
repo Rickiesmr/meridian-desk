@@ -7,7 +7,7 @@
 #include <QObject>
 #include <QString>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   /// 一端的剪贴板同步。没有会话（requestId 为空）时什么都不做。
   class ClipboardSync: public QObject {
@@ -51,4 +51,4 @@ namespace onedesk::app {
     QByteArray m_lastImage;  // 最近一次对上的图片的摘要（按像素算，不按编码后的字节：写进去再读出来编码会变）
   };
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

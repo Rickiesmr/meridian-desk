@@ -2,7 +2,7 @@
 // 欢迎是标志外光环扩散；登录组网 / 允许被控是三台电脑连成网，数据点沿连线流动（登录时从组网流出，允许被控时流进
 // 这台），连通后变绿；完成是对勾弹出。系统关了动画（reducedMotion）时只画静态图。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 
@@ -59,7 +59,7 @@ Item {
             width: Theme.sizeWizardHero * 0.62
             height: width
             sourceSize: Qt.size(width * 2, height * 2)
-            source: "qrc:/onedesk/meridian.svg"
+            source: "qrc:/meridiandesk/meridian.svg"
         }
     }
 
@@ -152,7 +152,7 @@ Item {
                 anchors.fill: parent
                 visible: hero.step === 1
                 sourceSize: Qt.size(width * 2, height * 2)
-                source: "qrc:/onedesk/meridian.svg"
+                source: "qrc:/meridiandesk/meridian.svg"
             }
             OdIcon {
                 anchors.centerIn: parent

@@ -4,7 +4,7 @@
 // 坐标照原型的 320×74 画，横向按实际宽度拉伸（检查器窄时 280）。
 import QtQuick
 import QtQuick.Shapes
-import onedesk.theme
+import meridiandesk.theme
 
 Item {
     id: root

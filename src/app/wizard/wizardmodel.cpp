@@ -9,7 +9,7 @@
 #include <QTimer>
 #include <QUrl>
 
-namespace onedesk::app {
+namespace meridiandesk::app {
 
   namespace {
     constexpr int resubscribeMs = 1000;  // 同 DevicesModel：组网服务重启一两秒内回来
@@ -111,4 +111,4 @@ namespace onedesk::app {
     }
   }
 
-}  // namespace onedesk::app
+}  // namespace meridiandesk::app

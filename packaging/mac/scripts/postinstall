@@ -2,14 +2,14 @@
 # Mac 安装包的安装后脚本（需求 003）：登记三个组件开机 / 登录自启，并立刻在当前登录的用户里启动，不用注销重登；
 # 最后打开主界面，首次向导带用户登录组网、给推流程序授权（屏幕录制、辅助功能，授权前向导停在这一步）。以 root 运行。
 APP="/Applications/Meridian Desk.app"
-HOST="$APP/Contents/Helpers/Meridian Desk Host.app/Contents/MacOS/onedesk-host"
-"$APP/Contents/MacOS/onedesk-svc" install -agent "$APP/Contents/MacOS/Meridian Desk" -host "$HOST" || exit 1
+HOST="$APP/Contents/Helpers/Meridian Desk Host.app/Contents/MacOS/meridiandesk-host"
+"$APP/Contents/MacOS/meridiandesk-svc" install -agent "$APP/Contents/MacOS/Meridian Desk" -host "$HOST" || exit 1
 uid=$(stat -f %u /dev/console)
 user=$(stat -f %Su /dev/console)
 if [ "$uid" != 0 ]; then
   # /Library/LaunchAgents 里的登记要下次登录才生效，这里给当前用户手动加载一次
-  launchctl bootstrap "gui/$uid" /Library/LaunchAgents/com.onedesk.host.plist 2>/dev/null
-  launchctl bootstrap "gui/$uid" /Library/LaunchAgents/com.onedesk.agent.plist 2>/dev/null
+  launchctl bootstrap "gui/$uid" /Library/LaunchAgents/com.meridiandesk.host.plist 2>/dev/null
+  launchctl bootstrap "gui/$uid" /Library/LaunchAgents/com.meridiandesk.agent.plist 2>/dev/null
   launchctl asuser "$uid" sudo -u "$user" /usr/bin/open "$APP"
 fi
 exit 0

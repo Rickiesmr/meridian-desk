@@ -4,7 +4,7 @@
 // 开关、处理过的码、上次点邀请的时间都用 QtCore Settings 记在本机（category "share"）。
 import QtCore
 import QtQuick
-import onedesk.app
+import meridiandesk.app
 import "invite.js" as Invite
 
 Item {

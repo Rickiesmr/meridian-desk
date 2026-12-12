@@ -3,7 +3,7 @@
 // 开着时：连接码（发给对方，含本机公网地址、端口和证书指纹）和 PIN（每次连都要，「换一个」后旧的立即作废），各带「复制」；
 // 开不起来时写原因（没有公网 IPv6、端口被占）；最下面是经公网直连勾过“总是允许”的人，可取消。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 import "../base"
 
 Rectangle {

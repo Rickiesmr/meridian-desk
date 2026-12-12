@@ -8,9 +8,9 @@ import (
 	"math"
 	"time"
 
-	onet "onedesk/svc/net"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/timing"
+	onet "meridiandesk/svc/net"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/timing"
 )
 
 // tailscaleMachines 是 Tailscale 后台的设备页：在那里给这台电脑关闭密钥过期（R-013“给出去后台关闭过期的链接”）。

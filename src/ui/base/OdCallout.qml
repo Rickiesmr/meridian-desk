@@ -1,7 +1,7 @@
 // 提示块（design.md 3b 基础组件 OdCallout；原型 .callout）：按语义着色的浅色底 + 粗体标题 + 正文，可带一个链接按钮。
 // 颜色只表示语义：绿 成功、橙 要用户处理、红 出错、蓝 说明和进行中。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: callout

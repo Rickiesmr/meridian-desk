@@ -34,7 +34,7 @@ from pathlib import Path
 # 这样能把用例从头执行到尾，查出测试代码自己的错（拼错动作名、对 None 调方法）。
 DRY_RUN = False
 FILE_CHUNK = 1 << 20  # 发送浮窗一块的大小（ipc.proto FileChunk.data ≤ 1 MB）
-PROXY_TUN_EVERY = 0.3  # 验收构建里组网服务检测虚拟网卡的间隔（秒，src/svc/cmd/onedesk-svc/testnet_on.go LocalEvery；真机 3 秒）
+PROXY_TUN_EVERY = 0.3  # 验收构建里组网服务检测虚拟网卡的间隔（秒，src/svc/cmd/meridiandesk-svc/testnet_on.go LocalEvery；真机 3 秒）
 
 
 class Pending(NotImplementedError):
@@ -1222,13 +1222,13 @@ class Fleet:
         return _installer(os).stat().st_size / 1e6
 
 
-# ---- 安装包（R-001，K-12）：打包脚本的产物 dist/onedesk-<版本>-<平台>.*，没打过就算“待实现” ----
+# ---- 安装包（R-001，K-12）：打包脚本的产物 dist/Meridian-Desk-<版本>-<平台>.*，没打过就算“待实现” ----
 
 def _installer(os_name: str) -> Path:
     if DRY_RUN:
         return pending("读安装包")
     version = live.stamp.version()
-    f = live.ROOT / "dist" / {"win": f"onedesk-{version}-win-x64.msi", "mac": f"onedesk-{version}-mac.pkg"}[os_name]
+    f = live.ROOT / "dist" / {"win": f"Meridian-Desk-{version}-win-x64.msi", "mac": f"Meridian-Desk-{version}-mac-arm64.pkg"}[os_name]
     if not f.exists():
         how = "python tools/build/package_win.py" if os_name == "win" else "在 macOS 上打（CI 的 macOS 任务，随 Mac 安装包做）"
         return pending(f"读安装包 {f.name}（先打包：{how}）")
@@ -1258,11 +1258,11 @@ def _msi_components(msi: Path) -> set[str]:
            if key.lower().replace(chr(92), "/") == "software/microsoft/windows/currentversion/run"]
     got = set()
     # SERVICE_AUTO_START；没有 wintun.dll 组网起不来（虚拟网卡驱动，原样分发），不算装上
-    if services.get(files.get("onedesk-svc.exe")) == "2" and "wintun.dll" in files:
+    if services.get(files.get("meridiandesk-svc.exe")) == "2" and "wintun.dll" in files:
         got.add("组网服务")
-    if "onedesk-host.exe" in files:
+    if "meridiandesk-host.exe" in files:
         got.add("推流")
-    if "onedesk.exe" in files and any("onedesk.exe" in v and "--agent" in v for v in run):
+    if "meridiandesk.exe" in files and any("meridiandesk.exe" in v and "--agent" in v for v in run):
         got.add("主界面")
     return got
 

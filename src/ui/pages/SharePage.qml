@@ -5,8 +5,8 @@
 // 「本设备」卡下面是「公网直连」卡（R-036：不用 Tailscale，连接码 + PIN）。
 // 数据在 ShareModel，页面显示时每 5 秒重读（对方接受、收回都发生在 Tailscale 后台，没有推送）。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 import "../share"
 

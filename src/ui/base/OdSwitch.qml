@@ -1,7 +1,7 @@
 // 设计系统基础组件：开关（「允许被控」「接着电源时不睡眠」）。样子照 styleguide.html 的 macOS 开关：开时绿色轨道。
 // 只发 toggled 信号、不自己改 checked：开关的真值在组网服务，视图模型改成功后再推回来（docs/standards/frontend.md）。
 import QtQuick
-import onedesk.theme
+import meridiandesk.theme
 
 Rectangle {
     id: root

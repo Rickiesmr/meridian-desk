@@ -9,17 +9,17 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"onedesk/svc/admission"
-	"onedesk/svc/guard"
-	"onedesk/svc/protocol/ipcpb"
-	"onedesk/svc/protocol/peerpb"
+	"meridiandesk/svc/admission"
+	"meridiandesk/svc/guard"
+	"meridiandesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/peerpb"
 )
 
 // ipcServer 是给主界面（窗口和后台模式）的本机接口（ipc.proto）。K-01 只接最薄一条路要用的几个，其余回未实现。
 // 后台模式的订阅、提示条回报、允许弹窗的回答只认当前控制台会话里的主界面（node/local.go，K-05）；
 // 危险操作的前提（U-7）和被非本人控制时的跳板限制（U-10）在 node/share.go（K-06）。
 type ipcServer struct {
-	ipcpb.UnimplementedOnedeskServer
+	ipcpb.UnimplementedMeridianDeskServer
 	n *Node
 }
 

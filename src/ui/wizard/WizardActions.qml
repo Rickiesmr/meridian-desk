@@ -3,8 +3,8 @@
 // 原来是 WizardSteps 里的一行、运行时再搬到页面底部；2026-12-10 改成居中舞台后，搬过去的按钮在新布局里画不出来，
 // 拆成独立组件由页面直接排在内容下面。“继续”能不能点的条件和原来一样。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 
 Item {

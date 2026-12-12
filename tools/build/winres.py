@@ -1,10 +1,10 @@
-"""给打包的三个程序写 Windows 版本信息（R-023 品牌；2026-12-11 用户报任务管理器里显示的还是 onedesk.exe）。
+"""给打包的三个程序写 Windows 版本信息（R-023 品牌；2026-12-11 用户报任务管理器里显示的还是 meridiandesk.exe）。
 
 任务管理器“进程”页、文件属性“详细信息”显示的是程序版本信息里的“文件说明”。三个程序原来都不对：
-- 主界面 onedesk.exe：qmake 本来按 QMAKE_TARGET_* 生成版本信息，但 onedesk.pri 换成了自己的 meridian.rc（只放图标，
+- 主界面 meridiandesk.exe：qmake 本来按 QMAKE_TARGET_* 生成版本信息，但 meridiandesk.pri 换成了自己的 meridian.rc（只放图标，
   让资源管理器在 Qt 起来前就拿到新图标），生成的那份就不用了，版本信息整个是空的；
-- 组网服务 onedesk-svc.exe：Go 编的程序不带资源；
-- 推流进程 onedesk-host.exe：带的是 Sunshine 自己的（“Sunshine”“Third Party Publisher”）。
+- 组网服务 meridiandesk-svc.exe：Go 编的程序不带资源；
+- 推流进程 meridiandesk-host.exe：带的是 Sunshine 自己的（“Sunshine”“Third Party Publisher”）。
 
 做法：用 Windows SDK 的 rc.exe 把下面的版本信息编成 .res，取出其中的 VERSIONINFO，用 UpdateResourceW 写进
 暂存目录里的程序（先删掉原有的各语言版本信息），在签名之前做（改资源会让签名失效）。
@@ -24,9 +24,9 @@ LANG_ZH_CN = 0x0804
 
 # 程序 -> 文件说明（任务管理器里看到的名字；术语表：主界面、组网服务、推流进程）
 DESCRIPTIONS = {
-    "onedesk.exe": "Meridian Desk",
-    "onedesk-svc.exe": "Meridian Desk 组网服务",
-    "onedesk-host.exe": "Meridian Desk 推流服务",
+    "meridiandesk.exe": "Meridian Desk",
+    "meridiandesk-svc.exe": "Meridian Desk 组网服务",
+    "meridiandesk-host.exe": "Meridian Desk 推流服务",
 }
 
 

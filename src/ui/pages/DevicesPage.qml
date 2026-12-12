@@ -2,8 +2,8 @@
 // 分段、按组的卡片），右边是选中那台的检查器（窗口窄于 Theme.breakWide 时检查器 320）。点一行选中，在检查器里连接
 // （不输 PIN）。标题行「用连接码连接」连不在组网里的电脑（R-036 公网直连）。放在 Shell 里，向导和串流层也在 Shell；“打开本机设置”经 settingsRequested 让 Shell 切页。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 import "../devices"
 
@@ -31,7 +31,7 @@ Item {
         onRevisionChanged: if (!device(page.currentId).id) page.currentId = idAt(0)
         onActionFinished: (ok, message) => page.note = { text: message, error: !ok }
         onActingChanged: if (acting) page.note = { text: "", error: true }
-        onVncRequested: (name, address) => Qt.createComponent("qrc:/onedesk/vnc/VncWindow.qml").createObject(page, { deviceName: name, address: address })
+        onVncRequested: (name, address) => Qt.createComponent("qrc:/meridiandesk/vnc/VncWindow.qml").createObject(page, { deviceName: name, address: address })
     }
 
     Rectangle {  // 中栏（列表）的半透明底，窗口材质从下面透上来

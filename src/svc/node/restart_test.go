@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/peer"
 
-	"onedesk/svc/protocol/ipcpb"
+	"meridiandesk/svc/protocol/ipcpb"
 )
 
 func callerCtx(agent bool) context.Context {

@@ -3,8 +3,8 @@
 // 登录本身仍在系统浏览器里做（spec.md 2026-12-11 用户定：Tailscale 没有跳过它登录页的办法，嵌进窗口会被 Google 拦），
 // 所以这里只做三件事：说清浏览器里要点什么、还剩多少时间、浏览器没开对时的出路（再打开、复制链接到别的浏览器、取消）。
 import QtQuick
-import onedesk.theme
-import onedesk.app
+import meridiandesk.theme
+import meridiandesk.app
 import "../base"
 
 Rectangle {
