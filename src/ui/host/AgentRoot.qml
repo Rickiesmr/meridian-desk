@@ -3,8 +3,8 @@
 // 通知（K-10、K-12）：掉线、组网登录快过期（R-013）、有新版本（R-014）和本人 iPhone 请求配对（R-019）都进 NoticeStack；它是另一个顶层窗口，
 // 写在提示条里面但不跟着提示条显示隐藏（见 NoticeStack.qml）。
 // 允许弹窗（AllowPrompt，K-06，R-006）同样是另一个顶层窗口，有等回答的请求时显示。发送浮窗（FileDropPad，R-031）也是，会话中显示。
-// 防窥画面（PrivacyCover，R-037）每块屏幕一个，被控时盖住屏幕；它盖上后把提示条、弹窗、浮窗、通知再提到它上面，
-// 电脑前的人仍然看得到“谁在控制”和「断开」（R-012 提示条必须看得到）。
+// 防窥画面（PrivacyCover，R-037）每块屏幕一个，被控时盖住屏幕；它盖上后把弹窗、浮窗、通知再提到它上面。
+// 提示条 2026-12-12 起只剩一个看不见的窗口，用来回报“已显示”放行推流（见 ControlBanner.qml）。
 import QtQuick
 import QtCore
 import onedesk.app
@@ -73,9 +73,5 @@ ControlBanner {
     }
 
     visible: agent.bannerVisible
-    who: agent.who
-    fromDevice: agent.fromDevice
-    reconnecting: agent.reconnecting
     onShown: agent.bannerShown()
-    onDisconnectRequested: agent.endSession()
 }

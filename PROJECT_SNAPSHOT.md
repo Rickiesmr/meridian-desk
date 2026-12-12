@@ -151,6 +151,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：0.1.29——不再画蓝色被控提示条（留看不见的窗口照常回报放行推流）；发送浮窗展开收起有动画。实测 Mac 截屏不认 `NSWindowSharingNone`，Mac 防窥要换做法。
 - 2026-12-12：0.1.28——开流前叫醒被控端屏幕（Mac 闲置关屏 503、Win 黑屏）；Mac 和 PC 互控对调 Ctrl / Command（moonlight 0015）；Mac 后台模式窗口不在前台也显示；后台模式改多线程渲染（Win 发送浮窗卡）；串流工具条左右拖；等待页动画（moonlight 0016）；文件面板写 Ctrl/Command。
 - 2026-12-12：0.1.27——控制 Mac 时显示本机光标、Mac 截屏不带光标（Sunshine 0006、moonlight 0013，Mac 和 Win 要一起升级）；Mac 界面改用多线程渲染（moonlight 0014，实测掉帧从每 3 秒 8～11 帧降到 1～4 帧）；Mac 字体改取系统默认（数字不再被拉宽）；本机设置没变就不刷新。用户两边装好后确认都正常。
 - 2026-12-12：0.1.21～0.1.26 Mac 真机修复：钥匙串拆段存、后台模式不进程坞、推流数据目录和端口占用提示（Sunshine 补丁 0005、`ipc Settings.host_problem`）、Mac 检测官方客户端、本地证书签名、自动清失效授权、子进程查权限并在授权后重启、Mac 开流关垂直同步、对方断开写“连接已结束”、侧栏红点缩小；Windows 和 Mac 互控通过。
@@ -160,4 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：0.1.18——被控端发送浮窗可以收成右边的小方块（`FileDropTab`、`PadFoldButton`、`SendTile`），每次新会话重新展开；开发钩子 `ONEDESK_GRAB_PAD` 用 Qt 自己截这张卡片；Rickie 到 DESKTOP 中继查清是 23 楼路由器连接记录卡死，删掉后直连。
 - 2026-12-11：0.1.17——组网启动中不算“没登录”（`ipc.Account.starting`），升级后不再误弹向导；「检查更新」结果写在按钮旁、查到新版本直接更新；Sunshine 补丁 rtsp-launch-window（开流后至少等 30 秒，中继下不再 RTSP 10054）；`test_single_window.py` 收尾关后台模式（用户同意）。
 - 2026-12-11：组网优先公网 IPv6（第一个 Tailscale 补丁，子模块改指私有仓库 `meridian-desk-tailscale`，CI 没令牌时拉官方基线再打补丁）；本机设置「关于」加「检查更新」/「更新到 x.y.z」，没查成写原因（`ipc.UpdateInfo.code`）；版本 0.1.16。
-- 2026-12-11：修 Windows 组网服务一重启（升级、重启电脑、托盘 / 远程重启）就丢 Tailscale 登录：启动时切回上次账号并打开无人值守（`net/tsnode` `keepLogin`）；版本 0.1.15。

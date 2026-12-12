@@ -38,6 +38,7 @@
         <file>host/AllowPrompt.qml</file>
         <file>host/AssistSettings.qml</file>
         <file>host/FileDropPad.qml</file>
+        <file>host/PadProgress.qml</file>
         <file>host/FileDropTab.qml</file>
         <file>host/PadFoldButton.qml</file>
         <file>host/SendTile.qml</file>

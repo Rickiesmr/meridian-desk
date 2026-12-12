@@ -30,6 +30,11 @@ Window {
     property bool flashing
     /// 收成右边的小方块；新会话开始时回到展开
     property bool collapsed
+    /// 展开的程度 0～1：卡片从右边滑进来、淡入（用户 2026-12-12：“点击这个按钮展开时要有动态效果”）。动画中窗口保持卡片大小，
+    /// 收完才缩成小方块，不在动画里逐帧改窗口大小（Win 上逐帧改大小会一顿一顿）
+    property real reveal: collapsed ? 0 : 1
+    Behavior on reveal { enabled: !reducedMotion; NumberAnimation { duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve } }
+    readonly property bool open: reveal > 0
     /// 用户把小方块上下拖过的距离（相对屏幕正中，像素）。只在后台模式这次运行里记着
     property real centerOffset
 
@@ -40,12 +45,12 @@ Window {
     property bool _q_macAlwaysShowToolWindow: true  /// Mac：程序不在前台时也显示（工具窗口默认会藏起来，后台模式从不在前台）
     color: "transparent"
     visible: agent.bannerVisible && (enabledNow || agent.offers.length > 0 || agent.shelf.files.length > 0)
-    width: collapsed ? tab.width : agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3
-    height: collapsed ? tab.height : card.height
+    width: !open ? tab.width : agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3
+    height: !open ? tab.height : card.height
     x: Screen.virtualX + Screen.width - width - Theme.space4
     // 跟着小方块：展开后发送图标同一高度、「收起」落在小方块原处（用户 12-12：“为什么再次点击图标会位移”）
     y: Screen.virtualY + Math.max(0, Math.min(Screen.height - height, (Screen.height - tab.height) / 2 + centerOffset
-        + (collapsed ? 0 : (tab.height - Theme.sizeIconBox * 3 / 4) / 2 - Theme.space3)))
+        + (!open ? 0 : (tab.height - Theme.sizeIconBox * 3 / 4) / 2 - Theme.space3)))
 
     Settings {
         id: prefs
@@ -85,7 +90,7 @@ Window {
 
     FileDropTab {  // 收起后的小方块
         id: tab
-        visible: root.collapsed
+        visible: !root.open
         hovering: root.hovering
         offers: root.agent.offers.length
         accepting: root.enabledNow
@@ -96,7 +101,9 @@ Window {
 
     Rectangle {
         id: card
-        visible: !root.collapsed
+        visible: root.open
+        opacity: root.reveal
+        transform: Translate { x: (1 - root.reveal) * card.width / 3 }
         width: parent.width
         height: col.implicitHeight + Theme.space3 * 2
         radius: Theme.radiusGroup
@@ -141,18 +148,10 @@ Window {
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontCaption
             }
-            Rectangle {  // 进度条：只在发的时候
+            PadProgress {  // 只在发的时候
                 visible: sender.state === "sending"
                 width: parent.width
-                height: Theme.space1
-                radius: height / 2
-                color: Theme.hairline
-                Rectangle {
-                    width: parent.width * sender.progress
-                    height: parent.height
-                    radius: parent.radius
-                    color: Theme.accent
-                }
+                progress: sender.progress
             }
             Text {  // 本机复制、对方可下载的文件（R-035 反方向）
                 visible: root.agent.shelf.files.length > 0
