@@ -114,6 +114,13 @@ class CheckDemos(unittest.TestCase):
         self.assertClean(qml_imports)
         self.t.write("src/ui/device/Big.qml", "// 大。\n" + "Item {}\n" * 201)
         self.assertCatches(qml_imports)
+        shutil.rmtree(self.t.root / "src")
+        split = "// 盖。\nWindow {\n    flags: Qt.Tool\n    property bool mac: true\n        | Qt.WindowTransparentForInput\n}\n"
+        self.t.write("src/ui/host/Cover.qml", split)
+        self.assertCatches(qml_imports, 1)  # 续行接到了属性上（0.1.28 防窥画面挡鼠标）
+        self.t.write("src/ui/host/Cover.qml", split.replace("    property bool mac: true\n        | Qt.WindowTransparentForInput\n",
+                                                             "        | Qt.WindowTransparentForInput\n    property bool mac: true\n"))
+        self.assertClean(qml_imports)
 
     def test_data_dict(self):
         go = '// 配置。\npackage config\nconst CurrentVersion = 2\ntype S struct {\n\tA bool `json:"allow_control"`\n\tB bool `json:"newField"`\n}\n'

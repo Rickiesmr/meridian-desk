@@ -4,7 +4,9 @@
 - 基础组件不引用视图模型（名字以 Vm 结尾或 import meridiandesk.app 的对象）；
 - QML 不直接发网络请求、不读写文件（XMLHttpRequest、FileIO、Qt.openUrlExternally 以外的文件 URL）；
 - 业务组件不跨模块 import 另一个业务模块；
-- 单个文件超过 200 行报警。
+- 单个文件超过 200 行报警；
+- 写完的属性声明（值是 true、false、数字或行尾带注释）下一行以 `|`、`&&`、`+` 开头（续行）报错：这种续行会接到那个属性上，不是接到前面想续的表达式
+  （0.1.28 把 Mac 属性插进防窥画面 flags 的两行之间，“鼠标穿透”被接走，开着防窥时鼠标全被挡住）。
 """
 from __future__ import annotations
 
@@ -19,6 +21,9 @@ MAX_LINES = 200
 FORBIDDEN = re.compile(r"\bXMLHttpRequest\b|\bFileIO\b|\bLocalStorage\b")
 VIEWMODEL = re.compile(r"\b\w+Vm\b|^\s*import\s+meridiandesk\.app\b")
 MODULE_IMPORT = re.compile(r'^\s*import\s+"\.\./(\w+)"')
+# 已经写完的属性声明：值是 true、false、数字，或行尾带注释。多行字符串、多行算式这类本来就续写的不算
+PROPERTY_DECL = re.compile(r"^\s*(readonly\s+)?property\s[^:]*:\s*(?:(?:true|false|-?[\d.]+)\s*(?://.*)?|.*//.*)$")
+CONTINUATION = re.compile(r"^\s*(\||&&|\+)")
 
 
 def check(root: Path) -> list[str]:
@@ -44,6 +49,8 @@ def check(root: Path) -> list[str]:
                 out.append(f"{r}:{i + 1} QML 不直接发请求或读写文件，数据从 C++ 视图模型来")
             if layer == "base" and VIEWMODEL.search(code):
                 out.append(f"{r}:{i + 1} 基础组件不能引用视图模型")
+            if i > 0 and CONTINUATION.match(code) and PROPERTY_DECL.match(lines[i - 1]):
+                out.append(f"{r}:{i + 1} 这行续接的是上一行的属性声明，多半是属性插进了别的表达式中间")
             m = MODULE_IMPORT.match(code)
             if m and layer not in ("pages",) and m.group(1) not in ("base", layer):
                 out.append(f"{r}:{i + 1} 业务组件不跨模块引用 {m.group(1)}，共用的下沉到 base/")

@@ -20,9 +20,11 @@ Window {
     readonly property bool shown: active && captureExcluded && Qt.platform.os === "windows"
 
     transientParent: null
+    // 穿透输入那一项必须和前面写在同一个表达式里：0.1.28 把下面的 Mac 属性插进了两行之间，这一项被接到属性上，
+    // 窗口没有穿透，开着防窥时控制的人鼠标全被它挡住（用户 2026-12-12：“开了防窥画面就无法用鼠标”）
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
-    property bool _q_macAlwaysShowToolWindow: true  /// Mac：程序不在前台时也显示（工具窗口默认会藏起来，后台模式从不在前台）
         | Qt.WindowTransparentForInput
+    property bool _q_macAlwaysShowToolWindow: true  /// Mac：程序不在前台时也显示（工具窗口默认会藏起来，后台模式从不在前台）
     color: Theme.coverCanvas
     x: screen.virtualX
     y: screen.virtualY
