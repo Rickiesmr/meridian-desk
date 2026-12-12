@@ -151,6 +151,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：0.1.30（只出 Mac 包）——Mac 上点发送浮窗不再弹主界面。
 - 2026-12-12：0.1.29——不再画蓝色被控提示条（留看不见的窗口照常回报放行推流）；发送浮窗展开收起有动画。实测 Mac 截屏不认 `NSWindowSharingNone`，Mac 防窥要换做法。
 - 2026-12-12：0.1.28——开流前叫醒被控端屏幕（Mac 闲置关屏 503、Win 黑屏）；Mac 和 PC 互控对调 Ctrl / Command（moonlight 0015）；Mac 后台模式窗口不在前台也显示；后台模式改多线程渲染（Win 发送浮窗卡）；串流工具条左右拖；等待页动画（moonlight 0016）；文件面板写 Ctrl/Command。
 - 2026-12-12：0.1.27——控制 Mac 时显示本机光标、Mac 截屏不带光标（Sunshine 0006、moonlight 0013，Mac 和 Win 要一起升级）；Mac 界面改用多线程渲染（moonlight 0014，实测掉帧从每 3 秒 8～11 帧降到 1～4 帧）；Mac 字体改取系统默认（数字不再被拉宽）；本机设置没变就不刷新。用户两边装好后确认都正常。
@@ -160,4 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：0.1.19——长时间中继自动换端口重新打洞（`node/repunch.go`、`Tailnet.Repunch`、`Node.PublicV6`，Tailscale 补丁 0002、0003）；没开通自动更新的包上「检查更新」的提示改正。0.1.19 是第一个编进发布仓库令牌的包（令牌只读 `meridian-desk-releases`，存令牌用 `tools/release/save_token.ps1`）；v0.1.19 已发布（发布仓库第一个版本），装了 0.1.19 的电脑之后的版本都能一键更新。
 - 2026-12-11：0.1.18——被控端发送浮窗可以收成右边的小方块（`FileDropTab`、`PadFoldButton`、`SendTile`），每次新会话重新展开；开发钩子 `ONEDESK_GRAB_PAD` 用 Qt 自己截这张卡片；Rickie 到 DESKTOP 中继查清是 23 楼路由器连接记录卡死，删掉后直连。
 - 2026-12-11：0.1.17——组网启动中不算“没登录”（`ipc.Account.starting`），升级后不再误弹向导；「检查更新」结果写在按钮旁、查到新版本直接更新；Sunshine 补丁 rtsp-launch-window（开流后至少等 30 秒，中继下不再 RTSP 10054）；`test_single_window.py` 收尾关后台模式（用户同意）。
-- 2026-12-11：组网优先公网 IPv6（第一个 Tailscale 补丁，子模块改指私有仓库 `meridian-desk-tailscale`，CI 没令牌时拉官方基线再打补丁）；本机设置「关于」加「检查更新」/「更新到 x.y.z」，没查成写原因（`ipc.UpdateInfo.code`）；版本 0.1.16。

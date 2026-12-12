@@ -1,6 +1,7 @@
 // 主界面入口函数的实现（onedeskui.h）。
 #include "onedeskui.h"
 
+#include <QCursor>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -185,9 +186,15 @@ namespace onedesk::ui {
     app::TrayIcon tray;  // R-033：通知区域图标跟着后台模式，进程在它就在
 #ifdef Q_OS_MACOS
     // Mac 上 App 已在跑（就是这个后台模式）时，用户再点 App 图标，系统不会再开一个进程，只把这个叫到前台（macapp.h）。
-    // 叫到前台却没有哪个自己的窗口拿到焦点（不是点提示条、通知），就是用户要打开主界面。
+    // 叫到前台时鼠标不在自己的哪个窗口上、也没有窗口拿到焦点，就是用户要打开主界面。点发送浮窗、通知也会把后台模式叫到
+    // 前台，它们不接焦点，原来只看焦点会每点一次就弹主界面（2026-12-12 用户：“点击蓝色的文件传输图标老是弹出远程控制界面”）；
+    // 远程控制时的点击也一样，被控端的鼠标就在点的地方。点下去那一刻就查，不等。
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app, [](Qt::ApplicationState state) {
       if (state != Qt::ApplicationActive) return;
+      const QPoint at = QCursor::pos();
+      for (QWindow *w : QGuiApplication::topLevelWindows()) {
+        if (w->isVisible() && w->geometry().contains(at)) return;
+      }
       QTimer::singleShot(300, [] {
         if (!QGuiApplication::focusWindow()) app::TrayIcon::openMainWindow();
       });
