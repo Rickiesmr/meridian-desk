@@ -93,7 +93,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - R-035 反方向（2026-12-11，0.1.8）：被控端的发送浮窗不进推流画面（`captureguard.h`），控制者看不到、拖不上去；改成会话中被控端剪贴板里出现本机文件就由后台模式放上（`AgentModel` 里也用一个 `FileShelf`），ipc `OfferFiles`（被控端的 request_id）→ peer `OfferFiles`（`from_host`）→ 控制端 Connect 流 `peer_offers` → 面板“从对方拿文件”（`ShelfReceived.qml`、`ShelfPeerRow.qml`）；点下载 ipc `FetchFile` → peer `RequestFile`（`host_file`）→ 被控端 `HostEvent.file_wanted` → 后台模式 `SendFileChunk` 按块推，走 R-031 的路存进控制端「下载」。规则在 `src/svc/node/fileshelf_reverse.go`，测试 `tests/acceptance/test_file_shelf_reverse.py`。
 - R-036 公网 IPv6 直连（2026-12-11，0.1.9，设计 `docs/adr/0002-公网直连.md`）：被控端分享管理页「公网直连」（`ui/share/DirectCard.qml`，ipc `SetDirect`）在本机公网固定 IPv6 的 47911 开 TLS 入口（`src/svc/node/direct.go`，只放请求控制等 9 个方法），显示连接码（`src/svc/direct/code.go`：地址+端口+证书指纹）和 6 位 PIN（`direct/pin.go`：错 5 次锁 10 分钟换 PIN）；控制端设备页「用连接码连接」（`ui/devices/DirectConnectDialog.qml` → `SessionModel.connectDirect` → ipc Connect 带 `direct_code`）先 TLS 握手核对指纹再请求；允许弹窗写明公网直连和证书前 8 位；总是允许按 `direct:` 加客户端证书指纹记。直连会话不支持被控端往控制端推（`DIRECT_ONE_WAY`，工具条不显示文件传输）。假组网用回环 `::1`（`ONEDESK_FAKE_IPV6`）。测试 `tests/acceptance/test_direct.py`、`src/svc/node/direct_test.go`。没做：真机两台验（T-R036-3，先跑 `tools/dev/ipv6_probe.ps1`）、Mac 取公网地址。
 - R-032（2026-12-11，0.1.7）：向导第 1 步等浏览器授权时的等待卡片 `src/ui/wizard/LoginWaiting.qml`（三步、倒计时、再打开 / 复制链接 / 取消），WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`。登录仍在系统浏览器。
-- 需求 003 Mac 安装与权限引导（2026-12-12）：用户 M1 Mac 上 0.1.20～0.1.30 逐版真装，0.1.26 起 Windows 控制 Mac、Mac 控制 Windows 都通了，0.1.27 光标、界面、字体正常（`specs/003-Mac安装与权限引导/evidence.md`）。打包：编译机就是用户的 Mac（`~/md-build/meridian-desk`），先 `eval "$(tools/build/mac_local_signing.sh)"` 再 `tools/build/package_mac.sh`。授权：推流进程用本地证书签名（升级不丢授权），自查权限，本进程查到没有时起子进程确认（`ONEDESK_PERMISSION_CHECK`），授权后自己重启；组网服务每个版本自动清一次失效授权（`guard/tcc_darwin.go`）。0.1.28～0.1.29 用户确认开流叫醒屏幕、Ctrl/Command 对调、Mac 浮窗、工具条拖动、不显示提示条都正常。实测 Mac 截屏不认 `NSWindowSharingNone`，Mac 防窥要换做法。还没验：Mac 锁屏远程解锁。
+- 需求 003 Mac 安装与权限引导（2026-12-12）：用户 M1 Mac 上 0.1.20～0.1.31 逐版真装，0.1.26 起 Windows 控制 Mac、Mac 控制 Windows 都通了，0.1.27 光标、界面、字体正常（`specs/003-Mac安装与权限引导/evidence.md`）。打包：编译机就是用户的 Mac（`~/md-build/meridian-desk`），先 `eval "$(tools/build/mac_local_signing.sh)"` 再 `tools/build/package_mac.sh`。授权：推流进程用本地证书签名（升级不丢授权），自查权限，本进程查到没有时起子进程确认（`ONEDESK_PERMISSION_CHECK`），授权后自己重启；组网服务每个版本自动清一次失效授权（`guard/tcc_darwin.go`）。0.1.28～0.1.29 用户确认开流叫醒屏幕、Ctrl/Command 对调、Mac 浮窗、工具条拖动、不显示提示条都正常。实测 Mac 截屏不认 `NSWindowSharingNone`，Mac 防窥要换做法。还没验：Mac 锁屏远程解锁。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定
@@ -151,7 +151,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-12：0.1.31——控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 0017，发 Control+空格）。
+- 2026-12-12：0.1.31——控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 0017，发 Control+空格，用户已确认）。
 - 2026-12-12：0.1.30（只出 Mac 包）——Mac 上点发送浮窗不再弹主界面（用户已确认）。
 - 2026-12-12：0.1.29——不再画蓝色被控提示条（留看不见的窗口照常回报放行推流）；发送浮窗展开收起有动画。实测 Mac 截屏不认 `NSWindowSharingNone`，Mac 防窥要换做法。
 - 2026-12-12：0.1.28——开流前叫醒被控端屏幕（Mac 闲置关屏 503、Win 黑屏）；Mac 和 PC 互控对调 Ctrl / Command（moonlight 0015）；Mac 后台模式窗口不在前台也显示；后台模式改多线程渲染（Win 发送浮窗卡）；串流工具条左右拖；等待页动画（moonlight 0016）；文件面板写 Ctrl/Command。
