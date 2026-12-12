@@ -96,16 +96,16 @@ Item {
 
         Rectangle {
             visible: root.badge > 0
-            // 固定 16 高，系统通知角标的大小。原来按文字行高撑开：Mac 的系统字体行高大，一位数也撑成大红球
-            // （2026-12-12 用户：“红点1太大了，优化下，包括win版的”）
-            width: Math.max(height, count.implicitWidth + Theme.space2)
+            // 16 高，系统通知角标的大小（2026-12-12 用户：“红点1太大了”“这个红点还没有改，太大个了”）。
+            // 位置直接算，不用锚点：原来收起 / 展开时在 anchors.top 和 anchors.verticalCenter 之间切换，侧栏一启动先收起再展开，
+            // 切换那一下两个锚点同时生效，把它的高度撑成整行（38）而且回不去（anchors 改写高度会断开 height 绑定）。
+            // 用真程序连测试组网服务、日志打出高度才查到；单独渲染时侧栏一直是展开的，看不出来。
+            width: Math.max(Theme.space4, count.implicitWidth + Theme.space2)
             height: Theme.space4
-            radius: height / 2
+            radius: Theme.space4 / 2
             color: Theme.red
-            anchors.verticalCenter: root.compact ? undefined : parent.verticalCenter
-            anchors.top: root.compact ? parent.top : undefined
-            anchors.right: parent.right
-            anchors.rightMargin: root.compact ? 0 : Theme.space3
+            x: parent.width - width - (root.compact ? 0 : Theme.space3)
+            y: root.compact ? 0 : (parent.height - height) / 2
             Text {
                 id: count
                 anchors.centerIn: parent
