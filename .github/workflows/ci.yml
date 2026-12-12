@@ -2,10 +2,30 @@
 # Mac 版只能在 GitHub 的 macOS 机器上构建（ADR 0001 D-S2-7）。推流进程和主界面的构建在本机编通后加进来。
 name: ci
 
+# 只改文档的提交不跑：私有仓库的 Actions 按分钟计费，macOS 机器按 10 倍、Windows 按 2 倍算，
+# 一次完整运行约 15 分钟，折合约 180 分钟。2026-12 免费额度被大量只改文档的提交用完，之后每次都因账单被拒。
 on:
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "specs/**"
+      - ".devflow/**"
+      - "VERSION"
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "specs/**"
+      - ".devflow/**"
+      - "VERSION"
+  workflow_dispatch:
+
+# 同一分支连推几次时只跑最新一次
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -17,6 +37,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:

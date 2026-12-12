@@ -23,7 +23,7 @@ Built for families and small teams who want to help each other's computers witho
 
 <br>
 
-[Overview](#-overview) · [Features](#-features) · [How It Works](#-how-it-works) · [Repository Layout](#-repository-layout) · [Build](#-build-from-source) · [Tests](#-tests) · [Status](#-status)
+[Overview](#-overview) · [Features](#-features) · [Download](#-download) · [How It Works](#-how-it-works) · [Repository Layout](#-repository-layout) · [Build](#-build-from-source) · [Tests](#-tests) · [Status](#-status)
 
 **English** · [简体中文](./README.zh-CN.md)
 
@@ -76,6 +76,20 @@ Meridian Desk ships all three as one app, compiled from source, with one sign-in
 - Reconnects on its own after network changes
 - Reminders when the network sign-in is about to expire
 - Signed updates from inside Settings; after updating you stay signed in
+
+---
+
+## 📦 Download
+
+Installers are published to this repository's [Packages](https://github.com/users/Rickiesmr/packages/container/package/meridian-desk) (private, same access as the repo).
+Each version holds both files: `Meridian-Desk-<version>-win-x64.msi` and `Meridian-Desk-<version>-mac-arm64.pkg`.
+GitHub Packages has no download button for files, so fetch them with [ORAS](https://oras.land):
+
+```powershell
+winget install ORASProject.ORAS                      # macOS: brew install oras
+gh auth token | oras login ghcr.io -u <your-github-user> --password-stdin
+oras pull ghcr.io/rickiesmr/meridian-desk:latest     # or a version, e.g. :0.1.31
+```
 
 ---
 

@@ -23,7 +23,7 @@ Tailscale 负责组网，Sunshine 负责推送屏幕画面，Moonlight 负责查
 
 <br>
 
-[概览](#-概览) · [功能](#-功能) · [工作原理](#-工作原理) · [目录结构](#-目录结构) · [从源码构建](#-从源码构建) · [测试](#-测试) · [进度](#-进度)
+[概览](#-概览) · [功能](#-功能) · [下载](#-下载) · [工作原理](#-工作原理) · [目录结构](#-目录结构) · [从源码构建](#-从源码构建) · [测试](#-测试) · [进度](#-进度)
 
 [English](./README.md) · **简体中文**
 
@@ -76,6 +76,20 @@ Meridian Desk 把三样东西从源码编进一个软件，只登录一次。
 - 换网络后自动重连
 - 组网登录快过期时提醒
 - 在设置里一键更新（安装包有签名），更新后不用重新登录
+
+---
+
+## 📦 下载
+
+安装包发布在本仓库的 [Packages](https://github.com/users/Rickiesmr/packages/container/package/meridian-desk)（私有，能看仓库的人才能下载）。
+每个版本里有两个文件：`Meridian-Desk-<版本>-win-x64.msi` 和 `Meridian-Desk-<版本>-mac-arm64.pkg`。
+GitHub Packages 不能在网页上点击下载文件，要用 [ORAS](https://oras.land) 拉取：
+
+```powershell
+winget install ORASProject.ORAS                      # Mac：brew install oras
+gh auth token | oras login ghcr.io -u <你的 GitHub 用户名> --password-stdin
+oras pull ghcr.io/rickiesmr/meridian-desk:latest     # 或指定版本，比如 :0.1.31
+```
 
 ---
 
