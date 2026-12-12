@@ -36,9 +36,9 @@ flowchart LR
 脚本 `tools/release/release_key.py`（要 Python 的 `cryptography` 包）。私钥只在你自己电脑上、用你设的密码加密，不经过仓库，也不经过 AI。
 
 1. **生成（只做一次）**：`python tools/release/release_key.py new`。按提示设密码（至少 12 位）。它写出：
-   - `%USERPROFILE%\meridiandesk-release\meridiandesk-release.pfx`：ECDSA P-256 私钥 + 10 年自签名代码签名证书（主题 `CN=OneDesk Release`），**立刻另存一份备份**（U 盘、密码管理器）；丢了以后已装的电脑都收不到自动更新，Mac 的授权也要重新给；
+   - `%USERPROFILE%\onedesk-release\onedesk-release.pfx`：ECDSA P-256 私钥 + 10 年自签名代码签名证书（主题 `CN=OneDesk Release`），**立刻另存一份备份**（U 盘、密码管理器）；丢了以后已装的电脑都收不到自动更新，Mac 的授权也要重新给；
    - `packaging/release-key.pub`：公钥（PKIX DER 的 base64，一行），**提交进仓库**。没有这个文件时编出来的是“开发构建”：能用，但不自动更新（`UPDATE_DISABLED`）。已有这个文件时脚本拒绝重新生成。
-2. **导入 Windows 证书库**（signtool 用）：`certutil -user -p "<密码>" -importPFX "%USERPROFILE%\meridiandesk-release\meridiandesk-release.pfx" NoRoot`；打包前设 `$env:MERIDIANDESK_SIGN_THUMBPRINT = "<new 打印的指纹>"`。自签名证书签出来，Windows 显示“发布者未知 / 根证书不受信任”，这是 D-09 接受的（首次打开的绕过办法写在发布说明里）。Mac 上把同一个 `.pfx` 导入钥匙串给 `codesign` 用，随 Mac 安装包做。CI 要用时 `.pfx` 和密码放 GitHub Actions 的加密机密。
+2. **导入 Windows 证书库**（signtool 用）：`certutil -user -p "<密码>" -importPFX "%USERPROFILE%\onedesk-release\onedesk-release.pfx" NoRoot`；打包前设 `$env:MERIDIANDESK_SIGN_THUMBPRINT = "<new 打印的指纹>"`。自签名证书签出来，Windows 显示“发布者未知 / 根证书不受信任”，这是 D-09 接受的（首次打开的绕过办法写在发布说明里）。Mac 上把同一个 `.pfx` 导入钥匙串给 `codesign` 用，随 Mac 安装包做。CI 要用时 `.pfx` 和密码放 GitHub Actions 的加密机密。
 3. **每次发布**：打好签名的安装包后运行 `python tools/release/publish.py --notes "一句话更新说明。"`（要 GitHub CLI `gh` 已登录、能写发布仓库）。它：
    - 检查发布仓库 `Rickiesmr/meridian-desk-releases` 是私有的、还没有这个版本的发布，安装包签过名；
    - 在 `dist\release-<版本>\` 写 `update.json`（`{"version", "notes", "files": {"win": {"url", "size", "sha256"}, "mac": …}}`，url 只用来认文件名），调 `release_key.py sign` 签名（这里输私钥密码）；

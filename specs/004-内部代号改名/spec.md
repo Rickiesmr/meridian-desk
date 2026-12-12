@@ -54,6 +54,7 @@ flowchart LR
 - GitHub 上的分叉仓库分支名 `onedesk`、分叉里已经推上去的历史提交（标题和补丁文件里的 `onedesk:` 标记）。改写历史要强推。
 - tailscale 分叉补丁里的注释标记、`experiments/` 里的实验代码、`specs/` 和 `docs/adr/` 里的历史记录。
 - 用户电脑上的环境变量 `ONEDESK_RELEASE_READ_TOKEN`（`tools/release/save_token.ps1` 写的）。
+- 发布私钥的位置 `%USERPROFILE%\onedesk-release\onedesk-release.pfx`（`tools/release/release_key.py`）。第一次改名时脚本把它也改了，发布时找不到私钥（2026-12-12 用户发布 0.1.34 时报错），已改回。
 
 ## 需求
 

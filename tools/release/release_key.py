@@ -3,7 +3,7 @@
   python tools/release/release_key.py new  [--out-dir 目录]
       生成一把 ECDSA P-256 私钥 + 10 年的自签名代码签名证书（D-09：固定自签名证书，Mac 的屏幕录制、
       辅助功能授权跟着证书走，换证书授权就失效，所以只生成一次）。
-      写出：<out-dir>/meridiandesk-release.pfx（用你输入的密码加密，私钥只在这里）、
+      写出：<out-dir>/onedesk-release.pfx（用你输入的密码加密，私钥只在这里）、
             packaging/release-key.pub（公钥，PKIX DER 的 base64，一行；要提交，stamp.py 把它编进组网服务）。
       已有 packaging/release-key.pub 时拒绝：公钥写死在已发布的程序里，换钥匙等于让老版本全部收不到更新
       （要换先出带新旧两个公钥的过渡版本，见 docs/system/runbook.md）。
@@ -32,8 +32,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 ROOT = Path(__file__).resolve().parents[2]
 PUB = ROOT / "packaging" / "release-key.pub"
-DEFAULT_DIR = Path.home() / "meridiandesk-release"
-PFX_NAME = "meridiandesk-release.pfx"
+DEFAULT_DIR = Path.home() / "onedesk-release"  # 用户电脑上已有的私钥目录，改代号时不搬（specs/004 R-405）
+PFX_NAME = "onedesk-release.pfx"
 SUBJECT = "OneDesk Release"  # 证书主题：Win 安装时“发布者”、Mac 钥匙串里看到的名字
 
 
