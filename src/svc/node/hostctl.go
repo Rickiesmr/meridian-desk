@@ -4,6 +4,7 @@ package node
 import (
 	"context"
 	"net/netip"
+	"strings"
 
 	"google.golang.org/grpc"
 
@@ -75,5 +76,24 @@ func (s *hostServer) ReportPermissions(_ context.Context, r *hostctlpb.Permissio
 		s.n.o.Log.Info("推流进程回报权限", "screen_recording", r.ScreenRecording, "accessibility", r.Accessibility)
 		s.n.pushStatus()
 	}
+	if (!r.ScreenRecording || !r.Accessibility) && s.n.o.ResetPermissions != nil {
+		s.n.resetStalePermissions(r.ScreenRecording, r.Accessibility)
+	}
 	return &hostctlpb.Empty{}, nil
+}
+
+// resetStalePermissions 清掉没生效的授权记录后重拉推流进程，让它重新向系统登记、弹授权提示（guard.PermissionReset）。
+// 推流进程只在权限变化或刚连上时回报，这里不会被反复调；每个版本最多清一次由 PermissionReset 自己管。
+func (n *Node) resetStalePermissions(screen, ax bool) {
+	n.permResetMu.Lock()
+	defer n.permResetMu.Unlock()
+	cleared, err := n.o.ResetPermissions(screen, ax)
+	if err != nil {
+		n.o.Log.Warn("清除失效的隐私授权没成功", "err", err)
+	}
+	if len(cleared) == 0 || n.host == nil {
+		return
+	}
+	n.o.Log.Info("已清除失效的隐私授权，重拉推流进程重新登记", "services", strings.Join(cleared, ","))
+	n.host.RemoteRestart()
 }

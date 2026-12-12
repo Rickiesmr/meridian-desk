@@ -83,7 +83,8 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, Always: always,
 		History: history.Open(filepath.Join(dir, "history.jsonl")), System: guard.NewSystem(), OS: osName,
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log), StreamPortTaken: guard.StreamPortTaken,
-		About: about.New(version, commit, sourceURL, osName), Updater: upd, OfficialClient: guard.OfficialClientRunning,
+		ResetPermissions: guard.PermissionReset(filepath.Join(dir, "permissions-reset"), version),
+		About:            about.New(version, commit, sourceURL, osName), Updater: upd, OfficialClient: guard.OfficialClientRunning,
 		ProxyTun: guard.ProxyTun, Updated: node.VersionChanged(dir, version), OpenUI: uiLauncher(log),
 		// 托盘菜单「重启」：直接退出，不报“已停止”，系统服务管理器当作意外退出、按恢复操作 5 秒后拉起（service_windows.go）；
 		// Mac 的 launchd KeepAlive 同理

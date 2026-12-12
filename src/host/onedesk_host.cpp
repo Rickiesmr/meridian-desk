@@ -55,6 +55,7 @@ namespace onedesk::host {
       bool reported_ok = false;  // 这次订阅后组网服务收过列表没有（组网服务重启后要重报）
       int perms_reported = -1;  // 上次组网服务收下的权限（两位：屏幕录制、辅助功能），-1 表示这次订阅后还没报过
       bool screen_at_start = true;  // 推流进程启动时有没有屏幕录制权限（Sunshine 只在启动时查一次）
+      bool ax_at_start = true;  // 推流进程启动时有没有辅助功能权限（本进程里的查询结果会缓存，见 onedesk_host_mac.cpp）
     };
 
     state_t &st() {
@@ -159,6 +160,10 @@ namespace onedesk::host {
         if (screen && !s.screen_at_start) {
           log("屏幕录制刚授权，重启推流进程让采集生效");
           std::raise(SIGINT);
+        } else if ((now & 2) && !s.ax_at_start) {
+          // 授权前起的进程里，辅助功能的结果是缓存的“没有”，注入键盘鼠标也可能按缓存被拒：重启后新进程一开始就有
+          log("辅助功能刚授权，重启推流进程让键盘鼠标生效");
+          std::raise(SIGINT);
         }
       });
     }
@@ -246,6 +251,7 @@ namespace onedesk::host {
 #ifdef __APPLE__
       // Sunshine 在这之前已经查过一次屏幕录制（platf::init），这里同一时刻再查，结果相同
       s.screen_at_start = mac::screen_recording();
+      s.ax_at_start = mac::accessibility();
       mac::register_in_settings();
 #endif
       std::promise<void> ready;

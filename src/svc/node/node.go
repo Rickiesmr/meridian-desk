@@ -118,6 +118,8 @@ type Options struct {
 	// StreamPortTaken 报推流端口被别的程序占着（guard.StreamPortTaken）。推流进程没在跑时用来告诉本机主人原因
 	// （ipc Settings.host_problem），端口空出来后自动重拉（node/hostport.go）。为空时不查：验收测试的电脑上可能装着真的软件占着端口。
 	StreamPortTaken func() (int, bool)
+	// ResetPermissions 清掉推流进程失效的隐私授权（guard.PermissionReset，只有 Mac 有；为空时不清）。返回清了哪几项。
+	ResetPermissions func(screen, ax bool) ([]string, error)
 	// HostChanged 在推流进程状态变了、状态已推给别的电脑之后调用，pid 是在跑的进程号（没在跑为 0）。
 	// 只有验收测试构建设：把进程号写进数据目录，驱动据此结束进程、判断是否在跑。
 	HostChanged func(pid int)
@@ -136,10 +138,11 @@ type Options struct {
 type Node struct {
 	o Options
 
-	official atomic.Bool  // 上次问到的“官方客户端在跑”（node/official.go）
-	proxyTun atomic.Value // 上次问到的代理软件虚拟网卡名（string，node/official.go）
-	sends    fileSends    // 本机正在往会话另一端发的文件：被控时拖去的（R-031）、控制端答应下载的（R-035），node/sendfile.go
-	downs    downloads    // 本机被控时后台模式正在下载的控制端文件（R-035，node/fileshelf.go）
+	official    atomic.Bool  // 上次问到的“官方客户端在跑”（node/official.go）
+	permResetMu sync.Mutex   // 一次只清一轮失效的隐私授权（hostctl.go resetStalePermissions）
+	proxyTun    atomic.Value // 上次问到的代理软件虚拟网卡名（string，node/official.go）
+	sends       fileSends    // 本机正在往会话另一端发的文件：被控时拖去的（R-031）、控制端答应下载的（R-035），node/sendfile.go
+	downs       downloads    // 本机被控时后台模式正在下载的控制端文件（R-035，node/fileshelf.go）
 
 	mu       sync.Mutex
 	adm      *admission.Machine
