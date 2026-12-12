@@ -15,4 +15,8 @@ namespace onedesk::host::mac {
   /// 已授权的那项不会再弹。
   void register_in_settings();
 
+  /// 开流前叫醒屏幕：Mac 闲置关了屏幕时，系统报告“没有亮着的显示器”，Sunshine 探测编码器失败，客户端只看到 503。
+  /// 声明一次“用户在用”（和动一下鼠标一样，也会推迟自动关屏），再等最多 3 秒到有亮着的显示器。屏幕本来亮着时立刻返回。
+  void wake_display();
+
 }  // namespace onedesk::host::mac

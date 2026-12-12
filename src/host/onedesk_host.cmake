@@ -22,7 +22,7 @@ function(onedesk_host_add target)
         if(APPLE)
             # 推流进程自己查、自己登记屏幕录制和辅助功能（需求 003）：只用 C 接口，所以是 .cpp
             target_sources(onedesk_host PRIVATE "${ONEDESK_HOST_DIR}/onedesk_host_mac.cpp" "${ONEDESK_HOST_DIR}/onedesk_host_mac.h")
-            target_link_libraries(onedesk_host PRIVATE "-framework ApplicationServices" "-framework CoreGraphics" "-framework CoreFoundation")
+            target_link_libraries(onedesk_host PRIVATE "-framework ApplicationServices" "-framework CoreGraphics" "-framework CoreFoundation" "-framework IOKit")
         endif()
     endif()
     target_link_libraries(${target} onedesk_host)  # 老式写法，和 Sunshine 一致

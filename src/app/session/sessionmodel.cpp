@@ -369,6 +369,15 @@ namespace onedesk::app {
     // 截屏、编码、网络、解码一整圈，Mac 的截屏又慢，2026-12-12 用户 Win 控制 Mac：“在 Mac 上看很流畅，看控制界面鼠标有延迟”。
     // 代价：光标形状一直是本机的箭头，不跟着对方变成文字光标、调整大小的箭头。被控端是 Windows 时照旧只显示画面里的光标（0012）。
     StreamingPreferences::get()->onedeskLocalCursor = m_hostIsMac;
+    // 一边是 Mac、一边是 PC 时对调 Ctrl 和 Win/Command（moonlight 补丁 swap-ctrl-cmd）：PC 上按 Ctrl+C 到 Mac 是 Command+C，
+    // Mac 上按 Command+C 到 PC 是 Ctrl+C，复制、粘贴、全选、撤销都按各自习惯的键。2026-12-12 用户 Win 控制 Mac：“无法使用复制粘贴快捷键”。
+    // 代价：PC 上要按 Mac 的 Control（如 Control+点按出右键菜单）得按 Win 键，且只在全屏抓系统键时才发得过去。
+#ifdef Q_OS_MACOS
+    constexpr bool clientIsMac = true;
+#else
+    constexpr bool clientIsMac = false;
+#endif
+    StreamingPreferences::get()->onedeskSwapCtrlMeta = m_hostIsMac != clientIsMac;
 #ifdef Q_OS_MACOS
     // Mac 上关垂直同步：画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
     // 开着垂直同步时 Metal 每帧都等屏幕刷新、窗口模式再过一遍系统合成，光标明显跟不上手

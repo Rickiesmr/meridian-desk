@@ -21,6 +21,7 @@ Window {
 
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+    property bool _q_macAlwaysShowToolWindow: true  /// Mac：程序不在前台时也显示（工具窗口默认会藏起来，后台模式从不在前台）
         | Qt.WindowTransparentForInput
     color: Theme.coverCanvas
     x: screen.virtualX

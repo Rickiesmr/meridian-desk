@@ -72,3 +72,10 @@ flowchart LR
 - **【2026-12-12 改】Mac 上检测 Tailscale 官方客户端**（D-11，`src/svc/guard/official_darwin.go`）：官方客户端开着时它的网卡揽走整段 100.x 路由，Windows 的设备列表里看不到这台 Mac。
 - **【2026-12-12 改】Mac 上开流关垂直同步**（`sessionmodel.cpp`）：用户反馈 Mac 控制 Windows 时画面里的光标有延迟。Windows 照 moonlight 默认开着。没改“画面里只显示对方光标”（用户 12-12 早些时候定的）；关了垂直同步还慢，再考虑 Mac 上显示本机光标。
 - **【2026-12-12 改】看过画面后对方断开，设备页写“和某某的连接已结束”**，不写“没能连上”，moonlight 的“会话已终止 错误代码 -1”不再弹。Windows 同样生效。
+- **【2026-12-12 改】开流前叫醒被控端屏幕**（`src/host/onedesk_host.cpp` 的 `wake_display`，0.1.28 起）：Mac 闲置关屏后连过来直接 503（日志“没有亮着的显示器”），Win 控制 Win 黑屏。放行开流后先叫醒：Mac 声明一次用户活动并等最多 3 秒到有亮着的显示器；Win 在当前输入桌面上请求亮屏并发一次不位移的鼠标移动。叫醒后若是锁屏，远程看到的是锁屏界面，能否在 Mac 锁屏上远程输密码还没验。
+- **【2026-12-12 改】一边是 Mac 一边是 PC 时对调 Ctrl 和 Win/Command**（moonlight 补丁 0015 swap-ctrl-cmd，0.1.28 起）：用户 Win 控制 Mac“无法使用复制粘贴快捷键”。代价：PC 上要按 Mac 的 Control 得按 Win 键，且只在全屏抓系统键时发得出去；Mac 控制端不抓系统键时 Command 也发过去。界面上的快捷键说明写成“Ctrl/Command”。
+- **【2026-12-12 改】Mac 后台模式的窗口程序不在前台时也显示**（提示条、允许弹窗、发送浮窗、通知、防窥画面、收到文件提示设 `_q_macAlwaysShowToolWindow`）：Qt 的工具窗口在 Mac 上默认随程序离开前台藏起来，后台模式几乎从不在前台，用户“mac 的悬浮文件窗也不见了”。Mac 上真装后待验。
+- **【2026-12-12 改】后台模式用 Qt 默认的多线程渲染**（`onedeskui.cpp` 的 `runAgent`，0.1.28 起）：用户“win 使用这个（发送浮窗）卡卡的”。moonlight 为串流给整个进程定的单线程渲染让提示条、浮窗、防窥画面轮流等垂直同步。后台模式不串流，不受 moonlight 那条限制。没在 Win 上量过帧，待用户试。
+- **【2026-12-12 改】串流工具条能左右拖、等待页动画真的在动**（`StreamBar.qml`、`StreamToolbar.qml`；moonlight 补丁 0016 loading-animate）：工具条按住空白处左右拖，位置记在本机；等待页的动画开关原来读的是被藏起来的转圈的 visible，永远是假。
+- **【待定】Mac 防窥模式**：仍不显示。要先确认 Mac 截屏（AVCaptureScreenInput）认不认“不采集这个窗口”：0.1.28 装好后看 Mac 上的被控提示条在 Win 的控制画面里出不出现。另外 Win 控制 Win 黑屏可能和 Win 的防窥画面有关，请用户关掉防窥再试。
+

@@ -3,6 +3,8 @@
 // 整条滑下来、移开一会儿收回（开流后先露 3 秒；有面板、重连、提示时不收）；面板展开后点到别处（小窗失去激活）就收回。
 // 文件传输面板（R-035）也一样点别处就收（用户 2026-12-11：“和画质窗口一样，点击其他地方就自动收回”）；
 // 从资源管理器拖文件不受影响：拖着文件经过工具条（收着时就是顶上的把手）会自动展开它，松手后拿回激活，之后点别处照样收。
+// 按住条的空白处能左右拖（用户 2026-12-12，Win 和 Mac 都要）：只左右不上下，免得盖住画面中间；位置记在本机，下次连接还在那里。
+import QtCore
 import QtQuick
 import QtQuick.Window
 import onedesk.theme
@@ -48,6 +50,12 @@ Window {
         noticeTimer.restart()
     }
 
+    /// 左右拖过的距离（离屏幕正中，像素）；超出屏幕的部分在 slide 里截掉，换到小一点的屏幕也不会跑出去
+    property real offsetX: 0
+    readonly property real slide: Math.max(-(Screen.width - width) / 2, Math.min((Screen.width - width) / 2, offsetX))
+
+    Settings { category: "streamToolbar"; property alias offsetX: root.offsetX }  /// 拖过的位置记在本机
+
     /// 展开着的面板：""、"quality"、"display"、"files"
     property string panel: ""
     readonly property var current: displays.find(d => d.index === currentDisplay) || ({})
@@ -66,7 +74,7 @@ Window {
     color: "transparent"
     width: reveal > 0 ? Math.max(bar.width, panels.visible ? Theme.sizeInspector : 0) : Theme.sizeSidebar
     height: reveal > 0 ? column.implicitHeight + Theme.space2 : Theme.space3
-    x: Screen.virtualX + (Screen.width - width) / 2
+    x: Screen.virtualX + (Screen.width - width) / 2 + slide
     y: Screen.virtualY
     onVisibleChanged: { panel = ""; if (visible) peek.restart() }
     // 面板一打开就拿激活（读屏、键盘打开时窗口本来没激活），点到串流画面或别的窗口时 active 变 false，面板收回
@@ -91,25 +99,9 @@ Window {
         }
     }
 
-    Rectangle {  // 把手：收起时屏幕顶上的一小颗深色胶囊（浅色、深色的远程桌面上都看得见），告诉人工具条在这里
+    ToolbarHandle {  // 收起时屏幕顶上的把手
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Theme.space1 / 2
-        width: Theme.sizeNavIcon * 4
-        height: Theme.space2 + 2
-        radius: height / 2
-        color: Theme.streamBar
-        border.width: 1
-        border.color: Theme.streamButton
         opacity: 1 - root.reveal
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("显示串流工具条")
-        Rectangle {
-            anchors.centerIn: parent
-            width: parent.width / 2
-            height: Theme.space1 / 2
-            radius: height / 2
-            color: Theme.streamSpinTrack
-        }
     }
 
     Column {
@@ -139,6 +131,8 @@ Window {
                 root.minimizeRequested()
             }
             onDisconnectClicked: root.disconnectRequested()
+            // 先截到屏幕内再加：一直往外拖时 offsetX 不会越攒越大，往回拖立刻就动
+            onDragged: dx => root.offsetX = root.slide + dx
         }
 
         ToolbarPanels {

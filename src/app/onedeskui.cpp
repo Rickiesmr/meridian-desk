@@ -97,6 +97,11 @@ namespace onedesk::ui {
   }
 
   int runAgent(QGuiApplication &app) {
+    // 后台模式不串流，不需要 moonlight 为串流给整个进程定的单线程渲染（main.cpp 的 QSG_RENDER_LOOP=basic）：单线程时
+    // 提示条、发送浮窗、通知、每块屏幕的防窥画面（满屏代码一直在动）轮流在主线程画、每画一个都等一次垂直同步，
+    // 窗口一多发送浮窗就跟不上鼠标（2026-12-12 用户：“win 使用这个卡卡的”）。改回 Qt 默认的多线程渲染，每个窗口自己一个渲染线程；
+    // Mac 上同一个改动实测掉帧从每 3 秒 8～11 帧降到 1～4 帧（moonlight 补丁 0014）。第一个窗口建出来前改才生效。
+    qunsetenv("QSG_RENDER_LOOP");
     app.setWindowIcon(QIcon(QStringLiteral(":/onedesk/meridian.svg")));
     // 每个用户会话只留一个后台模式：Win 刚登录时组网服务先拉一个（赶提示条 3 秒补出，D-16），系统的登录自启随后再拉一个，
     // 两个都订阅就会画两条提示条。锁文件在用户自己的临时目录里，进程退出（含崩溃）后锁自动失效。

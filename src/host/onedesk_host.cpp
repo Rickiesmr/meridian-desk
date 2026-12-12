@@ -20,6 +20,12 @@
 #include "hostctl.qpb.h"
 #include "hostctl_client.grpc.qpb.h"
 
+#ifdef _WIN32
+  #ifndef NOMINMAX
+    #define NOMINMAX  // windows.h 的 min/max 宏会弄坏 Qt 头文件里的 std::min / std::max
+  #endif
+  #include <windows.h>
+#endif
 #ifdef __APPLE__
   #include "onedesk_host_mac.h"
 
@@ -310,6 +316,32 @@ namespace onedesk::host {
     return std::nullopt;
   }
 
+  namespace {
+    /// 放行开流后、Sunshine 探测编码器和开始截屏前叫醒屏幕：闲置关屏后连过来，Mac 直接 503（没有亮着的显示器），
+    /// Win 控制 Win 只看到黑屏（2026-12-12 用户：“win 控制 win 也是，黑屏了，不知道是不是没有唤醒”）。
+    void wake_display() {
+#ifdef __APPLE__
+      mac::wake_display();
+#elif defined(_WIN32)
+      // 推流进程是控制台会话里的 SYSTEM 进程，调用这里的是网络线程：另起一个线程挂到当前输入桌面（可能是锁屏桌面）再动，
+      // 不改网络线程自己的桌面。ES_DISPLAY_REQUIRED 重置关屏计时并点亮屏幕；再补一次不位移的鼠标移动，
+      // 部分显示器只认真实输入才从省电里出来。都只是尽力而为，失败不影响开流。
+      std::thread([] {
+        if (HDESK desk = OpenInputDesktop(0, FALSE, GENERIC_ALL)) {
+          SetThreadDesktop(desk);
+          SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+          INPUT in {};
+          in.type = INPUT_MOUSE;
+          in.mi.dwFlags = MOUSEEVENTF_MOVE;
+          SendInput(1, &in, sizeof(in));
+          CloseDesktop(desk);
+        }
+      }).join();
+      std::this_thread::sleep_for(300ms);  // 让屏幕和桌面复制接口回过神，再去探测编码器
+#endif
+    }
+  }  // namespace
+
   verdict_t authorize(const std::string &fp, const std::string &addr, const std::string &grant, bool is_launch) {
     if (!st().ctx || !subscribed()) {
       return {false, "UNAVAILABLE", 0};  // F2：重新订阅上之前拒绝新开流
@@ -332,6 +364,9 @@ namespace onedesk::host {
         p->set_value({v->allowed(), v->code().toStdString(), v->displayIndex()});
       });
     }, timeout + 500ms);
+    if (r && r->allowed && is_launch) {
+      wake_display();
+    }
     return r.value_or(verdict_t {false, "UNAVAILABLE", 0});
   }
 

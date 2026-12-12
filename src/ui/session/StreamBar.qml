@@ -1,7 +1,7 @@
 // 串流工具条的那一条（design.md 3b StreamToolbar；R-007、D-13，K-04）：连的是哪台、直连还是中继、剪贴板同步中，
 // 按钮：画质、显示器（多块时）、文件传输（R-035，放了文件时带个数）、窗口 / 全屏和最小化（用户 2026-12-11：远程时要能回到本机，
 // 不用断开）、断开。
-// 只画和发信号，展开面板、自动收起在 StreamToolbar。
+// 只画和发信号，展开面板、自动收起、左右拖动的位置在 StreamToolbar。
 import QtQuick
 import onedesk.theme
 import "../base"
@@ -37,6 +37,8 @@ Rectangle {
     signal minimizeClicked()
     /// 点了“断开”
     signal disconnectClicked()
+    /// 按住条的空白处左右拖了 dx 像素（用户 2026-12-12：工具条挡着对方窗口的标题栏、按钮时能挪开）
+    signal dragged(real dx)
 
     implicitWidth: row.implicitWidth + Theme.space3 * 2
     width: implicitWidth
@@ -45,6 +47,20 @@ Rectangle {
     color: Theme.streamBar
     border.width: 1
     border.color: Theme.streamButton
+
+    MouseArea {  // 垫在按钮下面：只有空白处和文字能拖，按钮照常点
+        anchors.fill: parent
+        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        /// 上一次的屏幕横坐标
+        property real lastX
+        // 用屏幕坐标算：拖动时整个小窗跟着动，条里的坐标会跟着变
+        onPressed: m => lastX = mapToGlobal(m.x, 0).x
+        onPositionChanged: m => {
+            const gx = mapToGlobal(m.x, 0).x
+            root.dragged(gx - lastX)
+            lastX = gx
+        }
+    }
 
     Row {
         id: row
@@ -93,7 +109,7 @@ Rectangle {
             small: true
             visible: root.files
             text: root.fileCount > 0 ? qsTr("文件传输 %1").arg(root.fileCount) : qsTr("文件传输")
-            Accessible.description: qsTr("放文件给对方下载：拖进来或按 Ctrl+V")
+            Accessible.description: qsTr("放文件给对方下载：拖进来或按 Ctrl/Command+V")
             onClicked: root.filesClicked()
         }
         OdButton {

@@ -73,7 +73,7 @@ FocusScope {
                     kind: "hud"
                     small: true
                     text: qsTr("粘贴")
-                    Accessible.description: qsTr("同 Ctrl+V：放上本机复制的文件，或列出刚在远程画面里复制的对方文件")
+                    Accessible.description: qsTr("同 Ctrl/Command+V：放上本机复制的文件，或列出刚在远程画面里复制的对方文件")
                     onClicked: root.paste()
                 }
                 OdButton {
@@ -110,7 +110,7 @@ FocusScope {
                 width: parent.width - Theme.space4 * 2
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: qsTr("把文件拖到这里，或按 Ctrl+V 粘贴，对方就能下载")
+                text: qsTr("把文件拖到这里，或按 Ctrl/Command+V 粘贴，对方就能下载")
                 color: Theme.streamText
                 opacity: 0.75
                 font.family: Theme.fontFamily
@@ -146,7 +146,7 @@ FocusScope {
             visible: text !== ""
             wrapMode: Text.Wrap
             text: root.shelf && root.shelf.message ? root.shelf.message
-                : root.nothingToPaste ? qsTr("没有复制的文件：先选中文件按 Ctrl+C，本机或远程画面里都行") : ""
+                : root.nothingToPaste ? qsTr("没有复制的文件：先选中文件按 Ctrl/Command+C，本机或远程画面里都行") : ""
             color: root.shelf && root.shelf.message ? Theme.red : Theme.streamText
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontFootnote

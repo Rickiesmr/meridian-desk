@@ -93,7 +93,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - R-035 反方向（2026-12-11，0.1.8）：被控端的发送浮窗不进推流画面（`captureguard.h`），控制者看不到、拖不上去；改成会话中被控端剪贴板里出现本机文件就由后台模式放上（`AgentModel` 里也用一个 `FileShelf`），ipc `OfferFiles`（被控端的 request_id）→ peer `OfferFiles`（`from_host`）→ 控制端 Connect 流 `peer_offers` → 面板“从对方拿文件”（`ShelfReceived.qml`、`ShelfPeerRow.qml`）；点下载 ipc `FetchFile` → peer `RequestFile`（`host_file`）→ 被控端 `HostEvent.file_wanted` → 后台模式 `SendFileChunk` 按块推，走 R-031 的路存进控制端「下载」。规则在 `src/svc/node/fileshelf_reverse.go`，测试 `tests/acceptance/test_file_shelf_reverse.py`。
 - R-036 公网 IPv6 直连（2026-12-11，0.1.9，设计 `docs/adr/0002-公网直连.md`）：被控端分享管理页「公网直连」（`ui/share/DirectCard.qml`，ipc `SetDirect`）在本机公网固定 IPv6 的 47911 开 TLS 入口（`src/svc/node/direct.go`，只放请求控制等 9 个方法），显示连接码（`src/svc/direct/code.go`：地址+端口+证书指纹）和 6 位 PIN（`direct/pin.go`：错 5 次锁 10 分钟换 PIN）；控制端设备页「用连接码连接」（`ui/devices/DirectConnectDialog.qml` → `SessionModel.connectDirect` → ipc Connect 带 `direct_code`）先 TLS 握手核对指纹再请求；允许弹窗写明公网直连和证书前 8 位；总是允许按 `direct:` 加客户端证书指纹记。直连会话不支持被控端往控制端推（`DIRECT_ONE_WAY`，工具条不显示文件传输）。假组网用回环 `::1`（`ONEDESK_FAKE_IPV6`）。测试 `tests/acceptance/test_direct.py`、`src/svc/node/direct_test.go`。没做：真机两台验（T-R036-3，先跑 `tools/dev/ipv6_probe.ps1`）、Mac 取公网地址。
 - R-032（2026-12-11，0.1.7）：向导第 1 步等浏览器授权时的等待卡片 `src/ui/wizard/LoginWaiting.qml`（三步、倒计时、再打开 / 复制链接 / 取消），WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`。登录仍在系统浏览器。
-- 需求 003 Mac 安装与权限引导（2026-12-12）：用户 M1 Mac 上 0.1.20～0.1.26 逐版真装，到 0.1.26 时 Windows 控制 Mac、Mac 控制 Windows 都通了（`specs/003-Mac安装与权限引导/evidence.md`）。打包：编译机就是用户的 Mac（`~/md-build/meridian-desk`），先 `eval "$(tools/build/mac_local_signing.sh)"` 再 `tools/build/package_mac.sh`。授权：推流进程用本地证书签名（升级不丢授权），自查权限，本进程查到没有时起子进程确认（`ONEDESK_PERMISSION_CHECK`），授权后自己重启；组网服务每个版本自动清一次失效授权（`guard/tcc_darwin.go`）。还没验：Mac 控制别人时光标延迟（已关垂直同步）、Mac 界面动画卡顿、防窥、拖文件。
+- 需求 003 Mac 安装与权限引导（2026-12-12）：用户 M1 Mac 上 0.1.20～0.1.26 逐版真装，到 0.1.26 时 Windows 控制 Mac、Mac 控制 Windows 都通了（`specs/003-Mac安装与权限引导/evidence.md`）。打包：编译机就是用户的 Mac（`~/md-build/meridian-desk`），先 `eval "$(tools/build/mac_local_signing.sh)"` 再 `tools/build/package_mac.sh`。授权：推流进程用本地证书签名（升级不丢授权），自查权限，本进程查到没有时起子进程确认（`ONEDESK_PERMISSION_CHECK`），授权后自己重启；组网服务每个版本自动清一次失效授权（`guard/tcc_darwin.go`）。还没验：Mac 控制别人时光标延迟（已关垂直同步，用户没再提）、防窥、拖文件。
 - deferred（见 `.devflow/state.json`）：实验 E3、E7、E8、E9；验收驱动层接真实组件；K-12 剩下的（Mac 安装包、干净 Win 电脑真装、后台模式代码签名校验）。
 
 ## 6. 关键决策与约定
@@ -151,7 +151,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-12：0.1.27——控制 Mac 时显示本机光标、Mac 截屏不带光标（Sunshine 0006、moonlight 0013，Mac 和 Win 要一起升级）；Mac 界面改用多线程渲染（moonlight 0014，实测掉帧从每 3 秒 8～11 帧降到 1～4 帧）；Mac 字体改取系统默认（数字不再被拉宽）；本机设置没变就不刷新。
+- 2026-12-12：0.1.28——开流前叫醒被控端屏幕（Mac 闲置关屏 503、Win 黑屏）；Mac 和 PC 互控对调 Ctrl / Command（moonlight 0015）；Mac 后台模式窗口不在前台也显示；后台模式改多线程渲染（Win 发送浮窗卡）；串流工具条左右拖；等待页动画（moonlight 0016）；文件面板写 Ctrl/Command。
+- 2026-12-12：0.1.27——控制 Mac 时显示本机光标、Mac 截屏不带光标（Sunshine 0006、moonlight 0013，Mac 和 Win 要一起升级）；Mac 界面改用多线程渲染（moonlight 0014，实测掉帧从每 3 秒 8～11 帧降到 1～4 帧）；Mac 字体改取系统默认（数字不再被拉宽）；本机设置没变就不刷新。用户两边装好后确认都正常。
 - 2026-12-12：0.1.21～0.1.26 Mac 真机修复：钥匙串拆段存、后台模式不进程坞、推流数据目录和端口占用提示（Sunshine 补丁 0005、`ipc Settings.host_problem`）、Mac 检测官方客户端、本地证书签名、自动清失效授权、子进程查权限并在授权后重启、Mac 开流关垂直同步、对方断开写“连接已结束”、侧栏红点缩小；Windows 和 Mac 互控通过。
 - 2026-12-12：需求 003 Mac 版：`tools/build/package_mac.sh`、`packaging/mac/`（pkg 前后脚本、安装器页面），推流进程 Mac 权限回报；在用户 M1 Mac 上打出 `Meridian-Desk-0.1.20-mac-arm64.pkg`，最低 macOS 27.2（Homebrew 库所限）。
 - 2026-12-12：0.1.20——防窥模式（R-037，本机设置默认开）：被控时每块屏幕盖满屏 Go 代码的「AI 操作中」画面（`host/PrivacyCover.qml`、`CodeRain.qml`、`gocode.js`），排除出采集、鼠标穿透，系统不接受排除就不盖，Mac 暂不盖；发送浮窗小方块改 38、能上下拖、展开不跳；串流时光标在画面里只显示对面的（Moonlight 补丁 0012，被控电脑没接鼠标时按 Ctrl+Alt+Shift+C）。
@@ -160,4 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-11：0.1.17——组网启动中不算“没登录”（`ipc.Account.starting`），升级后不再误弹向导；「检查更新」结果写在按钮旁、查到新版本直接更新；Sunshine 补丁 rtsp-launch-window（开流后至少等 30 秒，中继下不再 RTSP 10054）；`test_single_window.py` 收尾关后台模式（用户同意）。
 - 2026-12-11：组网优先公网 IPv6（第一个 Tailscale 补丁，子模块改指私有仓库 `meridian-desk-tailscale`，CI 没令牌时拉官方基线再打补丁）；本机设置「关于」加「检查更新」/「更新到 x.y.z」，没查成写原因（`ipc.UpdateInfo.code`）；版本 0.1.16。
 - 2026-12-11：修 Windows 组网服务一重启（升级、重启电脑、托盘 / 远程重启）就丢 Tailscale 登录：启动时切回上次账号并打开无人值守（`net/tsnode` `keepLogin`）；版本 0.1.15。
-- 2026-12-11：托盘菜单加「重启」「退出」（`ipc.RestartService`，组网服务退出由系统拉起，`restart-agent` / `reopen-ui` 标记）；“远程重启服务”改成重启整个软件（`RemoteRestartRequest.whole`）；tailscaled 路径相关日志写进 svc.log；版本 0.1.14。

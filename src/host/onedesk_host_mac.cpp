@@ -4,14 +4,17 @@
 
 #include <ApplicationServices/ApplicationServices.h>
 #include <CoreGraphics/CoreGraphics.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
 #include <mach-o/dyld.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <climits>
 #include <cstdlib>
 #include <string>
+#include <thread>
 #include <vector>
 
 extern char **environ;
@@ -78,6 +81,27 @@ namespace onedesk::host::mac {
     CFDictionaryRef opts = CFDictionaryCreate(nullptr, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     AXIsProcessTrustedWithOptions(opts);
     CFRelease(opts);
+  }
+
+  namespace {
+    uint32_t active_displays() {
+      uint32_t n = 0;
+      return CGGetActiveDisplayList(0, nullptr, &n) == kCGErrorSuccess ? n : 0;
+    }
+  }  // namespace
+
+  void wake_display() {
+    if (active_displays() > 0) {
+      return;
+    }
+    // 用 DeclareUserActivity 而不是 PreventUserIdleDisplaySleep：后者只能拦住“将要”关屏，叫不醒已经关掉的屏幕。
+    // 声明到系统自己的关屏时间后自动作废，不用记着放下；远程键鼠输入本身也算用户活动，会话里屏幕不会再关。
+    IOPMAssertionID id = kIOPMNullAssertionID;
+    IOPMAssertionDeclareUserActivity(CFSTR("Meridian Desk: remote session starting"), kIOPMUserActiveLocal, &id);
+    using namespace std::chrono_literals;
+    for (int i = 0; i < 30 && active_displays() == 0; ++i) {
+      std::this_thread::sleep_for(100ms);
+    }
   }
 
 }  // namespace onedesk::host::mac

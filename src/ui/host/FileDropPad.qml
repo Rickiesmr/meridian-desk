@@ -4,8 +4,7 @@
 // 不进任务栏、不抢焦点（拖放不需要焦点）；关不掉，要关去本机设置。开关存在 onedesk.ini 的 host/dropSendPad，主界面改了
 // 这里每次会话开始时重读（后台模式和主界面是两个进程，Settings 不会自己同步）。
 // 控制端在串流工具条“文件传输”面板里放了文件时（R-035），卡片下半截列出“对方放上来的文件”（SharedFileList）；
-// 开关关着时卡片只显示这一截，有文件才出来。对方新放上文件时卡片闪三下（用户 2026-12-11 要被控端浮窗更显眼）。
-// 会话中在本机复制的文件对方可以下载（R-035 反方向，AgentModel.shelf）：卡片上写一行，让电脑前的人知道。
+// 开关关着时卡片只显示这一截，有文件才出来；对方新放上文件时闪三下。本机复制的文件对方能下载时写一行（R-035 反方向）。
 // 和提示条不同，这张卡片进推流画面（onedeskui.cpp 按 objectName 放过）：控制者自己也能点「下载」，被控电脑前没人时文件也传得过去。
 // 可以收起（用户 2026-12-11：“这个无法收起来”）：收成屏幕右边的小方块（FileDropTab），照样能拖、会闪；每次新会话重新展开。
 import QtQuick
@@ -38,6 +37,7 @@ Window {
 
     transientParent: null
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+    property bool _q_macAlwaysShowToolWindow: true  /// Mac：程序不在前台时也显示（工具窗口默认会藏起来，后台模式从不在前台）
     color: "transparent"
     visible: agent.bannerVisible && (enabledNow || agent.offers.length > 0 || agent.shelf.files.length > 0)
     width: collapsed ? tab.width : agent.offers.length > 0 ? Theme.sizeNotice : Theme.sizeNotice * 2 / 3

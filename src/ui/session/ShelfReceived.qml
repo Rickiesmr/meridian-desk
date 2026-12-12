@@ -31,7 +31,7 @@ Column {
     Text {
         width: parent.width
         wrapMode: Text.Wrap
-        text: qsTr("在远程画面里选中对方的文件按 Ctrl+C，再在这里按 Ctrl+V，就会列在这里，点「下载」存进你的「下载」")
+        text: qsTr("在远程画面里选中对方的文件按 Ctrl/Command+C，再在这里按 Ctrl/Command+V，就会列在这里，点「下载」存进你的「下载」")
         color: Theme.streamText
         opacity: 0.75
         font.family: Theme.fontFamily

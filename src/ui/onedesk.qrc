@@ -65,6 +65,7 @@
         <file>session/SessionLayer.qml</file>
         <file>session/StreamToolbar.qml</file>
         <file>session/StreamBar.qml</file>
+        <file>session/ToolbarHandle.qml</file>
         <file>session/FileToast.qml</file>
         <file>session/DisplayMenu.qml</file>
         <file>session/ToolbarPanels.qml</file>

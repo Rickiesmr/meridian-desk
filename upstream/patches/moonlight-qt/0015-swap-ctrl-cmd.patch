@@ -1,0 +1,134 @@
+From e151c9ca87548d9928a9b99beb1208c5e880c26e Mon Sep 17 00:00:00 2001
+From: onedesk <build@localhost>
+Date: Sat, 12 Dec 2026 14:37:59 +0800
+Subject: [PATCH] =?UTF-8?q?onedesk:=20swap-ctrl-cmd=20=E4=B8=80=E8=BE=B9?=
+ =?UTF-8?q?=E6=98=AF=20Mac=20=E4=B8=80=E8=BE=B9=E6=98=AF=20PC=20=E6=97=B6?=
+ =?UTF-8?q?=E5=AF=B9=E8=B0=83=20Ctrl=20=E5=92=8C=20Win/Command=EF=BC=8C?=
+ =?UTF-8?q?=E5=A4=8D=E5=88=B6=E7=B2=98=E8=B4=B4=E6=8C=89=E5=90=84=E8=87=AA?=
+ =?UTF-8?q?=E4=B9=A0=E6=83=AF=E7=9A=84=E9=94=AE?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ app/settings/streamingpreferences.h |  3 +++
+ app/streaming/input/input.cpp       |  1 +
+ app/streaming/input/input.h         |  1 +
+ app/streaming/input/keyboard.cpp    | 29 ++++++++++++++++++++++++-----
+ 4 files changed, 29 insertions(+), 5 deletions(-)
+
+diff --git a/app/settings/streamingpreferences.h b/app/settings/streamingpreferences.h
+index f8d605ea..9dd84dcc 100644
+--- a/app/settings/streamingpreferences.h
++++ b/app/settings/streamingpreferences.h
+@@ -177,6 +177,9 @@ public:
+     // onedesk: local-cursor. Show the local cursor over the video (not persisted; set per session by our session model).
+     // True when the host does not draw its cursor into the video (our Mac host, sunshine patch mac-no-cursor).
+     bool onedeskLocalCursor = false;
++    // onedesk: swap-ctrl-cmd. Swap Ctrl and Win/Cmd on the wire (not persisted; set per session by our session model).
++    // True when exactly one side is a Mac, so Ctrl+C on a PC copies on a Mac (Cmd+C) and Cmd+C on a Mac copies on a PC.
++    bool onedeskSwapCtrlMeta = false;
+     bool absoluteTouchMode;
+     bool framePacing;
+     bool connectionWarnings;
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+index 3c0f2b19..577650ce 100644
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -28,6 +28,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
+       // 这时按 Ctrl+Alt+Shift+C 显示本机光标。
+       // onedesk: local-cursor. 被控端是 Mac 时它不把光标画进画面（sunshine 补丁 mac-no-cursor），这里一直显示本机光标。
+       m_MouseCursorCapturedVisibilityState(prefs.onedeskLocalCursor ? SDL_ENABLE : SDL_DISABLE),
++      m_SwapCtrlMeta(prefs.onedeskSwapCtrlMeta),
+       m_LongPressTimer(0),
+       m_StreamWidth(streamWidth),
+       m_StreamHeight(streamHeight),
+diff --git a/app/streaming/input/input.h b/app/streaming/input/input.h
+index 151c69c4..dcddb647 100644
+--- a/app/streaming/input/input.h
++++ b/app/streaming/input/input.h
+@@ -226,6 +226,7 @@ private:
+     QStringList m_IgnoreDeviceGuids;
+     StreamingPreferences::CaptureSysKeysMode m_CaptureSystemKeysMode;
+     int m_MouseCursorCapturedVisibilityState;
++    bool m_SwapCtrlMeta;  // onedesk: swap-ctrl-cmd
+ 
+     struct {
+         KeyCombo keyCombo;
+diff --git a/app/streaming/input/keyboard.cpp b/app/streaming/input/keyboard.cpp
+index 29e218da..310e9911 100644
+--- a/app/streaming/input/keyboard.cpp
++++ b/app/streaming/input/keyboard.cpp
+@@ -184,6 +184,14 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
+ 
+ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+ {
++    // onedesk: swap-ctrl-cmd. Cmd on a Mac client is sent even without system key capture when it becomes Ctrl
++    // on a PC host: macOS doesn't take Cmd+C/V for itself the way Windows takes the Win key, and copy/paste in a
++    // windowed session is the whole point. A PC client keeps the Win key behind capture (Start menu would open).
++#ifdef Q_OS_DARWIN
++    const bool sendGui = isSystemKeyCaptureActive() || m_SwapCtrlMeta;
++#else
++    const bool sendGui = isSystemKeyCaptureActive();
++#endif
+     short keyCode;
+     char modifiers;
+     char flags;
+@@ -229,7 +237,7 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+     // Set modifier flags
+     modifiers = 0;
+     if (event->keysym.mod & KMOD_CTRL) {
+-        modifiers |= MODIFIER_CTRL;
++        modifiers |= m_SwapCtrlMeta ? MODIFIER_META : MODIFIER_CTRL;
+     }
+     if (event->keysym.mod & KMOD_ALT) {
+         modifiers |= MODIFIER_ALT;
+@@ -238,8 +246,8 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+         modifiers |= MODIFIER_SHIFT;
+     }
+     if (event->keysym.mod & KMOD_GUI) {
+-        if (isSystemKeyCaptureActive()) {
+-            modifiers |= MODIFIER_META;
++        if (sendGui) {
++            modifiers |= m_SwapCtrlMeta ? MODIFIER_CTRL : MODIFIER_META;
+         }
+     }
+ 
+@@ -399,14 +407,14 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+                 modifiers |= MODIFIER_EXTENDED;
+                 break;
+             case SDL_SCANCODE_LGUI:
+-                if (!isSystemKeyCaptureActive()) {
++                if (!sendGui) {
+                     return;
+                 }
+                 keyCode = 0x5B;
+                 modifiers |= MODIFIER_EXTENDED;
+                 break;
+             case SDL_SCANCODE_RGUI:
+-                if (!isSystemKeyCaptureActive()) {
++                if (!sendGui) {
+                     return;
+                 }
+                 keyCode = 0x5C;
+@@ -500,6 +508,17 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+         }
+     }
+ 
++    // onedesk: swap-ctrl-cmd. Swap the key itself too, so the host's modifier state follows the swapped key.
++    if (m_SwapCtrlMeta) {
++        switch (keyCode) {
++        case 0xA2: keyCode = 0x5B; modifiers |= MODIFIER_EXTENDED; break;   // LCtrl -> LWin (Cmd)
++        case 0xA3: keyCode = 0x5C; break;                                     // RCtrl -> RWin
++        case 0x5B: keyCode = 0xA2; modifiers &= ~MODIFIER_EXTENDED; break;  // LWin (Cmd) -> LCtrl
++        case 0x5C: keyCode = 0xA3; break;                                     // RWin -> RCtrl
++        default: break;
++        }
++    }
++
+     keyCode |= 0x8000;
+     flags = shouldNotConvertToScanCodeOnServer ? SS_KBE_FLAG_NON_NORMALIZED : 0;
+ 
+-- 
+2.52.0.windows.1
+
