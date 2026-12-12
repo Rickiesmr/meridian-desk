@@ -15,7 +15,9 @@
 # 没有账号时可以先用编译机上的本地证书：eval "$(tools/build/mac_local_signing.sh)" 设好 ONEDESK_MAC_SIGN_ID 和
 # ONEDESK_MAC_SIGN_KEYCHAIN，同一张证书签的各个版本，系统的隐私授权升级后仍有效（0.1.23 起）。
 #
-# 不带发布仓库令牌：Mac 版的自动更新要发布仓库里有 Mac 安装包，第一版先不开（关于页显示“这个安装包没开通自动更新”）。
+# 发布仓库令牌和 Win 一样从环境变量 ONEDESK_UPDATE_TOKEN 编进组网服务（stamp.py；docs/system/runbook.md「发布仓库令牌」），
+# 有了它本机设置里才能检查和安装更新（2026-12-12 用户：“mac 也要支持在本机设置里更新软件”）。没设时照样能打包，只是不能更新。
+# 令牌只经 -ldflags 进 go build，本脚本不开 set -x，不进构建日志。
 #
 # 用法：在主仓库根目录，先 tools/build/mac_upstreams.sh，再 tools/build/package_mac.sh。
 # 依赖（Homebrew）：go cmake ninja qt protobuf boost openssl@3 opus curl miniupnpc pkgconf icu4c node doxygen graphviz
@@ -46,7 +48,10 @@ CMAKE="${ONEDESK_CMAKE:-cmake}"
 step() { echo; echo "== $*"; }
 
 step "组网服务 onedesk-svc"
-ldflags="$(ONEDESK_UPDATE_TOKEN= python3 tools/build/stamp.py --ldflags) -s -w"
+if [ -z "${ONEDESK_UPDATE_TOKEN:-}" ]; then
+  echo "注意：没设 ONEDESK_UPDATE_TOKEN，这个包装好后不能在本机设置里更新（docs/system/runbook.md「发布仓库令牌」）"
+fi
+ldflags="$(python3 tools/build/stamp.py --ldflags) -s -w"
 (cd src/svc && CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o "$B/onedesk-svc" ./cmd/onedesk-svc)
 
 step "推流 Sunshine"

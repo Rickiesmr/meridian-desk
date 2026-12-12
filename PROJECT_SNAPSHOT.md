@@ -151,6 +151,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：0.1.32——Mac 包编进发布仓库令牌，本机设置里能检查、安装更新（发布时 `publish.py --pkg`）；Mac 安装程序输出改写日志文件，免得组网服务被停后 SIGPIPE 把安装杀掉。待发布一个新版本真机验。
 - 2026-12-12：0.1.31 两个安装包推到 GitHub Packages（`ghcr.io/rickiesmr/meridian-desk:0.1.31` 和 `:latest`，私有、关联本仓库，用 ORAS 推拉，下载方法写在 README）；CI 只改文档的提交不跑、连推只跑最新一次（免费分钟被用完，账单要用户处理）。
 - 2026-12-12：加中英双语 README（`README.md` 英文、`README.zh-CN.md` 中文），格式照用户其他仓库：居中标题、徽章、目录、功能、原理、构建、测试、进度。
 - 2026-12-12：0.1.31——控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 0017，发 Control+空格，用户已确认）。
@@ -160,4 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `onedesk`）：把 Ta
 - 2026-12-12：0.1.27——控制 Mac 时显示本机光标、Mac 截屏不带光标（Sunshine 0006、moonlight 0013，Mac 和 Win 要一起升级）；Mac 界面改用多线程渲染（moonlight 0014，实测掉帧从每 3 秒 8～11 帧降到 1～4 帧）；Mac 字体改取系统默认（数字不再被拉宽）；本机设置没变就不刷新。用户两边装好后确认都正常。
 - 2026-12-12：0.1.21～0.1.26 Mac 真机修复：钥匙串拆段存、后台模式不进程坞、推流数据目录和端口占用提示（Sunshine 补丁 0005、`ipc Settings.host_problem`）、Mac 检测官方客户端、本地证书签名、自动清失效授权、子进程查权限并在授权后重启、Mac 开流关垂直同步、对方断开写“连接已结束”、侧栏红点缩小；Windows 和 Mac 互控通过。
 - 2026-12-12：需求 003 Mac 版：`tools/build/package_mac.sh`、`packaging/mac/`（pkg 前后脚本、安装器页面），推流进程 Mac 权限回报；在用户 M1 Mac 上打出 `Meridian-Desk-0.1.20-mac-arm64.pkg`，最低 macOS 27.2（Homebrew 库所限）。
-- 2026-12-12：0.1.20——防窥模式（R-037，本机设置默认开）：被控时每块屏幕盖满屏 Go 代码的「AI 操作中」画面（`host/PrivacyCover.qml`、`CodeRain.qml`、`gocode.js`），排除出采集、鼠标穿透，系统不接受排除就不盖，Mac 暂不盖；发送浮窗小方块改 38、能上下拖、展开不跳；串流时光标在画面里只显示对面的（Moonlight 补丁 0012，被控电脑没接鼠标时按 Ctrl+Alt+Shift+C）。
