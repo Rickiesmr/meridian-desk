@@ -68,6 +68,15 @@ namespace meridiandesk::ui {
   }
 
   namespace {
+    /// 系统关了窗口动画（Win“动画效果”关）时为 true：界面直接切换、不播动画。
+    bool systemReducedMotion() {
+#ifdef Q_OS_WIN
+      BOOL animate = TRUE;
+      if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0)) return !animate;
+#endif
+      return false;
+    }
+
     /// 结束占着“只开一个后台模式”锁的旧后台模式，结束了返回 true。只认我们自己的程序：同名的 meridiandesk.exe，
     /// 或被安装程序挪进 Config.Msi 的旧程序（升级时在跑的旧文件被改名成 *.rbf 放在那里）。
     bool endOldAgent(qint64 pid) {
@@ -143,6 +152,8 @@ namespace meridiandesk::ui {
     registerTypes();
     app.setQuitOnLastWindowClosed(false);  // 提示条收起时窗口全隐藏，进程要继续等下一次会话
     QQmlApplicationEngine engine;
+    // 发送浮窗的展开动画按它开关（FileDropPad.qml）；后台模式原来没设，日志里每次报 ReferenceError
+    engine.rootContext()->setContextProperty("reducedMotion", systemReducedMotion());
     engine.load(QUrl("qrc:/meridiandesk/host/AgentRoot.qml"));
     if (engine.rootObjects().isEmpty()) {
       return 1;
@@ -274,11 +285,7 @@ namespace meridiandesk::ui {
     app::showInDock();  // Info.plist 的 LSUIElement 让所有进程默认不进程坞，主界面自己切回来（macapp.h）
 #endif
     auto updateMotion = [&engine] {
-      bool reduced = false;
-#ifdef Q_OS_WIN
-      BOOL animate = TRUE;
-      if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0)) reduced = !animate;
-#endif
+      const bool reduced = systemReducedMotion();
       if (engine.rootContext()->contextProperty("reducedMotion").toBool() != reduced ||
           !engine.rootContext()->contextProperty("reducedMotion").isValid()) {
         engine.rootContext()->setContextProperty("reducedMotion", reduced);

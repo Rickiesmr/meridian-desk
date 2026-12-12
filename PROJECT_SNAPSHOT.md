@@ -151,6 +151,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-12：0.1.35——修 0.1.34 升级后 Win 控制 Win 鼠标键盘不动：安装包和组网服务原来只结束新名字的程序，0.1.33 留下的 onedesk-host.exe 占着端口；现在新旧名字都结束。后台模式补上 reducedMotion（发送浮窗动画开关，原来日志报 ReferenceError）。用户已发布 0.1.34；发布私钥路径仍是 `%USERPROFILE%\onedesk-release\`。
 - 2026-12-12：0.1.34——内部代号 onedesk 全改成 meridiandesk（程序文件、Win 服务 MeridianDesk、数据文件夹「Meridian Desk」、注册表、网卡、防火墙规则、Mac 登记名、钥匙串、设置文件、协议包名），升级时自动迁移，设备间协议新旧名字都认（specs/004、ADR 0003）；Mac 包标识和发布证书主题不改。防窥画面代码换成更复杂的底层代码、加行号。gen_theme.py 补上 Mac 字体修复（之前只改了生成的 Theme.qml）。
 - 2026-12-12：0.1.33——侧栏红点真正改成 16 高（启动时侧栏收起再展开，锚点切换把它撑大）。验界面的办法：编好的主界面设 `MERIDIANDESK_IPC` 连 `tests/acceptance/live.py` 起的测试组网服务，`TEMP` 换个目录避开单窗口转交。
 - 2026-12-12：用户发布 0.1.32（发布仓库 v0.1.32，Win + Mac 两个包，第一次带 Mac 包）。已装 0.1.21～0.1.31 带令牌的 Win 电脑在设置里能看到更新；Mac 一键更新等下个版本实测。
@@ -160,4 +161,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-12：0.1.31——控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 0017，发 Control+空格，用户已确认）。
 - 2026-12-12：0.1.30（只出 Mac 包）——Mac 上点发送浮窗不再弹主界面（用户已确认）。
 - 2026-12-12：0.1.29——不再画蓝色被控提示条（留看不见的窗口照常回报放行推流）；发送浮窗展开收起有动画。实测 Mac 截屏不认 `NSWindowSharingNone`，Mac 防窥要换做法。
-- 2026-12-12：0.1.28——开流前叫醒被控端屏幕（Mac 闲置关屏 503、Win 黑屏）；Mac 和 PC 互控对调 Ctrl / Command（moonlight 0015）；Mac 后台模式窗口不在前台也显示；后台模式改多线程渲染（Win 发送浮窗卡）；串流工具条左右拖；等待页动画（moonlight 0016）；文件面板写 Ctrl/Command。
