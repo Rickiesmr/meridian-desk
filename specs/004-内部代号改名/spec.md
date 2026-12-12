@@ -99,3 +99,4 @@ flowchart LR
 - 验收测试的驱动层（`driver.py`、`live.py`、`fakenet.py`）跟着换了新名字：它们是接真实组件的适配层，不是锁定的测试用例本身。
 - 分叉里加了一个改名提交（moonlight-qt 补丁 0018、sunshine 补丁 0007），不改写旧提交，所以旧补丁文件里仍是 `onedesk:` 标记。`tools/check/upstream_patches.py` 两种标记都认。
 - 升级后旧的设置文件、Mac 钥匙串旧条目留着没删：几 KB，留着能在抄写失败时重试。
+- **【2026-12-12 修，0.1.35】升级后旧程序没被结束**：0.1.34 的安装包只结束新名字的程序，组网服务启动时也只结束新名字的推流进程，0.1.33 留下的 `onedesk-host.exe`、`onedesk.exe` 接着跑。旧推流进程占着端口，用户 Win 控制 Win 时有画面、鼠标键盘不动；旧程序还占着数据文件夹里的文件，数据目录搬不动（本机日志 `rename … Access is denied`，先退回用旧目录）。改成安装包和组网服务都结束旧名字的这两个程序（`tools/build/package_win.py` `LEGACY_COMPONENTS`、`host_windows.go` `legacyHostExe`）。教训：改名时“按名字找进程”的地方也要带上旧名字。

@@ -18,6 +18,12 @@ import (
 	"meridiandesk/svc/daemon"
 )
 
+// 0.1.33 及以前的程序名，只用来结束升级前留下的旧进程。
+const (
+	legacyHostExe  = "onedesk-host.exe"
+	legacyAgentExe = "onedesk.exe"
+)
+
 // hostLauncher 返回守护用的拉起函数；组网服务旁边没有 meridiandesk-host.exe（开发机）时返回 nil，不守护。
 func hostLauncher(log *slog.Logger) daemon.Launcher {
 	exe, err := os.Executable()
@@ -33,10 +39,14 @@ func hostLauncher(log *slog.Logger) daemon.Launcher {
 	// 认不了这个服务放行的连接，还占着一部分端口，新拉起的那个抢不到 —— 控制端就报“那台电脑没有认出这台电脑”
 	// （2026-12-11 用户从公司电脑连家里电脑时遇到：0.1.5 的推流进程在升级到 0.1.6 后还在跑，和新的各占一半端口）。
 	// 指令流断了时旧推流进程已经断开全部客户端（F2），结束它不会多断掉谁。
-	if n, err := endProcesses(filepath.Base(path)); err != nil {
-		log.Warn("结束上一个组网服务留下的推流进程失败", "err", err)
-	} else if n > 0 {
-		log.Warn("结束了上一个组网服务留下的推流进程", "count", n)
+	// 0.1.33 及以前的推流进程和后台模式叫 onedesk-host.exe、onedesk.exe（specs/004）：升级上来时它们可能还在跑，
+	// 旧推流进程占着端口，控制端有画面、鼠标键盘不动（2026-12-12 用户升到 0.1.34 后遇到）；旧后台模式占着文件，数据目录搬不动
+	for _, name := range []string{filepath.Base(path), legacyHostExe, legacyAgentExe} {
+		if n, err := endProcesses(name); err != nil {
+			log.Warn("结束上一个组网服务留下的进程失败", "name", name, "err", err)
+		} else if n > 0 {
+			log.Warn("结束了上一个组网服务留下的进程", "name", name, "count", n)
+		}
 	}
 	return func() (daemon.Process, error) { return launchInConsole(path) }
 }

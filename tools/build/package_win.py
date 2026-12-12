@@ -67,6 +67,8 @@ SERVICE = "MeridianDesk"         # 同 cmd/meridiandesk-svc/service_windows.go s
 AGENT_VALUE = "meridiandesk-agent"  # 同 service_windows.go agentValue
 # 组件 → 安装包里的文件名（驱动层 installed_components 按这张表认，tests/acceptance/driver.py）
 COMPONENTS = {"组网服务": "meridiandesk-svc.exe", "推流": "meridiandesk-host.exe", "主界面": "meridiandesk.exe"}
+# 0.1.33 及以前的程序名，升级时也要结束（specs/004 R-402）
+LEGACY_COMPONENTS = {"推流": "onedesk-host.exe", "主界面": "onedesk.exe"}
 
 
 def run(cmd, **kw):
@@ -311,7 +313,10 @@ def close_old_programs() -> str:
     第一次装不检查：那时不会有我们的程序在跑，开发机上开着的开发版不该被安装包关掉。"""
     cond = quoteattr('WIX_UPGRADE_DETECTED OR REMOVE~="ALL"')
     return "\n    ".join(f'<util:CloseApplication Id="{i}" Target="{t}" TerminateProcess="0" RebootPrompt="no" Condition={cond} />'
-                         for i, t in (("oldMeridian", COMPONENTS["主界面"]), ("oldMeridianHost", COMPONENTS["推流"])))
+                         for i, t in (("oldMeridian", COMPONENTS["主界面"]), ("oldMeridianHost", COMPONENTS["推流"]),
+                                      # 0.1.33 及以前的程序名（specs/004）：0.1.34 漏了这两个，旧推流进程留着占端口，
+                                      # 2026-12-12 用户升级后 Win 控制 Win 有画面、鼠标键盘不动
+                                      ("legacyUi", LEGACY_COMPONENTS["主界面"]), ("legacyHost", LEGACY_COMPONENTS["推流"])))
 
 
 def official_check(target: str = OFFICIAL_GUI) -> str:
