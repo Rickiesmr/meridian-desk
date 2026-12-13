@@ -27,6 +27,7 @@ import (
 	"tailscale.com/ipn/store"
 	"tailscale.com/net/dns"
 	"tailscale.com/net/netmon"
+	"tailscale.com/net/netns"
 	"tailscale.com/net/tsdial"
 	"tailscale.com/net/tstun"
 	"tailscale.com/tailcfg"
@@ -89,6 +90,13 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 		router.CleanUp(logf, netMon, legacyTunName)
 	}
 
+	if runtime.GOOS == "windows" {
+		// 全隧道 VPN 时 tailscale 默认把套接字绑在“默认路由所在网卡”也就是 VPN 网卡上，我们给组网地址加的
+		// 绕行路由就用不上（specs/005）。关掉绑定后套接字按路由表走；我们不用出口节点、不收子网路由，组网网卡上
+		// 没有默认路由，不会自己绕回自己。要在建引擎（建套接字）之前关。
+		netns.SetEnabled(false)
+	}
+
 	dialer := &tsdial.Dialer{Logf: logf}
 	dialer.SetBus(sys.Bus.Get())
 	sys.Set(dialer)
@@ -118,7 +126,17 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 		keepLogin(lb, st, logf)
 	}
 	n := &Node{lb: lb, eng: eng}
+	kick := make(chan struct{}, 1)
+	if runtime.GOOS == "windows" {
+		go n.runVPNBypass(ctx, o.StateDir, logf, kick)
+	}
 	go lb.WatchNotifications(ctx, ipn.NotifyInitialState, nil, func(r *ipn.Notify) bool {
+		// 这版 tailscale 的通知里不再带网络图，分不出哪条是“网络图变了”：每条都踢一下，
+		// 由 runVPNBypass 按 bypassMinGap 合并，对方端点、中继列表变了能马上跟上（specs/005 R-503）
+		select {
+		case kick <- struct{}{}:
+		default:
+		}
 		if r.BrowseToURL != nil {
 			n.mu.Lock()
 			if n.loginURL != nil {
