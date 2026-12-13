@@ -105,7 +105,16 @@ namespace meridiandesk::host {
       if (!s.cb.list_displays || !s.subscribed) {
         return;
       }
+#ifdef _WIN32
+      // 在一个新开的线程里列，不在这个 Qt 线程里列：Sunshine 列显示器前先把线程切到当前输入桌面（SetThreadDesktop），
+      // 而 Qt 的事件循环在本线程建了隐藏窗口，Windows 不许带窗口的线程切桌面（0xAA ERROR_BUSY）。结果是日志每 10 秒一行
+      // “Failed to sync desktop to thread”（2026-12-13 DESKTOP-4L4MS43 的 0.1.40 日志），锁屏、UAC 时列的也可能不是用户看到的那张桌面。
+      // 新线程没有窗口，切得过去；10 秒一次，开线程的开销可以忽略。
+      std::optional<std::vector<display_t>> list;
+      std::thread([&list, &s] { list = s.cb.list_displays(); }).join();
+#else
       auto list = s.cb.list_displays();
+#endif
       if (!list) {
         return;  // 正在推流：下次再列
       }

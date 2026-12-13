@@ -959,3 +959,12 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 | 采集被收回时原地重连，不拆编码器（Sunshine 补丁 0009） | 通过（真机） | DESKTOP 装 0.1.40 后从 Rickie 连上去推流 48 秒（21:35:15～21:36:03）：9 次 `0x887A0026`，每次紧跟 `capture fast recover ok`，用时 0～4 毫秒；整段会话只有断开时一次 `encoder teardown`。摘录 `evidence/fix-5s-stutter-0.1.40.txt` |
 | 重连失败、显示模式变了、1 秒内连丢 3 次时照旧整套重建 | 没实测 | 真机上这三种情况没出现；代码路径见 `upstream/patches/sunshine/0009-capture-fast-recover.patch` |
 | 用户手感：拖窗口不再每 5 秒顿一下 | 通过（用户确认） | 2026-12-13 用户从 Rickie 控制 DESKTOP 装 0.1.40 后反馈“顺了，不卡了” |
+
+## 2026-12-13 Win 控制 Win 用本机指针、120 帧、列显示器不再报错（0.1.41）
+
+| 验收点 | 结果 | 证据 |
+|---|---|---|
+| 设置页和串流工具条的帧率下拉有 120 / 60 / 30，默认仍 60 | 通过（开发机真程序） | 新编的主界面连假组网（`tools/dev/fake_pair.py`），读屏打开「本机设置 → 默认帧率」列出 `120 帧每秒`、`60 帧每秒`、`30 帧每秒`；选 120 后设置文件当即写盘。注意：开发版用的是本机真实设置文件，测完已选回 60（`fps=60`），默认值代码没改 |
+| 连 0.1.41 起的 Windows 被控端时显示本机指针、画面里不画 | 待 DESKTOP 实测 | 控制端开流 URL 带 `meridiandesk_cursor=local`（`Moonlight.exe` 里有这个串）；被控端开流时记 `meridiandesk: cursor in video off (client shows local)`。要两台都装 0.1.41 后看日志这一行、看画面里只剩一个指针 |
+| 旧版 Windows 被控端照旧画指针，不出现两个 | 待实测 | 会话模型按设备的 `appVersion` 判断，低于 0.1.41 或不明时不开本机指针 |
+| 推流进程不再每 10 秒报 `Failed to sync desktop to thread [0xAA]` | 待 DESKTOP 实测 | 列显示器改在新开的线程里（`src/host/meridiandesk_host.cpp` 的 `report_displays`）；开发机不装我们的包，要看 DESKTOP 装 0.1.41 后的日志 |

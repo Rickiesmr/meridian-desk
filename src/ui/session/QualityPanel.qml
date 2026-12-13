@@ -57,7 +57,7 @@ Column {
         OdSelect {
             onGlass: true
             label: qsTr("帧率")
-            options: [{ value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
+            options: [{ value: "120", text: qsTr("120 帧每秒") }, { value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
             current: String(root.fps)
             onActivated: value => root.fps = Number(value)
         }
@@ -68,7 +68,7 @@ Column {
             id: bitrate
             label: qsTr("码率")
             from: 5
-            to: 80
+            to: 150
             stepSize: 1
             value: root.mbps
             // 听 valueChanged 不听 moved：读屏软件调滑块不发 moved（实测），跟着改的“码率 N”会不对

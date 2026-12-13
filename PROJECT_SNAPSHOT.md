@@ -117,7 +117,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 静默升级（msiexec /qn）不会结束在跑的程序，只把文件挪进 Config.Msi：旧后台模式不被服务认（提示条没能显示）、旧推流进程抢端口（没认出这台电脑）。0.1.7 起安装包结束 meridiandesk.exe 和 meridiandesk-host.exe，组网服务启动时也先结束残留推流进程；从 0.1.6 及以前升上来的那一次仍可能残留，重启电脑即可。
 - 安装位置检查（`packaging/win/install_paths.cpp`）：第二块硬盘根目录默认给已验证用户“修改”，根目录本身只拦删下级、改权限、改所有者；安装文件夹必须靠 `package_win.py` 里的 PermissionEx 断开继承，删了它装到 D 盘会在安装时第二道检查失败。
 - 内嵌 tailscale 的 `net/tstun` 在 init 里把 wintun 网卡编号写死成官方客户端的；装着官方客户端的电脑上建网卡失败、服务起不来。我们的编号在 `src/svc/net/tsnode/tun_windows.go`，发布后不能改。
-- 串流用 moonlight 的绝对鼠标并显示本机光标（相对鼠标会把光标锁在串流窗口里，点不到工具条）；代理软件的虚拟网卡（TUN）会接走组网 UDP，局域网也绕远，让 `meridiandesk-svc.exe` 和 `100.64.0.0/10` 直连。
+- 串流用 moonlight 的绝对鼠标（相对鼠标会把光标锁在串流窗口里，点不到工具条）。指针：控制 Mac 或 0.1.41 起的 Windows 时显示本机指针，开流请求带 `meridiandesk_cursor=local` 让被控端不画（Sunshine 0010、moonlight 0019，被控端日志 `meridiandesk: cursor in video off`）；旧版 Windows 被控端照旧画进画面（cursor-in-video）。帧率可选 120/60/30，默认 60；代理软件的虚拟网卡（TUN）会接走组网 UDP，局域网也绕远，让 `meridiandesk-svc.exe` 和 `100.64.0.0/10` 直连。
 - 界面改动要在默认、最大化（如 1600×1000）和最窄（<980，左栏收起）三种窗口下截图看；只看默认尺寸会漏掉“窗口一大内容就散”（0.1.3 首次向导）。不编整个主界面的预览办法见 specs/002 evidence.md「0.1.4」。
 - 自绘的 Win32 窗口用 `AnimateWindow(AW_BLEND)` 淡入时必须处理 `WM_PRINTCLIENT`（和 `WM_PAINT` 画同一份），否则淡入取到黑底、部分电脑淡入后一直黑（0.1.2 安装向导）。核对办法：直接发 `WM_PRINT` 截图，不要只看 PrintWindow（新系统上它取的是合成后的画面，看不出来）。
 - 推送 `.github/workflows/` 要 gh 授权带 workflow 权限（`gh auth refresh -h github.com -s workflow`，浏览器授权后还要回终端按回车）。
@@ -153,6 +153,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-13：0.1.41——Win 控制 Win 改用本机指针（被控端 0.1.41 起按开流请求不画指针，旧版被控端照旧）；画质加 120 帧每秒（默认仍 60，码率滑块上限 150）；推流进程列显示器改在新开的线程里做，不再每 10 秒报“Failed to sync desktop to thread [0xAA]”（Qt 线程带隐藏窗口，系统不许切桌面）。0.1.40 真机实测通过：DESKTOP 每 5 秒的采集收回全部原地重连，用户确认不卡。
 - 2026-12-13：0.1.40——修被控端每 5 秒卡一下：0.1.39 日志证实每次都是 Windows 收回桌面复制（ACCESS_LOST），原来每次整套重建采集和编码器约 0.35 秒没画面。Sunshine 补丁 0009 capture-fast-recover：先在同一块屏幕、同一个 D3D 设备上重新复制，尺寸、方向、刷新率不变就接着采；复制失败、模式变了、1 秒内连丢三次照旧整套重建。已发布；DESKTOP 真机实测 48 秒会话 9 次收回全部原地重连（0～4 毫秒），会话中不再拆编码器。
 - 2026-12-13：0.1.39（诊断版）——用户控制 DESKTOP 时拖动画面轻微卡顿、帧率约 45：被控端推流日志显示会话中每 5 秒重建一次采集和编码器（每次约 0.35 秒没新画面），关掉防窥后照样；原因日志里没有。Sunshine 补丁 0008 capture-reinit-reason 在每条重建路径记一行原因，装到被控电脑后看日志定位。顺带查明：Win 控制 Win 时画面里的指针是被控端画进视频的（cursor-in-video），被控端不画时会“消失”，临时 Ctrl+Alt+Shift+C。
 - 2026-12-13：0.1.38——组网流量绕过本机全隧道 VPN（specs/005）：Windows 连着全隧道 VPN（物理网卡“忽略默认路由”打开）时，组网服务给对方电脑公网端点和中继服务器逐个加经网线网关的 /32、/128 路由，每 15 秒和网络图变化时同步，退出删掉；同时关掉 tailscale 的套接字绑默认网卡（netns.SetEnabled(false)）。起因：用户 Rickie 开着系统 IKEv2 VPN，靠 ChatGPT 的计划任务写死公司 IPv6 前缀，凌晨前缀一变就掉到美国中继。只出 Win 包，Mac 不变。
@@ -162,4 +163,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-12：0.1.34——内部代号 onedesk 全改成 meridiandesk（程序文件、Win 服务 MeridianDesk、数据文件夹「Meridian Desk」、注册表、网卡、防火墙规则、Mac 登记名、钥匙串、设置文件、协议包名），升级时自动迁移，设备间协议新旧名字都认（specs/004、ADR 0003）；Mac 包标识和发布证书主题不改。防窥画面代码换成更复杂的底层代码、加行号。gen_theme.py 补上 Mac 字体修复（之前只改了生成的 Theme.qml）。
 - 2026-12-12：0.1.33——侧栏红点真正改成 16 高（启动时侧栏收起再展开，锚点切换把它撑大）。验界面的办法：编好的主界面设 `MERIDIANDESK_IPC` 连 `tests/acceptance/live.py` 起的测试组网服务，`TEMP` 换个目录避开单窗口转交。
 - 2026-12-12：用户发布 0.1.32（发布仓库 v0.1.32，Win + Mac 两个包，第一次带 Mac 包）。已装 0.1.21～0.1.31 带令牌的 Win 电脑在设置里能看到更新；Mac 一键更新等下个版本实测。
-- 2026-12-12：0.1.32——Mac 包编进发布仓库令牌，本机设置里能检查、安装更新（发布时 `publish.py --pkg`）；Mac 安装程序输出改写日志文件，免得组网服务被停后 SIGPIPE 把安装杀掉。待发布一个新版本真机验。

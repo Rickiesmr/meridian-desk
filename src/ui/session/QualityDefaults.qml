@@ -58,9 +58,11 @@ Column {
             }
             QualityRow {
                 title: qsTr("帧率")
+                // 120 帧：2026-12-13 用户要求默认仍 60、可以手动选 120（被控屏幕 144 赫兹，拖动更顺）
+                note: qsTr("120 帧要两边屏幕都是高刷新率才有用，网络占用也更大。")
                 OdSelect {
                     label: qsTr("默认帧率")
-                    options: [{ value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
+                    options: [{ value: "120", text: qsTr("120 帧每秒") }, { value: "60", text: qsTr("60 帧每秒") }, { value: "30", text: qsTr("30 帧每秒") }]
                     current: String(root.q.fps)
                     onActivated: value => root.save(res.current, Number(value), bitrate.mbps)
                 }
@@ -75,7 +77,7 @@ Column {
                     readonly property int mbps: Math.round(value)
                     label: qsTr("默认码率")
                     from: 5
-                    to: 80
+                    to: 150
                     stepSize: 1
                     value: Math.round(root.q.bitrateKbps / 1000)
                     // 拖动时不存，松手再存；读屏软件调的（没有按下）立即存。

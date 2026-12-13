@@ -14,6 +14,7 @@
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
+#include <QVersionNumber>
 
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
@@ -219,6 +220,9 @@ namespace meridiandesk::app {
     m_direct = direct;
     m_deviceName = deviceName;
     m_hostIsMac = device.value("os").toString() == QStringLiteral("mac");
+    // Windows 被控端 0.1.41 起认开流请求里的 meridiandesk_cursor=local，不把指针画进画面（Sunshine 补丁 0010 host-local-cursor）。
+    // 更旧的照旧画，这边再显示本机指针就是两个；版本不明（连接码直连、没报版本）按旧的算
+    m_hostDrawsNoCursor = m_hostIsMac || QVersionNumber::fromString(device.value("appVersion").toString()) >= QVersionNumber(0, 1, 41);
     m_displays = device.value("displays").toList();
     m_display = 0;
     for (const QVariant &d : m_displays) {
@@ -367,8 +371,10 @@ namespace meridiandesk::app {
     StreamingPreferences::get()->absoluteMouseMode = true;
     // 被控端是 Mac：它截屏不带光标（Sunshine 补丁 0006 mac-no-cursor），这边一直显示本机光标。画进画面的光标要等
     // 截屏、编码、网络、解码一整圈，Mac 的截屏又慢，2026-12-12 用户 Win 控制 Mac：“在 Mac 上看很流畅，看控制界面鼠标有延迟”。
-    // 代价：光标形状一直是本机的箭头，不跟着对方变成文字光标、调整大小的箭头。被控端是 Windows 时照旧只显示画面里的光标（0012）。
-    StreamingPreferences::get()->meridiandeskLocalCursor = m_hostIsMac;
+    // 被控端是 Windows（0.1.41 起）也一样：开流时请它别画指针，这边显示本机的。2026-12-13 用户 Win 控制 Win 拖动时指针
+    // 跟着画面一顿一顿，选“改成本机指针”。
+    // 代价：光标形状一直是本机的箭头，不跟着对方变成文字光标、调整大小的箭头。旧版 Windows 被控端照旧只显示画面里的光标（0012）。
+    StreamingPreferences::get()->meridiandeskLocalCursor = m_hostDrawsNoCursor;
     // 一边是 Mac、一边是 PC 时对调 Ctrl 和 Win/Command（moonlight 补丁 swap-ctrl-cmd）：PC 上按 Ctrl+C 到 Mac 是 Command+C，
     // Mac 上按 Command+C 到 PC 是 Ctrl+C，复制、粘贴、全选、撤销都按各自习惯的键。2026-12-12 用户 Win 控制 Mac：“无法使用复制粘贴快捷键”。
     // 代价：PC 上要按 Mac 的 Control（如 Control+点按出右键菜单）得按 Win 键，且只在全屏抓系统键时才发得过去。
@@ -382,7 +388,7 @@ namespace meridiandesk::app {
     // 2026-12-12 用户：“只有控制 mac 时用 Caps Lock 切换语言”。代价：控制 Mac 时按不出大写锁定，要大写按住 Shift。
     StreamingPreferences::get()->meridiandeskCapsSwitchesInput = m_hostIsMac;
 #ifdef Q_OS_MACOS
-    // Mac 上关垂直同步：画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
+    // Mac 上关垂直同步：连旧版 Windows 被控端时画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
     // 开着垂直同步时 Metal 每帧都等屏幕刷新、窗口模式再过一遍系统合成，光标明显跟不上手
     // （2026-12-12 用户在 Mac 上控制 Windows：“鼠标有延迟，反而被控的电脑没有延迟”）。远程桌面跟手比偶尔撕裂要紧。
     // Windows 上没人反馈，照 moonlight 默认开着。
