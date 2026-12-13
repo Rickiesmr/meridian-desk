@@ -1,0 +1,26 @@
+# DESKTOP 0.1.40 推流日志摘录（2026-12-13 21:35 会话），原文件 sunshine(4).log
+[2026-12-13 21:35:15.192]: Info: New streaming session started [active sessions: 1]
+[2026-12-13 21:35:15.411]: Info: CLIENT CONNECTED
+[2026-12-13 21:35:15.744]: Info: Display refresh rate [144Hz]
+[2026-12-13 21:35:15.744]: Info: Requested frame rate [60fps]
+[2026-12-13 21:35:15.744]: Info: Creating encoder [hevc_nvenc]
+[2026-12-13 21:35:19.071]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:19.072]: Info: meridiandesk: capture fast recover ok [1ms]
+[2026-12-13 21:35:24.066]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:24.069]: Info: meridiandesk: capture fast recover ok [3ms]
+[2026-12-13 21:35:29.052]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:29.053]: Info: meridiandesk: capture fast recover ok [0ms]
+[2026-12-13 21:35:34.056]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:34.056]: Info: meridiandesk: capture fast recover ok [0ms]
+[2026-12-13 21:35:39.055]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:39.056]: Info: meridiandesk: capture fast recover ok [0ms]
+[2026-12-13 21:35:44.041]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:44.042]: Info: meridiandesk: capture fast recover ok [1ms]
+[2026-12-13 21:35:49.041]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:49.044]: Info: meridiandesk: capture fast recover ok [3ms]
+[2026-12-13 21:35:54.058]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:54.062]: Info: meridiandesk: capture fast recover ok [4ms]
+[2026-12-13 21:35:59.056]: Info: meridiandesk: capture reinit: AcquireNextFrame [0x887A0026]
+[2026-12-13 21:35:59.056]: Info: meridiandesk: capture fast recover ok [0ms]
+[2026-12-13 21:36:03.650]: Info: Starting async encoder teardown
+[2026-12-13 21:36:03.707]: Info: Async encoder teardown complete

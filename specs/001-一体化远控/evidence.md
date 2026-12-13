@@ -950,3 +950,12 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 `python tools/check/all.py` 通过；`python tools/test.py` 验收 147 条：通过 142、待实现 4、失败 1——`test_update_reopen.ReopenAfterUpdate.test_T_R028_2_opens_once_after_update`（更新后重开主界面，组网服务侧，这次没改），单独跑 3 次都通过，按整套跑时偶发的时机问题记下。光标补丁在这次整套测试之后加，只改 Moonlight 一个初始值，没重跑整套。
 
 安装包 `dist/Meridian-Desk-0.1.20-win-x64.msi`：签名、`verify-msi.ps1` 通过，带发布仓库令牌（包里 `onedesk-svc.exe` 比对过，日志里没有），SHA-256 `8e7a6eb87987cc5d43dd21126bd4422f76653f6e08b5cab88c95b01dd2d27a89`。同日发布为 `v0.1.20`：组网服务的更新代码（真公钥、只读令牌）对真发布仓库查，本机按 0.1.19 算时查到 0.1.20、清单签名验过；按 0.1.20 算时“已是最新”。没验的：装着 0.1.19 的电脑上真点「更新」装上 0.1.20。
+
+## 2026-12-13 修：被控端每 5 秒卡一下（0.1.39 诊断、0.1.40 修）
+
+| 验收点 | 结果 | 证据 |
+|---|---|---|
+| 找到卡顿原因 | 通过 | DESKTOP-4L4MS43 上 0.1.39 诊断版日志：推流时每 5.000 秒一次 `capture reinit: AcquireNextFrame [0x887A0026]`（Windows 收回桌面复制），每次整套重建采集和编码器约 0.35 秒没画面。11:47、12:01、13:18 三次会话断开都落在同一相位，12:28 升级重启了我们全部进程也没变，所以触发者是那台电脑上别的常驻程序（嫌疑网易 UU 远程，未证实） |
+| 采集被收回时原地重连，不拆编码器（Sunshine 补丁 0009） | 通过（真机） | DESKTOP 装 0.1.40 后从 Rickie 连上去推流 48 秒（21:35:15～21:36:03）：9 次 `0x887A0026`，每次紧跟 `capture fast recover ok`，用时 0～4 毫秒；整段会话只有断开时一次 `encoder teardown`。摘录 `evidence/fix-5s-stutter-0.1.40.txt` |
+| 重连失败、显示模式变了、1 秒内连丢 3 次时照旧整套重建 | 没实测 | 真机上这三种情况没出现；代码路径见 `upstream/patches/sunshine/0009-capture-fast-recover.patch` |
+| 用户手感：拖窗口不再每 5 秒顿一下 | 待用户确认 | 日志只能证明不再停 0.35 秒；看着顺不顺要用户说 |
