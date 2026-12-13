@@ -1,0 +1,149 @@
+From f0cb053898f2f18f2b8acd51ba92440a1ebb18c5 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 13:28:28 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20capture-fast-recover=20?=
+ =?UTF-8?q?=E6=A1=8C=E9=9D=A2=E5=A4=8D=E5=88=B6=E8=A2=AB=E6=94=B6=E5=9B=9E?=
+ =?UTF-8?q?=E6=97=B6=E5=8E=9F=E5=9C=B0=E9=87=8D=E8=BF=9E=EF=BC=8C=E4=B8=8D?=
+ =?UTF-8?q?=E6=8B=86=E7=BC=96=E7=A0=81=E5=99=A8?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+被控电脑上另一个常驻程序每 5 秒让桌面复制报 ACCESS_LOST，原来每次整套重建采集和编码器，
+约 0.3～0.4 秒没画面。现在先在同一块屏幕、同一个设备上重新复制，尺寸、方向、刷新率不变就接着采；
+复制失败、模式变了、1 秒内连丢三次时照旧整套重建。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/platform/windows/display.h        | 14 ++++++
+ src/platform/windows/display_base.cpp | 68 +++++++++++++++++++++++++++
+ 2 files changed, 82 insertions(+)
+
+diff --git a/src/platform/windows/display.h b/src/platform/windows/display.h
+index 514cb310..e4d5e034 100644
+--- a/src/platform/windows/display.h
++++ b/src/platform/windows/display.h
+@@ -619,6 +619,20 @@ namespace platf::dxgi {
+      */
+     capture_e release_frame();
+ 
++    /**
++     * @brief meridiandesk: capture-fast-recover. After DXGI_ERROR_ACCESS_LOST, duplicate the same output again in place.
++     *
++     * Succeeds only when the new duplication has the same size, rotation and refresh rate as the one made in init();
++     * otherwise (or when duplication fails, or losses come back to back) the caller falls back to Sunshine's full reinit.
++     * @return true when capture can continue without tearing down the encoder.
++     */
++    bool reduplicate_in_place();
++
++    display_base_t *owner {};  ///< meridiandesk: display that owns this duplication (set in init()).
++    DXGI_OUTDUPL_DESC init_desc {};  ///< meridiandesk: duplication description from init(), compared after re-duplication.
++    std::chrono::steady_clock::time_point last_fast_recover {};  ///< meridiandesk: time of the last in-place recovery.
++    int fast_recover_streak {};  ///< meridiandesk: in-place recoveries less than 1 s apart, in a row.
++
+     ~duplication_t();
+   };
+ 
+diff --git a/src/platform/windows/display_base.cpp b/src/platform/windows/display_base.cpp
+index 972419cc..5d8b657b 100644
+--- a/src/platform/windows/display_base.cpp
++++ b/src/platform/windows/display_base.cpp
+@@ -123,6 +123,8 @@ namespace platf::dxgi {
+ 
+     DXGI_OUTDUPL_DESC dup_desc;
+     dup->GetDesc(&dup_desc);
++    owner = display;  // meridiandesk: capture-fast-recover
++    init_desc = dup_desc;
+ 
+     BOOST_LOG(info) << "Desktop resolution ["sv << dup_desc.ModeDesc.Width << 'x' << dup_desc.ModeDesc.Height << ']';
+     BOOST_LOG(info) << "Desktop format ["sv << display->dxgi_format_to_string(dup_desc.ModeDesc.Format) << ']';
+@@ -144,6 +146,10 @@ namespace platf::dxgi {
+   capture_e duplication_t::next_frame(DXGI_OUTDUPL_FRAME_INFO &frame_info, std::chrono::milliseconds timeout, resource_t::pointer *res_p) {
+     auto capture_status = release_frame();
+     if (capture_status != capture_e::ok) {
++      // release_frame 只在 ACCESS_LOST 时报 reinit，同样先试原地重连（capture-fast-recover）
++      if (capture_status == capture_e::reinit && reduplicate_in_place()) {
++        return capture_e::timeout;
++      }
+       return capture_status;
+     }
+ 
+@@ -169,6 +175,10 @@ namespace platf::dxgi {
+         // meridiandesk: capture-reinit-reason. 2026-12-13 用户的被控电脑会话中每 5 秒重建一次采集和编码器（日志只有
+         // “Starting async encoder teardown”），这几条路不记原因查不下去；记下是哪一种，每次重建一行。
+         BOOST_LOG(info) << "meridiandesk: capture reinit: AcquireNextFrame [0x"sv << util::hex(status).to_string_view() << ']';
++        // capture-fast-recover：只对 ACCESS_LOST 原地重连。WAIT_ABANDONED、ACCESS_DENIED（切到安全桌面等）照旧整套重建。
++        if (status == DXGI_ERROR_ACCESS_LOST && reduplicate_in_place()) {
++          return capture_e::timeout;
++        }
+         return capture_e::reinit;
+       default:
+         BOOST_LOG(error) << "Couldn't acquire next frame [0x"sv << util::hex(status).to_string_view();
+@@ -209,6 +219,64 @@ namespace platf::dxgi {
+     }
+   }
+ 
++  // meridiandesk: capture-fast-recover.
++  // 2026-12-13 用户的被控电脑上，推流时 Windows 每 5.000 秒收回一次桌面复制（AcquireNextFrame 0x887A0026 ACCESS_LOST）。
++  // 触发的是本机另一个常驻程序：我们三个进程全部重启前后，断开落在同一毫秒相位上。Sunshine 原来的做法是整套重建采集和
++  // 编码器（约 0.3～0.4 秒没有画面），每 5 秒卡一下，控制端统计约 45 帧、拖窗口时一顿一顿。
++  // 这里先在同一块屏幕、同一个 D3D 设备上重新复制一次：尺寸、方向、刷新率都没变就接着采，编码器不动。
++  // 尺寸或像素格式在帧里变了，display_vram/display_ram 每帧的检查仍会要求整套重建，所以这里只比 init() 时的描述。
++  // 放弃的做法：
++  //   - 降到只记日志：不解决卡顿；
++  //   - 找出并关掉那个程序：是用户自己装的软件，别的用户机器上也会有别的。
++  bool duplication_t::reduplicate_in_place() {
++    if (!owner) {
++      return false;
++    }
++    const auto started = std::chrono::steady_clock::now();
++    // 1 秒内连续丢三次：多半真在改显示模式或切桌面，交回整套重建，不在这里打转
++    fast_recover_streak = (started - last_fast_recover < 1s) ? fast_recover_streak + 1 : 0;
++    last_fast_recover = started;
++    if (fast_recover_streak >= 3) {
++      BOOST_LOG(info) << "meridiandesk: capture fast recover skipped (lost again within 1s)"sv;
++      return false;
++    }
++
++    has_frame = false;  // 旧复制已失效，帧不用（也不能）再 ReleaseFrame
++    dup.reset();
++    syncThreadDesktop();
++
++    HRESULT status;
++    dxgi::output5_t output5 {};
++    if (SUCCEEDED(owner->output->QueryInterface(IID_IDXGIOutput5, (void **) &output5))) {
++      auto supported_formats = owner->get_supported_capture_formats();
++      status = output5->DuplicateOutput1((IUnknown *) owner->device.get(), 0, supported_formats.size(), supported_formats.data(), &dup);
++    } else {
++      dxgi::output1_t output1 {};
++      status = owner->output->QueryInterface(IID_IDXGIOutput1, (void **) &output1);
++      if (SUCCEEDED(status)) {
++        status = output1->DuplicateOutput((IUnknown *) owner->device.get(), &dup);
++      }
++    }
++    if (FAILED(status)) {
++      BOOST_LOG(info) << "meridiandesk: capture fast recover failed [0x"sv << util::hex(status).to_string_view() << "], full reinit"sv;
++      return false;
++    }
++
++    DXGI_OUTDUPL_DESC desc;
++    dup->GetDesc(&desc);
++    const auto &was = init_desc;
++    if (desc.ModeDesc.Width != was.ModeDesc.Width || desc.ModeDesc.Height != was.ModeDesc.Height || desc.Rotation != was.Rotation ||
++        desc.ModeDesc.RefreshRate.Numerator != was.ModeDesc.RefreshRate.Numerator ||
++        desc.ModeDesc.RefreshRate.Denominator != was.ModeDesc.RefreshRate.Denominator) {
++      BOOST_LOG(info) << "meridiandesk: capture fast recover: display mode changed, full reinit"sv;
++      return false;
++    }
++
++    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
++    BOOST_LOG(info) << "meridiandesk: capture fast recover ok ["sv << ms << "ms]"sv;
++    return true;
++  }
++
+   duplication_t::~duplication_t() {
+     release_frame();
+   }
+-- 
+2.52.0.windows.1
+
