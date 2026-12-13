@@ -107,6 +107,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
+- 被控端推流日志：Win 在安装目录 `config\sunshine.log`（每次推流进程重启覆盖）；组网服务日志在数据目录 `logs\svc.log`。2026-12-13 DESKTOP 会话中每 5 秒重建采集（原因待 0.1.39 日志），用户感到轻微卡顿；网易 UU 同机不卡。
 - 本机开着全隧道 VPN（Windows 自带 IKEv2 不分流）时，VPN 会让物理网卡“忽略默认路由”：IPv4 全走 VPN、IPv6 没出口；只指定发包网卡绕不过去，只有单地址路由能绕（0.1.38 起组网服务自己加，specs/005）。Claude 在这类电脑上跑的测试命令也走不了公网 IPv6，别把它当成“网络坏了”。
 - Mac 包最低 macOS 27.2：包里带的 Homebrew 库按编译机系统编。要支持更老的 Mac，得把 Qt、OpenSSL 等按低版本从源码编。签名：本地自签证书“Meridian Desk Local Signing”只在编译机的 `~/md-build/signing/` 里，换编译机要重新授权一次；有 Apple 开发者账号后设 `MERIDIANDESK_MAC_SIGN_ID`、`MERIDIANDESK_MAC_INSTALLER_ID`。
 - Mac 真机坑：`security -i` 一行约 4096 字节上限（钥匙串拆段存）；用户另装的 Sunshine 会占推流端口；官方 Tailscale 客户端开着时 Windows 看不到 Mac；系统隐私授权的查询结果缓存在进程里，进程运行中打开开关查不到；“读得到别的窗口标题”不代表有屏幕录制权限。
@@ -152,6 +153,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-13：0.1.39（诊断版）——用户控制 DESKTOP 时拖动画面轻微卡顿、帧率约 45：被控端推流日志显示会话中每 5 秒重建一次采集和编码器（每次约 0.35 秒没新画面），关掉防窥后照样；原因日志里没有。Sunshine 补丁 0008 capture-reinit-reason 在每条重建路径记一行原因，装到被控电脑后看日志定位。顺带查明：Win 控制 Win 时画面里的指针是被控端画进视频的（cursor-in-video），被控端不画时会“消失”，临时 Ctrl+Alt+Shift+C。
 - 2026-12-13：0.1.38——组网流量绕过本机全隧道 VPN（specs/005）：Windows 连着全隧道 VPN（物理网卡“忽略默认路由”打开）时，组网服务给对方电脑公网端点和中继服务器逐个加经网线网关的 /32、/128 路由，每 15 秒和网络图变化时同步，退出删掉；同时关掉 tailscale 的套接字绑默认网卡（netns.SetEnabled(false)）。起因：用户 Rickie 开着系统 IKEv2 VPN，靠 ChatGPT 的计划任务写死公司 IPv6 前缀，凌晨前缀一变就掉到美国中继。只出 Win 包，Mac 不变。
 - 2026-12-12：0.1.37——Mac 0.1.35/0.1.36 编进的令牌前面带 BOM（PowerShell 管道经 SSH 传令牌时加的），查更新一律 401；stamp.py 去 BOM 并校验格式。给 Mac 传令牌改用 bash 管道（`powershell.exe -Command ... | tr -d '\r' | ssh ...`）。0.1.36 已发布（防窥画面输入穿透）。
 - 2026-12-12：0.1.36——修开着防窥时 Win 控制 Win 鼠标不动：PrivacyCover.qml 的 flags 被 0.1.28 插进的 Mac 属性截断，丢了输入穿透；qml_imports 检查加“属性声明后续行”规则。0.1.35 已发布（结束旧名字程序、后台模式补 reducedMotion）。Mac 上发送浮窗卡顿还没查。
@@ -161,4 +163,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-12：用户发布 0.1.32（发布仓库 v0.1.32，Win + Mac 两个包，第一次带 Mac 包）。已装 0.1.21～0.1.31 带令牌的 Win 电脑在设置里能看到更新；Mac 一键更新等下个版本实测。
 - 2026-12-12：0.1.32——Mac 包编进发布仓库令牌，本机设置里能检查、安装更新（发布时 `publish.py --pkg`）；Mac 安装程序输出改写日志文件，免得组网服务被停后 SIGPIPE 把安装杀掉。待发布一个新版本真机验。
 - 2026-12-12：0.1.31 两个安装包推到 GitHub Packages（`ghcr.io/rickiesmr/meridian-desk:0.1.31` 和 `:latest`，私有、关联本仓库，用 ORAS 推拉，下载方法写在 README）；CI 只改文档的提交不跑、连推只跑最新一次（免费分钟被用完，账单要用户处理）。
-- 2026-12-12：加中英双语 README（`README.md` 英文、`README.zh-CN.md` 中文），格式照用户其他仓库：居中标题、徽章、目录、功能、原理、构建、测试、进度。
