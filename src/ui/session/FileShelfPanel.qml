@@ -18,6 +18,8 @@ FocusScope {
     property bool nothingToPaste
     /// 点了“收起”
     signal closeRequested()
+    /// 正拖着文件停在面板的放置区上（工具条据此不在拖放途中把面板收掉）
+    readonly property bool dragOver: drop.containsDrag
 
     readonly property var files: shelf ? shelf.files : []
 
@@ -136,6 +138,8 @@ FocusScope {
                 onDropped: d => {
                     root.shelf.add(d.urls)
                     d.acceptProposedAction()
+                    // 拖放时系统不给激活，松手后拿回来：工具条要先激活过，点别处“失去激活”时面板才收得回（2026-12-14 用户）
+                    root.Window.window.requestActivate()
                     root.forceActiveFocus()
                 }
             }

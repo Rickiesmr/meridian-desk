@@ -3,6 +3,8 @@
 // 整条滑下来、移开一会儿收回（开流后先露 3 秒；有面板、重连、提示时不收）；面板展开后点到别处（小窗失去激活）就收回。
 // 文件传输面板（R-035）也一样点别处就收（用户 2026-12-11：“和画质窗口一样，点击其他地方就自动收回”）；
 // 从资源管理器拖文件不受影响：拖着文件经过工具条（收着时就是顶上的把手）会自动展开它，松手后拿回激活，之后点别处照样收。
+// 面板开着小窗却没拿到激活时（拖文件经过又拖走、系统不让抢前台），没有“失去激活”可等，改成鼠标离开工具条一会儿就收
+// （用户 2026-12-14：文件传输只有点「收起」才收得回；别的程序里的点击我们看不到，鼠标走开是能拿到的最近信号）。
 // 按住条的空白处能左右拖（用户 2026-12-12，Win 和 Mac 都要）：只左右不上下，免得盖住画面中间；位置记在本机，下次连接还在那里。
 import QtCore
 import QtQuick
@@ -78,20 +80,22 @@ Window {
     y: Screen.virtualY
     onVisibleChanged: { panel = ""; if (visible) peek.restart() }
     // 面板一打开就拿激活（读屏、键盘打开时窗口本来没激活），点到串流画面或别的窗口时 active 变 false，面板收回
-    onPanelChanged: if (panel !== "") requestActivate()
+    onPanelChanged: if (panel !== "") { requestActivate(); away.restart() }  // 激活被拒、鼠标又不在上面时也收得回
     onActiveChanged: if (!active) panel = ""
 
     HoverHandler {
         id: hover
-        onHoveredChanged: if (!hovered) linger.restart()
+        onHoveredChanged: if (!hovered) { linger.restart(); away.restart() }
     }
     DropArea {  // 拖着文件经过工具条：展开文件传输面板，松手就放上去（R-035）
+        id: drop
         anchors.fill: parent
         enabled: !root.direct
         onEntered: d => {
             root.panel = "files"
             d.accepted = d.hasUrls
         }
+        onExited: away.restart()  // 拖着文件经过又拖走：没松手，也没拿到激活
         onDropped: d => {
             root.shelf.add(d.urls)
             d.acceptProposedAction()
@@ -183,6 +187,11 @@ Window {
     Timer {  // 鼠标移开后再留一会儿，免得擦边就收
         id: linger
         interval: Theme.durationSlow
+    }
+    Timer {  // 没激活时鼠标（或拖着的文件）离开工具条：一会儿后还不在上面就收面板
+        id: away
+        interval: Theme.durationSlow * 2
+        onTriggered: if (root.panel !== "" && !root.active && !hover.hovered && !drop.containsDrag && !panels.dragOver) root.panel = ""
     }
     Timer {  // 开流后先露 3 秒
         id: peek
