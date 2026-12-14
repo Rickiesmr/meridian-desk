@@ -1,0 +1,14 @@
+# 0.1.41 真机：DESKTOP（控制端）连 Rickie（被控端），2026-12-14；地址已去掉
+## Rickie 推流日志（D:\Meridian Desk\config\sunshine.log）
+[2026-12-14 09:58:05.135]: Info: meridiandesk: cursor in video off (client shows local)
+[2026-12-14 09:58:08.769]: Info: CLIENT CONNECTED
+Failed to sync desktop 行数: 0
+## DESKTOP 主界面日志（Moonlight-1797175993.log）开流请求里的参数
+meridiandesk_cursor=local
+      1 00:00:01 - SDL Info (0): Using D3D11VA accelerated renderer
+      2 09:56:40 - SDL Error (0): SDL_DXGIGetOutputInfo() failed: Couldn't find matching adapter
+      1 09:56:40 - SDL Info (0): Vulkan rendering device chosen: NVIDIA GeForce RTX 4080 SUPER
+      1 09:56:41 - SDL Info (0): Vulkan rendering device chosen: NVIDIA GeForce RTX 4080 SUPER
+      1 09:56:52 - SDL Error (0): SDL_DXGIGetOutputInfo() failed: Couldn't find matching adapter
+      1 09:56:52 - SDL Info (0): Renderer 'Vulkan (libplacebo)' chosen
+      1 09:56:52 - SDL Info (0): Vulkan rendering device chosen: NVIDIA GeForce RTX 4080 SUPER

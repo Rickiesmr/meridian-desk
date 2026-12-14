@@ -1,5 +1,5 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-13 ｜ 更新者：Claude
+> 最后更新：2026-12-14 ｜ 更新者：Claude
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
@@ -107,6 +107,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
+- 控制端串流工具条偶尔看不见（2026-12-14 DESKTOP 控制 Rickie，重连后又出现）：那次 DESKTOP 日志 `SDL_DXGIGetOutputInfo() failed: Couldn't find matching adapter`，D3D11 渲染起不来，改用 `Vulkan (libplacebo)`；推测英伟达 Vulkan 全屏盖住了置顶的工具条小窗，没证实。再出现时要 DESKTOP 的 `%TEMP%\Moonlight-*.log` 对照；没工具条时 Ctrl+Alt+Shift+Q 断开。
+- Mac 打包必须先 `eval "$(tools/build/mac_local_signing.sh)"`：0.1.37 漏了，推流程序成了临时签名，0.1.37 升 0.1.42 要重新授权一次。Mac 编译机代码靠从 Windows tar 同步（不是 git pull），上游补丁在 Mac 上 `git am` 新增的那几个即可，`mac_upstreams.sh` 会整个重拉。
 - 被控端推流日志：Win 在安装目录 `config\sunshine.log`（每次推流进程重启覆盖）；组网服务日志在数据目录 `logs\svc.log`。DESKTOP 上推流时 Windows 每 5.000 秒收回一次桌面复制（AcquireNextFrame 0x887A0026 ACCESS_LOST，0.1.39 日志）；我们三个进程全部重启前后断开落在同一毫秒相位，触发者是那台电脑上别的常驻程序（嫌疑：网易 UU 远程 GameViewer，带虚拟显示器和常驻服务，未证实）。0.1.40 起原地重连采集（Sunshine 补丁 0009），日志里看 `meridiandesk: capture fast recover`；DESKTOP 真机 2026-12-13 实测 9 次全部原地重连（0～4 毫秒），会话中不再拆编码器（specs/001 evidence.md）。
 - 本机开着全隧道 VPN（Windows 自带 IKEv2 不分流）时，VPN 会让物理网卡“忽略默认路由”：IPv4 全走 VPN、IPv6 没出口；只指定发包网卡绕不过去，只有单地址路由能绕（0.1.38 起组网服务自己加，specs/005）。Claude 在这类电脑上跑的测试命令也走不了公网 IPv6，别把它当成“网络坏了”。
 - Mac 包最低 macOS 27.2：包里带的 Homebrew 库按编译机系统编。要支持更老的 Mac，得把 Qt、OpenSSL 等按低版本从源码编。签名：本地自签证书“Meridian Desk Local Signing”只在编译机的 `~/md-build/signing/` 里，换编译机要重新授权一次；有 Apple 开发者账号后设 `MERIDIANDESK_MAC_SIGN_ID`、`MERIDIANDESK_MAC_INSTALLER_ID`。
@@ -153,6 +155,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-14：0.1.42——Mac 补上 0.1.38～0.1.41（Mac 之前停在 0.1.37）：Mac 控制 0.1.41 起的 Windows 显示本机指针、帧率可选 120；Win 包同内容重打（发布脚本要求必带 Win 包）。Mac 上已装的 0.1.37 推流程序是临时签名，这次换成本地证书，升级后要重新打开一次屏幕录制和辅助功能。0.1.41 真机（DESKTOP 控制 Rickie）通过：被控端日志 `cursor in video off`，0xAA 报错 0 次。
 - 2026-12-13：0.1.41——Win 控制 Win 改用本机指针（被控端 0.1.41 起按开流请求不画指针，旧版被控端照旧）；画质加 120 帧每秒（默认仍 60，码率滑块上限 150）；推流进程列显示器改在新开的线程里做，不再每 10 秒报“Failed to sync desktop to thread [0xAA]”（Qt 线程带隐藏窗口，系统不许切桌面）。0.1.40 真机实测通过：DESKTOP 每 5 秒的采集收回全部原地重连，用户确认不卡。
 - 2026-12-13：0.1.40——修被控端每 5 秒卡一下：0.1.39 日志证实每次都是 Windows 收回桌面复制（ACCESS_LOST），原来每次整套重建采集和编码器约 0.35 秒没画面。Sunshine 补丁 0009 capture-fast-recover：先在同一块屏幕、同一个 D3D 设备上重新复制，尺寸、方向、刷新率不变就接着采；复制失败、模式变了、1 秒内连丢三次照旧整套重建。已发布；DESKTOP 真机实测 48 秒会话 9 次收回全部原地重连（0～4 毫秒），会话中不再拆编码器。
 - 2026-12-13：0.1.39（诊断版）——用户控制 DESKTOP 时拖动画面轻微卡顿、帧率约 45：被控端推流日志显示会话中每 5 秒重建一次采集和编码器（每次约 0.35 秒没新画面），关掉防窥后照样；原因日志里没有。Sunshine 补丁 0008 capture-reinit-reason 在每条重建路径记一行原因，装到被控电脑后看日志定位。顺带查明：Win 控制 Win 时画面里的指针是被控端画进视频的（cursor-in-video），被控端不画时会“消失”，临时 Ctrl+Alt+Shift+C。
@@ -162,4 +165,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-12：0.1.35——修 0.1.34 升级后 Win 控制 Win 鼠标键盘不动：安装包和组网服务原来只结束新名字的程序，0.1.33 留下的 onedesk-host.exe 占着端口；现在新旧名字都结束。后台模式补上 reducedMotion（发送浮窗动画开关，原来日志报 ReferenceError）。用户已发布 0.1.34；发布私钥路径仍是 `%USERPROFILE%\onedesk-release\`。
 - 2026-12-12：0.1.34——内部代号 onedesk 全改成 meridiandesk（程序文件、Win 服务 MeridianDesk、数据文件夹「Meridian Desk」、注册表、网卡、防火墙规则、Mac 登记名、钥匙串、设置文件、协议包名），升级时自动迁移，设备间协议新旧名字都认（specs/004、ADR 0003）；Mac 包标识和发布证书主题不改。防窥画面代码换成更复杂的底层代码、加行号。gen_theme.py 补上 Mac 字体修复（之前只改了生成的 Theme.qml）。
 - 2026-12-12：0.1.33——侧栏红点真正改成 16 高（启动时侧栏收起再展开，锚点切换把它撑大）。验界面的办法：编好的主界面设 `MERIDIANDESK_IPC` 连 `tests/acceptance/live.py` 起的测试组网服务，`TEMP` 换个目录避开单窗口转交。
-- 2026-12-12：用户发布 0.1.32（发布仓库 v0.1.32，Win + Mac 两个包，第一次带 Mac 包）。已装 0.1.21～0.1.31 带令牌的 Win 电脑在设置里能看到更新；Mac 一键更新等下个版本实测。

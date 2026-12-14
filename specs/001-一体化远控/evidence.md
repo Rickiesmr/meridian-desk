@@ -965,6 +965,15 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 | 验收点 | 结果 | 证据 |
 |---|---|---|
 | 设置页和串流工具条的帧率下拉有 120 / 60 / 30，默认仍 60 | 通过（开发机真程序） | 新编的主界面连假组网（`tools/dev/fake_pair.py`），读屏打开「本机设置 → 默认帧率」列出 `120 帧每秒`、`60 帧每秒`、`30 帧每秒`；选 120 后设置文件当即写盘。注意：开发版用的是本机真实设置文件，测完已选回 60（`fps=60`），默认值代码没改 |
-| 连 0.1.41 起的 Windows 被控端时显示本机指针、画面里不画 | 待 DESKTOP 实测 | 控制端开流 URL 带 `meridiandesk_cursor=local`（`Moonlight.exe` 里有这个串）；被控端开流时记 `meridiandesk: cursor in video off (client shows local)`。要两台都装 0.1.41 后看日志这一行、看画面里只剩一个指针 |
+| 连 0.1.41 起的 Windows 被控端时显示本机指针、画面里不画 | 通过（日志，2026-12-14 真机） | DESKTOP 控制 Rickie，两台都是 0.1.41：DESKTOP 主界面开流请求带 `meridiandesk_cursor=local`，Rickie 推流日志 `meridiandesk: cursor in video off (client shows local)`（09:29、09:58 两次会话），摘录 `evidence/local-cursor-0.1.41.txt`。画面里只剩一个指针用户没有单独说，按日志判；原写法： 控制端开流 URL 带 `meridiandesk_cursor=local`（`Moonlight.exe` 里有这个串）；被控端开流时记 `meridiandesk: cursor in video off (client shows local)`。要两台都装 0.1.41 后看日志这一行、看画面里只剩一个指针 |
 | 旧版 Windows 被控端照旧画指针，不出现两个 | 待实测 | 会话模型按设备的 `appVersion` 判断，低于 0.1.41 或不明时不开本机指针 |
-| 推流进程不再每 10 秒报 `Failed to sync desktop to thread [0xAA]` | 待 DESKTOP 实测 | 列显示器改在新开的线程里（`src/host/meridiandesk_host.cpp` 的 `report_displays`）；开发机不装我们的包，要看 DESKTOP 装 0.1.41 后的日志 |
+| 推流进程不再每 10 秒报 `Failed to sync desktop to thread [0xAA]` | 通过（2026-12-14 真机） | Rickie 装 0.1.41 后被控两次会话，推流日志里这行 0 次（0.1.40 时每 10 秒一行）；原写法： 列显示器改在新开的线程里（`src/host/meridiandesk_host.cpp` 的 `report_displays`）；开发机不装我们的包，要看 DESKTOP 装 0.1.41 后的日志 |
+
+## 2026-12-14 Mac 0.1.42（Mac 补上 0.1.38～0.1.41）
+
+| 验收点 | 结果 | 证据 |
+|---|---|---|
+| Mac 包带上本机指针请求和 120 帧 | 通过（包内容） | Mac 编译机打 `Meridian-Desk-0.1.42-mac-arm64.pkg`（PACKAGE_MAC_OK，sha256 前 12 位 65e3fc3c7a83）；拆包：版本 0.1.42，主界面含 `meridiandesk_cursor=local`、`120 帧每秒`，推流程序含 `cursor in video`，`codesign --verify --deep` 通过 |
+| 推流程序用本地证书签名（升级后授权保留） | 通过（包内容），有一次例外 | 0.1.42 推流程序 `Authority=Meridian Desk Local Signing`；Mac 上现装的 0.1.37 是临时签名（adhoc，当时打包没加载本地证书），所以 0.1.37 → 0.1.42 这一次要重新打开屏幕录制和辅助功能，之后同证书升级不用 |
+| Windows 0.1.42 同内容重打（发布要求带 Win 包） | 通过（包内容） | 三个程序和 MSI 都签 CN=OneDesk Release，版本 0.1.42；主界面、推流程序含上面两个串 |
+| Mac 控制 0.1.41 起的 Windows 显示本机指针、Mac 选 120 帧 | 待用户 Mac 实测 | 装好后连 Windows，看对方推流日志有 `cursor in video off` |
