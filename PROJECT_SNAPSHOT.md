@@ -108,6 +108,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
+- 开发机上跑测试界面：设单独的 TEMP/TMP，否则单窗口转交给已装的 App、自己立刻退出；停测试界面时连它拉起的 `Moonlight.exe --agent` 子进程一起停（2026-12-14 留下两个，锁住 `build/mlq/app/release/Moonlight.exe`，打包时链接报 LNK1104）。
 - 控制端串流工具条偶尔看不见（2026-12-14 DESKTOP 控制 Rickie，重连后又出现）：那次 DESKTOP 日志 `SDL_DXGIGetOutputInfo() failed: Couldn't find matching adapter`，D3D11 渲染起不来，改用 `Vulkan (libplacebo)`；推测英伟达 Vulkan 全屏盖住了置顶的工具条小窗，没证实。再出现时要 DESKTOP 的 `%TEMP%\Moonlight-*.log` 对照；没工具条时 Ctrl+Alt+Shift+Q 断开。
 - Mac 打包必须先 `eval "$(tools/build/mac_local_signing.sh)"`：0.1.37 漏了，推流程序成了临时签名，0.1.37 升 0.1.42 要重新授权一次。Mac 编译机代码靠从 Windows tar 同步（不是 git pull），上游补丁在 Mac 上 `git am` 新增的那几个即可，`mac_upstreams.sh` 会整个重拉。
 - 被控端推流日志：Win 在安装目录 `config\sunshine.log`（每次推流进程重启覆盖）；组网服务日志在数据目录 `logs\svc.log`。DESKTOP 上推流时 Windows 每 5.000 秒收回一次桌面复制（AcquireNextFrame 0x887A0026 ACCESS_LOST，0.1.39 日志）；我们三个进程全部重启前后断开落在同一毫秒相位，触发者是那台电脑上别的常驻程序（嫌疑：网易 UU 远程 GameViewer，带虚拟显示器和常驻服务，未证实）。0.1.40 起原地重连采集（Sunshine 补丁 0009），日志里看 `meridiandesk: capture fast recover`；DESKTOP 真机 2026-12-13 实测 9 次全部原地重连（0～4 毫秒），会话中不再拆编码器（specs/001 evidence.md）。
@@ -156,7 +157,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-14：R-042 退出组网登录：本机设置新增「组网账号」一节（账号、组网地址、退出登录先确认）；组网服务实现 ipc.Logout（危险操作，调 tailscaled Logout 作废节点密钥并删账号，重启不会登回去），成功后主界面回登录向导。假组网实测通过，还没打包（下一个包 0.1.45）。
+- 2026-12-14：0.1.45（Win、Mac 包已打好核对，未发布）——含 R-042 退出组网登录和 0.1.44 的全部改动。Win：三个 exe 0.1.45、OneDesk Release 签名，界面和组网服务里都有 R-042；Mac：0.1.45、最低 14.4、本地证书签名、无 Homebrew 依赖、dmg 已放 Mac 桌面。0.1.44 没单独发布。
+- 2026-12-14：R-042 退出组网登录：本机设置新增「组网账号」一节（账号、组网地址、退出登录先确认）；组网服务实现 ipc.Logout（危险操作，调 tailscaled Logout 作废节点密钥并删账号，重启不会登回去），成功后主界面回登录向导。假组网实测通过，随 0.1.45 打包。
 - 2026-12-14：0.1.44（Win、Mac 包已打好核对，未发布）——Mac Command+Q / 程序坞「退出」连后台模式一起退出（后台模式用 exit(0)，Qt 6 的 quit 会被不许关的提示条窗口取消）；登录等待页 20 秒还没拿到登录页时红字写明可能原因。0.1.43 已发布（用户运行 publish.py）。同事 Mac（26.6）登录卡在“正在准备登录页…”，等日志。
 - 2026-12-14：0.1.43（Win MSI 已打好核对，Mac 包待编）——Mac 最低系统降到 14.4（官方 Qt）、安装器系统太旧时提示；拖进废纸篓即卸载（菜单栏「退出」、launchd 正常退出不重拉、Mac 后台模式退出 10 秒后停推流、组网服务发现 App 被移走就卸下自己）；Mac 防窥（ScreenCaptureKit 跳过 `meridiandesk-hide:` 窗口，Sunshine 补丁 0011）；publish.py 另传固定名 msi/dmg，README 下载改两个直接链接（GitHub 软件包页 ghcr.io 停在 0.1.31，不再用）。
 - 2026-12-14：Mac 安装盘（DMG）——用户要 DMG，选“DMG 里放安装包”：`tools/build/make_dmg.sh` 把 .pkg 装进带说明背景的安装盘（dmgbuild 写窗口布局，不用访达脚本），`package_mac.sh` 打完 pkg 自动出 DMG，`publish.py` 发 Mac 时同名 DMG 一起传、不进更新清单。已给 0.1.42 补了 DMG（里面的 pkg 和已发布的逐字节相同）。
@@ -165,4 +167,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-13：0.1.40——修被控端每 5 秒卡一下：0.1.39 日志证实每次都是 Windows 收回桌面复制（ACCESS_LOST），原来每次整套重建采集和编码器约 0.35 秒没画面。Sunshine 补丁 0009 capture-fast-recover：先在同一块屏幕、同一个 D3D 设备上重新复制，尺寸、方向、刷新率不变就接着采；复制失败、模式变了、1 秒内连丢三次照旧整套重建。已发布；DESKTOP 真机实测 48 秒会话 9 次收回全部原地重连（0～4 毫秒），会话中不再拆编码器。
 - 2026-12-13：0.1.39（诊断版）——用户控制 DESKTOP 时拖动画面轻微卡顿、帧率约 45：被控端推流日志显示会话中每 5 秒重建一次采集和编码器（每次约 0.35 秒没新画面），关掉防窥后照样；原因日志里没有。Sunshine 补丁 0008 capture-reinit-reason 在每条重建路径记一行原因，装到被控电脑后看日志定位。顺带查明：Win 控制 Win 时画面里的指针是被控端画进视频的（cursor-in-video），被控端不画时会“消失”，临时 Ctrl+Alt+Shift+C。
 - 2026-12-13：0.1.38——组网流量绕过本机全隧道 VPN（specs/005）：Windows 连着全隧道 VPN（物理网卡“忽略默认路由”打开）时，组网服务给对方电脑公网端点和中继服务器逐个加经网线网关的 /32、/128 路由，每 15 秒和网络图变化时同步，退出删掉；同时关掉 tailscale 的套接字绑默认网卡（netns.SetEnabled(false)）。起因：用户 Rickie 开着系统 IKEv2 VPN，靠 ChatGPT 的计划任务写死公司 IPv6 前缀，凌晨前缀一变就掉到美国中继。只出 Win 包，Mac 不变。
-- 2026-12-12：0.1.37——Mac 0.1.35/0.1.36 编进的令牌前面带 BOM（PowerShell 管道经 SSH 传令牌时加的），查更新一律 401；stamp.py 去 BOM 并校验格式。给 Mac 传令牌改用 bash 管道（`powershell.exe -Command ... | tr -d '\r' | ssh ...`）。0.1.36 已发布（防窥画面输入穿透）。
