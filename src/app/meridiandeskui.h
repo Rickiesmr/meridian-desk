@@ -43,6 +43,15 @@ namespace meridiandesk::ui {
   /// 主窗口启动时调：这个用户会话里没有后台模式（托盘菜单「退出」过）就拉一个，这台电脑才重新能被控
   void ensureAgentRunning();
 
+#ifdef Q_OS_MACOS
+  /// Mac 主窗口启动时调：Command+Q、程序坞「退出」时连后台模式一起退出（singlewindow.cpp）
+  void quitAgentWithMainWindow();
+  /// Mac 后台模式启动时调：听主窗口的“一起退出”，自己被 Command+Q 时也退出（singlewindow.cpp）
+  void listenForQuitAll(QObject *parent);
+  /// Mac 后台模式退出（菜单栏「退出」、Command+Q、主窗口叫它退出）：关主窗口、正常退出，launchd 不再拉起
+  void quitAgentNow();
+#endif
+
   /// 主窗口加载之后调：Windows 11 上给窗口铺 Mica 材质、标题栏跟随系统深浅色
   void decorateMainWindow(QQmlApplicationEngine &engine);
 

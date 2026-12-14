@@ -214,6 +214,7 @@ namespace meridiandesk::ui {
     }
     app::TrayIcon tray;  // R-033：通知区域图标跟着后台模式，进程在它就在
 #ifdef Q_OS_MACOS
+    listenForQuitAll(&engine);  // 主窗口 Command+Q 时一起退出，自己被 Command+Q 也退出
     // Mac 上 App 已在跑（就是这个后台模式）时，用户再点 App 图标，系统不会再开一个进程，只把这个叫到前台（macapp.h）。
     // 叫到前台时鼠标不在自己的哪个窗口上、也没有窗口拿到焦点，就是用户要打开主界面。点发送浮窗、通知也会把后台模式叫到
     // 前台，它们不接焦点，原来只看焦点会每点一次就弹主界面（2026-12-12 用户：“点击蓝色的文件传输图标老是弹出远程控制界面”）；
@@ -282,6 +283,7 @@ namespace meridiandesk::ui {
     startInstalledService();
 #endif
 #ifdef Q_OS_MACOS
+    quitAgentWithMainWindow();  // Command+Q 连后台模式一起退出（singlewindow.cpp）
     app::showInDock();  // Info.plist 的 LSUIElement 让所有进程默认不进程坞，主界面自己切回来（macapp.h）
 #endif
     auto updateMotion = [&engine] {

@@ -95,9 +95,7 @@ namespace meridiandesk::app {
     if (!yes) {
       return;
     }
-    meridiandesk::ui::quitMainWindow();
-    qInfo() << "meridiandesk: 菜单栏退出";
-    QCoreApplication::quit();  // 正常退出（返回 0）：launchd 不再拉起后台模式
+    meridiandesk::ui::quitAgentNow();  // 关主窗口、正常退出（singlewindow.cpp）
   }
 
 }  // namespace meridiandesk::app

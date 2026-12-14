@@ -19,6 +19,12 @@ Rectangle {
     property real now: Date.now()
     /// 离 5 分钟时限还剩几秒
     readonly property int secondsLeft: Math.max(0, Math.ceil((account.loginDeadline - now) / 1000))
+    /// 这张卡片出现的时刻（毫秒）；等了 slowAfter 还没拿到登录地址就写明可能的原因
+    property real shownAt: Date.now()
+    /// 2026-12-14 同事的 Mac 一直停在“正在准备登录页…”、两个按钮灰着，界面不说为什么。组网服务正常时一两秒就有地址
+    readonly property int slowAfter: 20000
+    readonly property bool slow: !ready && now - shownAt > slowAfter
+    onVisibleChanged: if (visible) shownAt = Date.now()
 
     width: parent ? parent.width : 0
     height: col.implicitHeight + Theme.space4 * 2
@@ -31,7 +37,7 @@ Rectangle {
     Timer {
         interval: 1000
         repeat: true
-        running: root.visible && root.account.loginDeadline > 0
+        running: root.visible && (root.account.loginDeadline > 0 || !root.ready)
         triggeredOnStart: true
         onTriggered: root.now = Date.now()
     }
@@ -84,6 +90,18 @@ Rectangle {
                 font.features: { "tnum": 1 }  // 等宽数字：倒计时跳动时不左右晃
                 text: qsTr("还剩 %1:%2").arg(Math.floor(root.secondsLeft / 60)).arg(String(root.secondsLeft % 60).padStart(2, "0"))
             }
+        }
+
+        Text {  // 等太久还没拿到登录地址：说清多半卡在哪、怎么办
+            visible: root.slow
+            width: parent.width
+            wrapMode: Text.Wrap
+            color: Theme.red
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontFootnote
+            text: qsTr("等了 20 秒还没拿到登录页。多半是这台电脑连不上 Tailscale 的登录服务器：公司网络拦了，或开着代理软件（Clash、Surge 等）、Tailscale 官方客户端。先退出它们或换个网络，再点「取消」重新登录。")
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
 
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }

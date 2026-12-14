@@ -8,6 +8,8 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QEvent>
+#include <functional>
 #include <QProcess>
 #include <QDebug>
 #include <QDir>
@@ -31,6 +33,30 @@ namespace meridiandesk::ui {
       return QStringLiteral("meridiandesk-main-") +
              QString::fromLatin1(QCryptographicHash::hash(QDir::tempPath().toUtf8(), QCryptographicHash::Sha256).toHex().left(16));
     }
+
+#ifdef Q_OS_MACOS
+    /// Mac 后台模式听“一起退出”的本机套接字名（同 serverName，按用户临时目录区分）
+    QString agentServerName() {
+      return QStringLiteral("meridiandesk-agent-") +
+             QString::fromLatin1(QCryptographicHash::hash(QDir::tempPath().toUtf8(), QCryptographicHash::Sha256).toHex().left(16));
+    }
+
+    /// 只认用户发出的退出：Command+Q、程序坞「退出」由系统送来，是 spontaneous 的 Quit 事件；
+    /// 代码里调 QCoreApplication::quit()（单窗口让位、菜单栏退出时关主窗口）送的不是，不拦
+    class UserQuitFilter : public QObject {
+    public:
+      UserQuitFilter(QObject *parent, std::function<bool()> onQuit) : QObject(parent), m_onQuit(std::move(onQuit)) {}
+      bool eventFilter(QObject *watched, QEvent *event) override {
+        if (event->type() == QEvent::Quit && event->spontaneous()) {
+          return m_onQuit();
+        }
+        return QObject::eventFilter(watched, event);
+      }
+
+    private:
+      std::function<bool()> m_onQuit;
+    };
+#endif
 
     /// 先开的主窗口收到后来者：到前面来，要去的页面是 settings 时切过去（Shell.qml 的 view）
     void bringForward(QQmlApplicationEngine &engine, const QString &view) {
@@ -63,6 +89,58 @@ namespace meridiandesk::ui {
     socket.disconnectFromServer();
     return true;
   }
+
+#ifdef Q_OS_MACOS
+  // 2026-12-14 用户：“command+q 无法退出软件，包括后台也要退出”。Mac 用户按 Command+Q 就是要整个程序退出；
+  // 原来只退主窗口，后台模式（launchd 拉起、提示条等窗口不许关）还在，App 一直“开着”，也拖不进废纸篓。
+  // 和菜单栏「退出」一样：后台模式正常退出，launchd 不再拉起，组网服务 10 秒后停推流（node.Options.HostFollowsAgent）。
+  // 不弹确认：Command+Q 是用户明确要退出（菜单栏「退出」有确认框，写明退出后不能被远程控制）。
+  void quitAgentWithMainWindow() {
+    qApp->installEventFilter(new UserQuitFilter(qApp, [] {
+      QLocalSocket socket;
+      socket.connectToServer(agentServerName());
+      if (socket.waitForConnected(500)) {
+        socket.write("quit\n");
+        socket.waitForBytesWritten(1000);
+        socket.disconnectFromServer();
+        qInfo() << "meridiandesk: Command+Q，叫后台模式一起退出";
+      }
+      return false;  // 主窗口自己照常退出
+    }));
+  }
+
+  void quitAgentNow() {
+    quitMainWindow();
+    qInfo() << "meridiandesk: 后台模式退出（菜单栏或 Command+Q）";
+    // 用 exit 不用 quit：Qt 6 的 quit 先关所有窗口，提示条、允许弹窗不许关（onClosing 拒绝），退出会被取消
+    QCoreApplication::exit(0);  // 返回 0：launchd 不再拉起（service_darwin.go keepUnlessQuit）
+  }
+
+  void listenForQuitAll(QObject *parent) {
+    qApp->installEventFilter(new UserQuitFilter(parent, [] {
+      quitAgentNow();  // 后台模式在前台时（点过通知、浮窗）用户按 Command+Q
+      return true;
+    }));
+    auto *server = new QLocalServer(parent);
+    server->setSocketOptions(QLocalServer::UserAccessOption);
+    QLocalServer::removeServer(agentServerName());  // 崩溃留下的套接字文件
+    if (!server->listen(agentServerName())) {
+      qWarning() << "meridiandesk: 后台模式听“一起退出”失败" << server->errorString();
+      return;
+    }
+    QObject::connect(server, &QLocalServer::newConnection, parent, [server] {
+      while (QLocalSocket *socket = server->nextPendingConnection()) {
+        QObject::connect(socket, &QLocalSocket::readyRead, socket, [socket] {
+          if (socket->canReadLine() && QString::fromUtf8(socket->readLine()).trimmed() == QStringLiteral("quit")) {
+            socket->disconnectFromServer();
+            quitAgentNow();
+          }
+        });
+        QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+      }
+    });
+  }
+#endif
 
   void ensureAgentRunning() {
     // 后台模式占着用户临时目录里的锁（meridiandeskui.cpp runAgent）；占得上就说明没有，马上放开、拉一个

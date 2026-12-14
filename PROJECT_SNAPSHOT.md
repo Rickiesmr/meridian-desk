@@ -1,11 +1,11 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-14 ｜ 更新者：Claude
+> 最后更新：2026-12-14 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
 
 ## 1. 项目是什么
-Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.33 及以前叫 `onedesk`，见 specs/004、ADR 0003）：把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目源码级合并成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，供家人朋友使用。当前需求 001 在 devflow 第 5 步：K-01～K-11、K-13 已有单机成果，K-12 已打出 Windows 0.1.0 签名包，真机验收仍在进行。需求 002（Windows 安装与品牌体验）待核验。
+Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.33 及以前叫 `onedesk`，见 specs/004、ADR 0003）把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目源码级合并成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，供家人朋友使用。当前需求 001 在 devflow 第 5 步，已有 Windows 0.1.43 测试包。需求 002 的需求、原型和安装设计已通过核验。真机验收仍在进行。
 
 ## 2. 技术栈与运行
 - 技术栈已确认（2026-12-08 系统层卡口）（`docs/adr/0001-技术栈.md`）：单仓多组件，`upstream/` 放三个上游分叉（git 子模块），`src/` 放自写代码，各用原生工具链从源码构建、打成一个安装包。
@@ -44,6 +44,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 详见 `specs/001-一体化远控/design.md`。三个进程：组网服务 `meridiandesk-svc`（Go，SYSTEM / root，内嵌 tailscaled，授权、会话、本机数据的唯一主人）；推流进程 `meridiandesk-host`（Sunshine 分叉，每次开流调 `hostctl.AuthorizeStream`）；主界面 `meridiandesk`（moonlight-qt 分叉，关窗后以“后台模式”常驻画提示条、允许弹窗）。控制流程：主界面 `ipc.Connect`（报推流证书指纹）→ 本机组网服务 `peer.RequestControl` → 对方按 WhoIs 认人、走准入状态机 → 先让后台模式显示提示条 → 发一次性放行码 → 串流窗口带放行码开流，会话期间认（证书指纹，组网地址）；`RequestControl` 流贯穿会话，结束时发 `Ended`。
 
 ## 5. 当前进度
+- 2026-12-14 [用户体验复查](specs/001-一体化远控/ux-review.md) 仅作审查。Windows 0.1.42、0.1.43 隔离环境复现向导提前开启被控、服务断开仍显示直连，另复现「总是允许」保存故障后关闭和重试无效。未修复。整体验收中途停止，分模块 144 通过、3 待实现，详见 [实测证据](specs/001-一体化远控/evidence.md)。
 - 已完成：devflow 初始化（2026-12-07）。
 - 卡口「需求」2026-12-07 已通过（Q9～Q13 回写为 D-09～D-13）。
 - 卡口「系统层」2026-12-08 已通过（风格 A、Mac 用 GitHub Actions、AI 代装工具链）。
@@ -155,6 +156,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-14：0.1.44（Win、Mac 包已打好核对，未发布）——Mac Command+Q / 程序坞「退出」连后台模式一起退出（后台模式用 exit(0)，Qt 6 的 quit 会被不许关的提示条窗口取消）；登录等待页 20 秒还没拿到登录页时红字写明可能原因。0.1.43 已发布（用户运行 publish.py）。同事 Mac（26.6）登录卡在“正在准备登录页…”，等日志。
 - 2026-12-14：0.1.43（Win MSI 已打好核对，Mac 包待编）——Mac 最低系统降到 14.4（官方 Qt）、安装器系统太旧时提示；拖进废纸篓即卸载（菜单栏「退出」、launchd 正常退出不重拉、Mac 后台模式退出 10 秒后停推流、组网服务发现 App 被移走就卸下自己）；Mac 防窥（ScreenCaptureKit 跳过 `meridiandesk-hide:` 窗口，Sunshine 补丁 0011）；publish.py 另传固定名 msi/dmg，README 下载改两个直接链接（GitHub 软件包页 ghcr.io 停在 0.1.31，不再用）。
 - 2026-12-14：Mac 安装盘（DMG）——用户要 DMG，选“DMG 里放安装包”：`tools/build/make_dmg.sh` 把 .pkg 装进带说明背景的安装盘（dmgbuild 写窗口布局，不用访达脚本），`package_mac.sh` 打完 pkg 自动出 DMG，`publish.py` 发 Mac 时同名 DMG 一起传、不进更新清单。已给 0.1.42 补了 DMG（里面的 pkg 和已发布的逐字节相同）。
 - 2026-12-14：0.1.42——Mac 补上 0.1.38～0.1.41（Mac 之前停在 0.1.37）：Mac 控制 0.1.41 起的 Windows 显示本机指针、帧率可选 120；Win 包同内容重打（发布脚本要求必带 Win 包）。Mac 上已装的 0.1.37 推流程序是临时签名，这次换成本地证书，升级后要重新打开一次屏幕录制和辅助功能。0.1.41 真机（DESKTOP 控制 Rickie）通过：被控端日志 `cursor in video off`，0xAA 报错 0 次。
@@ -164,4 +166,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-13：0.1.38——组网流量绕过本机全隧道 VPN（specs/005）：Windows 连着全隧道 VPN（物理网卡“忽略默认路由”打开）时，组网服务给对方电脑公网端点和中继服务器逐个加经网线网关的 /32、/128 路由，每 15 秒和网络图变化时同步，退出删掉；同时关掉 tailscale 的套接字绑默认网卡（netns.SetEnabled(false)）。起因：用户 Rickie 开着系统 IKEv2 VPN，靠 ChatGPT 的计划任务写死公司 IPv6 前缀，凌晨前缀一变就掉到美国中继。只出 Win 包，Mac 不变。
 - 2026-12-12：0.1.37——Mac 0.1.35/0.1.36 编进的令牌前面带 BOM（PowerShell 管道经 SSH 传令牌时加的），查更新一律 401；stamp.py 去 BOM 并校验格式。给 Mac 传令牌改用 bash 管道（`powershell.exe -Command ... | tr -d '\r' | ssh ...`）。0.1.36 已发布（防窥画面输入穿透）。
 - 2026-12-12：0.1.36——修开着防窥时 Win 控制 Win 鼠标不动：PrivacyCover.qml 的 flags 被 0.1.28 插进的 Mac 属性截断，丢了输入穿透；qml_imports 检查加“属性声明后续行”规则。0.1.35 已发布（结束旧名字程序、后台模式补 reducedMotion）。Mac 上发送浮窗卡顿还没查。
-- 2026-12-12：0.1.35——修 0.1.34 升级后 Win 控制 Win 鼠标键盘不动：安装包和组网服务原来只结束新名字的程序，0.1.33 留下的 onedesk-host.exe 占着端口；现在新旧名字都结束。后台模式补上 reducedMotion（发送浮窗动画开关，原来日志报 ReferenceError）。用户已发布 0.1.34；发布私钥路径仍是 `%USERPROFILE%\onedesk-release\`。
