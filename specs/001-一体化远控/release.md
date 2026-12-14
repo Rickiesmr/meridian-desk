@@ -26,6 +26,10 @@ summary: 每个版本发布前写在这里：发哪几个文件、发布命令�
 python tools/release/publish.py --notes "文件传输面板不会因为点远程画面或别处就收起，只有点「收起」才收。" --pkg dist/Meridian-Desk-0.1.48-mac-arm64.pkg
 ```
 
+### 上线记录
+
+2026-12-14 20:04 用户运行 publish.py 发布 v0.1.48，是 Latest，7 个文件。清单版本 0.1.48，Win、Mac 的 sha256 和本地包一致（454aaa81…、4719043e…），文件大小也一致。
+
 ### 出问题怎么办
 
 发 0.1.49 修。
