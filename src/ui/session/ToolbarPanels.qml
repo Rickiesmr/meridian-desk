@@ -37,8 +37,6 @@ Rectangle {
     signal displayPicked(int index)
     /// 要收起（Esc、文件传输面板的“收起”）
     signal closeRequested()
-    /// 正拖着文件停在文件传输面板上
-    readonly property bool dragOver: files.dragOver
 
     implicitWidth: Theme.sizeInspector
     width: implicitWidth
