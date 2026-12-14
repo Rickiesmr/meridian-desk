@@ -58,6 +58,8 @@ Window {
 
     Settings { category: "streamToolbar"; property alias offsetX: root.offsetX }  /// 拖过的位置记在本机
 
+    /// 鼠标在工具条（含展开的面板）上：这时 Alt+Tab、Win 键留给本机，回到远程画面上才发给被控电脑（R-043）
+    readonly property bool pointerOver: hover.hovered
     /// 展开着的面板：""、"quality"、"display"、"files"
     property string panel: ""
     readonly property var current: displays.find(d => d.index === currentDisplay) || ({})

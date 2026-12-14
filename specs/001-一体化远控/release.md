@@ -6,6 +6,30 @@ title: 上线计划
 summary: 每个版本发布前写在这里：发哪几个文件、发布命令、发完看什么、出问题怎么办。用户在核验台「上线」阶段点通过后才发布；发布命令由用户自己运行（要输入发布证书密码）。
 ---
 
+## 0.1.49（2026-12-14）
+
+新功能 R-043：系统快捷键跟着鼠标走。鼠标停在远程画面上（窗口、全屏都一样），Alt+Tab、Win+Tab、Win 键、Alt+F4，Mac 控制端的 Command+Tab 等发给被控电脑；鼠标移到顶端工具条上、移出串流窗口、切到本机别的程序时留给本机。一边 Win 一边 Mac 时换成对方的键：Win 控 Mac 的 Alt+Tab 是 Command+Tab、Win+Tab 是调度中心；Mac 控 Win 的 Command+Tab 是 Alt+Tab。Ctrl+Alt+Del、Win+L 系统不让接管，仍归本机。
+
+### 发什么
+
+| 文件 | sha256 前 16 位 |
+|---|---|
+| `dist/Meridian-Desk-0.1.49-win-x64.msi` | `f2638355b4b218a2` |
+| `dist/Meridian-Desk-0.1.49-mac-arm64.pkg` | `25efb79b82b242a0` |
+| `dist/Meridian-Desk-0.1.49-mac-arm64.dmg`（随 pkg 一起传，不进清单） | `3e6f8b4ee8af878e` |
+
+包内检查：三个程序 0.1.49、签名证书 83C39FED；Win、Mac 主程序里有工具条通知（`setToolbarHovered`），Mac 主程序里有关全局快捷键的代码，最低系统 14.4；Windows 串流代码重新编过（目标文件和主程序都比改动新）；内嵌令牌读发布仓库 HTTP 200；构建日志没有令牌。单元测试 `tools/dev/syskeys_test.py` 10 条全过，删掉“在工具条上留给本机”那条判断后对应的测试会失败；M1 上实测关、开全局快捷键的系统调用都返回成功，不要额外权限。还没在真机上按键试过（规则不让我在开发机和你的 Mac 上模拟按键），要你按 T-R043-2 试。
+
+### 发布命令（你自己运行，会问发布证书密码）
+
+```
+python tools/release/publish.py --notes "鼠标在远程画面上时 Alt+Tab、Win+Tab、Command+Tab 切换被控电脑的程序，移到顶端工具条上切换本机；Win 和 Mac 互控时自动换成对方的切换键。" --pkg dist/Meridian-Desk-0.1.49-mac-arm64.pkg
+```
+
+### 出问题怎么办
+
+发 0.1.50 修。快捷键接管出了问题时，串流中按 Ctrl+Alt+Shift+K 可以临时关掉接管。
+
 ## 0.1.48（2026-12-14）
 
 只改一件事：文件传输面板只有点「收起」（或再点工具条按钮、按 Esc）才收，点远程画面、去别处复制文件、鼠标移开都不收（用户 Mac 控制 Mac 试 0.1.47 后定的，见 bugfix.md 同日晚一节）。画质面板照旧点别处就收。

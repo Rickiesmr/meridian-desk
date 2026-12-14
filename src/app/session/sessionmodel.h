@@ -103,6 +103,9 @@ namespace meridiandesk::app {
 
     /// 串流工具条“最小化”：串流窗口收到任务栏，露出本机桌面；工具条还在，点“全屏”或任务栏图标回来
     Q_INVOKABLE void minimizeStream();
+
+    /// 鼠标在不在串流工具条上（R-043）：在上面时 Alt+Tab、Win 键这类系统快捷键留给本机，离开回到画面上又发给被控电脑
+    Q_INVOKABLE void setToolbarHovered(bool hovered);
     /// 串流窗口此刻在屏幕上的位置（Qt 的逻辑坐标）；找不到（最小化着、替身画面、Mac）时宽高为 0。
     /// 全屏、窗口、最小化切换时的过渡动画（WindowMorph）用：串流窗口是 SDL 的，不在 Qt 里。
     Q_INVOKABLE QRect streamWindowRect() const;

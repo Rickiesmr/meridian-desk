@@ -74,6 +74,7 @@ Item {
         onWindowToggleRequested: SessionModel.toggleWindowed()
         onMinimizeRequested: SessionModel.minimizeStream()
         onDisconnectRequested: SessionModel.disconnect()
+        onPointerOverChanged: SessionModel.setToolbarHovered(pointerOver)  // R-043：在工具条上时系统快捷键留给本机
     }
 
     FileToast {

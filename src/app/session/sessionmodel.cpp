@@ -381,7 +381,7 @@ namespace meridiandesk::app {
     StreamingPreferences::get()->meridiandeskLocalCursor = m_hostDrawsNoCursor;
     // 一边是 Mac、一边是 PC 时对调 Ctrl 和 Win/Command（moonlight 补丁 swap-ctrl-cmd）：PC 上按 Ctrl+C 到 Mac 是 Command+C，
     // Mac 上按 Command+C 到 PC 是 Ctrl+C，复制、粘贴、全选、撤销都按各自习惯的键。2026-12-12 用户 Win 控制 Mac：“无法使用复制粘贴快捷键”。
-    // 代价：PC 上要按 Mac 的 Control（如 Control+点按出右键菜单）得按 Win 键，且只在全屏抓系统键时才发得过去。
+    // 代价：PC 上要按 Mac 的 Control（如 Control+点按出右键菜单）得按 Win 键，且鼠标要在远程画面上（R-043 才接管 Win 键）。
 #ifdef Q_OS_MACOS
     constexpr bool clientIsMac = true;
 #else
@@ -391,6 +391,10 @@ namespace meridiandesk::app {
     // 控制 Mac 时 Caps Lock 切换 Mac 的输入法（moonlight 补丁 caps-switch-input，发 Control+空格“选择上一个输入法”）：
     // 2026-12-12 用户：“只有控制 mac 时用 Caps Lock 切换语言”。代价：控制 Mac 时按不出大写锁定，要大写按住 Shift。
     StreamingPreferences::get()->meridiandeskCapsSwitchesInput = m_hostIsMac;
+    // R-043 系统快捷键跟着鼠标走（moonlight 补丁 syskeys）：鼠标在远程画面上，窗口、全屏都一样，Alt+Tab、Win+Tab、
+    // Win 键、Mac 的 Command+Tab 发给被控电脑；鼠标在工具条上（setToolbarHovered）、移出画面、切到本机别的程序时留给本机。
+    // 2026-12-14 用户定的，推翻先推荐的“全屏时交给远程、窗口留给本机”。一边 Win 一边 Mac 时补丁里还会换成对方的切换键。
+    StreamingPreferences::get()->meridiandeskSysKeysFollowPointer = true;
 #ifdef Q_OS_MACOS
     // Mac 上关垂直同步：连旧版 Windows 被控端时画面里看到的光标是对方画进视频的（0012 cursor-in-video，本机光标在画面里藏起来），
     // 开着垂直同步时 Metal 每帧都等屏幕刷新、窗口模式再过一遍系统合成，光标明显跟不上手
@@ -506,6 +510,12 @@ namespace meridiandesk::app {
     }
     m_windowed = !m_windowed;
     emit changed();
+  }
+
+  void SessionModel::setToolbarHovered(bool hovered) {
+    if (!m_session.isNull()) {
+      m_session->setToolbarHovered(hovered);
+    }
   }
 
   void SessionModel::minimizeStream() {
