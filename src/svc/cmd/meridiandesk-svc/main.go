@@ -122,6 +122,7 @@ func run(ctx context.Context) error {
 	if handled, err := runTestNet(ctx, dir, settings, log); handled {
 		return err
 	}
+	go watchAppRemoved(ctx, log) // Mac：App 被拖进废纸篓就卸掉自己（appwatch_darwin.go）
 	err = runReal(ctx, dir, settings, log)
 	log.Info("服务退出", "err", err)
 	return err

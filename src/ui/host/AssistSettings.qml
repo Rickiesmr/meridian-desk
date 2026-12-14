@@ -52,11 +52,9 @@ Column {
             icon: Icons.desktop
             tile: Theme.tilePurple
             title: qsTr("防窥模式")
-            detail: Qt.platform.os === "windows"
-                ? qsTr("开启后，被控时这台电脑的屏幕盖上一层满屏代码的「AI 操作中」画面，电脑前的人看不到对方在做什么；控制的人看到和操作的仍是真实桌面。从下一次被控开始生效。")
-                : qsTr("Mac 上暂不支持：还没验证遮挡画面会不会被录进推给对方的画面。")
+            // Mac 0.1.43 起也支持（推流改用 ScreenCaptureKit 截屏时跳过防窥窗口，Sunshine 补丁 mac-sck-capture）
+            detail: qsTr("开启后，被控时这台电脑的屏幕盖上一层满屏代码的「AI 操作中」画面，电脑前的人看不到对方在做什么；控制的人看到和操作的仍是真实桌面。从下一次被控开始生效。")
             checked: prefs.privacyCover
-            enabled: Qt.platform.os === "windows"
             onToggled: (on) => prefs.privacyCover = on
         }
     }

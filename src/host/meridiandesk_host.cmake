@@ -22,7 +22,8 @@ function(meridiandesk_host_add target)
         if(APPLE)
             # 推流进程自己查、自己登记屏幕录制和辅助功能（需求 003）：只用 C 接口，所以是 .cpp
             target_sources(meridiandesk_host PRIVATE "${MERIDIANDESK_HOST_DIR}/meridiandesk_host_mac.cpp" "${MERIDIANDESK_HOST_DIR}/meridiandesk_host_mac.h")
-            target_link_libraries(meridiandesk_host PRIVATE "-framework ApplicationServices" "-framework CoreGraphics" "-framework CoreFoundation" "-framework IOKit")
+            # ScreenCaptureKit：Sunshine 补丁 mac-sck-capture 用它截屏并跳过防窥画面（av_video.m 只在 MERIDIANDESK_HOST 时用）
+            target_link_libraries(meridiandesk_host PRIVATE "-framework ApplicationServices" "-framework CoreGraphics" "-framework CoreFoundation" "-framework IOKit" "-framework ScreenCaptureKit")
         endif()
     endif()
     target_link_libraries(${target} meridiandesk_host)  # 老式写法，和 Sunshine 一致

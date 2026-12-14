@@ -219,13 +219,13 @@ namespace meridiandesk::ui {
     // 前台，它们不接焦点，原来只看焦点会每点一次就弹主界面（2026-12-12 用户：“点击蓝色的文件传输图标老是弹出远程控制界面”）；
     // 远程控制时的点击也一样，被控端的鼠标就在点的地方。点下去那一刻就查，不等。
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app, [](Qt::ApplicationState state) {
-      if (state != Qt::ApplicationActive) return;
+      if (state != Qt::ApplicationActive || app::TrayIcon::dialogOpen()) return;
       const QPoint at = QCursor::pos();
       for (QWindow *w : QGuiApplication::topLevelWindows()) {
         if (w->isVisible() && w->geometry().contains(at)) return;
       }
       QTimer::singleShot(300, [] {
-        if (!QGuiApplication::focusWindow()) app::TrayIcon::openMainWindow();
+        if (!QGuiApplication::focusWindow() && !app::TrayIcon::dialogOpen()) app::TrayIcon::openMainWindow();
       });
     });
 #endif

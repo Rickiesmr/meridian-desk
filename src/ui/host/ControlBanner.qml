@@ -19,6 +19,7 @@ Window {
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus
         | Qt.WindowTransparentForInput
     property bool _q_macAlwaysShowToolWindow: true  /// Mac：程序不在前台时也显示（工具窗口默认会藏起来，后台模式从不在前台）
+    title: "meridiandesk-hide:banner"  // Mac 上推流进程截屏时跳过这个前缀的窗口（Sunshine 补丁 mac-sck-capture）
     color: "transparent"
     width: 1
     height: 1

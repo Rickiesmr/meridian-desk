@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Mac 安装包的安装器界面（需求 003）：只装一个组件、不让用户选位置（装到「应用程序」）；只给 M 芯片；最低系统版本见 package_mac.sh 的 MIN_OS。
+<!-- Mac 安装包的安装器界面（需求 003）：只装一个组件、不让用户选位置（装到「应用程序」）；只给 M 芯片；最低系统版本见 package_mac.sh 的 MIN_OS，太旧时安装一开始就提示（checkOS）。
      @VERSION@、@MIN_OS@ 由 tools/build/package_mac.sh 换成 VERSION。 -->
 <installer-gui-script minSpecVersion="2">
     <title>Meridian Desk</title>
     <options customize="never" require-scripts="true" hostArchitectures="arm64"/>
     <domains enable_localSystem="true"/>
-    <volume-check>
-        <allowed-os-versions>
-            <os-version min="@MIN_OS@"/>
-        </allowed-os-versions>
-    </volume-check>
+    <!-- 系统太旧时说清楚要哪个版本：原来用 volume-check，安装器只把“为所有用户安装”变灰、什么都不说
+         （2026-12-14 用户截图问“什么情况”，对方 Mac 是 26.6，当时的包要 27.2）。 -->
+    <installation-check script="checkOS()"/>
+    <script><![CDATA[
+function checkOS() {
+    if (system.compareVersions(system.version.ProductVersion, '@MIN_OS@') < 0) {
+        my.result.title = '系统版本太旧';
+        my.result.message = 'Meridian Desk 需要 macOS @MIN_OS@ 或更高，这台 Mac 是 ' + system.version.ProductVersion + '。请先在「系统设置 › 通用 › 软件更新」里升级系统。';
+        my.result.type = 'Fatal';
+        return false;
+    }
+    return true;
+}
+    ]]></script>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
     <pkg-ref id="com.onedesk.meridian.pkg" version="@VERSION@" onConclusion="none">component.pkg</pkg-ref>

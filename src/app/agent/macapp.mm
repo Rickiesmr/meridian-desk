@@ -7,7 +7,7 @@ namespace meridiandesk::app {
 
   void showInDock() {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-    [NSApp activate];  // 用户刚点了图标，主界面要到前面；macOS 14 起的写法（最低系统 27.2）
+    [NSApp activate];  // 用户刚点了图标，主界面要到前面；macOS 14 起的写法（最低系统 14.4，tools/build/package_mac.sh）
   }
 
 }  // namespace meridiandesk::app

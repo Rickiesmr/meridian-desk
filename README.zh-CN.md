@@ -81,15 +81,14 @@ Meridian Desk 把三样东西从源码编进一个软件，只登录一次。
 
 ## 📦 下载
 
-安装包发布在本仓库的 [Packages](https://github.com/users/Rickiesmr/packages/container/package/meridian-desk)（私有，能看仓库的人才能下载）。
-每个版本里有两个文件：`Meridian-Desk-<版本>-win-x64.msi` 和 `Meridian-Desk-<版本>-mac-arm64.pkg`。
-GitHub Packages 不能在网页上点击下载文件，要用 [ORAS](https://oras.land) 拉取：
+按电脑选一个，点了直接下载最新版（发布仓库是私有的，要先登录有权限的 GitHub 账号）：
 
-```powershell
-winget install ORASProject.ORAS                      # Mac：brew install oras
-gh auth token | oras login ghcr.io -u <你的 GitHub 用户名> --password-stdin
-oras pull ghcr.io/rickiesmr/meridian-desk:latest     # 或指定版本，比如 :0.1.31
-```
+| 电脑 | 下载 | 要求 |
+|---|---|---|
+| Windows | [Meridian-Desk-win-x64.msi](https://github.com/Rickiesmr/meridian-desk-releases/releases/latest/download/Meridian-Desk-win-x64.msi) | Windows 10 / 11，64 位 |
+| Mac | [Meridian-Desk-mac-arm64.dmg](https://github.com/Rickiesmr/meridian-desk-releases/releases/latest/download/Meridian-Desk-mac-arm64.dmg) | M 系列芯片，macOS 14.4 或更高 |
+
+历史版本和更新说明在[发布页](https://github.com/Rickiesmr/meridian-desk-releases/releases)。装好以后在本机设置里就能更新，不用再来下载。
 
 ---
 

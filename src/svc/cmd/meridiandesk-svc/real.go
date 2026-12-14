@@ -82,7 +82,7 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
 		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, Always: always,
 		History: history.Open(filepath.Join(dir, "history.jsonl")), System: guard.NewSystem(), OS: osName,
-		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log), StreamPortTaken: guard.StreamPortTaken,
+		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log), HostFollowsAgent: runtime.GOOS == "darwin", StreamPortTaken: guard.StreamPortTaken,
 		ResetPermissions: guard.PermissionReset(filepath.Join(dir, "permissions-reset"), version),
 		About:            about.New(version, commit, sourceURL, osName), Updater: upd, OfficialClient: guard.OfficialClientRunning,
 		ProxyTun: guard.ProxyTun, Updated: node.VersionChanged(dir, version), OpenUI: uiLauncher(log),

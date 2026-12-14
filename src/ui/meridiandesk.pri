@@ -75,6 +75,7 @@ macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/host/captureguard_mac.mm
 # Mac 上主界面进程坞里出现、后台模式不出现（src/app/agent/macapp.h）
 macx: HEADERS += $$MERIDIANDESK_ROOT/src/app/agent/macapp.h
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/agent/macapp.mm
+macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/agent/trayicon_mac.mm
 macx: LIBS += -framework AppKit
 win32 {
     LIBS += -luser32 -ldwmapi -ladvapi32 -lshell32

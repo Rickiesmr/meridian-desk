@@ -316,6 +316,9 @@ func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[
 		ch <- &ipcpb.HostEvent{Event: &ipcpb.HostEvent_PinRequested{PinRequested: a}}
 	}
 	n.mu.Unlock()
+	if n.o.HostFollowsAgent {
+		n.syncHost() // 后台模式回来了：之前因为它退出而停的推流进程重新守护
+	}
 	defer func() {
 		n.mu.Lock()
 		n.hostSubs.remove(id)
@@ -323,7 +326,14 @@ func (s *ipcServer) WatchHost(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[
 		gone := n.agents == 0
 		n.mu.Unlock()
 		if gone {
-			n.handle(admission.AgentLost{Now: n.o.Clock.Now()}) // 后台模式没了，提示条也就没了（单向门 U-4）
+			now := n.o.Clock.Now()
+			n.handle(admission.AgentLost{Now: now}) // 后台模式没了，提示条也就没了（单向门 U-4）
+			if n.o.HostFollowsAgent {
+				n.mu.Lock()
+				n.agentsGone = now
+				n.mu.Unlock()
+				n.o.Clock.At(now.Add(agentGoneGrace), n.syncHost) // 到时还没回来就停推流进程（syncHost 自己再判断一次）
+			}
 		}
 	}()
 	return pump(stream.Context(), ch, stream.Send)

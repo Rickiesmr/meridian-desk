@@ -112,6 +112,10 @@ type Options struct {
 	Restart func(reopenUI bool)
 	// OpenUI 把主界面（不是后台模式）拉进当前控制台会话。为空时不开（Mac 由安装包自己打开；验收测试构建记进数据目录给驱动看）。
 	OpenUI func()
+	// HostFollowsAgent：后台模式都退出 agentGoneGrace 后暂停守护推流进程，后台模式回来再恢复。Mac 正式安装设：
+	// 菜单栏「退出」后 App 里不能还有在跑的推流进程，否则访达不让拖进废纸篓（2026-12-14 用户：“拉到垃圾站直接卸载”）；
+	// 没有后台模式时画不出提示条，本来也接不了控制（单向门 U-4），停掉推流不少什么。Win 不设：托盘退出后推流照常守护。
+	HostFollowsAgent bool
 	// LaunchHost 拉起一次推流进程，交给守护（daemon.Supervisor，R-009）。为空时不守护，状态一直报“正常运行”
 	// （开发机上没装推流程序时，K-01 手动起推流进程实测）。
 	LaunchHost daemon.Launcher
@@ -164,6 +168,7 @@ type Node struct {
 	hostOffers map[string]bool
 	console    guard.Console                      // 上次交给准入状态机的控制台状态
 	agents     int                                // 订阅着 WatchHost 的后台模式个数（都来自当前控制台会话，见 WatchHost）
+	agentsGone time.Time                          // agents 最近一次变成 0 的时间（启动时算作启动那一刻），HostFollowsAgent 用
 	pings      map[string]pingResult              // 按节点编号：最近一次 ping（“重新检测”或定时测延迟）的结果
 	samples    map[string][]uint32                // 按节点编号：最近一分钟的延迟采样（毫秒，旧的在前），检查器画曲线
 	discMu     sync.Mutex                         // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
@@ -220,6 +225,11 @@ func New(o Options) *Node {
 		phones: o.Phones, pinWait: map[string]chan string{}, records: map[admission.RequestID]openRecord{},
 		missing: map[admission.PersonID]time.Time{}}
 	n.dir.poke = make(chan struct{}, 1)
+	if o.HostFollowsAgent {
+		// 启动时还没有后台模式：给它 agentGoneGrace 来订阅，到时还没有（用户之前在菜单栏退出过）就停推流进程
+		n.agentsGone = o.Clock.Now()
+		o.Clock.At(n.agentsGone.Add(agentGoneGrace), n.syncHost)
+	}
 	var always []admission.PersonID
 	for _, p := range o.Always.List() {
 		always = append(always, admission.PersonID(p.PersonID))
@@ -261,13 +271,21 @@ func (n *Node) SystemChanged() {
 	n.pushStatus()
 }
 
+// agentGoneGrace：HostFollowsAgent 时后台模式都退出这么久才停推流进程。后台模式崩溃后 launchd 几秒内重拉、组网服务启动时
+// 后台模式一两秒内来订阅，都不该让推流进程停一下。
+const agentGoneGrace = 10 * time.Second
+
 // syncHost 按登录状态暂停或恢复守护：Mac 屏幕前没人登录时推流进程（用户 LaunchAgent）拉不起来，
 // 暂停守护，免得把“没人登录”算成失败、标成推流服务异常；有人登录后重新开始守护（R-009、R-011）。
+// HostFollowsAgent 时没有后台模式超过 agentGoneGrace 也暂停。
 func (n *Node) syncHost() {
 	if n.host == nil {
 		return
 	}
-	if n.guard.Snapshot().WaitingLogin(n.o.OS) {
+	n.mu.Lock()
+	noAgent := n.o.HostFollowsAgent && n.agents == 0 && !n.o.Clock.Now().Before(n.agentsGone.Add(agentGoneGrace))
+	n.mu.Unlock()
+	if n.guard.Snapshot().WaitingLogin(n.o.OS) || noAgent {
 		n.host.Hold()
 	} else {
 		n.host.Resume()

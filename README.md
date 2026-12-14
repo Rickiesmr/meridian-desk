@@ -81,15 +81,14 @@ Meridian Desk ships all three as one app, compiled from source, with one sign-in
 
 ## 📦 Download
 
-Installers are published to this repository's [Packages](https://github.com/users/Rickiesmr/packages/container/package/meridian-desk) (private, same access as the repo).
-Each version holds both files: `Meridian-Desk-<version>-win-x64.msi` and `Meridian-Desk-<version>-mac-arm64.pkg`.
-GitHub Packages has no download button for files, so fetch them with [ORAS](https://oras.land):
+Pick the one for your computer; each link downloads the latest version (the releases repository is private, so sign in to a GitHub account that has access first):
 
-```powershell
-winget install ORASProject.ORAS                      # macOS: brew install oras
-gh auth token | oras login ghcr.io -u <your-github-user> --password-stdin
-oras pull ghcr.io/rickiesmr/meridian-desk:latest     # or a version, e.g. :0.1.31
-```
+| Computer | Download | Requires |
+|---|---|---|
+| Windows | [Meridian-Desk-win-x64.msi](https://github.com/Rickiesmr/meridian-desk-releases/releases/latest/download/Meridian-Desk-win-x64.msi) | Windows 10 / 11, 64-bit |
+| Mac | [Meridian-Desk-mac-arm64.dmg](https://github.com/Rickiesmr/meridian-desk-releases/releases/latest/download/Meridian-Desk-mac-arm64.dmg) | Apple silicon, macOS 14.4 or later |
+
+Older versions and release notes are on the [Releases page](https://github.com/Rickiesmr/meridian-desk-releases/releases). Once installed, updates come from inside Settings.
 
 ---
 

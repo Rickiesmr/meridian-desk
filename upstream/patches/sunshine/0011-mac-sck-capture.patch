@@ -1,0 +1,424 @@
+From 878a0b58542ca66f879efe84bfc20f94d9be538a Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 10:35:00 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20mac-sck-capture=20Mac=20?=
+ =?UTF-8?q?=E4=B8=8A=E7=94=A8=20ScreenCaptureKit=20=E6=88=AA=E5=B1=8F?=
+ =?UTF-8?q?=EF=BC=8C=E8=B7=B3=E8=BF=87=E9=98=B2=E7=AA=A5=E7=94=BB=E9=9D=A2?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Mac 被控时防窥画面（满屏代码）盖住本机屏幕，控制端要看到真实桌面。AVCaptureScreenInput
+会录进所有窗口，系统也不认窗口的 NSWindowSharingNone（27.2 实测），所以改用
+ScreenCaptureKit：过滤器隐藏 Meridian Desk（com.onedesk.meridian）的所有窗口，标题不以
+meridiandesk-hide: 开头的除外；每秒重读窗口列表，有变化就换过滤器。默认隐藏，所以刚出现的
+防窥画面不等刷新就不进画面。只交完整帧；系统停掉截屏时返回 reinit。ScreenCaptureKit 起不来
+时退回 AVCaptureScreenInput（日志写明，这时防窥画面会进画面）。只在 MERIDIANDESK_HOST 时生效。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/platform/macos/av_video.h |  15 ++
+ src/platform/macos/av_video.m | 304 +++++++++++++++++++++++++++++++++-
+ src/platform/macos/display.mm |   7 +
+ 3 files changed, 322 insertions(+), 4 deletions(-)
+
+diff --git a/src/platform/macos/av_video.h b/src/platform/macos/av_video.h
+index 8832f326..9ba676b0 100644
+--- a/src/platform/macos/av_video.h
++++ b/src/platform/macos/av_video.h
+@@ -64,6 +64,21 @@ typedef bool (^FrameCallbackBlock)(CMSampleBufferRef);
+  */
+ @property (nonatomic, assign) NSMapTable<AVCaptureConnection *, dispatch_semaphore_t> *captureSignals;
+ 
++#ifdef MERIDIANDESK_HOST
++/**
++ * @brief meridiandesk: mac-sck-capture. The running ScreenCaptureKit stream, nil when idle or after falling back
++ * to AVCaptureScreenInput.
++ */
++@property (nonatomic, retain) id screenStream;
++/**
++ * @brief meridiandesk: mac-sck-capture. Whether the last capture ended because the system stopped the stream
++ * (display gone, permission revoked) rather than because the pipeline asked to stop; the caller reinitializes.
++ *
++ * @return YES when the system stopped the last ScreenCaptureKit capture.
++ */
++- (BOOL)lastCaptureFailed;
++#endif
++
+ /**
+  * @brief Initialize AVFoundation capture for a display and frame rate.
+  *
+diff --git a/src/platform/macos/av_video.m b/src/platform/macos/av_video.m
+index d3c307f5..5c2ba9c2 100644
+--- a/src/platform/macos/av_video.m
++++ b/src/platform/macos/av_video.m
+@@ -5,6 +5,188 @@
+ // local includes
+ #import "av_video.h"
+ 
++#ifdef MERIDIANDESK_HOST
++  #import <ScreenCaptureKit/ScreenCaptureKit.h>
++
++// meridiandesk: mac-sck-capture. Capture with ScreenCaptureKit instead of AVCaptureScreenInput so that our own
++// privacy cover (a full-screen window shown on the host while it is being controlled) stays out of the video:
++// the person at the Mac sees the cover, the controlling side sees the desktop. AVCaptureScreenInput captures
++// every window, and macOS no longer honors NSWindowSharingNone for screen capture (tested on 27.2), so the cover
++// used to be disabled on Mac.
++// The filter hides every window of our app (bundle MD_APP_BUNDLE_ID) except the ones whose title does not start
++// with MD_HIDDEN_TITLE_PREFIX: hiding is the default, so a cover that has just appeared is hidden even before the
++// next refresh; a newly opened ordinary window of our app shows up within MD_REFRESH_SECONDS.
++// Falls back to AVCaptureScreenInput when ScreenCaptureKit cannot start (the cover then shows in the video).
++
++/// Bundle identifier of the Meridian Desk app (main UI and background agent; tools/build/package_mac.sh).
++static NSString *const MD_APP_BUNDLE_ID = @"com.onedesk.meridian";
++/// Window title prefix our app gives to windows that must never be streamed (src/ui/host/PrivacyCover.qml).
++static NSString *const MD_HIDDEN_TITLE_PREFIX = @"meridiandesk-hide:";
++/// How often the window list is re-read to pick up new or closed windows of our app.
++static const int64_t MD_REFRESH_SECONDS = 1;
++
++/**
++ * @brief Read the current shareable content synchronously (the API is asynchronous only).
++ *
++ * @return Shareable content, autoreleased; nil on error or after 3 seconds.
++ */
++static SCShareableContent *md_shareable_content(void) {
++  __block SCShareableContent *result = nil;
++  dispatch_semaphore_t done = dispatch_semaphore_create(0);
++  [SCShareableContent getShareableContentExcludingDesktopWindows:NO
++                                             onScreenWindowsOnly:YES
++                                               completionHandler:^(SCShareableContent *content, NSError *error) {
++                                                 if (error) {
++                                                   NSLog(@"meridiandesk: shareable content: %@", error);
++                                                 }
++                                                 result = [content retain];
++                                                 dispatch_semaphore_signal(done);
++                                               }];
++  if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) != 0) {
++    return nil;  // the handler may still run later and leak one object; better than blocking capture
++  }
++  dispatch_release(done);
++  return [result autorelease];
++}
++
++/**
++ * @brief Build the content filter for one display: everything except our app's hidden windows.
++ *
++ * @param content Shareable content.
++ * @param displayID Display to capture.
++ * @param key Receives a string naming our app processes and visible windows; the filter only needs replacing when it changes.
++ * @return Content filter, autoreleased; nil when the display is not in the content.
++ */
++static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectDisplayID displayID, NSString **key) {
++  SCDisplay *display = nil;
++  for (SCDisplay *d in content.displays) {
++    if (d.displayID == displayID) {
++      display = d;
++      break;
++    }
++  }
++  if (display == nil) {
++    return nil;
++  }
++  NSMutableArray<SCRunningApplication *> *apps = [NSMutableArray array];
++  NSMutableArray<NSString *> *parts = [NSMutableArray array];
++  for (SCRunningApplication *app in content.applications) {
++    if ([app.bundleIdentifier isEqualToString:MD_APP_BUNDLE_ID]) {
++      [apps addObject:app];
++      [parts addObject:[NSString stringWithFormat:@"a%d", app.processID]];
++    }
++  }
++  NSMutableArray<SCWindow *> *shown = [NSMutableArray array];
++  for (SCWindow *window in content.windows) {
++    if (![window.owningApplication.bundleIdentifier isEqualToString:MD_APP_BUNDLE_ID]) {
++      continue;
++    }
++    if ([window.title hasPrefix:MD_HIDDEN_TITLE_PREFIX]) {
++      continue;
++    }
++    [shown addObject:window];
++    [parts addObject:[NSString stringWithFormat:@"w%u", window.windowID]];
++  }
++  [parts sortUsingSelector:@selector(compare:)];
++  *key = [parts componentsJoinedByString:@","];
++  return [[[SCContentFilter alloc] initWithDisplay:display excludingApplications:apps exceptingWindows:shown] autorelease];
++}
++
++/**
++ * @brief One running ScreenCaptureKit capture: hands complete frames to the pipeline's callback and keeps the
++ * filter up to date with our app's windows.
++ */
++@interface MDScreenStream: NSObject <SCStreamOutput, SCStreamDelegate>
++@property (nonatomic, assign) CGDirectDisplayID displayID;  ///< Display being captured.
++@property (nonatomic, copy) FrameCallbackBlock callback;  ///< Pipeline callback; returns false to stop.
++@property (nonatomic, assign) dispatch_semaphore_t done;  ///< Signaled once when capture ends.
++@property (nonatomic, retain) SCStream *stream;  ///< The stream.
++@property (nonatomic, copy) NSString *filterKey;  ///< Key of the filter in use (md_content_filter).
++@property (nonatomic, assign) dispatch_source_t refresh;  ///< Timer re-reading the window list.
++@property (nonatomic, assign) BOOL finished;  ///< Capture has ended.
++@property (nonatomic, assign) BOOL failed;  ///< Ended by the system, not by the pipeline.
++@end
++
++@implementation MDScreenStream
++
++- (void)dealloc {
++  [_callback release];
++  [_stream release];
++  [_filterKey release];
++  [super dealloc];
++}
++
++/**
++ * @brief End capture once: stop the timer and the stream, then wake the capture thread.
++ *
++ * @param failed The system stopped the stream.
++ */
++- (void)finish:(BOOL)failed {
++  @synchronized(self) {
++    if (self.finished) {
++      return;
++    }
++    self.finished = YES;
++    self.failed = failed;
++    if (self.refresh) {
++      dispatch_source_cancel(self.refresh);
++      dispatch_release(self.refresh);
++      self.refresh = nil;
++    }
++  }
++  [self.stream stopCaptureWithCompletionHandler:^(NSError *error) {}];
++  dispatch_semaphore_signal(self.done);
++}
++
++/**
++ * @brief Re-read the window list and replace the filter when our app's processes or visible windows changed.
++ */
++- (void)refreshFilter {
++  SCShareableContent *content = md_shareable_content();
++  if (content == nil) {
++    return;
++  }
++  NSString *key = nil;
++  SCContentFilter *filter = md_content_filter(content, self.displayID, &key);
++  if (filter == nil || [key isEqualToString:self.filterKey]) {
++    return;
++  }
++  self.filterKey = key;
++  [self.stream updateContentFilter:filter
++                 completionHandler:^(NSError *error) {
++                   if (error) {
++                     NSLog(@"meridiandesk: update capture filter: %@", error);
++                   }
++                 }];
++}
++
++- (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer ofType:(SCStreamOutputType)type {
++  if (type != SCStreamOutputTypeScreen || self.finished) {
++    return;
++  }
++  // Only complete frames carry an image; idle frames (nothing changed) have none and the pipeline needs one.
++  CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, false);
++  if (attachments == NULL || CFArrayGetCount(attachments) == 0) {
++    return;
++  }
++  NSDictionary *info = (NSDictionary *) CFArrayGetValueAtIndex(attachments, 0);
++  NSNumber *status = info[SCStreamFrameInfoStatus];
++  if (status == nil || status.integerValue != SCFrameStatusComplete || CMSampleBufferGetImageBuffer(sampleBuffer) == NULL) {
++    return;
++  }
++  if (!self.callback(sampleBuffer)) {
++    [self finish:NO];
++  }
++}
++
++- (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
++  NSLog(@"meridiandesk: screen capture stopped: %@", error);
++  [self finish:YES];
++}
++
++@end
++#endif
++
+ @implementation AVVideo
+ 
+ - (id)initWithDisplay:(CGDirectDisplayID)displayID frameRate:(int)frameRate {
+@@ -21,13 +203,34 @@
+   self.frameWidth = (int) CGDisplayModeGetPixelWidth(mode);
+   self.frameHeight = (int) CGDisplayModeGetPixelHeight(mode);
+   self.minFrameDuration = CMTimeMake(1, frameRate);
+-  self.session = [[AVCaptureSession alloc] init];
+   self.videoOutputs = [[NSMapTable alloc] init];
+   self.captureCallbacks = [[NSMapTable alloc] init];
+   self.captureSignals = [[NSMapTable alloc] init];
+ 
+   CFRelease(mode);
+ 
++#ifdef MERIDIANDESK_HOST
++  // mac-sck-capture: the AVFoundation session is only built if ScreenCaptureKit cannot start (capture:).
++  return self;
++#else
++  if (![self setupScreenInput]) {
++    [self release];
++    return nil;
++  }
++  return self;
++#endif
++}
++
++/**
++ * @brief Build and start the AVCaptureScreenInput session (upstream capture path).
++ *
++ * @return NO when the input cannot be added.
++ */
++- (BOOL)setupScreenInput {
++  if (self.session != nil) {
++    return YES;
++  }
++  self.session = [[AVCaptureSession alloc] init];
+   AVCaptureScreenInput *screenInput = [[AVCaptureScreenInput alloc] initWithDisplayID:self.displayID];
+   [screenInput setMinFrameDuration:self.minFrameDuration];
+ #ifdef MERIDIANDESK_HOST
+@@ -41,12 +244,11 @@
+     [self.session addInput:screenInput];
+   } else {
+     [screenInput release];
+-    return nil;
++    return NO;
+   }
+ 
+   [self.session startRunning];
+-
+-  return self;
++  return YES;
+ }
+ 
+ - (void)dealloc {
+@@ -54,6 +256,10 @@
+   [self.captureCallbacks release];
+   [self.captureSignals release];
+   [self.session stopRunning];
++#ifdef MERIDIANDESK_HOST
++  [(MDScreenStream *) self.screenStream finish:NO];
++  self.screenStream = nil;
++#endif
+   [super dealloc];
+ }
+ 
+@@ -62,7 +268,97 @@
+   self.frameHeight = frameHeight;
+ }
+ 
++#ifdef MERIDIANDESK_HOST
++/**
++ * @brief Start a ScreenCaptureKit capture (mac-sck-capture).
++ *
++ * @param frameCallback Pipeline callback.
++ * @return Semaphore signaled when capture ends, or nil when ScreenCaptureKit cannot start.
++ */
++- (dispatch_semaphore_t)captureWithScreenCaptureKit:(FrameCallbackBlock)frameCallback {
++  SCShareableContent *content = md_shareable_content();
++  if (content == nil) {
++    return nil;
++  }
++  NSString *key = nil;
++  SCContentFilter *filter = md_content_filter(content, self.displayID, &key);
++  if (filter == nil) {
++    NSLog(@"meridiandesk: display %u not in shareable content", self.displayID);
++    return nil;
++  }
++
++  SCStreamConfiguration *config = [[[SCStreamConfiguration alloc] init] autorelease];
++  config.width = self.frameWidth;
++  config.height = self.frameHeight;
++  config.minimumFrameInterval = self.minFrameDuration;
++  config.pixelFormat = self.pixelFormat;
++  config.showsCursor = NO;  // mac-no-cursor, see setupScreenInput
++  config.queueDepth = 6;
++
++  MDScreenStream *capture = [[[MDScreenStream alloc] init] autorelease];
++  capture.displayID = self.displayID;
++  capture.callback = frameCallback;
++  capture.done = dispatch_semaphore_create(0);
++  capture.filterKey = key;
++  SCStream *stream = [[[SCStream alloc] initWithFilter:filter configuration:config delegate:capture] autorelease];
++  capture.stream = stream;
++
++  dispatch_queue_attr_t qos = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, DISPATCH_QUEUE_PRIORITY_HIGH);
++  dispatch_queue_t frames = dispatch_queue_create("videoCaptureQueue", qos);
++  NSError *error = nil;
++  if (![stream addStreamOutput:capture type:SCStreamOutputTypeScreen sampleHandlerQueue:frames error:&error]) {
++    NSLog(@"meridiandesk: add stream output: %@", error);
++    return nil;
++  }
++
++  __block NSError *startError = nil;
++  dispatch_semaphore_t started = dispatch_semaphore_create(0);
++  [stream startCaptureWithCompletionHandler:^(NSError *err) {
++    startError = [err retain];
++    dispatch_semaphore_signal(started);
++  }];
++  if (dispatch_semaphore_wait(started, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0 || startError != nil) {
++    NSLog(@"meridiandesk: start screen capture: %@", startError);
++    [startError release];
++    return nil;
++  }
++
++  dispatch_queue_t refreshQueue = dispatch_queue_create("captureFilterQueue", DISPATCH_QUEUE_SERIAL);
++  dispatch_source_t refresh = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, refreshQueue);
++  dispatch_source_set_timer(refresh, dispatch_time(DISPATCH_TIME_NOW, MD_REFRESH_SECONDS * NSEC_PER_SEC), MD_REFRESH_SECONDS * NSEC_PER_SEC, NSEC_PER_SEC / 10);
++  dispatch_source_set_event_handler(refresh, ^{
++    if (!capture.finished) {
++      [capture refreshFilter];
++    }
++  });
++  capture.refresh = refresh;
++  dispatch_resume(refresh);
++
++  self.screenStream = capture;
++  NSLog(@"meridiandesk: screen capture via ScreenCaptureKit (privacy cover excluded)");
++  return capture.done;
++}
++
++- (BOOL)lastCaptureFailed {
++  return [(MDScreenStream *) self.screenStream failed];
++}
++#endif
++
+ - (dispatch_semaphore_t)capture:(FrameCallbackBlock)frameCallback {
++#ifdef MERIDIANDESK_HOST
++  if (self.session == nil) {
++    [(MDScreenStream *) self.screenStream finish:NO];
++    self.screenStream = nil;
++    dispatch_semaphore_t signal = [self captureWithScreenCaptureKit:frameCallback];
++    if (signal != nil) {
++      return signal;
++    }
++    NSLog(@"meridiandesk: ScreenCaptureKit unavailable, falling back to AVCaptureScreenInput (privacy cover will be visible to the controller)");
++    if (![self setupScreenInput]) {
++      return nil;
++    }
++  }
++#endif
+   @synchronized(self) {
+     AVCaptureVideoDataOutput *videoOutput = [[AVCaptureVideoDataOutput alloc] init];
+ 
+diff --git a/src/platform/macos/display.mm b/src/platform/macos/display.mm
+index d5fe3d02..76726ea1 100644
+--- a/src/platform/macos/display.mm
++++ b/src/platform/macos/display.mm
+@@ -108,6 +108,13 @@ namespace platf {
+       // FIXME: We should time out if an image isn't returned for a while
+       dispatch_semaphore_wait(signal, DISPATCH_TIME_FOREVER);
+ 
++#ifdef MERIDIANDESK_HOST
++      // meridiandesk: mac-sck-capture. The system stopped the stream (display unplugged, permission revoked):
++      // rebuild capture instead of reporting a normal stop.
++      if ([av_capture lastCaptureFailed]) {
++        return capture_e::reinit;
++      }
++#endif
+       return capture_e::ok;
+     }
+ 
+-- 
+2.52.0.windows.1
+

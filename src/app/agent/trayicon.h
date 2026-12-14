@@ -1,8 +1,9 @@
 // R-033：后台模式在 Windows 任务栏通知区域放的 Meridian Desk 图标（术语表「托盘图标」）。
 // 有了它，程序才出现在 Windows 设置「个性化 → 任务栏 → 其他系统托盘图标」里，用户可以把它收进隐藏的图标。
 // 用系统的 Shell_NotifyIcon，没用 Qt 的 QSystemTrayIcon：那个在 Qt Widgets 里，主程序（moonlight）只用 QGuiApplication，
-// 为一个图标加整套 Widgets 不值得。Mac 的菜单栏图标还没做（需求 003 待复核），Mac 上只有 openMainWindow 有实现：
-// 用户点 App 图标时由后台模式调它打开主界面。
+// 为一个图标加整套 Widgets 不值得。
+// Mac 上是菜单栏右侧的图标（NSStatusItem，trayicon_mac.mm）：「打开 Meridian Desk」「退出 Meridian Desk」。没有它时后台模式
+// 退不掉，App 也拖不进废纸篓（2026-12-14 用户：“之前装的无法卸载无法退出”）。用户点 App 图标时后台模式也调 openMainWindow。
 #pragma once
 
 namespace meridiandesk::app {
@@ -24,9 +25,13 @@ namespace meridiandesk::app {
     static void restart(void *owner);
     /// 托盘菜单「退出」：确认后关主窗口、自己退出。再打开主窗口时会把后台模式拉回来
     static void quit(void *owner);
+#ifdef __APPLE__
+    /// Mac：退出确认框开着。确认框会把后台模式叫到前台，这时不能当成“用户点了 App 图标”去开主界面（meridiandeskui.cpp）
+    static bool dialogOpen();
+#endif
 
   private:
-    void *m_window = nullptr;  // 接收图标消息的隐藏窗口（HWND）
+    void *m_window = nullptr;  // Win：接收图标消息的隐藏窗口（HWND）；Mac：菜单栏图标（NSStatusItem）
   };
 
 }  // namespace meridiandesk::app

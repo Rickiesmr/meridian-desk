@@ -35,7 +35,7 @@ func install(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := writePlist(daemonPlist, daemonLabel, []string{exe}, "", false); err != nil {
+	if err := writePlist(daemonPlist, daemonLabel, []string{exe}, "", true, keepAlways); err != nil {
 		return err
 	}
 	if *host != "" {
@@ -44,7 +44,7 @@ func install(args []string) error {
 			return err
 		}
 		// 不自动拉起、不让 launchd 重拉：守护按 R-009 的规则决定（host_darwin.go）
-		if err := writePlist(hostPlist, hostLabel, []string{abs}, "Aqua", true); err != nil {
+		if err := writePlist(hostPlist, hostLabel, []string{abs}, "Aqua", false, keepNever); err != nil {
 			return err
 		}
 	}
@@ -53,8 +53,10 @@ func install(args []string) error {
 		if err != nil {
 			return err
 		}
-		// Aqua：只在有人登录到图形界面时跑；登录窗口阶段没有后台模式，推流也在等登录（R-011“等待本机登录”）
-		if err := writePlist(agentPlist, agentLabel, []string{abs, "--agent"}, "Aqua", false); err != nil {
+		// Aqua：只在有人登录到图形界面时跑；登录窗口阶段没有后台模式，推流也在等登录（R-011“等待本机登录”）。
+		// 崩溃了 launchd 重拉；用户在菜单栏点「退出」（正常退出）就不拉，否则退不掉、也拖不进废纸篓
+		//（2026-12-14 用户：“之前装的无法卸载无法退出，在活动监视器退出不了”）。
+		if err := writePlist(agentPlist, agentLabel, []string{abs, "--agent"}, "Aqua", true, keepUnlessQuit); err != nil {
 			return err
 		}
 	}
@@ -72,8 +74,15 @@ func uninstall() error {
 	return nil
 }
 
-// writePlist 写一个 launchd plist。supervised：由组网服务守护（推流进程），不随加载拉起、退出后 launchd 不重拉。
-func writePlist(path, label string, argv []string, sessionType string, supervised bool) error {
+// launchd 的 KeepAlive 取值（writePlist）。
+const (
+	keepAlways     = "<true/>"                                        // 组网服务：退出就重拉
+	keepNever      = "<false/>"                                       // 推流进程：由组网服务守护（R-009），launchd 不管
+	keepUnlessQuit = "<dict><key>SuccessfulExit</key><false/></dict>" // 后台模式：崩溃重拉，正常退出不拉
+)
+
+// writePlist 写一个 launchd plist。runAtLoad：加载（开机、登录）时就拉起；keepAlive 是上面三种之一。
+func writePlist(path, label string, argv []string, sessionType string, runAtLoad bool, keepAlive string) error {
 	var b strings.Builder
 	esc := func(s string) string {
 		var e strings.Builder
@@ -91,11 +100,11 @@ func writePlist(path, label string, argv []string, sessionType string, supervise
 	for _, a := range argv {
 		b.WriteString("\t\t<string>" + esc(a) + "</string>\n")
 	}
-	auto := "<true/>"
-	if supervised {
-		auto = "<false/>"
+	load := "<false/>"
+	if runAtLoad {
+		load = "<true/>"
 	}
-	b.WriteString("\t</array>\n\t<key>RunAtLoad</key>" + auto + "\n\t<key>KeepAlive</key>" + auto + "\n")
+	b.WriteString("\t</array>\n\t<key>RunAtLoad</key>" + load + "\n\t<key>KeepAlive</key>" + keepAlive + "\n")
 	if sessionType != "" {
 		b.WriteString("\t<key>LimitLoadToSessionType</key><string>" + esc(sessionType) + "</string>\n")
 	}

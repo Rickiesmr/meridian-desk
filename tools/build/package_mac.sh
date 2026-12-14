@@ -20,13 +20,12 @@
 # 令牌只经 -ldflags 进 go build，本脚本不开 set -x，不进构建日志。
 #
 # 用法：在主仓库根目录，先 tools/build/mac_upstreams.sh，再 tools/build/package_mac.sh。
-# 依赖（Homebrew）：go cmake ninja qt protobuf boost openssl@3 opus curl miniupnpc pkgconf icu4c node doxygen graphviz
+# 依赖（Homebrew，只用作编译工具和不限系统版本的库）：go cmake ninja protobuf boost openssl@3 opus curl pkgconf node doxygen graphviz；
+# Qt 和 miniupnpc 由 tools/build/mac_deps.sh 准备（官方 Qt、按最低系统编），见下面「最低系统版本」。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
 eval "$(/opt/homebrew/bin/brew shellenv)"
-QT="$(brew --prefix qt)"
-export PATH="$QT/bin:$PATH"
 VERSION="$(tr -d '[:space:]' < VERSION)"
 B="$ROOT/build/mac"
 STAGE="$B/stage"
@@ -35,17 +34,22 @@ HOSTAPP="$APP/Contents/Helpers/Meridian Desk Host.app"
 SIGN_ID="${MERIDIANDESK_MAC_SIGN_ID:--}"
 SIGN_KC=()
 [ -n "${MERIDIANDESK_MAC_SIGN_KEYCHAIN:-}" ] && SIGN_KC=(--keychain "$MERIDIANDESK_MAC_SIGN_KEYCHAIN")
-# 最低系统版本：包里带的 Homebrew 动态库是按编译机的系统编的（Qt 的 QtQuick、QtGrpc 要 27.0，freetype、harfbuzz、
-# miniupnpc 等要 27.2），所以整包最低 27.2（需求 003 原定 13，2026-12-12 实测改，写进 spec「待复核」）。
-# 拼好后逐个检查包里的程序和库，高于它就失败。要支持更老的系统，得自己按低版本把这些库从源码编一遍。
-MIN_OS=27.2
+# 最低系统版本 14.4：官方 Qt 6.12 支持的最低版本。0.1.42 及以前用 Homebrew 的 Qt 和库，它们按编译机系统编，整包要 27.2，
+# 别人的 Mac（26.6）装不上（2026-12-14 用户反馈；需求 003「待复核」）。现在 Qt 用官方预编译版、miniupnpc 按它从源码编
+# （tools/build/mac_deps.sh），三个程序本身也按它编。拼好后逐个检查包里的程序和库，高于它就失败。
+MIN_OS=14.4
 export MACOSX_DEPLOYMENT_TARGET="$MIN_OS"   # go build 的 cgo 部分也按它编（不设时按编译机系统）
 mkdir -p "$B" dist
+step() { echo; echo "== $*"; }
+step "依赖：官方 Qt、低版本 miniupnpc"
+eval "$(tools/build/mac_deps.sh "$MIN_OS" "${MERIDIANDESK_MAC_DEPS:-$HOME/md-build/deps-$MIN_OS}")"
+QT="$MERIDIANDESK_QT"
+DEPS="$MERIDIANDESK_MAC_DEPS"
+export PATH="$QT/bin:$PATH"
 # Sunshine 这版自带的 Boost 1.89（Homebrew 的 1.92 版本不对，它会自己下源码编）用 CMake 4.5 配置会报 source_group 错，
 # 要 CMake 3.31：MERIDIANDESK_CMAKE 指向一个 3.x 的 cmake（如 python3 -m venv 里 pip install "cmake<4"），不设就用 PATH 里的
 CMAKE="${MERIDIANDESK_CMAKE:-cmake}"
 
-step() { echo; echo "== $*"; }
 
 step "组网服务 meridiandesk-svc"
 if [ -z "${MERIDIANDESK_UPDATE_TOKEN:-}" ]; then
@@ -55,10 +59,13 @@ ldflags="$(python3 tools/build/stamp.py --ldflags) -s -w"
 (cd src/svc && CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o "$B/meridiandesk-svc" ./cmd/meridiandesk-svc)
 
 step "推流 Sunshine"
+# miniupnpc 用 mac_deps.sh 编的静态库：pkg-config 先找它的目录、链接时 -L 也排在前面，不会链到 Homebrew 的动态库
+export PKG_CONFIG_PATH="$DEPS/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 "$CMAKE" -B "$B/sunshine" -G Ninja -S upstream/sunshine \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_DOCS=OFF -DBUILD_TESTS=OFF -DSUNSHINE_ENABLE_TRAY=OFF \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_OS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-  -DCMAKE_PREFIX_PATH="$QT" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
+  -DCMAKE_PREFIX_PATH="$DEPS;$QT" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
+  -DCMAKE_EXE_LINKER_FLAGS="-L$DEPS/lib" \
   -DMERIDIANDESK_HOST_CMAKE="$ROOT/src/host/meridiandesk_host.cmake" \
   -DCMAKE_INSTALL_PREFIX="$B/sunshine-install"
 ninja -C "$B/sunshine"
