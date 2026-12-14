@@ -449,6 +449,35 @@
       "passed_at": ""
     },
     {
+      "id": "v0146",
+      "title": "0.1.46 测试包：键盘、窗口、提速、登录链接、Clash Verge",
+      "gate": "",
+      "files": [
+        "specs/001-一体化远控/v0.1.46.md",
+        "upstream/PATCHES.md"
+      ],
+      "inline": [
+        {
+          "title": "每件事改了什么、验到哪",
+          "path": "specs/001-一体化远控/v0.1.46.md",
+          "section": "每件事",
+          "placeholder": "搜你说的话或补丁编号",
+          "open": true
+        }
+      ],
+      "note": "你 12-14 提的五件事都改完了，Win、Mac 测试包已经打好：dist/ 里的 0.1.46 MSI、pkg、dmg（DMG 也在 Mac 桌面）。单元测试、构建、包内检查都过了，令牌真去读发布仓库是 200。还没在真机上验的是：连接到底快了多少、Mac 控制 Mac 的 Command、Clash Verge 开 TUN。请装上测试包按下面几条各试一次，有问题在对话里说；试完点「核验通过」，我再读 Rickie 的日志核对连接用时，然后打正式包、进上线阶段等你确认。",
+      "checks": [
+        "从 23 楼连 Rickie：一打开就是窗口，不是全屏；工具条「全屏」能来回切",
+        "连接页比以前快（Rickie 也装 0.1.46、重启后第一次连接也不用等编码器）；你连完我读日志对数字",
+        "Mac 控制 Mac：Command+C / V / A / Z 在对面都管用",
+        "退出登录再登录：等待页有登录链接和「复制登录链接」，粘到别的浏览器登录后软件自己往下走",
+        "Mac 打开 Clash Verge 的 TUN、重启 Meridian Desk：到 Rickie 还是“直连”，能登录"
+      ],
+      "available": true,
+      "locked_reason": "",
+      "passed_at": ""
+    },
+    {
       "id": "code",
       "title": "代码与实测证据",
       "gate": "",
