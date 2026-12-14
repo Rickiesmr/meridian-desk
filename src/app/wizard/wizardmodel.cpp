@@ -70,6 +70,7 @@ namespace meridiandesk::app {
   void WizardModel::login() {
     m_loginError.clear();
     m_url.clear();  // 每次重新要：上一次的地址可能已经过期
+    m_browserFailed = false;
     m_waiting = true;
     m_timeout.start();
     m_deadline = QDateTime::currentMSecsSinceEpoch() + loginTimeoutMs;
@@ -94,7 +95,10 @@ namespace meridiandesk::app {
 
   void WizardModel::reopen() {
     if (!m_url.isEmpty()) {
-      QDesktopServices::openUrl(QUrl(m_url));
+      // openUrl 只在系统根本交不出去时报 false；浏览器开了却在别的桌面、被挡在后面的情况它看不出，
+      // 所以等待页无论如何都把链接和「复制登录链接」摆着，这里只决定要不要把话说重
+      m_browserFailed = !QDesktopServices::openUrl(QUrl(m_url));
+      emit changed();
     }
   }
 

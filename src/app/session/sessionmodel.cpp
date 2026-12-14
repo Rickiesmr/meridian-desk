@@ -369,6 +369,10 @@ namespace meridiandesk::app {
     // 锁在串流窗口里，移不到顶上的串流工具条，画质、显示器、断开都点不到（2026-12-11 用户反馈）；绝对鼠标下光标
     // 和对面的位置一一对应，也不会出现两边速度不一致。输入处理在 Session 里按偏好建，所以在这之前设；之后存画质时会一并存进设置文件，这本来就是本产品要的默认值。
     StreamingPreferences::get()->absoluteMouseMode = true;
+    // 远程默认开成普通窗口，不全屏（2026-12-14 用户：“远程时默认窗口模式，不要默认全屏”）：开着窗口还能看到、点到本机，
+    // 要全屏点工具条的“全屏”。moonlight 自己的默认是全屏；窗口模式下它切全屏用的仍是“全屏桌面”（session.cpp 按 windowMode 选）。
+    StreamingPreferences::get()->windowMode = StreamingPreferences::WM_WINDOWED;
+    m_windowed = true;
     // 被控端是 Mac：它截屏不带光标（Sunshine 补丁 0006 mac-no-cursor），这边一直显示本机光标。画进画面的光标要等
     // 截屏、编码、网络、解码一整圈，Mac 的截屏又慢，2026-12-12 用户 Win 控制 Mac：“在 Mac 上看很流畅，看控制界面鼠标有延迟”。
     // 被控端是 Windows（0.1.41 起）也一样：开流时请它别画指针，这边显示本机的。2026-12-13 用户 Win 控制 Win 拖动时指针
@@ -617,7 +621,7 @@ namespace meridiandesk::app {
   }
 
   void SessionModel::endStreaming() {
-    m_windowed = false;
+    m_windowed = true;  // 下次开流也从窗口开始（startSession 再设一次）
     m_minimized = false;
     m_clip.setRequestId({});
     m_files.abortAll();  // 没收完的不留半截（R-031）

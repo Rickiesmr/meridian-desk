@@ -36,6 +36,8 @@ namespace meridiandesk::app {
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     /// 等浏览器授权的截止时刻（自 1970 年起的毫秒，不在等时为 0）：等待页显示还剩几分几秒（R-032）
     Q_PROPERTY(qint64 loginDeadline READ loginDeadline NOTIFY changed)
+    /// 拿到登录地址后系统没能打开浏览器（没设默认浏览器、被安全软件拦）：等待页把链接摆出来请用户复制（2026-12-14 用户）
+    Q_PROPERTY(bool browserFailed READ browserFailed NOTIFY changed)
     /// 设置页点了「退出登录」、组网服务还没回（R-042）
     Q_PROPERTY(bool logoutBusy READ logoutBusy NOTIFY changed)
     /// 退出登录没成功时给用户看的话
@@ -60,6 +62,7 @@ namespace meridiandesk::app {
     QString loginError() const { return m_loginError; }
     QString loginUrl() const { return m_waiting ? m_url : QString(); }
     qint64 loginDeadline() const { return m_waiting ? m_deadline : 0; }
+    bool browserFailed() const { return m_waiting && m_browserFailed; }
     bool logoutBusy() const { return m_logoutBusy; }
     QString logoutError() const { return m_logoutError; }
 
@@ -89,6 +92,7 @@ namespace meridiandesk::app {
     bool m_known = false;
     bool m_waiting = false;
     QString m_url;
+    bool m_browserFailed = false;  // 上次打开登录地址时系统说打不开
     qint64 m_deadline = 0;
     int m_loginSeq = 0;  // 第几次点登录：取消后再点，前一次晚到的回复不算数
     QString m_loginError;

@@ -195,7 +195,7 @@ namespace meridiandesk::app {
     NvComputer *m_computer = nullptr;  // 放行后握手得到的；一次会话里调画质重开流还用它，会话结束时释放
     NvApp m_app;
     bool m_relaunching = false;  // 调画质：这次 Session 结束后按新画质再开，不是断开
-    bool m_windowed = false;  // 串流窗口切成了普通窗口（toggleWindowed）；每次开流从全屏开始
+    bool m_windowed = true;  // 串流窗口现在是普通窗口；每次开流从窗口开始（2026-12-14 用户定），工具条“全屏”切换（toggleWindowed）
     bool m_minimized = false;  // 点了“最小化”还没回来（用户从任务栏点回来时这里不知道，下一下“全屏 / 窗口”只当回到画面）
     bool m_streamUp = false;  // 串流窗口此刻有画面（moonlight connectionStarted 之后、sessionFinished 之前）
     bool m_reconnecting = false;

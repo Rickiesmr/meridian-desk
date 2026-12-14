@@ -162,26 +162,71 @@ Rectangle {
 
         Rectangle { width: parent.width; height: 1; color: Theme.hairline }
 
+        // 手动登录的出路（2026-12-14 用户：浏览器可能没自动跳出来，要能复制链接自己去浏览器登录，软件自动识别）：
+        // 拿到地址就把链接本身摆出来（能选中），旁边一个「复制登录链接」；系统说浏览器打不开时这段话改成红字、复制按钮变主按钮。
+        // 登录好了不用回来点什么：组网服务报已登录，向导自己往下走（WizardModel.loginState）。
+        Text {
+            visible: root.ready
+            width: parent.width
+            wrapMode: Text.Wrap
+            color: root.account.browserFailed ? Theme.red : Theme.text2
+            lineHeight: 1.3
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontFootnote
+            text: root.account.browserFailed
+                  ? qsTr("浏览器没能自动打开。复制下面的链接，粘到任意浏览器的地址栏里打开登录，登录好了这里自动继续。")
+                  : qsTr("浏览器没弹出来，或想换个浏览器登录：复制下面的链接，粘到浏览器地址栏里打开。登录好了这里自动继续。")
+        }
+
+        Item {
+            visible: root.ready
+            width: parent.width
+            height: copyBtn.implicitHeight
+
+            Rectangle {  // 登录链接本身：只读、能选中，复制按钮失灵时也能手动选了复制
+                anchors.left: parent.left
+                anchors.right: copyBtn.left
+                anchors.rightMargin: Theme.space2
+                height: parent.height
+                radius: Theme.radiusControl
+                color: Theme.field
+                clip: true
+                TextInput {
+                    id: linkText
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.space2
+                    anchors.rightMargin: Theme.space2
+                    verticalAlignment: TextInput.AlignVCenter
+                    readOnly: true
+                    selectByMouse: true
+                    color: Theme.text2
+                    font.family: Theme.fontMono
+                    font.pixelSize: Theme.fontFootnote
+                    text: root.account.loginUrl
+                    Accessible.name: qsTr("登录链接")
+                }
+            }
+            OdButton {
+                id: copyBtn
+                anchors.right: parent.right
+                small: true
+                kind: root.account.browserFailed ? "primary" : "normal"
+                text: copied.running ? qsTr("已复制") : qsTr("复制登录链接")
+                onClicked: { root.account.copyLink(); copied.restart() }
+                Timer { id: copied; interval: 2000 }
+            }
+        }
+
         Item {
             width: parent.width
             height: reopen.implicitHeight
 
-            Row {
-                spacing: Theme.space2
-                OdButton {
-                    id: reopen
-                    small: true
-                    enabled: root.ready
-                    text: qsTr("没看到浏览器？再打开一次")
-                    onClicked: root.account.reopen()
-                }
-                OdButton {
-                    small: true
-                    enabled: root.ready
-                    text: copied.running ? qsTr("已复制") : qsTr("复制登录链接")
-                    onClicked: { root.account.copyLink(); copied.restart() }
-                    Timer { id: copied; interval: 2000 }
-                }
+            OdButton {
+                id: reopen
+                small: true
+                enabled: root.ready
+                text: qsTr("没看到浏览器？再打开一次")
+                onClicked: root.account.reopen()
             }
             OdButton {
                 anchors.right: parent.right

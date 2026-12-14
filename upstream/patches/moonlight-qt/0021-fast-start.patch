@@ -1,0 +1,67 @@
+From 6e573a493732004eebea1f0d48e5c0cba5613685 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 16:13:35 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20fast-start=20=E4=B8=8D=E5=86=8D?=
+ =?UTF-8?q?=E5=BC=B9=E8=BF=9C=E7=A8=8B=E6=A1=8C=E9=9D=A2=E9=BC=A0=E6=A0=87?=
+ =?UTF-8?q?=E6=8F=90=E7=A4=BA=EF=BC=8C=E5=BC=80=E6=B5=81=E4=B8=8D=E7=AD=89?=
+ =?UTF-8?q?=E6=8F=90=E7=A4=BA=E6=B7=A1=E5=87=BA=EF=BC=8C=E8=BF=9E=E6=8E=A5?=
+ =?UTF-8?q?=E9=A1=B5=E5=B0=91=E7=AD=89=203.5=20=E7=A7=92?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ app/gui/StreamSegue.qml   | 10 ++++++++--
+ app/streaming/session.cpp |  5 +++++
+ 2 files changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/app/gui/StreamSegue.qml b/app/gui/StreamSegue.qml
+index bf332669..2456ccf7 100644
+--- a/app/gui/StreamSegue.qml
++++ b/app/gui/StreamSegue.qml
+@@ -19,6 +19,8 @@ Item {
+     // meridiandesk: loading-animate. 等待页的动画开关。不能直接读 stageSpinner.visible：它的父级 Row 被我们藏了起来，
+     // 读到的永远是 false，等待页的光点和呼吸圈就一直不动（2026-12-12 用户截图：“这里做成动态效果”）
+     property bool meridiandeskAnimate: false
++    // meridiandesk: fast-start. Start the stream without waiting for launch toasts to fade out
++    readonly property bool meridiandeskFastStart: true
+ 
+     function stageStarting(stage)
+     {
+@@ -198,8 +200,12 @@ Item {
+                 // Offset the next toast below the previous one
+                 yOffset = toast.y + toast.padding + toast.height
+ 
+-                // Allow an extra 500 ms for the tooltip's fade-out animation to finish
+-                startSessionTimer.interval = toast.timeout + 500;
++                // meridiandesk: fast-start. Don't hold the stream back for toasts: they stay up over the loading page
++                // and the picture comes as soon as it can (2026-12-14 user: the connecting page takes too long).
++                if (!meridiandeskFastStart) {
++                    // Allow an extra 500 ms for the tooltip's fade-out animation to finish
++                    startSessionTimer.interval = toast.timeout + 500;
++                }
+             }
+ 
+             // Start the timer to wait for toasts (or start the session immediately)
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 45457308..2606b3a0 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -978,9 +978,14 @@ bool Session::validateLaunch(SDL_Window* testWindow)
+         return false;
+     }
+ 
++    // meridiandesk: fast-start. Meridian Desk always streams a desktop with remote desktop mouse mode on, so the "may
++    // cause problems in games" warning showed on every connection and held the stream back until it faded out
++    // (2026-12-14 user: the connecting page takes too long).
++#ifndef MERIDIANDESK_UI
+     if (m_Preferences->absoluteMouseMode && !m_App.isAppCollectorGame) {
+         emitLaunchWarning(tr("Your selection to enable remote desktop mouse mode may cause problems in games."));
+     }
++#endif
+ 
+     if (m_Preferences->videoDecoderSelection == StreamingPreferences::VDS_FORCE_SOFTWARE) {
+         emitLaunchWarning(tr("Your settings selection to force software decoding may cause poor streaming performance."));
+-- 
+2.52.0.windows.1
+

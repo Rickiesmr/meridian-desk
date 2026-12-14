@@ -1,0 +1,41 @@
+From 7c3f248dc425a135fa4c99dd51fb825483358ec4 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 16:12:58 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20prime-encoder-probe=20=E5=90=AF?=
+ =?UTF-8?q?=E5=8A=A8=E6=97=B6=E6=8E=A2=E5=88=B0=E7=A1=AC=E4=BB=B6=E7=BC=96?=
+ =?UTF-8?q?=E7=A0=81=E5=99=A8=E5=B0=B1=E8=AE=B0=E4=B8=8B=E6=98=BE=E5=8D=A1?=
+ =?UTF-8?q?=E7=8A=B6=E6=80=81=EF=BC=8C=E8=A2=AB=E6=8E=A7=E7=AB=AF=E5=BC=80?=
+ =?UTF-8?q?=E6=9C=BA=E5=90=8E=E7=AC=AC=E4=B8=80=E6=AC=A1=E8=BF=9E=E6=8E=A5?=
+ =?UTF-8?q?=E4=B8=8D=E5=86=8D=E9=87=8D=E6=B5=8B=E7=BC=96=E7=A0=81=E5=99=A8?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ src/video.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/video.cpp b/src/video.cpp
+index f1973a2f..9a92f633 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -3511,6 +3511,16 @@ namespace video {
+       BOOST_LOG(debug) << "ENCODER STATUS ACTIVE_AV1_MODE: "sv << active_av1_mode;
+     }
+ 
++    // meridiandesk: prime-encoder-probe. The startup probe never touches needs_encoder_reenumeration() (the check above
++    // short-circuits while chosen_encoder is null), so its DXGI factory stays empty and the first session re-probes every
++    // encoder again: about 3 s on the first connection after the host starts (2026-12-14 Rickie host log, "Encoder
++    // reenumeration is required"). Record the adapter state now when this first probe found a hardware encoder. A
++    // software result is left unprimed so the first session still re-probes, which keeps upstream's guard against a GPU
++    // that wasn't ready yet at boot.
++    if (!previous_encoder && chosen_encoder != &software) {
++      platf::needs_encoder_reenumeration();
++    }
++
+     return 0;
+   }
+ 
+-- 
+2.52.0.windows.1
+

@@ -1,0 +1,35 @@
+From 210947e1ec4d1413e94a80047a1e089f438d65cc Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 15:58:41 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20mac-send-cmd=20Mac=20=E6=8E=A7?=
+ =?UTF-8?q?=E5=88=B6=E7=AB=AF=E4=B8=80=E5=BE=8B=E5=8F=91=20Command?=
+ =?UTF-8?q?=EF=BC=8CMac=20=E6=8E=A7=E5=88=B6=20Mac=20=E6=97=B6=20Command+C?=
+ =?UTF-8?q?/V=20=E4=B8=8D=E5=86=8D=E5=8F=98=E6=88=90=E5=AD=97=E6=AF=8D?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ app/streaming/input/keyboard.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/app/streaming/input/keyboard.cpp b/app/streaming/input/keyboard.cpp
+index bb8b1163..a07b4a19 100644
+--- a/app/streaming/input/keyboard.cpp
++++ b/app/streaming/input/keyboard.cpp
+@@ -190,8 +190,11 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+     // meridiandesk: swap-ctrl-cmd. Cmd on a Mac client is sent even without system key capture when it becomes Ctrl
+     // on a PC host: macOS doesn't take Cmd+C/V for itself the way Windows takes the Win key, and copy/paste in a
+     // windowed session is the whole point. A PC client keeps the Win key behind capture (Start menu would open).
++    // meridiandesk: mac-send-cmd. A Mac client controlling a Mac sends Cmd as Cmd too: without it Cmd was dropped and
++    // Cmd+C/V/A reached the Mac host as bare c/v/a (2026-12-14 user: Mac controlling Mac). So a Mac client always
++    // sends Cmd: as Ctrl to a PC (swap), as Cmd to a Mac.
+ #ifdef Q_OS_DARWIN
+-    const bool sendGui = isSystemKeyCaptureActive() || m_SwapCtrlMeta;
++    const bool sendGui = true;
+ #else
+     const bool sendGui = isSystemKeyCaptureActive();
+ #endif
+-- 
+2.52.0.windows.1
+
