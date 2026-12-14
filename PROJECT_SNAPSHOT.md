@@ -13,7 +13,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
   - 推流进程 meridiandesk-host：Sunshine 分叉 v2026.914.233613，C++23，CMake；Windows 只能用 MSYS2 MinGW。
   - 主界面 meridiandesk：moonlight-qt 分叉 v6.2.0，Qt 6.11 QML，qmake；Windows 只能用 MSVC。
 - 打 Win 安装包：`python tools/build/package_win.py [--allow-missing-wintun]`（先编主界面和推流程序；步骤、发布证书、更新清单见 `docs/system/runbook.md`）。
-- 打 Mac 安装包（需求 003，只能在 M 芯片 Mac 上）：`tools/build/mac_upstreams.sh`（官方基线 + `upstream/patches/`）再 `MERIDIANDESK_CMAKE=<CMake 3.x> tools/build/package_mac.sh` → `dist/Meridian-Desk-<版本>-mac-arm64.pkg`。Homebrew 装 go cmake ninja qt protobuf 等（见脚本开头）；CMake 要 3.x（4.5 编不了 Sunshine 自带的 Boost）。用户的 M1 Mac 经组网 SSH（`rickie@<Mac 的组网地址>`，地址不进仓库）当编译机，构建目录 `~/md-build/meridian-desk`。
+- 打 Mac 安装包（需求 003，只能在 M 芯片 Mac 上）：`tools/build/mac_upstreams.sh`（官方基线 + `upstream/patches/`）再 `MERIDIANDESK_CMAKE=<CMake 3.x> tools/build/package_mac.sh` → `dist/Meridian-Desk-<版本>-mac-arm64.pkg` 和同名 `.dmg`（安装盘，里面就是这个 pkg，`tools/build/make_dmg.sh` 打，要虚拟环境里 `pip install dmgbuild pillow`；可单独给已有 pkg 补 DMG）。打包前先 `eval "$(tools/build/mac_local_signing.sh)"`。Homebrew 装 go cmake ninja qt protobuf 等（见脚本开头）；CMake 要 3.x（4.5 编不了 Sunshine 自带的 Boost）。用户的 M1 Mac 经组网 SSH（`rickie@<Mac 的组网地址>`，地址不进仓库）当编译机，构建目录 `~/md-build/meridian-desk`。
 - 测试命令：`python tools/test.py`（检查脚本违规演示 → 全部检查 → 协议契约 `tools/proto.py` → gofmt/vet/go test → 验收测试）；需 `PYTHONIOENCODING=utf-8`。`--strict` 时验收“待实现”也算失败（第 5 步完成标准）。
 - 验收测试：`python tests/acceptance/run.py`（默认“待实现”不算失败）；`--expect-red` 是第 2 步卡口：每条红在“还没实现”+ 干跑（动作返回占位值、断言不中断）查测试代码自己的错。
 - 组网服务：`cd src/svc && go build -o ../../build/ ./cmd/meridiandesk-svc`；tailscaled：`cd upstream/tailscale && go build -o ../../build/ ./cmd/tailscaled`。
@@ -155,6 +155,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 第三方插件不自动更新：在 `/plugin` → Marketplaces 打开自动更新，或手动运行 `claude plugin marketplace update rickie-devflow` 等命令后重启。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-14：Mac 安装盘（DMG）——用户要 DMG，选“DMG 里放安装包”：`tools/build/make_dmg.sh` 把 .pkg 装进带说明背景的安装盘（dmgbuild 写窗口布局，不用访达脚本），`package_mac.sh` 打完 pkg 自动出 DMG，`publish.py` 发 Mac 时同名 DMG 一起传、不进更新清单。已给 0.1.42 补了 DMG（里面的 pkg 和已发布的逐字节相同）。
 - 2026-12-14：0.1.42——Mac 补上 0.1.38～0.1.41（Mac 之前停在 0.1.37）：Mac 控制 0.1.41 起的 Windows 显示本机指针、帧率可选 120；Win 包同内容重打（发布脚本要求必带 Win 包）。Mac 上已装的 0.1.37 推流程序是临时签名，这次换成本地证书，升级后要重新打开一次屏幕录制和辅助功能。0.1.41 真机（DESKTOP 控制 Rickie）通过：被控端日志 `cursor in video off`，0xAA 报错 0 次。
 - 2026-12-13：0.1.41——Win 控制 Win 改用本机指针（被控端 0.1.41 起按开流请求不画指针，旧版被控端照旧）；画质加 120 帧每秒（默认仍 60，码率滑块上限 150）；推流进程列显示器改在新开的线程里做，不再每 10 秒报“Failed to sync desktop to thread [0xAA]”（Qt 线程带隐藏窗口，系统不许切桌面）。0.1.40 真机实测通过：DESKTOP 每 5 秒的采集收回全部原地重连，用户确认不卡。
 - 2026-12-13：0.1.40——修被控端每 5 秒卡一下：0.1.39 日志证实每次都是 Windows 收回桌面复制（ACCESS_LOST），原来每次整套重建采集和编码器约 0.35 秒没画面。Sunshine 补丁 0009 capture-fast-recover：先在同一块屏幕、同一个 D3D 设备上重新复制，尺寸、方向、刷新率不变就接着采；复制失败、模式变了、1 秒内连丢三次照旧整套重建。已发布；DESKTOP 真机实测 48 秒会话 9 次收回全部原地重连（0～4 毫秒），会话中不再拆编码器。
@@ -164,4 +165,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-12：0.1.36——修开着防窥时 Win 控制 Win 鼠标不动：PrivacyCover.qml 的 flags 被 0.1.28 插进的 Mac 属性截断，丢了输入穿透；qml_imports 检查加“属性声明后续行”规则。0.1.35 已发布（结束旧名字程序、后台模式补 reducedMotion）。Mac 上发送浮窗卡顿还没查。
 - 2026-12-12：0.1.35——修 0.1.34 升级后 Win 控制 Win 鼠标键盘不动：安装包和组网服务原来只结束新名字的程序，0.1.33 留下的 onedesk-host.exe 占着端口；现在新旧名字都结束。后台模式补上 reducedMotion（发送浮窗动画开关，原来日志报 ReferenceError）。用户已发布 0.1.34；发布私钥路径仍是 `%USERPROFILE%\onedesk-release\`。
 - 2026-12-12：0.1.34——内部代号 onedesk 全改成 meridiandesk（程序文件、Win 服务 MeridianDesk、数据文件夹「Meridian Desk」、注册表、网卡、防火墙规则、Mac 登记名、钥匙串、设置文件、协议包名），升级时自动迁移，设备间协议新旧名字都认（specs/004、ADR 0003）；Mac 包标识和发布证书主题不改。防窥画面代码换成更复杂的底层代码、加行号。gen_theme.py 补上 Mac 字体修复（之前只改了生成的 Theme.qml）。
-- 2026-12-12：0.1.33——侧栏红点真正改成 16 高（启动时侧栏收起再展开，锚点切换把它撑大）。验界面的办法：编好的主界面设 `MERIDIANDESK_IPC` 连 `tests/acceptance/live.py` 起的测试组网服务，`TEMP` 换个目录避开单窗口转交。

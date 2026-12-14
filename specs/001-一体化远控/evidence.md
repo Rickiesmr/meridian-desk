@@ -977,4 +977,5 @@ Ctrl 当成 Control 发、认证失败当成连不上、不申请 ZRLE、左右�
 | 推流程序用本地证书签名（升级后授权保留） | 通过（包内容），有一次例外 | 0.1.42 推流程序 `Authority=Meridian Desk Local Signing`；Mac 上现装的 0.1.37 是临时签名（adhoc，当时打包没加载本地证书），所以 0.1.37 → 0.1.42 这一次要重新打开屏幕录制和辅助功能，之后同证书升级不用 |
 | Windows 0.1.42 同内容重打（发布要求带 Win 包） | 通过（包内容） | 三个程序和 MSI 都签 CN=OneDesk Release，版本 0.1.42；主界面、推流程序含上面两个串 |
 | 用户 Mac 升级到 0.1.42、重新授权 | 通过（2026-12-14 真机） | 用户发布 v0.1.42 后在 Mac 上装好：`/Applications/Meridian Desk.app` 版本 0.1.42，推流程序 `Authority=Meridian Desk Local Signing` 在运行，推流日志 `已回报权限：屏幕录制=有 辅助功能=有` |
+| Mac 安装盘 DMG（0.1.42） | 通过（文件内容）；窗口样子待用户看 | `tools/build/make_dmg.sh` 打 `Meridian-Desk-0.1.42-mac-arm64.dmg`（sha256 前 12 位 50c8152abef7），`hdiutil verify` 通过；只读挂载后里面有 `安装 Meridian Desk.pkg`（与已发布 pkg 的 sha256 相同）、`.background.tiff`、`.VolumeIcon.icns`、`.DS_Store`；背景图 2x 已目视。访达窗口里图标位置和背景对不对齐要用户打开看 |
 | Mac 控制 0.1.41 起的 Windows 显示本机指针、Mac 选 120 帧 | 待用户 Mac 实测 | 装好后连 Windows，看对方推流日志有 `cursor in video off` |

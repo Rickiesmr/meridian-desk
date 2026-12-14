@@ -6,7 +6,7 @@
 
 做的事：
   1. 版本号默认取仓库根目录 VERSION，Win 安装包默认 dist/Meridian-Desk-<版本>-win-x64.msi，要已用发布证书签过（打包时设了
-     MERIDIANDESK_SIGN_THUMBPRINT）；Mac 的 pkg 有就一起发。
+     MERIDIANDESK_SIGN_THUMBPRINT）；Mac 的 pkg 有就一起发，它旁边的同名 .dmg（安装盘）也一起传，不进清单。
   2. 发布仓库必须是私有的（2026-12-11 用户定：不公开给别人，只让软件用编进去的只读令牌读），而且还没有这个版本的发布。
   3. 在 dist/release-<版本>/ 写 update.json（版本、说明、每个安装包的文件名、大小、SHA-256），调 release_key.py sign 签名。
   4. 不加 --dry-run 时用 gh 建发布 v<版本>、标成“最新”，传安装包、update.json、update.json.sig；
@@ -127,6 +127,10 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     files = [str(p) for p in packages.values()] + [str(manifest), str(sig)]
+    # Mac 的安装盘（tools/build/make_dmg.sh 在 .pkg 旁边打的同名 .dmg）一起传，给第一次下载安装的人；
+    # 不进 update.json：软件内更新仍装 .pkg（src/svc/update/installer_darwin.go）
+    if "mac" in packages and packages["mac"].with_suffix(".dmg").exists():
+        files.append(str(packages["mac"].with_suffix(".dmg")))
     run(["gh", "release", "create", tag, "--repo", args.repo, "--title", f"Meridian Desk {args.version}",
          "--notes", args.notes.strip(), "--latest", *files])
     verify_published(args.repo, tag, manifest, [Path(f).name for f in files])

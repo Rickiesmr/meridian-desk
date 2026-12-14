@@ -161,4 +161,8 @@ INSTALLER_SIGN=()
 productbuild --distribution "$B/distribution.xml" --package-path "$B" --resources packaging/mac/resources ${INSTALLER_SIGN[@]+"${INSTALLER_SIGN[@]}"} "$PKG"
 ls -la "$PKG"
 shasum -a 256 "$PKG"
+
+step "打 .dmg"
+# 第一次下载安装用的安装盘，里面就是上面这个 .pkg（2026-12-14 用户选“DMG 里放安装包”）；软件内更新仍用 .pkg
+tools/build/make_dmg.sh "$PKG"
 echo "PACKAGE_MAC_OK"
