@@ -1,0 +1,170 @@
+From b961d0c9076a6945a6f4d242ab4af3b92cd74b48 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 17:52:00 +0800
+Subject: [PATCH 14/14] =?UTF-8?q?meridiandesk:=20quiet-encoder-logs=20?=
+ =?UTF-8?q?=E6=8E=A2=E6=B5=8B=E5=92=8C=E4=B8=B2=E6=B5=81=E6=97=B6=E4=B8=8D?=
+ =?UTF-8?q?=E5=86=8D=E5=8F=8D=E5=A4=8D=E6=8A=A5=E6=97=A0=E5=AE=B3=E7=9A=84?=
+ =?UTF-8?q?=E9=94=99?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- NVENC：探测停在能力检查（AV1 不支持 4:4:4）时没登记过异步事件，清理时不再去注销它
+  （每次探测都报 NV_ENC_ERR_DEVICE_NOT_EXIST）；“不支持 YUV444”是能力结果，改成 info。
+- Windows 截屏：受 DRM 保护的内容警告每次截屏只报一次（之前每 10 秒一次，一天 315 条）。
+- 组网地址没有硬件地址：“Unable to find MAC address” 每个地址只报一次（Windows、Mac）。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/nvenc/nvenc_base.cpp              | 10 ++++++++--
+ src/nvenc/nvenc_base.h                |  1 +
+ src/platform/macos/misc.mm            | 11 ++++++++++-
+ src/platform/windows/display.h        |  2 +-
+ src/platform/windows/display_base.cpp |  7 ++++---
+ src/platform/windows/misc.cpp         | 10 +++++++++-
+ 6 files changed, 33 insertions(+), 8 deletions(-)
+
+diff --git a/src/nvenc/nvenc_base.cpp b/src/nvenc/nvenc_base.cpp
+index d20ca836..7b52cb13 100644
+--- a/src/nvenc/nvenc_base.cpp
++++ b/src/nvenc/nvenc_base.cpp
+@@ -215,7 +215,9 @@ namespace NVENC_NAMESPACE {
+       return false;
+     }
+     if (buffer_is_yuv444(buffer_format) && !get_encoder_cap(encode_guid, NV_ENC_CAPS_SUPPORT_YUV444_ENCODE)) {
+-      BOOST_LOG(error) << "NvEnc: gpu doesn't support YUV444 encode";
++      // meridiandesk: nvenc-quiet-probe. Startup probing asks every codec for 4:4:4 and NVENC has none for AV1,
++      // so this is a capability answer logged on every probe (20 times in one day on an RTX 5080), not a fault.
++      BOOST_LOG(info) << "NvEnc: gpu doesn't support YUV444 encode";
+       return false;
+     }
+     if (async_event_handle && !get_encoder_cap(encode_guid, NV_ENC_CAPS_ASYNC_ENCODE_SUPPORT)) {
+@@ -498,6 +500,7 @@ namespace NVENC_NAMESPACE {
+         BOOST_LOG(error) << "NvEnc: NvEncRegisterAsyncEvent() failed: " << last_nvenc_error_string;
+         return false;
+       }
++      async_event_registered = true;
+     }
+ 
+     NV_ENC_CREATE_BITSTREAM_BUFFER create_bitstream_buffer = {.version = NV_ENC_CREATE_BITSTREAM_BUFFER_VER};
+@@ -684,13 +687,16 @@ namespace NVENC_NAMESPACE {
+       }
+       output_bitstream = nullptr;
+     }
+-    if (encoder && async_event_handle) {
++    // meridiandesk: nvenc-quiet-probe. Only undo a registration that happened: a probe that stops at a capability
++    // check never registered the event, and unregistering it failed with NV_ENC_ERR_DEVICE_NOT_EXIST every time.
++    if (encoder && async_event_handle && async_event_registered) {
+       NV_ENC_EVENT_PARAMS event_params = {.version = NV_ENC_EVENT_PARAMS_VER};
+       event_params.completionEvent = async_event_handle;
+       if (nvenc_failed(nvenc->nvEncUnregisterAsyncEvent(encoder, &event_params))) {
+         BOOST_LOG(error) << "NvEnc: NvEncUnregisterAsyncEvent() failed: " << last_nvenc_error_string;
+       }
+     }
++    async_event_registered = false;
+     if (registered_input_buffer) {
+       if (nvenc_failed(nvenc->nvEncUnregisterResource(encoder, registered_input_buffer))) {
+         BOOST_LOG(error) << "NvEnc: NvEncUnregisterResource() failed: " << last_nvenc_error_string;
+diff --git a/src/nvenc/nvenc_base.h b/src/nvenc/nvenc_base.h
+index 8f9c8b01..c37c60ef 100644
+--- a/src/nvenc/nvenc_base.h
++++ b/src/nvenc/nvenc_base.h
+@@ -141,6 +141,7 @@ namespace NVENC_NAMESPACE {
+                                                               ///< Should be set in `create_and_register_input_buffer()`.
+     void *async_event_handle = nullptr;  ///< (optional) Platform-specific handle of event object event.
+                                          ///< Can be set in constructor or `init_library()`, must override `wait_for_async_event()`.
++    bool async_event_registered = false;  ///< meridiandesk: nvenc-quiet-probe. `async_event_handle` went through `NvEncRegisterAsyncEvent()`.
+ 
+   private:
+     /**
+diff --git a/src/platform/macos/misc.mm b/src/platform/macos/misc.mm
+index 76552ee9..621ab721 100644
+--- a/src/platform/macos/misc.mm
++++ b/src/platform/macos/misc.mm
+@@ -15,6 +15,8 @@
+ // standard includes
+ #include <fcntl.h>
+ #include <ifaddrs.h>
++#include <mutex>
++#include <set>
+ 
+ // platform includes
+ #include <arpa/inet.h>
+@@ -189,7 +191,14 @@ namespace platf {
+       }
+     }
+ 
+-    BOOST_LOG(warning) << "Unable to find MAC address for "sv << address;
++    // meridiandesk: quiet-mac-lookup. Tailnet addresses sit on a tunnel without a hardware address, and clients ask
++    // for server info over and over, so warn once per address.
++    static std::mutex warned_mutex;
++    static std::set<std::string, std::less<>> warned;
++    std::lock_guard lock {warned_mutex};
++    if (warned.emplace(address).second) {
++      BOOST_LOG(warning) << "Unable to find MAC address for "sv << address;
++    }
+     return "00:00:00:00:00:00"s;
+   }
+ 
+diff --git a/src/platform/windows/display.h b/src/platform/windows/display.h
+index e4d5e034..4f8dd37f 100644
+--- a/src/platform/windows/display.h
++++ b/src/platform/windows/display.h
+@@ -586,7 +586,7 @@ namespace platf::dxgi {
+   public:
+     dup_t dup;  ///< Desktop Duplication capture session.
+     bool has_frame {};  ///< Whether a frame is currently held by the duplication object.
+-    std::chrono::steady_clock::time_point last_protected_content_warning_time {};  ///< Last protected content warning time.
++    std::chrono::steady_clock::time_point last_protected_content_warning_time {};  ///< When the protected content warning was printed (once per capture).
+ 
+     /**
+      * @brief Initialize WGC capture for the selected display.
+diff --git a/src/platform/windows/display_base.cpp b/src/platform/windows/display_base.cpp
+index 5d8b657b..2a4fb6a7 100644
+--- a/src/platform/windows/display_base.cpp
++++ b/src/platform/windows/display_base.cpp
+@@ -158,9 +158,10 @@ namespace platf::dxgi {
+     switch (status) {
+       case S_OK:
+         // ProtectedContentMaskedOut seems to semi-randomly be TRUE or FALSE even when protected content
+-        // is on screen the whole time, so we can't just print when it changes. Instead we'll keep track
+-        // of the last time we printed the warning and print another if we haven't printed one recently.
+-        if (frame_info.ProtectedContentMaskedOut && std::chrono::steady_clock::now() > last_protected_content_warning_time + 10s) {
++        // is on screen the whole time, so we can't just print when it changes.
++        // meridiandesk: quiet-drm-warning. Print it once per capture instead of every 10 seconds: a video page left
++        // open filled the log with 315 copies in one day and nothing changes between them.
++        if (frame_info.ProtectedContentMaskedOut && last_protected_content_warning_time == std::chrono::steady_clock::time_point {}) {
+           BOOST_LOG(warning) << "Windows is currently blocking DRM-protected content from capture. You may see black regions where this content would be."sv;
+           last_protected_content_warning_time = std::chrono::steady_clock::now();
+         }
+diff --git a/src/platform/windows/misc.cpp b/src/platform/windows/misc.cpp
+index a03f56d3..9cc881d5 100644
+--- a/src/platform/windows/misc.cpp
++++ b/src/platform/windows/misc.cpp
+@@ -7,6 +7,7 @@
+ #include <filesystem>
+ #include <iomanip>
+ #include <iterator>
++#include <mutex>
+ #include <set>
+ #include <sstream>
+ #include <vector>
+@@ -212,7 +213,14 @@ namespace platf {
+         }
+       }
+     }
+-    BOOST_LOG(warning) << "Unable to find MAC address for "sv << address;
++    // meridiandesk: quiet-mac-lookup. Tailnet addresses sit on a tunnel without a hardware address, and clients ask
++    // for server info over and over, so warn once per address (22 copies a day before).
++    static std::mutex warned_mutex;
++    static std::set<std::string, std::less<>> warned;
++    std::lock_guard lock {warned_mutex};
++    if (warned.emplace(address).second) {
++      BOOST_LOG(warning) << "Unable to find MAC address for "sv << address;
++    }
+     return "00:00:00:00:00:00"s;
+   }
+ 
+-- 
+2.52.0.windows.1
+

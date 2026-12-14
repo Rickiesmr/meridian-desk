@@ -1,0 +1,223 @@
+From f92de41ba85f577448779068e887ada19aee8f99 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 17:52:00 +0800
+Subject: [PATCH 13/14] =?UTF-8?q?meridiandesk:=20idr-tracker=20=E6=8C=89?=
+ =?UTF-8?q?=E5=B8=A7=E5=8F=B7=E6=A0=B8=E5=AF=B9=E5=85=B3=E9=94=AE=E5=B8=A7?=
+ =?UTF-8?q?=E8=AF=B7=E6=B1=82=EF=BC=8C=E7=BC=96=E7=A0=81=E5=99=A8=E7=9C=9F?=
+ =?UTF-8?q?=E6=BC=8F=E4=BA=86=E6=89=8D=E5=86=8D=E8=A6=81=E4=B8=80=E6=AC=A1?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+VideoToolbox 某一帧编码慢时，送带关键帧标记那一帧的调用里取到的是上一帧的包，旧检查就报
+"Encoder did not produce IDR frame when requested!"，其实关键帧下一个包就出来了（用户 M1 2026-12-14 一次会话 14 条）。
+改成按包的 pts 对到发出请求的那一帧；那一帧的包不是关键帧、或那一帧被编码器丢了，下一帧再带一次标记，
+客户端不用等约 350 ms 自己重发请求。M1 上用 Sunshine 同一份 FFmpeg 实测：硬件帧 70/70 当次出包、关键帧每次都出。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/idr_tracker.h               | 61 +++++++++++++++++++++++++++++++++
+ src/video.cpp                   | 22 ++++++++++--
+ tests/unit/test_idr_tracker.cpp | 59 +++++++++++++++++++++++++++++++
+ 3 files changed, 140 insertions(+), 2 deletions(-)
+ create mode 100644 src/idr_tracker.h
+ create mode 100644 tests/unit/test_idr_tracker.cpp
+
+diff --git a/src/idr_tracker.h b/src/idr_tracker.h
+new file mode 100644
+index 00000000..f1248a7b
+--- /dev/null
++++ b/src/idr_tracker.h
+@@ -0,0 +1,61 @@
++/**
++ * @file src/idr_tracker.h
++ * @brief Follows one IDR request through an FFmpeg encoder by frame number.
++ *
++ * meridiandesk: idr-tracker. The old check compared the frame that carried the IDR flag with whatever packet
++ * avcodec_receive_packet returned in the same call. VideoToolbox usually returns the packet of the frame just sent
++ * (measured on an M1 with Sunshine's FFmpeg: 70 of 70 frames, IDR honoured every time), but when one encode runs
++ * late the drained packet belongs to the frame before, and Sunshine logged "Encoder did not produce IDR frame when
++ * requested!" although the IDR came out one packet later (user's M1 log 2026-12-14: 14 such lines in one session).
++ * Packets carry their frame number in pts, so the request is matched against the packet of that frame instead.
++ * A real miss (that packet is not a keyframe, or the encoder dropped the frame) makes the next frame ask again,
++ * so the client does not have to wait about 350 ms and re-send its own request while its picture is frozen.
++ */
++#pragma once
++
++#include <cstdint>
++
++namespace video {
++  /**
++   * @brief Tracks the oldest unanswered IDR request of one encode session.
++   */
++  class idr_tracker_t {
++  public:
++    /**
++     * @brief Record that frame @p frame_nr went to the encoder with the IDR flag set.
++     *
++     * Only the first unanswered request is kept: later flagged frames are answered by the same keyframe.
++     * @param frame_nr Frame number, equal to the pts the frame was sent with.
++     */
++    void sent(int64_t frame_nr) {
++      if (pending_ < 0) {
++        pending_ = frame_nr;
++      }
++    }
++
++    /**
++     * @brief Check a packet drained from the encoder.
++     *
++     * @param pts Frame number of the packet.
++     * @param key Whether the packet is a keyframe.
++     * @return true when the request was missed and the next frame must carry the IDR flag again.
++     */
++    bool packet(int64_t pts, bool key) {
++      if (pending_ < 0 || pts < pending_) {
++        return false;  // no request, or an older frame still draining out of the encoder
++      }
++      pending_ = -1;
++      return !key;  // the requested frame's packet, or a later one when that frame was dropped
++    }
++
++    /**
++     * @brief Frame number of the unanswered request, or -1 when there is none.
++     */
++    int64_t pending() const {
++      return pending_;
++    }
++
++  private:
++    int64_t pending_ = -1;
++  };
++}  // namespace video
+diff --git a/src/video.cpp b/src/video.cpp
+index 9a92f633..95fd8738 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -29,6 +29,7 @@ extern "C" {
+ #include "config.h"
+ #include "display_device.h"
+ #include "globals.h"
++#include "idr_tracker.h"
+ #include "input.h"
+ #include "logging.h"
+ #include "nvenc/nvenc_encoder.h"
+@@ -508,8 +509,15 @@ namespace video {
+ 
+     /**
+      * @brief Mark the frame as a request for a normal inter frame.
++     *
++     * meridiandesk: idr-tracker. Keeps the IDR flag for one more frame when the encoder missed the last request.
+      */
+     void request_normal_frame() override {
++      if (idr_retry) {
++        idr_retry = false;
++        request_idr_frame();
++        return;
++      }
+       if (device && device->frame) {
+         auto &frame = device->frame;
+         frame->pict_type = AV_PICTURE_TYPE_NONE;
+@@ -533,6 +541,9 @@ namespace video {
+ 
+     std::vector<packet_raw_t::replace_t> replacements;  ///< NAL-unit byte ranges that must be replaced before packet send.
+ 
++    idr_tracker_t idr;  ///< meridiandesk: idr-tracker. Oldest IDR request not yet answered by a packet.
++    bool idr_retry = false;  ///< meridiandesk: idr-tracker. The encoder missed a request; the next frame asks again.
++
+     cbs::nal_t sps;  ///< Original and rewritten sequence parameter set for IDR injection.
+     cbs::nal_t vps;  ///< Original and rewritten HEVC video parameter set for IDR injection.
+ 
+@@ -1841,6 +1852,10 @@ namespace video {
+     auto &sps = session.sps;
+     auto &vps = session.vps;
+ 
++    if (frame->flags & AV_FRAME_FLAG_KEY) {
++      session.idr.sent(frame_nr);
++    }
++
+     // send the frame to the encoder
+     auto ret = avcodec_send_frame(ctx.get(), frame);
+     if (ret < 0) {
+@@ -1865,8 +1880,11 @@ namespace video {
+         BOOST_LOG(debug) << "Frame "sv << frame_nr << ": IDR Keyframe (AV_FRAME_FLAG_KEY)"sv;
+       }
+ 
+-      if ((frame->flags & AV_FRAME_FLAG_KEY) && !(av_packet->flags & AV_PKT_FLAG_KEY)) {
+-        BOOST_LOG(error) << "Encoder did not produce IDR frame when requested!"sv;
++      // meridiandesk: idr-tracker. Match by the packet's own frame number: VideoToolbox can drain the previous
++      // frame's packet in the call that sent the flagged frame, which is not a miss (see idr_tracker.h).
++      if (session.idr.packet(av_packet->pts, av_packet->flags & AV_PKT_FLAG_KEY)) {
++        BOOST_LOG(warning) << "Encoder did not produce IDR frame when requested! Requesting it again"sv;
++        session.idr_retry = true;
+       }
+ 
+       if (session.inject) {
+diff --git a/tests/unit/test_idr_tracker.cpp b/tests/unit/test_idr_tracker.cpp
+new file mode 100644
+index 00000000..d91ffb00
+--- /dev/null
++++ b/tests/unit/test_idr_tracker.cpp
+@@ -0,0 +1,59 @@
++/**
++ * @file tests/unit/test_idr_tracker.cpp
++ * @brief meridiandesk: idr-tracker. IDR requests are matched to packets by frame number, not by call.
++ */
++#include "../../src/idr_tracker.h"
++
++#include <gtest/gtest.h>
++
++using video::idr_tracker_t;
++
++// Encoder returns each frame's packet in the same call (what an idle M1 does): no miss.
++TEST(IdrTracker, SameCallKeyframeAnswers) {
++  idr_tracker_t t;
++  t.sent(30);
++  EXPECT_FALSE(t.packet(30, true));
++  EXPECT_EQ(t.pending(), -1);
++}
++
++// One encode ran late: the call that sent frame 30 drained frame 29 (not key). The old check logged an error here.
++TEST(IdrTracker, LatePacketOfOlderFrameIsNotAMiss) {
++  idr_tracker_t t;
++  t.sent(30);
++  EXPECT_FALSE(t.packet(29, false));
++  EXPECT_EQ(t.pending(), 30);
++  EXPECT_FALSE(t.packet(30, true));
++  EXPECT_EQ(t.pending(), -1);
++}
++
++// The requested frame came out as a P-frame: ask again.
++TEST(IdrTracker, NonKeyPacketOfRequestedFrameIsAMiss) {
++  idr_tracker_t t;
++  t.sent(30);
++  EXPECT_TRUE(t.packet(30, false));
++  EXPECT_EQ(t.pending(), -1);
++}
++
++// The encoder dropped frame 30 and the next packet is frame 31 without a keyframe: ask again.
++TEST(IdrTracker, DroppedRequestedFrameIsAMiss) {
++  idr_tracker_t t;
++  t.sent(30);
++  EXPECT_TRUE(t.packet(31, false));
++}
++
++// A keyframe for a later frame also answers the request (several flagged frames in a row).
++TEST(IdrTracker, LaterKeyframeAnswers) {
++  idr_tracker_t t;
++  t.sent(30);
++  t.sent(31);
++  EXPECT_EQ(t.pending(), 30);
++  EXPECT_FALSE(t.packet(31, true));
++  EXPECT_EQ(t.pending(), -1);
++}
++
++// Packets with no request in flight are never misses.
++TEST(IdrTracker, NoRequestNoMiss) {
++  idr_tracker_t t;
++  EXPECT_FALSE(t.packet(5, false));
++  EXPECT_FALSE(t.packet(6, true));
++}
+-- 
+2.52.0.windows.1
+

@@ -43,3 +43,35 @@ summary: 记录 0.1.0 换机安装反馈、已确认的现象与复现所需证�
 
 - `python tools/dev/toolbar_away_repro.py`：用 qml 运行器打开真的 StreamToolbar，把请求激活换成空函数造出“激活被拒”，再测“点到别的窗口”。修改前“激活被拒”那条没过（5 秒时面板还开着），修改后两条都过、打印 PASS。
 - 用户截图那次的具体路径没在真机上复现（开发机上 Windows 每次都给了激活）；装上带这个修复的版本后，请在真机上按截图那样再点一次。
+
+## 2026-12-14 推流日志反复报编码器错误；Mac 被控丢包后卡顿
+
+### 现象
+
+- 用户：Mac 控制 Mac 感觉卡卡的；要求把编码器反复报错的问题一起优化，包括 Windows 版。
+- 用户 M1 被控端日志（12-14 11:46 那次会话）：14 条 `Encoder did not produce IDR frame when requested!`，开流第一秒就有 5 条，约 350 ms 一条。
+- Rickie（Windows，RTX 5080）今天的日志：DRM 保护内容警告 315 条（每 10 秒一条）、`NvEnc: gpu doesn't support YUV444 encode` 和 `NvEncUnregisterAsyncEvent() failed: NV_ENC_ERR_DEVICE_NOT_EXIST` 各 20 条（每次探测编码器各一条）、`Unable to find MAC address` 22 条。12-13 旧版里每 10 秒一条的 `Failed to sync desktop to thread`，0.1.39 之后的日志里已经没有了。
+
+### 根因
+
+- Mac 那条报错是误报。在 M1 上用 Sunshine 同一份 FFmpeg 写了小程序实测（软件帧和 CVPixelBuffer 硬件帧都测了，静止画面重复送同一块缓冲也测了）：VideoToolbox 每帧都在送帧那次调用里出包（约 11 ms），要的关键帧 4 次都按时出来了。旧检查拿“这次调用取到的包”去对照“这次送的帧要不要关键帧”；某一帧编码慢、晚出一帧时，取到的是上一帧的包，就报错，其实关键帧下一个包就出来了。
+- 卡顿的主因在客户端：M1 控制 Windows 的客户端日志里，Windows 被控（NVIDIA）丢包后客户端只发“作废参考帧”请求，下一帧就恢复；VideoToolbox 不支持这个请求，丢一次包就要一个完整关键帧，等它到之前画面一直停着，没等到就约 350 ms 再要一次。这一点这次没改（见“还没做”）。
+- NVENC 那两条：探测 AV1 时 4:4:4 能力检查不过，编码器在登记异步事件之前就退出了，清理时却照样去注销这个从没登记过的事件；“不支持 YUV444”本身是探测出来的能力结果，不是故障。
+- DRM 警告：上游怕 `ProtectedContentMaskedOut` 时真时假，每 10 秒补报一次；网页视频开着一天就是三百多条。
+- MAC 地址：组网地址在隧道网卡上，本来就没有硬件地址；客户端每次查询服务端信息都报一次。
+
+### 修法（Sunshine 补丁 0013、0014）
+
+- 0013 idr-tracker：按包上的帧号（pts）对到发出请求的那一帧；那一帧的包不是关键帧、或那一帧被编码器丢了（后面的包先出来），才算真漏，下一帧自己再带一次关键帧标记，不用等客户端约 350 ms 后重发请求。真漏时记一条警告。
+- 0014 quiet-encoder-logs：NVENC 只注销登记过的异步事件，“不支持 YUV444”改成 info；DRM 警告每次截屏只报一次；“找不到 MAC 地址”每个地址只报一次（Windows、Mac）。
+
+### 复现与验证
+
+- 单元测试 `upstream/sunshine/tests/unit/test_idr_tracker.cpp`（googletest，6 条）：本机 MSYS2 UCRT64 编译运行全过；把核对改回旧的“只看这次调用”，“上一帧的包晚出来”那条失败。
+- M1 实测程序（不进仓库）：硬件帧 70/70 当次出包，按旧检查会报错的次数为 0，说明真实会话里的报错只在编码变慢的那一刻出现。
+- Mac 版 Sunshine 在 M1 上编译通过，二进制里有新的提示文字；Windows 版编译结果见 0.1.47 核验页。
+- 还要真机看：装上 0.1.47 后，Mac 被控会话的日志里不该再有成串的这条报错；Rickie 的日志里不该再有 DRM 警告刷屏和每次探测两条 NVENC 错误。
+
+### 还没做
+
+- Mac 被控丢包后要等完整关键帧（VideoToolbox 不支持作废参考帧），这是 Mac 被控卡顿的主因。可选做法：降低 Mac 被控时的默认码率、加大前向纠错比例，或者限制关键帧大小。要先拿到一次 Mac 控制 Mac 时控制端的 Moonlight 日志（在控制端 Mac 的 /private/tmp/Moonlight-*.log），确认丢包率再定。
