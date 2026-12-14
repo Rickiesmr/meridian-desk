@@ -299,6 +299,9 @@ def _handler(net: FakeNet):
                     me.name = body["name"]
                     net._bump()
                 return self._reply(200)
+            if self.path == "/logout":  # 退出组网登录（R-042）：这台变成没登录，大家的列表里它下线
+                net.update(lambda: setattr(me, "logged_in", False))
+                return self._reply(200)
             if self.path == "/login":
                 if net.auto_login is not None:  # 只给 tools/dev/fake_pair.py 试界面用：假浏览器过几秒自己完成授权
                     threading.Timer(net.auto_login, lambda: net.update(lambda: setattr(me, "logged_in", True))).start()

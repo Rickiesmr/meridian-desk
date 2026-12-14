@@ -25,13 +25,19 @@ Item {
 
     WizardModel {
         id: account
-        // 读到“没登录”就走向导；只推一次，向导里点“打开设备列表”回来后不再推
+        // 读到“没登录”就走向导；只推一次，向导里点“打开设备列表”回来后不再推。
+        // 本机设置里「退出登录」成功后再推一次（R-042），用户在向导里换账号登录
         property bool shown: false
-        onChanged: {
+        function showWizardIfNeeded() {
             if (known && !loggedIn && !shown && shell.active) {
                 shown = true
                 shell.stack.push("qrc:/meridiandesk/pages/WizardPage.qml")
             }
+        }
+        onChanged: showWizardIfNeeded()
+        onLoggedOut: {
+            shown = false
+            showWizardIfNeeded()
         }
     }
 
@@ -102,6 +108,7 @@ Item {
             id: settingsPage
             host: host
             invites: invites
+            account: account
         }
         SharePage {
             selfName: devicesPage.model.selfName

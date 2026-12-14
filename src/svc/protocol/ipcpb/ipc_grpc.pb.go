@@ -75,7 +75,8 @@ type MeridianDeskClient interface {
 	WatchAccount(ctx context.Context, in *Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Account], error)
 	// Login 开始登录，返回要在浏览器打开的地址；结果从 WatchAccount 推送。
 	Login(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*LoginReply, error)
-	// Logout 退出组网登录。危险操作。
+	// Logout 退出组网登录（R-042）：作废本机节点密钥、删掉本机存的账号，回到要登录。危险操作。
+	// 退不掉（连不上协调服务器）回 LOGOUT_FAILED。
 	Logout(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*Result, error)
 	// ---- 设备列表（R-004、R-008、R-013、R-017） ----
 	// WatchDevices 订阅设备列表；任何一台变化都推送完整列表（规模 ≤ 几十台）。
@@ -570,7 +571,8 @@ type MeridianDeskServer interface {
 	WatchAccount(*Empty, grpc.ServerStreamingServer[Account]) error
 	// Login 开始登录，返回要在浏览器打开的地址；结果从 WatchAccount 推送。
 	Login(context.Context, *Empty) (*LoginReply, error)
-	// Logout 退出组网登录。危险操作。
+	// Logout 退出组网登录（R-042）：作废本机节点密钥、删掉本机存的账号，回到要登录。危险操作。
+	// 退不掉（连不上协调服务器）回 LOGOUT_FAILED。
 	Logout(context.Context, *Empty) (*Result, error)
 	// ---- 设备列表（R-004、R-008、R-013、R-017） ----
 	// WatchDevices 订阅设备列表；任何一台变化都推送完整列表（规模 ≤ 几十台）。

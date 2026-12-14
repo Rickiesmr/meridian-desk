@@ -77,6 +77,9 @@ type Tailnet interface {
 	Ping(ctx context.Context, addr string) (PingResult, error)
 	// Login 开始登录，返回要在浏览器里打开的地址。
 	Login(ctx context.Context) (string, error)
+	// Logout 退出组网登录（R-042）：通知协调服务器作废本机的节点密钥（Tailscale 后台里这台变成“已退出”），
+	// 删掉本机存的这个账号，回到“要登录”。之后可以换别的账号登录。
+	Logout(ctx context.Context) error
 	// SetName 改本机在组网里的机器名（R-027）：别的节点和 Tailscale 后台看到的名字跟着变（后台手动改过名的除外）。
 	// 调用方已检查过名字（node/rename.go）。
 	SetName(ctx context.Context, name string) error

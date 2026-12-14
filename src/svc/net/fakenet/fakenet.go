@@ -150,6 +150,11 @@ func (n *Net) Login(ctx context.Context) (string, error) {
 	return r.URL, err
 }
 
+// Logout 见 net.Tailnet：让假组网服务器把这台记成没登录。
+func (n *Net) Logout(ctx context.Context) error {
+	return n.call(ctx, "POST", "/logout", nil, nil)
+}
+
 // SetName 见 net.Tailnet：让假组网服务器改这台的机器名，它再推给所有节点。
 func (n *Net) SetName(ctx context.Context, name string) error {
 	return n.call(ctx, "POST", "/rename", map[string]string{"name": name}, nil)

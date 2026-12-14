@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"tailscale.com/ipn"
+	"tailscale.com/ipn/ipnauth"
 	"tailscale.com/ipn/ipnlocal"
 	"tailscale.com/ipn/store"
 	"tailscale.com/net/dns"
@@ -331,6 +332,14 @@ func (n *Node) SetName(_ context.Context, name string) error {
 	if err == nil {
 		n.notify.Notify() // 本机名字马上变；别的节点等协调服务器推新的网络图
 	}
+	return err
+}
+
+// Logout 见 net.Tailnet：等于 tailscale logout。LocalBackend.Logout 会删掉当前账号（profile），
+// 所以组网服务重启后 keepLogin 找不到“上次的账号”，不会悄悄登回去。
+func (n *Node) Logout(ctx context.Context) error {
+	err := n.lb.Logout(ctx, ipnauth.Self)
+	n.notify.Notify()
 	return err
 }
 

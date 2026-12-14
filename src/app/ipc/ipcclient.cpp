@@ -48,6 +48,7 @@ namespace meridiandesk::app {
       {"PERMISSION_DENIED", QT_TRANSLATE_NOOP("codes", "无权操作")},
       {"CONSOLE_ONLY", QT_TRANSLATE_NOOP("codes", "要在这台电脑前操作")},
       {"IN_SESSION", QT_TRANSLATE_NOOP("codes", "正在被控制，结束后再改")},
+      {"LOGOUT_FAILED", QT_TRANSLATE_NOOP("codes", "没能退出登录：连不上 Tailscale 的服务器，检查网络后再试")},
       {"BANNER_FAILED", QT_TRANSLATE_NOOP("codes", "被控端提示条没能显示，为安全起见没有连接")},
       {"HOST_ABNORMAL", QT_TRANSLATE_NOOP("codes", "推流服务异常")},
       {"RECONNECT_TIMEOUT", QT_TRANSLATE_NOOP("codes", "60 秒内没能重新连上")},

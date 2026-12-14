@@ -63,6 +63,20 @@ func (s *ipcServer) Login(ctx context.Context, _ *ipcpb.Empty) (*ipcpb.LoginRepl
 	return &ipcpb.LoginReply{AuthUrl: url}, nil
 }
 
+// Logout 见 ipc.proto（R-042）。危险操作（单向门 U-7）：只接受控制台用户，本机被控期间回 IN_SESSION——
+// 远程控制者不能借被控电脑的界面把它从组网里踢下线（踢下线后主人自己也连不回来）。
+func (s *ipcServer) Logout(ctx context.Context, _ *ipcpb.Empty) (*ipcpb.Result, error) {
+	if code := s.n.danger(ctx); code != "" {
+		return &ipcpb.Result{Code: code}, nil
+	}
+	if err := s.n.o.Net.Logout(ctx); err != nil {
+		s.n.o.Log.Warn("退出组网登录失败", "err", err)
+		return &ipcpb.Result{Code: "LOGOUT_FAILED"}, nil
+	}
+	s.n.o.Log.Info("已退出组网登录")
+	return &ipcpb.Result{}, nil
+}
+
 func (s *ipcServer) WatchDevices(_ *ipcpb.Empty, stream grpc.ServerStreamingServer[ipcpb.DeviceList]) error {
 	n := s.n
 	n.mu.Lock()

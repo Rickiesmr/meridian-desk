@@ -16,6 +16,7 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 允许被控 | `allow_control` | 本机设置里的开关；关闭时别人看得到这台电脑但连不了 | 开放主机 | R-003 |
 | 组网 | `net`（模块 `src/svc/net/`） | 内嵌的 Tailscale 虚拟局域网，每台电脑一个固定的 100.x 地址 | VPN、内网穿透 | R-002 |
 | 组网账号 | `person_id`（Tailscale 用户编号） | 登录组网用的 Tailscale 官方账号；也是本软件里“人”的身份 | 用户名、软件账号 | D-05 |
+| 退出登录 | `Logout`（接口 `ipc.Logout`、`net.Tailnet.Logout`；界面 `AccountSection`） | 本机设置「组网账号」里的操作：作废本机的组网登录，回到登录向导，可以换账号 | 注销、登出 | R-042 |
 | 我的电脑 | `Device.group = mine` | 和本机同一个组网账号的电脑（含本机，本机另标 `is_self`） | — | R-004 |
 | 分享 | `share` | 把自己的一台电脑给另一个组网账号使用；只给那一台 | 共享、授权 | R-006 |
 | 被分享人 | `grantee`；组网字段 `net.Node.Sharee`（沿用 tailscaled 的 `ShareeNode`：因为我把本机分享给他才看得到的节点） | 收到分享的那个人 | 访客 | R-006、K-06 |

@@ -19,6 +19,8 @@ Rectangle {
     property var host
     /// share/InviteWatcher：「远程协助剪贴板识别」开关存在它那里（R-029），交给 AssistSettings
     property var invites
+    /// WizardModel（Shell 建的）：「组网账号」一节显示账号、退出登录（R-042）
+    property var account
     /// AboutModel：Shell 拿它的 updateVersion 给侧栏“本机设置”算角标（原型 setbadge）
     readonly property alias about: aboutModel
 
@@ -155,6 +157,12 @@ Rectangle {
             OdSectionTitle { text: qsTr("iPhone 配对") }
             OdGroupCard {
                 PairingPinBox { host: page.host }
+            }
+
+            Item { width: 1; height: Theme.space2 }
+            OdSectionTitle { text: qsTr("组网账号") }
+            OdGroupCard {
+                AccountSection { width: parent.width; account: page.account }
             }
 
             Item { width: 1; height: Theme.space2 }

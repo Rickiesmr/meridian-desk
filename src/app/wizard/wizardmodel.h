@@ -36,6 +36,10 @@ namespace meridiandesk::app {
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     /// 等浏览器授权的截止时刻（自 1970 年起的毫秒，不在等时为 0）：等待页显示还剩几分几秒（R-032）
     Q_PROPERTY(qint64 loginDeadline READ loginDeadline NOTIFY changed)
+    /// 设置页点了「退出登录」、组网服务还没回（R-042）
+    Q_PROPERTY(bool logoutBusy READ logoutBusy NOTIFY changed)
+    /// 退出登录没成功时给用户看的话
+    Q_PROPERTY(QString logoutError READ logoutError NOTIFY changed)
 
   public:
     /// 原型的四态：还没点、等浏览器里授权、没完成、已登录
@@ -56,6 +60,8 @@ namespace meridiandesk::app {
     QString loginError() const { return m_loginError; }
     QString loginUrl() const { return m_waiting ? m_url : QString(); }
     qint64 loginDeadline() const { return m_waiting ? m_deadline : 0; }
+    bool logoutBusy() const { return m_logoutBusy; }
+    QString logoutError() const { return m_logoutError; }
 
     /// 点“用 Tailscale 账号登录”：要登录地址，在浏览器里打开
     Q_INVOKABLE void login();
@@ -65,10 +71,14 @@ namespace meridiandesk::app {
     Q_INVOKABLE void cancelLogin();
     /// 等待页点「复制登录链接」：默认浏览器不对时，粘到别的浏览器里打开
     Q_INVOKABLE void copyLink();
+    /// 设置页确认「退出登录」（R-042）：作废本机的组网登录，成功后发 loggedOut，Shell 重新走登录向导
+    Q_INVOKABLE void logout();
 
   signals:
     /// 账号状态或登录进度变了
     void changed();
+    /// 退出登录成功
+    void loggedOut();
 
   private:
     /// 订阅组网服务的账号推送；断了 1 秒后重订
@@ -83,6 +93,8 @@ namespace meridiandesk::app {
     int m_loginSeq = 0;  // 第几次点登录：取消后再点，前一次晚到的回复不算数
     QString m_loginError;
     QTimer m_timeout;  // 等浏览器授权的时限
+    bool m_logoutBusy = false;
+    QString m_logoutError;
   };
 
 }  // namespace meridiandesk::app

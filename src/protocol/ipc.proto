@@ -19,7 +19,8 @@ service MeridianDesk {
   rpc WatchAccount(Empty) returns (stream Account);
   // Login 开始登录，返回要在浏览器打开的地址；结果从 WatchAccount 推送。
   rpc Login(Empty) returns (LoginReply);
-  // Logout 退出组网登录。危险操作。
+  // Logout 退出组网登录（R-042）：作废本机节点密钥、删掉本机存的账号，回到要登录。危险操作。
+  // 退不掉（连不上协调服务器）回 LOGOUT_FAILED。
   rpc Logout(Empty) returns (Result);
 
   // ---- 设备列表（R-004、R-008、R-013、R-017） ----

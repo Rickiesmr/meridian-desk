@@ -34,6 +34,7 @@ flowchart LR
 | `NAME_EMPTY` | 名字不能为空 | 否 | RenameDevice、Rename | R-027 |
 | `NAME_TOO_LONG` | 名字最多 63 个字 | 否 | RenameDevice、Rename | R-027（Tailscale 机器名的上限） |
 | `CONSOLE_ONLY` | 要在这台电脑前操作 | 否 | 本机 IPC 危险操作（打开允许被控 / 兜底、回答允许弹窗、打开总是允许、输 PIN、应用更新）的调用方不是当前控制台会话里的主界面 | 单向门 U-7 |
+| `LOGOUT_FAILED` | 没能退出登录：连不上 Tailscale 的服务器，检查网络后再试 | 是 | Logout | R-042 |
 | `IN_SESSION` | 正在被控制，结束后再改 | 稍后 | 本机 IPC 危险操作；本机被非本人控制时的 Connect、RemoteRestart、FallbackPlan | 单向门 U-7、U-10 |
 | `BANNER_FAILED` | 被控端提示条没能显示，为安全起见没有连接 | 是 | RequestControl、RequestControl 的 Ended | R-012、单向门 U-4 |
 | `HOST_ABNORMAL` | 推流服务异常 | 远程重启后 | RequestControl | R-009 |

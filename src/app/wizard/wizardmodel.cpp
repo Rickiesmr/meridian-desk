@@ -105,6 +105,28 @@ namespace meridiandesk::app {
     emit changed();
   }
 
+  void WizardModel::logout() {
+    if (m_logoutBusy) {
+      return;
+    }
+    m_logoutBusy = true;
+    m_logoutError.clear();
+    emit changed();
+    whenDone(ipc().Logout(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      m_logoutBusy = false;
+      auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
+      if (!r) {
+        m_logoutError = codeText(QStringLiteral("INTERNAL"));
+      } else if (!r->code().isEmpty()) {
+        m_logoutError = codeText(r->code());
+      }
+      emit changed();
+      if (m_logoutError.isEmpty()) {
+        emit loggedOut();
+      }
+    });
+  }
+
   void WizardModel::copyLink() {
     if (!m_url.isEmpty()) {
       QGuiApplication::clipboard()->setText(m_url);
