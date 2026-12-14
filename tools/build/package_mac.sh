@@ -137,7 +137,8 @@ step "检查最低系统版本 $MIN_OS"
 too_new=0
 while IFS= read -r -d '' f; do
   if file -b "$f" | grep -q Mach-O; then
-    v=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit}')
+    # awk 读完不提前 exit：提前退出会让 otool 写入断掉（SIGPIPE），在 pipefail 下整条算失败，脚本不吭声就退出（0.1.47 碰到过）
+    v=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/&&!v{v=$2} END{print v}')
     if [ -n "$v" ] && [ "$(printf '%s\n%s\n' "$v" "$MIN_OS" | sort -V | tail -1)" != "$MIN_OS" ]; then
       echo "要求 macOS $v：${f#$STAGE/}"; too_new=1
     fi
