@@ -20,8 +20,8 @@
 # 令牌只经 -ldflags 进 go build，本脚本不开 set -x，不进构建日志。
 #
 # 用法：在主仓库根目录，先 tools/build/mac_upstreams.sh，再 tools/build/package_mac.sh。
-# 依赖（Homebrew，只用作编译工具和不限系统版本的库）：go cmake ninja protobuf boost openssl@3 opus curl pkgconf node doxygen graphviz；
-# Qt 和 miniupnpc 由 tools/build/mac_deps.sh 准备（官方 Qt、按最低系统编），见下面「最低系统版本」。
+# 依赖（Homebrew，只用作编译工具和不限系统版本的库）：go cmake ninja protobuf boost opus curl pkgconf node doxygen graphviz；
+# Qt、miniupnpc、OpenSSL 由 tools/build/mac_deps.sh 准备（官方 Qt、按最低系统编），见下面「最低系统版本」。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$PWD"
@@ -59,12 +59,12 @@ ldflags="$(python3 tools/build/stamp.py --ldflags) -s -w"
 (cd src/svc && CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o "$B/meridiandesk-svc" ./cmd/meridiandesk-svc)
 
 step "推流 Sunshine"
-# miniupnpc 用 mac_deps.sh 编的静态库：pkg-config 先找它的目录、链接时 -L 也排在前面，不会链到 Homebrew 的动态库
+# miniupnpc、OpenSSL 用 mac_deps.sh 编的静态库：pkg-config 先找它的目录、链接时 -L 也排在前面，不会链到 Homebrew 的动态库
 export PKG_CONFIG_PATH="$DEPS/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 "$CMAKE" -B "$B/sunshine" -G Ninja -S upstream/sunshine \
   -DCMAKE_BUILD_TYPE=Release -DBUILD_DOCS=OFF -DBUILD_TESTS=OFF -DSUNSHINE_ENABLE_TRAY=OFF \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_OS -DCMAKE_OSX_ARCHITECTURES=arm64 \
-  -DCMAKE_PREFIX_PATH="$DEPS;$QT" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
+  -DCMAKE_PREFIX_PATH="$DEPS;$QT" -DOPENSSL_ROOT_DIR="$DEPS/openssl" -DOPENSSL_USE_STATIC_LIBS=TRUE \
   -DCMAKE_EXE_LINKER_FLAGS="-L$DEPS/lib" \
   -DMERIDIANDESK_HOST_CMAKE="$ROOT/src/host/meridiandesk_host.cmake" \
   -DCMAKE_INSTALL_PREFIX="$B/sunshine-install"
@@ -116,6 +116,8 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/meridian.icns"
 rm -f "$APP/Contents/Resources/moonlight.icns"
 plist "$P" CFBundleIconFile string "meridian.icns"
 macdeployqt "$APP" -qmldir="$ROOT/src/ui" -qmldir="$ROOT/upstream/moonlight-qt/app/gui" -no-codesign
+# 官方 Qt 的数据库驱动插件用不上，其中 ODBC 那个还引用编译机上 Homebrew 的 libiodbc（0.1.43 核对时发现），一起删掉
+rm -rf "$APP/Contents/PlugIns/sqldrivers"
 
 mkdir -p "$APP/Contents/Helpers"
 cp -R "$B/sunshine-install/Sunshine.app" "$HOSTAPP"

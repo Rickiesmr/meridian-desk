@@ -46,7 +46,7 @@ namespace meridiandesk::app {
     NSStatusItem *item = [[[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength] retain];
     // 系统符号做模板图，深色、浅色菜单栏自动换色；和程序坞图标（蓝底）不同，菜单栏图标按系统惯例用单色
     NSImage *image = [NSImage imageWithSystemSymbolName:@"display" accessibilityDescription:@"Meridian Desk"];
-    image.template = YES;
+    [image setTemplate:YES];  // 不能写 image.template：template 是 C++ 关键字（.mm 按 Objective-C++ 编）
     item.button.image = image;
     item.button.toolTip = @"Meridian Desk";
     NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Meridian Desk"] autorelease];

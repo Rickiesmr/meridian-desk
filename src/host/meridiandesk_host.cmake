@@ -27,4 +27,19 @@ function(meridiandesk_host_add target)
         endif()
     endif()
     target_link_libraries(${target} meridiandesk_host)  # 老式写法，和 Sunshine 一致
+    if(APPLE)
+        # Mac 0.1.43 起用官方 Qt（tools/build/mac_deps.sh，最低 macOS 14.4）：官方 Qt 的库按 @rpath 引用，Sunshine 安装时的
+        # fixup_bundle 只认已经放进 .app 里的 @rpath 库（cmake/packaging/macos.cmake 的 gp_resolve_item_override），
+        # 找不到就报“otool -l failed”（Homebrew 的 Qt 是绝对路径，所以以前没事）。这里先把推流用到的四个 Qt 框架放进 .app：
+        # 本文件由 targets/common.cmake 引入，早于 packaging/common.cmake，这段安装代码排在 fixup_bundle 前面执行。
+        set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "@executable_path/../Frameworks")
+        get_filename_component(_md_qt_lib "${Qt6Core_DIR}/../.." ABSOLUTE)
+        install(CODE "
+            set(_md_fw \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_PROJECT_NAME}.app/Contents/Frameworks\")
+            file(MAKE_DIRECTORY \"\${_md_fw}\")
+            foreach(_m QtCore QtNetwork QtProtobuf QtGrpc)
+                execute_process(COMMAND /bin/cp -R \"${_md_qt_lib}/\${_m}.framework\" \"\${_md_fw}/\" COMMAND_ERROR_IS_FATAL ANY)
+            endforeach()
+        " COMPONENT Runtime)
+    endif()
 endfunction()
