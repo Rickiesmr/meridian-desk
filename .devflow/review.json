@@ -80,8 +80,8 @@
         }
       ],
       "available": true,
-      "passed_at": "2026-12-10 16:55",
-      "fingerprint": "3105c68d3abd81520a2fdc1c881777fd4aa1b103",
+      "passed_at": "2026-12-14 16:56",
+      "fingerprint": "e9cfe70ec5dfa882fa42e0c6ddad5b30beafbad2",
       "gate_before": {
         "需求": null
       },
@@ -122,8 +122,8 @@
         "样式页：组件和状态文字（直连、经中继、推流异常…）是你平时会说的话，动效的量合适"
       ],
       "available": true,
-      "passed_at": "2026-12-10 18:36",
-      "fingerprint": "bcc5f17054f0e18a5cb8f42ffe1de471f3f8b2e8",
+      "passed_at": "2026-12-14 16:56",
+      "fingerprint": "bb58ba85f45b28bfef093b594f93c8971f5c3293",
       "questions": [
         {
           "id": "Q14",
@@ -263,8 +263,8 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": "2026-12-10 16:56",
-      "fingerprint": "70452d5eaf5bb1698301e9c90224e3a496486ce0",
+      "passed_at": "2026-12-14 16:56",
+      "fingerprint": "c311b15a9f0d9bdef0f588bd77bfae9ae902f05a",
       "gate_before": {
         "原型": null
       },
@@ -295,8 +295,8 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": "2026-12-10 18:36",
-      "fingerprint": "414ed049e5e0aef5f153cc5a30a8278b4b099f49",
+      "passed_at": "2026-12-14 16:57",
+      "fingerprint": "20267f0594b3e49c578d3651ecd60d0ae4cf160a",
       "gate_before": {},
       "passed_ts": 1796749415.9515967
     },
@@ -322,8 +322,8 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": "2026-12-10 16:56",
-      "fingerprint": "aed423e035e15db57e08f85281ecee0c88a12fd1",
+      "passed_at": "2026-12-14 16:57",
+      "fingerprint": "5bb753c4d23b9aabf0e9603127acebf505c1acbe",
       "questions": [
         {
           "id": "Q19",
@@ -409,8 +409,8 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": "2026-12-10 18:37",
-      "fingerprint": "34c2f5dcf6a197ef9854f5b6e3fba0a425d19666",
+      "passed_at": "2026-12-14 16:57",
+      "fingerprint": "1f332847c41dc5c49e33b7a3ecb3abdf5d87d8a5",
       "gate_before": {
         "Meridian Desk 原型与安装设计": null
       }
@@ -446,7 +446,9 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": ""
+      "passed_at": "2026-12-14 16:57",
+      "fingerprint": "c10c3f7365b4c4b94f836b7a32ce286d4b62c6f5",
+      "gate_before": {}
     },
     {
       "id": "v0146",
@@ -475,7 +477,9 @@
       ],
       "available": true,
       "locked_reason": "",
-      "passed_at": ""
+      "passed_at": "2026-12-14 16:57",
+      "fingerprint": "5bcdf90682c965e974fd30a8d75ec50407f480a2",
+      "gate_before": {}
     },
     {
       "id": "code",
@@ -513,20 +517,31 @@
     },
     {
       "id": "release",
-      "title": "上线",
+      "title": "上线：0.1.46",
       "gate": "上线",
       "files": [
-        "specs/001-一体化远控/release.md"
+        "specs/001-一体化远控/release.md",
+        "specs/001-一体化远控/v0.1.46.md"
       ],
-      "note": "上线计划：怎么发、怎么回滚、上线后看哪些指标。",
+      "note": "0.1.46 测试包的核验阶段你已经通过，正式包就用那三个文件（打包后代码没动过，没有重打）。这里看发哪几个文件、发布命令、发完我核对什么、出问题怎么办。点「核验通过」后我把发布命令给你，你自己运行（会问发布证书密码）。还没在真机上验的三件（连接提速的实际秒数、Mac 控制 Mac、Clash Verge 开 TUN）写在计划里，发完后一起看。",
       "checks": [
-        "回滚办法可行",
-        "上线时间合适"
+        "发布的三个文件和说明文字对",
+        "回滚办法可行（发 0.1.47 修；等修好前手动装回 0.1.45）",
+        "现在发合适；没真机验的三件你接受发完再看"
       ],
-      "available": false,
-      "locked_reason": "第 8 步写完上线计划后开放",
+      "available": true,
+      "locked_reason": "",
       "passed_at": "",
-      "fingerprint": ""
+      "fingerprint": "",
+      "inline": [
+        {
+          "title": "0.1.46 上线计划",
+          "path": "specs/001-一体化远控/release.md",
+          "section": "0.1.46",
+          "placeholder": "搜文件名、命令或回滚",
+          "open": true
+        }
+      ]
     }
   ]
 }
