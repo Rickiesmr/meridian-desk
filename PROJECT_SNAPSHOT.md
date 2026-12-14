@@ -108,6 +108,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 有界面的切片收尾时必须和原型同尺寸并排截图（`python tools/dev/proto_compare.py`，`docs/standards/ui-design.md`「和原型对照」），写清对上的和有意不同的；单测、验收全绿不算界面做完（2026-12-09 复盘：主界面和原型差很多，因为窗口外壳没有任务负责、推迟的事只写在注释里、验证只看状态文字）。代码里“X 随 K-xx 做”必须写进 K-xx 任务行（`tools/check/deferrals.py`）。
 
 ## 7. 已知问题与坑
+- 路由器开 OpenClash（TUN / fake-ip）时组网只能走中继：发往国外 STUN（UDP 3478）和对方 41641 的 UDP 被转进代理，探到的是代理出口地址。2026-12-14 公司 19、23 楼软路由在 OpenClash「自定义防火墙规则」里给 openclash_mangle、openclash_mangle_output 及两条 _v6 链加了 `udp dport 3478` / `udp sport 41641` / `udp dport 41641` return（标注 meridian-stun-direct），23 楼到 19 楼从旧金山中继 634 毫秒变成 IPv6 直连 4 毫秒。别的用户遇到同样情况照此处理。
 - 开发机上跑测试界面：设单独的 TEMP/TMP，否则单窗口转交给已装的 App、自己立刻退出；停测试界面时连它拉起的 `Moonlight.exe --agent` 子进程一起停（2026-12-14 留下两个，锁住 `build/mlq/app/release/Moonlight.exe`，打包时链接报 LNK1104）。
 - 控制端串流工具条偶尔看不见（2026-12-14 DESKTOP 控制 Rickie，重连后又出现）：那次 DESKTOP 日志 `SDL_DXGIGetOutputInfo() failed: Couldn't find matching adapter`，D3D11 渲染起不来，改用 `Vulkan (libplacebo)`；推测英伟达 Vulkan 全屏盖住了置顶的工具条小窗，没证实。再出现时要 DESKTOP 的 `%TEMP%\Moonlight-*.log` 对照；没工具条时 Ctrl+Alt+Shift+Q 断开。
 - Mac 打包必须先 `eval "$(tools/build/mac_local_signing.sh)"`：0.1.37 漏了，推流程序成了临时签名，0.1.37 升 0.1.42 要重新授权一次。Mac 编译机代码靠从 Windows tar 同步（不是 git pull），上游补丁在 Mac 上 `git am` 新增的那几个即可，`mac_upstreams.sh` 会整个重拉。
