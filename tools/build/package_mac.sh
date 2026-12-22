@@ -9,11 +9,12 @@
 # 推流单独放一个 .app：屏幕录制、辅助功能按程序授权，系统设置里显示的是这个 .app 的名字和图标（“Meridian Desk Host”），
 # 不是一个看不懂的命令行程序名；它也有自己的 Info.plist（不在程序坞里出现）。
 #
-# 签名：没有 Apple 开发者账号（2026-12-12 用户：都按推荐，没提供），先用临时签名（ad-hoc）。代价写在 spec「待复核」：
-# 第一次打开 .pkg 要在「隐私与安全性」里点「仍要打开」，每个新版本的推流程序在系统眼里是新程序，授权要重新打开一次。
+# 签名：没有 Apple 开发者账号（2026-12-12 用户：都按推荐，没提供），默认用编译机上的本地证书（tools/build/mac_local_signing.sh，
+# 本脚本自己调，不用先手动跑）：同一张证书签的各个版本，系统的屏幕录制、辅助功能授权升级后仍有效（0.1.23 起）。
+# 以前要先手动 eval 那个脚本，漏了就悄悄用临时签名（ad-hoc），0.1.37、0.1.47～0.1.49 都漏过，用户每次更新都要重新授权两项。
+# 代价：第一次打开 .pkg 仍要在「隐私与安全性」里点「仍要打开」（spec「待复核」）。
 # 有了开发者账号后设 MERIDIANDESK_MAC_SIGN_ID（Developer ID Application）和 MERIDIANDESK_MAC_INSTALLER_ID（Developer ID Installer）。
-# 没有账号时可以先用编译机上的本地证书：eval "$(tools/build/mac_local_signing.sh)" 设好 MERIDIANDESK_MAC_SIGN_ID 和
-# MERIDIANDESK_MAC_SIGN_KEYCHAIN，同一张证书签的各个版本，系统的隐私授权升级后仍有效（0.1.23 起）。
+# 只想本机试编、不发给人时，设 MERIDIANDESK_MAC_SIGN_ID=- 明确要临时签名。
 #
 # 发布仓库令牌和 Win 一样从环境变量 MERIDIANDESK_UPDATE_TOKEN 编进组网服务（stamp.py；docs/system/runbook.md「发布仓库令牌」），
 # 有了它本机设置里才能检查和安装更新（2026-12-12 用户：“mac 也要支持在本机设置里更新软件”）。没设时照样能打包，只是不能更新。
@@ -31,7 +32,12 @@ B="$ROOT/build/mac"
 STAGE="$B/stage"
 APP="$STAGE/Applications/Meridian Desk.app"
 HOSTAPP="$APP/Contents/Helpers/Meridian Desk Host.app"
-SIGN_ID="${MERIDIANDESK_MAC_SIGN_ID:--}"
+if [ -z "${MERIDIANDESK_MAC_SIGN_ID:-}" ]; then
+  # 先存进变量再 eval：直接 eval "$(…)" 时里面失败了 eval 仍算成功，又会悄悄变成临时签名
+  sign_env="$(tools/build/mac_local_signing.sh)"
+  eval "$sign_env"
+fi
+SIGN_ID="${MERIDIANDESK_MAC_SIGN_ID:?没拿到签名证书，见 tools/build/mac_local_signing.sh}"
 SIGN_KC=()
 [ -n "${MERIDIANDESK_MAC_SIGN_KEYCHAIN:-}" ] && SIGN_KC=(--keychain "$MERIDIANDESK_MAC_SIGN_KEYCHAIN")
 # 最低系统版本 14.4：官方 Qt 6.12 支持的最低版本。0.1.42 及以前用 Homebrew 的 Qt 和库，它们按编译机系统编，整包要 27.2，
@@ -152,6 +158,14 @@ codesign --force --deep --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$HOSTAP
 codesign --force --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$APP/Contents/MacOS/meridiandesk-svc"
 codesign --force --deep --sign "$SIGN_ID" ${SIGN_KC[@]+"${SIGN_KC[@]}"} "$APP"
 codesign --verify --deep --strict "$APP"
+# 系统的隐私授权按“指定要求”（designated requirement）认程序：里面写着证书的，下一版还认得；只写代码摘要（cdhash）的，
+# 每一版都是新程序，用户更新后要重新授权。这里查的就是这一条，不只看签没签
+requirement="$(codesign -d -r- "$HOSTAPP" 2>&1)"
+case "$requirement" in
+  *certificate*) ;;
+  *) if [ "$SIGN_ID" = - ]; then echo "注意：临时签名的包，装上后屏幕录制、辅助功能要重新授权，不要发给用户"
+     else echo "推流程序的签名不认证书，更新后授权会失效：$requirement"; exit 1; fi ;;
+esac
 
 step "打 .pkg"
 PKG="dist/Meridian-Desk-$VERSION-mac-arm64.pkg"
