@@ -26,12 +26,14 @@ type Settings struct {
 	InstallID string `json:"install_id"`
 	// DirectOn 对应分享管理页「公网直连」开关（R-036），默认关。旧设置文件没有这个字段，读出来就是关。
 	DirectOn bool `json:"direct_on"`
+	// PauseAirDrop 对应「远程时暂停隔空投送」开关（R-045，只有 Mac 用），默认开。旧设置文件没有这个字段，读出来是默认值。
+	PauseAirDrop bool `json:"pause_airdrop"`
 }
 
 // Defaults 是首次安装时的设置：默认不允许被控，由首次向导打开，避免装上就被人连；
-// 防睡眠默认开（R-016：开了允许被控就该随时连得上，关掉要用户自己决定）。
+// 防睡眠默认开（R-016：开了允许被控就该随时连得上，关掉要用户自己决定）；远程时暂停隔空投送默认开（R-045：不开画面每秒顿两下）。
 func Defaults() Settings {
-	return Settings{SchemaVersion: CurrentVersion, NoSleepOnPower: true}
+	return Settings{SchemaVersion: CurrentVersion, NoSleepOnPower: true, PauseAirDrop: true}
 }
 
 // ErrNewerVersion 表示文件由更新的版本写出。调用方应只读使用并提示升级，不要保存。

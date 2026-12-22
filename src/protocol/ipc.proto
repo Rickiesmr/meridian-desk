@@ -44,6 +44,9 @@ service MeridianDesk {
   rpc ReportStream(StreamReport) returns (Result);
   // SwitchDisplay 会话中切换对方显示器。
   rpc SwitchDisplay(SwitchDisplayRequest) returns (Result);
+  // SetDisplayScale 会话中改对方一块屏幕的显示缩放（R-044）；等对方做完才返回，最多十几秒。
+  // 做成后对方把新的显示器清单经 ConnectUpdate.displays 推过来，界面照那份更新，不自己假定改成了。
+  rpc SetDisplayScale(SetDisplayScaleRequest) returns (Result);
   // PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
   rpc PushClipboard(ClipboardText) returns (Result);
   // SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
@@ -223,6 +226,29 @@ message Display {
   uint32 width = 4;
   // 像素高。
   uint32 height = 5;
+  // 现在的显示缩放（R-044）；没有这个字段：旧版本被控端，或者正用着自定义缩放，读不出是哪一档。
+  DisplayScale scale = 6;
+  // 系统推荐的那一档，界面上标“推荐”。
+  DisplayScale recommended_scale = 7;
+  // 这块屏幕能选的档，从小到大。少于两档时控制端不显示缩放。
+  repeated DisplayScale scale_steps = 8;
+}
+
+// 一档显示缩放（R-044）。Win 用 percent，Mac 用 looks_like_*，另一边的字段填 0：
+// 两个系统说法不同——Win 是“150%”，Mac 是“看起来像 1440×900”，硬换算成一种会对不上系统设置里写的。
+message DisplayScale {
+  // Win：缩放百分比，如 150。Mac 为 0。
+  uint32 percent = 1;
+  // Mac：“看起来像”的宽（点）。Win 为 0。
+  uint32 looks_like_width = 2;
+  // Mac：“看起来像”的高（点）。Win 为 0。
+  uint32 looks_like_height = 3;
+}
+
+// 一组显示器。oneof 里放不了 repeated，单独包一层。
+message DisplayList {
+  // 对方电脑此刻的全部显示器，整份替换。
+  repeated Display displays = 1;
 }
 
 // 连接方式（R-008）。
@@ -299,6 +325,8 @@ message ConnectUpdate {
     FileRequest file_wanted = 11;
     // 被控端放上的文件清单（R-035 反方向：在被控端上复制的文件），整份替换；主界面在面板“从对方拿文件”里列出，点了用 FetchFile 要。
     FileOffers peer_offers = 12;
+    // 会话中对方的显示器变了（改了缩放、分辨率，插拔），整份替换（R-044）；显示器面板照它更新。
+    DisplayList displays = 13;
   }
   // 带 waiting_seconds_left 时：前面还有几个请求在排队（来自 peer Waiting.queue_position）。
   uint32 queue_position = 7;
@@ -332,6 +360,8 @@ message Grant {
   string stream_server_cert_pem = 3;
   // 对方电脑名：公网直连（R-036）时才有，串流窗口标题用它（组网连接时主界面从设备列表知道名字）。
   string host_name = 4;
+  // 放行那一刻对方的全部显示器（R-044）；空：旧版本被控端，主界面用设备列表里的。
+  repeated Display displays = 5;
 }
 
 // 指向一次请求（取消、断开、提示条回报时用）。
@@ -346,6 +376,16 @@ message SwitchDisplayRequest {
   string request_id = 1;
   // 要切到的显示器编号（Display.index）。
   uint32 display_index = 2;
+}
+
+// SetDisplayScale 的请求：会话中改对方一块屏幕的显示缩放（R-044）。
+message SetDisplayScaleRequest {
+  // 会话对应的请求编号。
+  string request_id = 1;
+  // 改哪块屏幕（Display.index）。
+  uint32 display_index = 2;
+  // 改成哪一档，必须是 Display.scale_steps 里的一档。
+  DisplayScale scale = 3;
 }
 
 // 会话中同步的一段剪贴板文本（单向门 U-9）。
@@ -552,6 +592,8 @@ message Settings {
   // 只读：推流程序为什么没在跑（需求 003）。空：在跑、在启动或在等本机登录；port_busy：推流端口被别的程序占着
   // （常见：另装的 Sunshine），它退出后组网服务自动重拉；down：反复启动失败，已停止自动重启（“推流服务异常”）。
   string host_problem = 8;
+  // 「远程时暂停隔空投送」（R-045，只有 Mac 的主界面显示）：远程控制或被控期间停掉 awdl0，免得无线网卡离开路由器的信道、画面顿住。
+  bool pause_airdrop = 9;
 }
 
 // 一项系统权限的检查结果。

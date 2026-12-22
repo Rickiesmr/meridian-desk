@@ -54,12 +54,13 @@ func TestCorruptFileIsError(t *testing.T) {
 	}
 }
 
-// 文件里没写的字段取默认值：版本 1 发布前加的 no_sleep_on_power 不走迁移，旧文件读出来也要是默认开（R-016）。
+// 文件里没写的字段取默认值：版本 1 发布前加的 no_sleep_on_power（R-016）、0.1.50 加的 pause_airdrop（R-045）都不走迁移，
+// 旧文件读出来也要是默认开。
 func TestMissingFieldTakesDefault(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "settings.json")
 	os.WriteFile(p, []byte(`{"schema_version": 1, "allow_control": true}`), 0o600)
 	s, err := Load(p)
-	if err != nil || !s.AllowControl || !s.NoSleepOnPower {
+	if err != nil || !s.AllowControl || !s.NoSleepOnPower || !s.PauseAirDrop {
 		t.Fatalf("得到 %+v, %v", s, err)
 	}
 }

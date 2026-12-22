@@ -39,6 +39,7 @@ const (
 	MeridianDesk_Disconnect_FullMethodName        = "/meridiandesk.ipc.v1.MeridianDesk/Disconnect"
 	MeridianDesk_ReportStream_FullMethodName      = "/meridiandesk.ipc.v1.MeridianDesk/ReportStream"
 	MeridianDesk_SwitchDisplay_FullMethodName     = "/meridiandesk.ipc.v1.MeridianDesk/SwitchDisplay"
+	MeridianDesk_SetDisplayScale_FullMethodName   = "/meridiandesk.ipc.v1.MeridianDesk/SetDisplayScale"
 	MeridianDesk_PushClipboard_FullMethodName     = "/meridiandesk.ipc.v1.MeridianDesk/PushClipboard"
 	MeridianDesk_SendFileChunk_FullMethodName     = "/meridiandesk.ipc.v1.MeridianDesk/SendFileChunk"
 	MeridianDesk_OfferFiles_FullMethodName        = "/meridiandesk.ipc.v1.MeridianDesk/OfferFiles"
@@ -98,6 +99,9 @@ type MeridianDeskClient interface {
 	ReportStream(ctx context.Context, in *StreamReport, opts ...grpc.CallOption) (*Result, error)
 	// SwitchDisplay 会话中切换对方显示器。
 	SwitchDisplay(ctx context.Context, in *SwitchDisplayRequest, opts ...grpc.CallOption) (*Result, error)
+	// SetDisplayScale 会话中改对方一块屏幕的显示缩放（R-044）；等对方做完才返回，最多十几秒。
+	// 做成后对方把新的显示器清单经 ConnectUpdate.displays 推过来，界面照那份更新，不自己假定改成了。
+	SetDisplayScale(ctx context.Context, in *SetDisplayScaleRequest, opts ...grpc.CallOption) (*Result, error)
 	// PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
 	PushClipboard(ctx context.Context, in *ClipboardText, opts ...grpc.CallOption) (*Result, error)
 	// SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
@@ -306,6 +310,16 @@ func (c *meridianDeskClient) SwitchDisplay(ctx context.Context, in *SwitchDispla
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
 	err := c.cc.Invoke(ctx, MeridianDesk_SwitchDisplay_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *meridianDeskClient) SetDisplayScale(ctx context.Context, in *SetDisplayScaleRequest, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, MeridianDesk_SetDisplayScale_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -594,6 +608,9 @@ type MeridianDeskServer interface {
 	ReportStream(context.Context, *StreamReport) (*Result, error)
 	// SwitchDisplay 会话中切换对方显示器。
 	SwitchDisplay(context.Context, *SwitchDisplayRequest) (*Result, error)
+	// SetDisplayScale 会话中改对方一块屏幕的显示缩放（R-044）；等对方做完才返回，最多十几秒。
+	// 做成后对方把新的显示器清单经 ConnectUpdate.displays 推过来，界面照那份更新，不自己假定改成了。
+	SetDisplayScale(context.Context, *SetDisplayScaleRequest) (*Result, error)
 	// PushClipboard 会话中把本机剪贴板文本推给对方（D-13）。
 	PushClipboard(context.Context, *ClipboardText) (*Result, error)
 	// SendFileChunk 被控端的后台模式把拖进发送浮窗的文件一块一块发给控制端（R-031）。同一文件按顺序调，上一块回成功再发下一块；
@@ -703,6 +720,9 @@ func (UnimplementedMeridianDeskServer) ReportStream(context.Context, *StreamRepo
 }
 func (UnimplementedMeridianDeskServer) SwitchDisplay(context.Context, *SwitchDisplayRequest) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method SwitchDisplay not implemented")
+}
+func (UnimplementedMeridianDeskServer) SetDisplayScale(context.Context, *SetDisplayScaleRequest) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetDisplayScale not implemented")
 }
 func (UnimplementedMeridianDeskServer) PushClipboard(context.Context, *ClipboardText) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method PushClipboard not implemented")
@@ -967,6 +987,24 @@ func _MeridianDesk_SwitchDisplay_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MeridianDeskServer).SwitchDisplay(ctx, req.(*SwitchDisplayRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MeridianDesk_SetDisplayScale_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetDisplayScaleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeridianDeskServer).SetDisplayScale(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeridianDesk_SetDisplayScale_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeridianDeskServer).SetDisplayScale(ctx, req.(*SetDisplayScaleRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1409,6 +1447,10 @@ var MeridianDesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SwitchDisplay",
 			Handler:    _MeridianDesk_SwitchDisplay_Handler,
+		},
+		{
+			MethodName: "SetDisplayScale",
+			Handler:    _MeridianDesk_SetDisplayScale_Handler,
 		},
 		{
 			MethodName: "PushClipboard",

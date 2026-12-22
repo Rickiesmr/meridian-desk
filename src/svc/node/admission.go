@@ -45,6 +45,7 @@ func (n *Node) handleLocked(ev admission.Event) []admission.Effect {
 	}
 	if len(es) > 0 {
 		n.statSubs.send(n.statusLocked()) // 被占用、空闲会改变别人列表上的标签
+		n.sessionsChanged()
 	}
 	return es
 }

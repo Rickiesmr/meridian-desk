@@ -55,6 +55,10 @@ service HostCtl {
   // 由推流进程报而不是组网服务自己查：Win 组网服务在会话 0 里看不到控制台会话的显示器；
   // 而且编号要和推流进程的采集编号一致，HostCommand.switch_display_index 按这个编号切（K-04 设计补充，2026-12-09）。
   rpc ReportDisplays(Displays) returns (Empty);
+
+  // DisplayScaleFinished 推流进程执行完 HostCommand.set_display_scale 后调用，成败都要调（R-044）：组网服务据此回复等着的控制端。
+  // 带上那块屏幕此刻真实的样子——系统可能没改成，也可能改成了别的档，控制端显示的要是真的。
+  rpc DisplayScaleFinished(DisplayScaleResult) returns (Empty);
 }
 
 // AuthorizeStream 的请求：推流进程在 TLS 校验时（不带放行码）和开流时（带放行码）各问一次。
@@ -129,7 +133,30 @@ message HostCommand {
     uint32 switch_display_index = 2;
     // 本机主人在设置里输入的 PIN，推流进程拿去完成对应那次 Moonlight PIN 配对。
     SubmitPin submit_pin = 3;
+    // 改一块屏幕的显示缩放（R-044）；做完用 DisplayScaleFinished 回报。
+    SetDisplayScale set_display_scale = 4;
   }
+}
+
+// 改一块屏幕的显示缩放（R-044）。
+// 会话真正结束时（kick，或这条指令流断开）推流进程自己改回原来那档——电脑前的人自己又改过的话就不动。
+message SetDisplayScale {
+  // 这次改动的编号（组网服务生成），DisplayScaleFinished 带回它。
+  string request_id = 1;
+  // 改哪块屏幕（Display.index）。
+  uint32 display_index = 2;
+  // 改成哪一档，必须是 Display.scale_steps 里的一档。
+  DisplayScale scale = 3;
+}
+
+// DisplayScaleFinished 的请求：一次改缩放的结果。
+message DisplayScaleResult {
+  // SetDisplayScale.request_id。
+  string request_id = 1;
+  // 空表示成功；失败时 SCALE_UNSUPPORTED / SCALE_FAILED / NO_DISPLAY。
+  string code = 2;
+  // 那块屏幕此刻真实的样子（分辨率、缩放、能选的档）；NO_DISPLAY 时没有。
+  Display display = 3;
 }
 
 // 提交 PIN：完成某一次 PIN 配对。
@@ -176,6 +203,23 @@ message Display {
   uint32 width = 3;
   // 像素高。
   uint32 height = 4;
+  // 现在的显示缩放（R-044）；没有这个字段：旧版本被控端，或者正用着自定义缩放，读不出是哪一档。
+  DisplayScale scale = 5;
+  // 系统推荐的那一档，界面上标“推荐”。
+  DisplayScale recommended_scale = 6;
+  // 这块屏幕能选的档，从小到大。少于两档时控制端不显示缩放。
+  repeated DisplayScale scale_steps = 7;
+}
+
+// 一档显示缩放（R-044）。Win 用 percent，Mac 用 looks_like_*，另一边的字段填 0：
+// 两个系统说法不同——Win 是“150%”，Mac 是“看起来像 1440×900”，硬换算成一种会对不上系统设置里写的。
+message DisplayScale {
+  // Win：缩放百分比，如 150。Mac 为 0。
+  uint32 percent = 1;
+  // Mac：“看起来像”的宽（点）。Win 为 0。
+  uint32 looks_like_width = 2;
+  // Mac：“看起来像”的高（点）。Win 为 0。
+  uint32 looks_like_height = 3;
 }
 
 // 无参数、无返回内容。

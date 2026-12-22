@@ -55,6 +55,8 @@ flowchart LR
 | `FILE_GONE` | 对方已经移除了这个文件 | 否 | ipc.DownloadFile、ipc.FetchFile、peer.RequestFile：要下载的文件已经不在对方的“文件传输”清单里（控制端移除了，或被控端会话已换） | R-035 |
 | `TOO_MANY_FILES` | 最多放 50 个文件，先移除一些 | 否 | ipc.OfferFiles、peer.OfferFiles：放上去的文件超过 50 个 | R-035 |
 | `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
+| `SCALE_UNSUPPORTED` | 那块屏幕现在没有这一档缩放：重新打开显示器面板再选 | 否 | SetDisplayScale（分辨率刚变过，或那边改用了自定义缩放） | R-044 |
+| `SCALE_FAILED` | 没能改缩放：对方的系统没有接受 | 是 | SetDisplayScale | R-044 |
 | `UPDATE_DISABLED` | 这个安装包没开通自动更新：新版本先手动安装；装上开通了自动更新的安装包以后，这里才能一键更新 | 否 | CheckUpdate、ApplyUpdate（没有发布证书公钥的开发构建，或打包时没编进发布仓库令牌） | R-014 |
 | `UPDATE_SIGNATURE` | 更新包的签名不对，为安全起见没有安装 | 否 | CheckUpdate、ApplyUpdate | R-014、单向门 U-8 |
 | `UPDATE_DOWNGRADE` | 已经是最新版本 | 否 | ApplyUpdate（发布页上的版本不比本机新，含旧版本回放） | R-014、单向门 U-8 |
@@ -123,6 +125,11 @@ flowchart LR
 | `clip_syncing` | 剪贴板同步中 | 工具条上，会话中一直显示：两边复制的文字会自动同步 |
 | `quality_hint` | 默认值在本机设置里改。网络慢时调低码率，字会稍微糊一点 | 画质面板底部 |
 | `quality_applying` | 正在按新画质重新连接… | 改了画质，串流窗口断开再开流时 |
+| `scale_title` | 显示缩放 | 显示器面板里，对方那块屏幕能改缩放时（R-044） |
+| `scale_recommended` | {}（推荐） | 系统推荐的那一档；Mac 写“{}（默认）” |
+| `scale_hint` | 改的是对方电脑，断开后自动改回去 | 「显示缩放」下面 |
+| `scale_changed` | 缩放已改成{} | 改成之后；{} 是那一档 |
+| `rate_auto` | 现在 {} 兆比特每秒，随线路自动调 | 画质面板的码率下面，被控端支持自动码率时（R-045） |
 | `display_switched` | 已切到{} | 在显示器菜单里选了另一块之后；{} 是显示器名 |
 
 ## 分享管理

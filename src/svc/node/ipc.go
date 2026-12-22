@@ -95,7 +95,7 @@ func (s *ipcServer) GetSettings(context.Context, *ipcpb.Empty) (*ipcpb.Settings,
 	n.mu.Unlock()
 	sys := n.guard.Snapshot()
 	out := &ipcpb.Settings{AllowControl: cur.AllowControl, FallbackDesktop: cur.FallbackDesktop, NoSleepOnPower: cur.NoSleepOnPower,
-		FallbackSupported: guard.FallbackSupported(sys.Edition), Paired: n.pairedList()}
+		PauseAirdrop: cur.PauseAirDrop, FallbackSupported: guard.FallbackSupported(sys.Edition), Paired: n.pairedList()}
 	n.mu.Lock()
 	out.PinAsks = n.pinAsksLocked()
 	n.mu.Unlock()
@@ -123,6 +123,7 @@ func (s *ipcServer) UpdateSettings(ctx context.Context, r *ipcpb.Settings) (*ipc
 	old := n.settings
 	next := old
 	next.AllowControl, next.FallbackDesktop, next.NoSleepOnPower = r.AllowControl, r.FallbackDesktop, r.NoSleepOnPower
+	next.PauseAirDrop = r.PauseAirdrop
 	if next != old {
 		if err := n.o.SaveSettings(next); err != nil {
 			n.mu.Unlock()
@@ -133,7 +134,8 @@ func (s *ipcServer) UpdateSettings(ctx context.Context, r *ipcpb.Settings) (*ipc
 	}
 	n.mu.Unlock()
 	n.o.Log.Info("设置已改", "allow_control", next.AllowControl, "no_sleep_on_power", next.NoSleepOnPower,
-		"fallback_desktop", next.FallbackDesktop)
+		"fallback_desktop", next.FallbackDesktop, "pause_airdrop", next.PauseAirDrop)
+	n.sessionsChanged() // 正在远程时改「远程时暂停隔空投送」，马上生效
 	if next.AllowControl != old.AllowControl {
 		n.handle(admission.AllowControlChanged{On: next.AllowControl, Now: n.o.Clock.Now()})
 	}
@@ -170,15 +172,19 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 	n.mu.Lock()
 	n.outgoing[rid] = o
 	n.mu.Unlock()
-	defer func() {
-		n.mu.Lock()
-		delete(n.outgoing, rid)
-		n.mu.Unlock()
-		close(o.done)
-	}()
+	defer n.dropOutgoing(rid, o)
 	// 对方的回复、对方推来的剪贴板（peer.PushClipboard 收下后放进 o.clip）都从这条流交给主界面；放行后断网由 follow 重连（R-018）
 	return n.follow(stream, rid, o, &peerpb.ControlRequest{
 		RequestId: rid, DisplayIndex: req.DisplayIndex, StreamClientCertSha256: req.StreamClientCertSha256})
+}
+
+// dropOutgoing 收掉本机发起的一次请求（Connect 流结束时调）。
+func (n *Node) dropOutgoing(rid string, o *outgoing) {
+	n.mu.Lock()
+	delete(n.outgoing, rid)
+	n.mu.Unlock()
+	n.sessionsChanged()
+	close(o.done)
 }
 
 // sessionTo 找本机发起、已经放行、还没断开的到 addr 的会话。

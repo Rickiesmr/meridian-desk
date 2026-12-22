@@ -57,6 +57,10 @@ service Peer {
   // SwitchDisplay 会话中切换被控端采集的显示器（D-13）。只接受当前会话的控制端。
   rpc SwitchDisplay(SwitchDisplayRequest) returns (Ack);
 
+  // SetDisplayScale 会话中改被控端一块屏幕的显示缩放（R-044）。只接受当前会话的控制端；等推流进程做完才返回，最多 10 秒。
+  // 会话结束后被控端自己改回原来那档。旧版本没有这个方法，控制端按 VERSION_TOO_OLD 提示。
+  rpc SetDisplayScale(SetDisplayScaleRequest) returns (Ack);
+
   // PushClipboard 会话中把控制端剪贴板的文本推给被控端，反方向由被控端调控制端的同一接口（D-13）。
   // 只在会话中、只文本、不超过 1 MB；内容不落盘、不进日志。
   // 接收方只认会话的另一端（按 WhoIs 节点）：被控端只收当前控制端的，控制端只收自己正在控制的那台的，否则 NOT_IN_SESSION。
@@ -165,6 +169,29 @@ message Display {
   uint32 height = 4;
   // 显示名，如“显示器 1（主）”。
   string name = 5;
+  // 现在的显示缩放（R-044）；没有这个字段：旧版本被控端，或者正用着自定义缩放，读不出是哪一档。
+  DisplayScale scale = 6;
+  // 系统推荐的那一档，界面上标“推荐”。
+  DisplayScale recommended_scale = 7;
+  // 这块屏幕能选的档，从小到大。少于两档时控制端不显示缩放。
+  repeated DisplayScale scale_steps = 8;
+}
+
+// 一档显示缩放（R-044）。Win 用 percent，Mac 用 looks_like_*，另一边的字段填 0：
+// 两个系统说法不同——Win 是“150%”，Mac 是“看起来像 1440×900”，硬换算成一种会对不上系统设置里写的。
+message DisplayScale {
+  // Win：缩放百分比，如 150。Mac 为 0。
+  uint32 percent = 1;
+  // Mac：“看起来像”的宽（点）。Win 为 0。
+  uint32 looks_like_width = 2;
+  // Mac：“看起来像”的高（点）。Win 为 0。
+  uint32 looks_like_height = 3;
+}
+
+// 一组显示器。oneof 里放不了 repeated，单独包一层。
+message DisplayList {
+  // 被控端此刻的全部显示器，整份替换。
+  repeated Display displays = 1;
 }
 
 // RequestControl 的请求：想控制对方这台电脑。
@@ -202,6 +229,8 @@ message ControlUpdate {
     Ended ended = 4;
     // 重连接回了会话（ControlRequest.resume），是接回后的第一条。
     Resumed resumed = 5;
+    // 会话中被控端的显示器变了（改了缩放、分辨率，插拔），整份替换（R-044）。
+    DisplayList displays = 6;
   }
 }
 
@@ -234,6 +263,8 @@ message Allowed {
   string stream_server_cert_pem = 3;
   // 被控端电脑名。公网直连（R-036）时控制端没有设备列表、不知道对方叫什么，串流窗口标题照这个写；组网来的请求不带。
   string host_name = 4;
+  // 放行那一刻被控端的全部显示器（R-044）。控制端从设备列表里也能拿到，但那份可能旧了；公网直连时根本没有设备列表。
+  repeated Display displays = 5;
 }
 
 // 没放行。
@@ -313,6 +344,18 @@ message SwitchDisplayRequest {
   uint32 display_index = 2;
   // 属于哪次会话（RequestControl 的 request_id），不是当前会话的回 NOT_IN_SESSION。
   string session_request_id = 3;
+}
+
+// SetDisplayScale 的请求：会话中改被控端一块屏幕的显示缩放（R-044）。
+message SetDisplayScaleRequest {
+  // 这次改动自己的编号（控制端组网服务生成），重复送达只改一次。不是会话的请求编号。
+  string request_id = 1;
+  // 改哪块屏幕（Display.index）。
+  uint32 display_index = 2;
+  // 属于哪次会话（RequestControl 的 request_id），不是当前会话的回 NOT_IN_SESSION。
+  string session_request_id = 3;
+  // 改成哪一档，必须是 Display.scale_steps 里的一档，否则 SCALE_UNSUPPORTED。
+  DisplayScale scale = 4;
 }
 
 // 会话中同步的一段剪贴板文本（单向门 U-9）。

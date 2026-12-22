@@ -414,6 +414,7 @@ func (f *follower) setGranted(on bool) {
 	f.n.mu.Lock()
 	f.o.granted = on
 	f.n.mu.Unlock()
+	f.n.sessionsChanged()
 }
 
 func (f *follower) send(u *ipcpb.ConnectUpdate) error {

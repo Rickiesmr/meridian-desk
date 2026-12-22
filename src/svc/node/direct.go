@@ -350,12 +350,7 @@ func (n *Node) connectDirect(req *ipcpb.ConnectRequest, stream grpc.ServerStream
 	n.mu.Lock()
 	n.outgoing[rid] = o
 	n.mu.Unlock()
-	defer func() {
-		n.mu.Lock()
-		delete(n.outgoing, rid)
-		n.mu.Unlock()
-		close(o.done)
-	}()
+	defer n.dropOutgoing(rid, o)
 	return n.follow(stream, rid, o, &peerpb.ControlRequest{RequestId: rid, DisplayIndex: req.DisplayIndex,
 		StreamClientCertSha256: req.StreamClientCertSha256, Pin: req.Pin, RequesterName: name, RequesterDevice: self.Name})
 }

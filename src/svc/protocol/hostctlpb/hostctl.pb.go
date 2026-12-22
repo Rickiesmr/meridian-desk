@@ -449,6 +449,7 @@ type HostCommand struct {
 	//	*HostCommand_KickClientCertSha256
 	//	*HostCommand_SwitchDisplayIndex
 	//	*HostCommand_SubmitPin
+	//	*HostCommand_SetDisplayScale
 	Command       isHostCommand_Command `protobuf_oneof:"command"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -518,6 +519,15 @@ func (x *HostCommand) GetSubmitPin() *SubmitPin {
 	return nil
 }
 
+func (x *HostCommand) GetSetDisplayScale() *SetDisplayScale {
+	if x != nil {
+		if x, ok := x.Command.(*HostCommand_SetDisplayScale); ok {
+			return x.SetDisplayScale
+		}
+	}
+	return nil
+}
+
 type isHostCommand_Command interface {
 	isHostCommand_Command()
 }
@@ -537,11 +547,147 @@ type HostCommand_SubmitPin struct {
 	SubmitPin *SubmitPin `protobuf:"bytes,3,opt,name=submit_pin,json=submitPin,proto3,oneof"`
 }
 
+type HostCommand_SetDisplayScale struct {
+	// 改一块屏幕的显示缩放（R-044）；做完用 DisplayScaleFinished 回报。
+	SetDisplayScale *SetDisplayScale `protobuf:"bytes,4,opt,name=set_display_scale,json=setDisplayScale,proto3,oneof"`
+}
+
 func (*HostCommand_KickClientCertSha256) isHostCommand_Command() {}
 
 func (*HostCommand_SwitchDisplayIndex) isHostCommand_Command() {}
 
 func (*HostCommand_SubmitPin) isHostCommand_Command() {}
+
+func (*HostCommand_SetDisplayScale) isHostCommand_Command() {}
+
+// 改一块屏幕的显示缩放（R-044）。
+// 会话真正结束时（kick，或这条指令流断开）推流进程自己改回原来那档——电脑前的人自己又改过的话就不动。
+type SetDisplayScale struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 这次改动的编号（组网服务生成），DisplayScaleFinished 带回它。
+	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// 改哪块屏幕（Display.index）。
+	DisplayIndex uint32 `protobuf:"varint,2,opt,name=display_index,json=displayIndex,proto3" json:"display_index,omitempty"`
+	// 改成哪一档，必须是 Display.scale_steps 里的一档。
+	Scale         *DisplayScale `protobuf:"bytes,3,opt,name=scale,proto3" json:"scale,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDisplayScale) Reset() {
+	*x = SetDisplayScale{}
+	mi := &file_hostctl_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDisplayScale) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDisplayScale) ProtoMessage() {}
+
+func (x *SetDisplayScale) ProtoReflect() protoreflect.Message {
+	mi := &file_hostctl_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDisplayScale.ProtoReflect.Descriptor instead.
+func (*SetDisplayScale) Descriptor() ([]byte, []int) {
+	return file_hostctl_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SetDisplayScale) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SetDisplayScale) GetDisplayIndex() uint32 {
+	if x != nil {
+		return x.DisplayIndex
+	}
+	return 0
+}
+
+func (x *SetDisplayScale) GetScale() *DisplayScale {
+	if x != nil {
+		return x.Scale
+	}
+	return nil
+}
+
+// DisplayScaleFinished 的请求：一次改缩放的结果。
+type DisplayScaleResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// SetDisplayScale.request_id。
+	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// 空表示成功；失败时 SCALE_UNSUPPORTED / SCALE_FAILED / NO_DISPLAY。
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	// 那块屏幕此刻真实的样子（分辨率、缩放、能选的档）；NO_DISPLAY 时没有。
+	Display       *Display `protobuf:"bytes,3,opt,name=display,proto3" json:"display,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DisplayScaleResult) Reset() {
+	*x = DisplayScaleResult{}
+	mi := &file_hostctl_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisplayScaleResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisplayScaleResult) ProtoMessage() {}
+
+func (x *DisplayScaleResult) ProtoReflect() protoreflect.Message {
+	mi := &file_hostctl_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisplayScaleResult.ProtoReflect.Descriptor instead.
+func (*DisplayScaleResult) Descriptor() ([]byte, []int) {
+	return file_hostctl_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *DisplayScaleResult) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *DisplayScaleResult) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *DisplayScaleResult) GetDisplay() *Display {
+	if x != nil {
+		return x.Display
+	}
+	return nil
+}
 
 // 提交 PIN：完成某一次 PIN 配对。
 type SubmitPin struct {
@@ -556,7 +702,7 @@ type SubmitPin struct {
 
 func (x *SubmitPin) Reset() {
 	*x = SubmitPin{}
-	mi := &file_hostctl_proto_msgTypes[8]
+	mi := &file_hostctl_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -568,7 +714,7 @@ func (x *SubmitPin) String() string {
 func (*SubmitPin) ProtoMessage() {}
 
 func (x *SubmitPin) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[8]
+	mi := &file_hostctl_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -581,7 +727,7 @@ func (x *SubmitPin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitPin.ProtoReflect.Descriptor instead.
 func (*SubmitPin) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{8}
+	return file_hostctl_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SubmitPin) GetPairingId() string {
@@ -615,7 +761,7 @@ type PairingResult struct {
 
 func (x *PairingResult) Reset() {
 	*x = PairingResult{}
-	mi := &file_hostctl_proto_msgTypes[9]
+	mi := &file_hostctl_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -627,7 +773,7 @@ func (x *PairingResult) String() string {
 func (*PairingResult) ProtoMessage() {}
 
 func (x *PairingResult) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[9]
+	mi := &file_hostctl_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -640,7 +786,7 @@ func (x *PairingResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairingResult.ProtoReflect.Descriptor instead.
 func (*PairingResult) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{9}
+	return file_hostctl_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PairingResult) GetPairingId() string {
@@ -684,7 +830,7 @@ type Permissions struct {
 
 func (x *Permissions) Reset() {
 	*x = Permissions{}
-	mi := &file_hostctl_proto_msgTypes[10]
+	mi := &file_hostctl_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -696,7 +842,7 @@ func (x *Permissions) String() string {
 func (*Permissions) ProtoMessage() {}
 
 func (x *Permissions) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[10]
+	mi := &file_hostctl_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -709,7 +855,7 @@ func (x *Permissions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Permissions.ProtoReflect.Descriptor instead.
 func (*Permissions) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{10}
+	return file_hostctl_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Permissions) GetScreenRecording() bool {
@@ -737,7 +883,7 @@ type Displays struct {
 
 func (x *Displays) Reset() {
 	*x = Displays{}
-	mi := &file_hostctl_proto_msgTypes[11]
+	mi := &file_hostctl_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -749,7 +895,7 @@ func (x *Displays) String() string {
 func (*Displays) ProtoMessage() {}
 
 func (x *Displays) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[11]
+	mi := &file_hostctl_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -762,7 +908,7 @@ func (x *Displays) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Displays.ProtoReflect.Descriptor instead.
 func (*Displays) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{11}
+	return file_hostctl_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Displays) GetDisplays() []*Display {
@@ -782,14 +928,20 @@ type Display struct {
 	// 像素宽。
 	Width uint32 `protobuf:"varint,3,opt,name=width,proto3" json:"width,omitempty"`
 	// 像素高。
-	Height        uint32 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
+	Height uint32 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
+	// 现在的显示缩放（R-044）；没有这个字段：旧版本被控端，或者正用着自定义缩放，读不出是哪一档。
+	Scale *DisplayScale `protobuf:"bytes,5,opt,name=scale,proto3" json:"scale,omitempty"`
+	// 系统推荐的那一档，界面上标“推荐”。
+	RecommendedScale *DisplayScale `protobuf:"bytes,6,opt,name=recommended_scale,json=recommendedScale,proto3" json:"recommended_scale,omitempty"`
+	// 这块屏幕能选的档，从小到大。少于两档时控制端不显示缩放。
+	ScaleSteps    []*DisplayScale `protobuf:"bytes,7,rep,name=scale_steps,json=scaleSteps,proto3" json:"scale_steps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Display) Reset() {
 	*x = Display{}
-	mi := &file_hostctl_proto_msgTypes[12]
+	mi := &file_hostctl_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -801,7 +953,7 @@ func (x *Display) String() string {
 func (*Display) ProtoMessage() {}
 
 func (x *Display) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[12]
+	mi := &file_hostctl_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -814,7 +966,7 @@ func (x *Display) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Display.ProtoReflect.Descriptor instead.
 func (*Display) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{12}
+	return file_hostctl_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Display) GetIndex() uint32 {
@@ -845,6 +997,92 @@ func (x *Display) GetHeight() uint32 {
 	return 0
 }
 
+func (x *Display) GetScale() *DisplayScale {
+	if x != nil {
+		return x.Scale
+	}
+	return nil
+}
+
+func (x *Display) GetRecommendedScale() *DisplayScale {
+	if x != nil {
+		return x.RecommendedScale
+	}
+	return nil
+}
+
+func (x *Display) GetScaleSteps() []*DisplayScale {
+	if x != nil {
+		return x.ScaleSteps
+	}
+	return nil
+}
+
+// 一档显示缩放（R-044）。Win 用 percent，Mac 用 looks_like_*，另一边的字段填 0：
+// 两个系统说法不同——Win 是“150%”，Mac 是“看起来像 1440×900”，硬换算成一种会对不上系统设置里写的。
+type DisplayScale struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Win：缩放百分比，如 150。Mac 为 0。
+	Percent uint32 `protobuf:"varint,1,opt,name=percent,proto3" json:"percent,omitempty"`
+	// Mac：“看起来像”的宽（点）。Win 为 0。
+	LooksLikeWidth uint32 `protobuf:"varint,2,opt,name=looks_like_width,json=looksLikeWidth,proto3" json:"looks_like_width,omitempty"`
+	// Mac：“看起来像”的高（点）。Win 为 0。
+	LooksLikeHeight uint32 `protobuf:"varint,3,opt,name=looks_like_height,json=looksLikeHeight,proto3" json:"looks_like_height,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *DisplayScale) Reset() {
+	*x = DisplayScale{}
+	mi := &file_hostctl_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisplayScale) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisplayScale) ProtoMessage() {}
+
+func (x *DisplayScale) ProtoReflect() protoreflect.Message {
+	mi := &file_hostctl_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisplayScale.ProtoReflect.Descriptor instead.
+func (*DisplayScale) Descriptor() ([]byte, []int) {
+	return file_hostctl_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *DisplayScale) GetPercent() uint32 {
+	if x != nil {
+		return x.Percent
+	}
+	return 0
+}
+
+func (x *DisplayScale) GetLooksLikeWidth() uint32 {
+	if x != nil {
+		return x.LooksLikeWidth
+	}
+	return 0
+}
+
+func (x *DisplayScale) GetLooksLikeHeight() uint32 {
+	if x != nil {
+		return x.LooksLikeHeight
+	}
+	return 0
+}
+
 // 无参数、无返回内容。
 type Empty struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -854,7 +1092,7 @@ type Empty struct {
 
 func (x *Empty) Reset() {
 	*x = Empty{}
-	mi := &file_hostctl_proto_msgTypes[13]
+	mi := &file_hostctl_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -866,7 +1104,7 @@ func (x *Empty) String() string {
 func (*Empty) ProtoMessage() {}
 
 func (x *Empty) ProtoReflect() protoreflect.Message {
-	mi := &file_hostctl_proto_msgTypes[13]
+	mi := &file_hostctl_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -879,7 +1117,7 @@ func (x *Empty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Empty.ProtoReflect.Descriptor instead.
 func (*Empty) Descriptor() ([]byte, []int) {
-	return file_hostctl_proto_rawDescGZIP(), []int{13}
+	return file_hostctl_proto_rawDescGZIP(), []int{16}
 }
 
 var File_hostctl_proto protoreflect.FileDescriptor
@@ -914,13 +1152,24 @@ const file_hostctl_proto_rawDesc = "" +
 	"\akey_pem\x18\x02 \x01(\tR\x06keyPem\x12\x1b\n" +
 	"\tunique_id\x18\x03 \x01(\tR\buniqueId\"=\n" +
 	"\rKickedRequest\x12,\n" +
-	"\x12client_cert_sha256\x18\x01 \x01(\tR\x10clientCertSha256\"\xca\x01\n" +
+	"\x12client_cert_sha256\x18\x01 \x01(\tR\x10clientCertSha256\"\xa2\x02\n" +
 	"\vHostCommand\x127\n" +
 	"\x17kick_client_cert_sha256\x18\x01 \x01(\tH\x00R\x14kickClientCertSha256\x122\n" +
 	"\x14switch_display_index\x18\x02 \x01(\rH\x00R\x12switchDisplayIndex\x12C\n" +
 	"\n" +
-	"submit_pin\x18\x03 \x01(\v2\".meridiandesk.hostctl.v1.SubmitPinH\x00R\tsubmitPinB\t\n" +
-	"\acommand\"<\n" +
+	"submit_pin\x18\x03 \x01(\v2\".meridiandesk.hostctl.v1.SubmitPinH\x00R\tsubmitPin\x12V\n" +
+	"\x11set_display_scale\x18\x04 \x01(\v2(.meridiandesk.hostctl.v1.SetDisplayScaleH\x00R\x0fsetDisplayScaleB\t\n" +
+	"\acommand\"\x92\x01\n" +
+	"\x0fSetDisplayScale\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
+	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\x12;\n" +
+	"\x05scale\x18\x03 \x01(\v2%.meridiandesk.hostctl.v1.DisplayScaleR\x05scale\"\x83\x01\n" +
+	"\x12DisplayScaleResult\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12:\n" +
+	"\adisplay\x18\x03 \x01(\v2 .meridiandesk.hostctl.v1.DisplayR\adisplay\"<\n" +
 	"\tSubmitPin\x12\x1d\n" +
 	"\n" +
 	"pairing_id\x18\x01 \x01(\tR\tpairingId\x12\x10\n" +
@@ -935,13 +1184,21 @@ const file_hostctl_proto_rawDesc = "" +
 	"\x10screen_recording\x18\x01 \x01(\bR\x0fscreenRecording\x12$\n" +
 	"\raccessibility\x18\x02 \x01(\bR\raccessibility\"H\n" +
 	"\bDisplays\x12<\n" +
-	"\bdisplays\x18\x01 \x03(\v2 .meridiandesk.hostctl.v1.DisplayR\bdisplays\"g\n" +
+	"\bdisplays\x18\x01 \x03(\v2 .meridiandesk.hostctl.v1.DisplayR\bdisplays\"\xc0\x02\n" +
 	"\aDisplay\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x14\n" +
 	"\x05width\x18\x03 \x01(\rR\x05width\x12\x16\n" +
-	"\x06height\x18\x04 \x01(\rR\x06height\"\a\n" +
-	"\x05Empty2\xbd\x06\n" +
+	"\x06height\x18\x04 \x01(\rR\x06height\x12;\n" +
+	"\x05scale\x18\x05 \x01(\v2%.meridiandesk.hostctl.v1.DisplayScaleR\x05scale\x12R\n" +
+	"\x11recommended_scale\x18\x06 \x01(\v2%.meridiandesk.hostctl.v1.DisplayScaleR\x10recommendedScale\x12F\n" +
+	"\vscale_steps\x18\a \x03(\v2%.meridiandesk.hostctl.v1.DisplayScaleR\n" +
+	"scaleSteps\"~\n" +
+	"\fDisplayScale\x12\x18\n" +
+	"\apercent\x18\x01 \x01(\rR\apercent\x12(\n" +
+	"\x10looks_like_width\x18\x02 \x01(\rR\x0elooksLikeWidth\x12*\n" +
+	"\x11looks_like_height\x18\x03 \x01(\rR\x0flooksLikeHeight\"\a\n" +
+	"\x05Empty2\xa2\a\n" +
 	"\aHostCtl\x12q\n" +
 	"\x0fAuthorizeStream\x12/.meridiandesk.hostctl.v1.AuthorizeStreamRequest\x1a-.meridiandesk.hostctl.v1.AuthorizeStreamReply\x12Z\n" +
 	"\vStreamEnded\x12+.meridiandesk.hostctl.v1.StreamEndedRequest\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12T\n" +
@@ -951,7 +1208,8 @@ const file_hostctl_proto_rawDesc = "" +
 	"\x06Kicked\x12&.meridiandesk.hostctl.v1.KickedRequest\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12Y\n" +
 	"\x0fPairingFinished\x12&.meridiandesk.hostctl.v1.PairingResult\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12Y\n" +
 	"\x11ReportPermissions\x12$.meridiandesk.hostctl.v1.Permissions\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12S\n" +
-	"\x0eReportDisplays\x12!.meridiandesk.hostctl.v1.Displays\x1a\x1e.meridiandesk.hostctl.v1.EmptyB%Z#meridiandesk/svc/protocol/hostctlpbb\x06proto3"
+	"\x0eReportDisplays\x12!.meridiandesk.hostctl.v1.Displays\x1a\x1e.meridiandesk.hostctl.v1.Empty\x12c\n" +
+	"\x14DisplayScaleFinished\x12+.meridiandesk.hostctl.v1.DisplayScaleResult\x1a\x1e.meridiandesk.hostctl.v1.EmptyB%Z#meridiandesk/svc/protocol/hostctlpbb\x06proto3"
 
 var (
 	file_hostctl_proto_rawDescOnce sync.Once
@@ -965,7 +1223,7 @@ func file_hostctl_proto_rawDescGZIP() []byte {
 	return file_hostctl_proto_rawDescData
 }
 
-var file_hostctl_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_hostctl_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_hostctl_proto_goTypes = []any{
 	(*AuthorizeStreamRequest)(nil), // 0: meridiandesk.hostctl.v1.AuthorizeStreamRequest
 	(*AuthorizeStreamReply)(nil),   // 1: meridiandesk.hostctl.v1.AuthorizeStreamReply
@@ -975,39 +1233,50 @@ var file_hostctl_proto_goTypes = []any{
 	(*ServerIdentity)(nil),         // 5: meridiandesk.hostctl.v1.ServerIdentity
 	(*KickedRequest)(nil),          // 6: meridiandesk.hostctl.v1.KickedRequest
 	(*HostCommand)(nil),            // 7: meridiandesk.hostctl.v1.HostCommand
-	(*SubmitPin)(nil),              // 8: meridiandesk.hostctl.v1.SubmitPin
-	(*PairingResult)(nil),          // 9: meridiandesk.hostctl.v1.PairingResult
-	(*Permissions)(nil),            // 10: meridiandesk.hostctl.v1.Permissions
-	(*Displays)(nil),               // 11: meridiandesk.hostctl.v1.Displays
-	(*Display)(nil),                // 12: meridiandesk.hostctl.v1.Display
-	(*Empty)(nil),                  // 13: meridiandesk.hostctl.v1.Empty
+	(*SetDisplayScale)(nil),        // 8: meridiandesk.hostctl.v1.SetDisplayScale
+	(*DisplayScaleResult)(nil),     // 9: meridiandesk.hostctl.v1.DisplayScaleResult
+	(*SubmitPin)(nil),              // 10: meridiandesk.hostctl.v1.SubmitPin
+	(*PairingResult)(nil),          // 11: meridiandesk.hostctl.v1.PairingResult
+	(*Permissions)(nil),            // 12: meridiandesk.hostctl.v1.Permissions
+	(*Displays)(nil),               // 13: meridiandesk.hostctl.v1.Displays
+	(*Display)(nil),                // 14: meridiandesk.hostctl.v1.Display
+	(*DisplayScale)(nil),           // 15: meridiandesk.hostctl.v1.DisplayScale
+	(*Empty)(nil),                  // 16: meridiandesk.hostctl.v1.Empty
 }
 var file_hostctl_proto_depIdxs = []int32{
-	8,  // 0: meridiandesk.hostctl.v1.HostCommand.submit_pin:type_name -> meridiandesk.hostctl.v1.SubmitPin
-	12, // 1: meridiandesk.hostctl.v1.Displays.displays:type_name -> meridiandesk.hostctl.v1.Display
-	0,  // 2: meridiandesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> meridiandesk.hostctl.v1.AuthorizeStreamRequest
-	2,  // 3: meridiandesk.hostctl.v1.HostCtl.StreamEnded:input_type -> meridiandesk.hostctl.v1.StreamEndedRequest
-	3,  // 4: meridiandesk.hostctl.v1.HostCtl.PinRequested:input_type -> meridiandesk.hostctl.v1.PinRequest
-	13, // 5: meridiandesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> meridiandesk.hostctl.v1.Empty
-	13, // 6: meridiandesk.hostctl.v1.HostCtl.Commands:input_type -> meridiandesk.hostctl.v1.Empty
-	6,  // 7: meridiandesk.hostctl.v1.HostCtl.Kicked:input_type -> meridiandesk.hostctl.v1.KickedRequest
-	9,  // 8: meridiandesk.hostctl.v1.HostCtl.PairingFinished:input_type -> meridiandesk.hostctl.v1.PairingResult
-	10, // 9: meridiandesk.hostctl.v1.HostCtl.ReportPermissions:input_type -> meridiandesk.hostctl.v1.Permissions
-	11, // 10: meridiandesk.hostctl.v1.HostCtl.ReportDisplays:input_type -> meridiandesk.hostctl.v1.Displays
-	1,  // 11: meridiandesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> meridiandesk.hostctl.v1.AuthorizeStreamReply
-	13, // 12: meridiandesk.hostctl.v1.HostCtl.StreamEnded:output_type -> meridiandesk.hostctl.v1.Empty
-	4,  // 13: meridiandesk.hostctl.v1.HostCtl.PinRequested:output_type -> meridiandesk.hostctl.v1.Result
-	5,  // 14: meridiandesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> meridiandesk.hostctl.v1.ServerIdentity
-	7,  // 15: meridiandesk.hostctl.v1.HostCtl.Commands:output_type -> meridiandesk.hostctl.v1.HostCommand
-	13, // 16: meridiandesk.hostctl.v1.HostCtl.Kicked:output_type -> meridiandesk.hostctl.v1.Empty
-	13, // 17: meridiandesk.hostctl.v1.HostCtl.PairingFinished:output_type -> meridiandesk.hostctl.v1.Empty
-	13, // 18: meridiandesk.hostctl.v1.HostCtl.ReportPermissions:output_type -> meridiandesk.hostctl.v1.Empty
-	13, // 19: meridiandesk.hostctl.v1.HostCtl.ReportDisplays:output_type -> meridiandesk.hostctl.v1.Empty
-	11, // [11:20] is the sub-list for method output_type
-	2,  // [2:11] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	10, // 0: meridiandesk.hostctl.v1.HostCommand.submit_pin:type_name -> meridiandesk.hostctl.v1.SubmitPin
+	8,  // 1: meridiandesk.hostctl.v1.HostCommand.set_display_scale:type_name -> meridiandesk.hostctl.v1.SetDisplayScale
+	15, // 2: meridiandesk.hostctl.v1.SetDisplayScale.scale:type_name -> meridiandesk.hostctl.v1.DisplayScale
+	14, // 3: meridiandesk.hostctl.v1.DisplayScaleResult.display:type_name -> meridiandesk.hostctl.v1.Display
+	14, // 4: meridiandesk.hostctl.v1.Displays.displays:type_name -> meridiandesk.hostctl.v1.Display
+	15, // 5: meridiandesk.hostctl.v1.Display.scale:type_name -> meridiandesk.hostctl.v1.DisplayScale
+	15, // 6: meridiandesk.hostctl.v1.Display.recommended_scale:type_name -> meridiandesk.hostctl.v1.DisplayScale
+	15, // 7: meridiandesk.hostctl.v1.Display.scale_steps:type_name -> meridiandesk.hostctl.v1.DisplayScale
+	0,  // 8: meridiandesk.hostctl.v1.HostCtl.AuthorizeStream:input_type -> meridiandesk.hostctl.v1.AuthorizeStreamRequest
+	2,  // 9: meridiandesk.hostctl.v1.HostCtl.StreamEnded:input_type -> meridiandesk.hostctl.v1.StreamEndedRequest
+	3,  // 10: meridiandesk.hostctl.v1.HostCtl.PinRequested:input_type -> meridiandesk.hostctl.v1.PinRequest
+	16, // 11: meridiandesk.hostctl.v1.HostCtl.GetServerIdentity:input_type -> meridiandesk.hostctl.v1.Empty
+	16, // 12: meridiandesk.hostctl.v1.HostCtl.Commands:input_type -> meridiandesk.hostctl.v1.Empty
+	6,  // 13: meridiandesk.hostctl.v1.HostCtl.Kicked:input_type -> meridiandesk.hostctl.v1.KickedRequest
+	11, // 14: meridiandesk.hostctl.v1.HostCtl.PairingFinished:input_type -> meridiandesk.hostctl.v1.PairingResult
+	12, // 15: meridiandesk.hostctl.v1.HostCtl.ReportPermissions:input_type -> meridiandesk.hostctl.v1.Permissions
+	13, // 16: meridiandesk.hostctl.v1.HostCtl.ReportDisplays:input_type -> meridiandesk.hostctl.v1.Displays
+	9,  // 17: meridiandesk.hostctl.v1.HostCtl.DisplayScaleFinished:input_type -> meridiandesk.hostctl.v1.DisplayScaleResult
+	1,  // 18: meridiandesk.hostctl.v1.HostCtl.AuthorizeStream:output_type -> meridiandesk.hostctl.v1.AuthorizeStreamReply
+	16, // 19: meridiandesk.hostctl.v1.HostCtl.StreamEnded:output_type -> meridiandesk.hostctl.v1.Empty
+	4,  // 20: meridiandesk.hostctl.v1.HostCtl.PinRequested:output_type -> meridiandesk.hostctl.v1.Result
+	5,  // 21: meridiandesk.hostctl.v1.HostCtl.GetServerIdentity:output_type -> meridiandesk.hostctl.v1.ServerIdentity
+	7,  // 22: meridiandesk.hostctl.v1.HostCtl.Commands:output_type -> meridiandesk.hostctl.v1.HostCommand
+	16, // 23: meridiandesk.hostctl.v1.HostCtl.Kicked:output_type -> meridiandesk.hostctl.v1.Empty
+	16, // 24: meridiandesk.hostctl.v1.HostCtl.PairingFinished:output_type -> meridiandesk.hostctl.v1.Empty
+	16, // 25: meridiandesk.hostctl.v1.HostCtl.ReportPermissions:output_type -> meridiandesk.hostctl.v1.Empty
+	16, // 26: meridiandesk.hostctl.v1.HostCtl.ReportDisplays:output_type -> meridiandesk.hostctl.v1.Empty
+	16, // 27: meridiandesk.hostctl.v1.HostCtl.DisplayScaleFinished:output_type -> meridiandesk.hostctl.v1.Empty
+	18, // [18:28] is the sub-list for method output_type
+	8,  // [8:18] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_hostctl_proto_init() }
@@ -1019,6 +1288,7 @@ func file_hostctl_proto_init() {
 		(*HostCommand_KickClientCertSha256)(nil),
 		(*HostCommand_SwitchDisplayIndex)(nil),
 		(*HostCommand_SubmitPin)(nil),
+		(*HostCommand_SetDisplayScale)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1026,7 +1296,7 @@ func file_hostctl_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hostctl_proto_rawDesc), len(file_hostctl_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -81,7 +81,7 @@ func runReal(ctx context.Context, dir string, settings config.Settings, log *slo
 		OSDisplay: hw.OSDisplay, FormFactor: hw.FormFactor, LatencyEvery: 5 * time.Second,
 		SaveSettings: func(s config.Settings) error { return config.Save(settingsPath, s) },
 		AppVersion:   version, InstallID: settings.InstallID, Identity: id, Phones: phones, Always: always,
-		History: history.Open(filepath.Join(dir, "history.jsonl")), System: guard.NewSystem(), OS: osName,
+		History: history.Open(filepath.Join(dir, "history.jsonl")), System: guard.NewSystem(), PauseAirDrop: guard.NewAirDropPause(log), OS: osName,
 		LocalCreds: localCreds(), LaunchAgent: agentLauncher(log), LaunchHost: hostLauncher(log), HostFollowsAgent: runtime.GOOS == "darwin", StreamPortTaken: guard.StreamPortTaken,
 		ResetPermissions: guard.PermissionReset(filepath.Join(dir, "permissions-reset"), version),
 		About:            about.New(version, commit, sourceURL, osName), Updater: upd, OfficialClient: guard.OfficialClientRunning,

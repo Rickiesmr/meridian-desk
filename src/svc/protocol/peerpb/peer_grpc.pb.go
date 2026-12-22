@@ -36,20 +36,21 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Peer_Hello_FullMethodName          = "/meridiandesk.peer.v1.Peer/Hello"
-	Peer_GetStatus_FullMethodName      = "/meridiandesk.peer.v1.Peer/GetStatus"
-	Peer_WatchStatus_FullMethodName    = "/meridiandesk.peer.v1.Peer/WatchStatus"
-	Peer_RequestControl_FullMethodName = "/meridiandesk.peer.v1.Peer/RequestControl"
-	Peer_CancelRequest_FullMethodName  = "/meridiandesk.peer.v1.Peer/CancelRequest"
-	Peer_EndSession_FullMethodName     = "/meridiandesk.peer.v1.Peer/EndSession"
-	Peer_RemoteRestart_FullMethodName  = "/meridiandesk.peer.v1.Peer/RemoteRestart"
-	Peer_Rename_FullMethodName         = "/meridiandesk.peer.v1.Peer/Rename"
-	Peer_FallbackPlan_FullMethodName   = "/meridiandesk.peer.v1.Peer/FallbackPlan"
-	Peer_SwitchDisplay_FullMethodName  = "/meridiandesk.peer.v1.Peer/SwitchDisplay"
-	Peer_PushClipboard_FullMethodName  = "/meridiandesk.peer.v1.Peer/PushClipboard"
-	Peer_PushFileChunk_FullMethodName  = "/meridiandesk.peer.v1.Peer/PushFileChunk"
-	Peer_OfferFiles_FullMethodName     = "/meridiandesk.peer.v1.Peer/OfferFiles"
-	Peer_RequestFile_FullMethodName    = "/meridiandesk.peer.v1.Peer/RequestFile"
+	Peer_Hello_FullMethodName           = "/meridiandesk.peer.v1.Peer/Hello"
+	Peer_GetStatus_FullMethodName       = "/meridiandesk.peer.v1.Peer/GetStatus"
+	Peer_WatchStatus_FullMethodName     = "/meridiandesk.peer.v1.Peer/WatchStatus"
+	Peer_RequestControl_FullMethodName  = "/meridiandesk.peer.v1.Peer/RequestControl"
+	Peer_CancelRequest_FullMethodName   = "/meridiandesk.peer.v1.Peer/CancelRequest"
+	Peer_EndSession_FullMethodName      = "/meridiandesk.peer.v1.Peer/EndSession"
+	Peer_RemoteRestart_FullMethodName   = "/meridiandesk.peer.v1.Peer/RemoteRestart"
+	Peer_Rename_FullMethodName          = "/meridiandesk.peer.v1.Peer/Rename"
+	Peer_FallbackPlan_FullMethodName    = "/meridiandesk.peer.v1.Peer/FallbackPlan"
+	Peer_SwitchDisplay_FullMethodName   = "/meridiandesk.peer.v1.Peer/SwitchDisplay"
+	Peer_SetDisplayScale_FullMethodName = "/meridiandesk.peer.v1.Peer/SetDisplayScale"
+	Peer_PushClipboard_FullMethodName   = "/meridiandesk.peer.v1.Peer/PushClipboard"
+	Peer_PushFileChunk_FullMethodName   = "/meridiandesk.peer.v1.Peer/PushFileChunk"
+	Peer_OfferFiles_FullMethodName      = "/meridiandesk.peer.v1.Peer/OfferFiles"
+	Peer_RequestFile_FullMethodName     = "/meridiandesk.peer.v1.Peer/RequestFile"
 )
 
 // PeerClient is the client API for Peer service.
@@ -83,6 +84,9 @@ type PeerClient interface {
 	FallbackPlan(ctx context.Context, in *FallbackPlanRequest, opts ...grpc.CallOption) (*FallbackPlanReply, error)
 	// SwitchDisplay 会话中切换被控端采集的显示器（D-13）。只接受当前会话的控制端。
 	SwitchDisplay(ctx context.Context, in *SwitchDisplayRequest, opts ...grpc.CallOption) (*Ack, error)
+	// SetDisplayScale 会话中改被控端一块屏幕的显示缩放（R-044）。只接受当前会话的控制端；等推流进程做完才返回，最多 10 秒。
+	// 会话结束后被控端自己改回原来那档。旧版本没有这个方法，控制端按 VERSION_TOO_OLD 提示。
+	SetDisplayScale(ctx context.Context, in *SetDisplayScaleRequest, opts ...grpc.CallOption) (*Ack, error)
 	// PushClipboard 会话中把控制端剪贴板的文本推给被控端，反方向由被控端调控制端的同一接口（D-13）。
 	// 只在会话中、只文本、不超过 1 MB；内容不落盘、不进日志。
 	// 接收方只认会话的另一端（按 WhoIs 节点）：被控端只收当前控制端的，控制端只收自己正在控制的那台的，否则 NOT_IN_SESSION。
@@ -226,6 +230,16 @@ func (c *peerClient) SwitchDisplay(ctx context.Context, in *SwitchDisplayRequest
 	return out, nil
 }
 
+func (c *peerClient) SetDisplayScale(ctx context.Context, in *SetDisplayScaleRequest, opts ...grpc.CallOption) (*Ack, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ack)
+	err := c.cc.Invoke(ctx, Peer_SetDisplayScale_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *peerClient) PushClipboard(ctx context.Context, in *ClipboardText, opts ...grpc.CallOption) (*Ack, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Ack)
@@ -297,6 +311,9 @@ type PeerServer interface {
 	FallbackPlan(context.Context, *FallbackPlanRequest) (*FallbackPlanReply, error)
 	// SwitchDisplay 会话中切换被控端采集的显示器（D-13）。只接受当前会话的控制端。
 	SwitchDisplay(context.Context, *SwitchDisplayRequest) (*Ack, error)
+	// SetDisplayScale 会话中改被控端一块屏幕的显示缩放（R-044）。只接受当前会话的控制端；等推流进程做完才返回，最多 10 秒。
+	// 会话结束后被控端自己改回原来那档。旧版本没有这个方法，控制端按 VERSION_TOO_OLD 提示。
+	SetDisplayScale(context.Context, *SetDisplayScaleRequest) (*Ack, error)
 	// PushClipboard 会话中把控制端剪贴板的文本推给被控端，反方向由被控端调控制端的同一接口（D-13）。
 	// 只在会话中、只文本、不超过 1 MB；内容不落盘、不进日志。
 	// 接收方只认会话的另一端（按 WhoIs 节点）：被控端只收当前控制端的，控制端只收自己正在控制的那台的，否则 NOT_IN_SESSION。
@@ -351,6 +368,9 @@ func (UnimplementedPeerServer) FallbackPlan(context.Context, *FallbackPlanReques
 }
 func (UnimplementedPeerServer) SwitchDisplay(context.Context, *SwitchDisplayRequest) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method SwitchDisplay not implemented")
+}
+func (UnimplementedPeerServer) SetDisplayScale(context.Context, *SetDisplayScaleRequest) (*Ack, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetDisplayScale not implemented")
 }
 func (UnimplementedPeerServer) PushClipboard(context.Context, *ClipboardText) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method PushClipboard not implemented")
@@ -551,6 +571,24 @@ func _Peer_SwitchDisplay_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Peer_SetDisplayScale_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetDisplayScaleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeerServer).SetDisplayScale(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Peer_SetDisplayScale_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeerServer).SetDisplayScale(ctx, req.(*SetDisplayScaleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Peer_PushClipboard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ClipboardText)
 	if err := dec(in); err != nil {
@@ -661,6 +699,10 @@ var Peer_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SwitchDisplay",
 			Handler:    _Peer_SwitchDisplay_Handler,
+		},
+		{
+			MethodName: "SetDisplayScale",
+			Handler:    _Peer_SetDisplayScale_Handler,
 		},
 		{
 			MethodName: "PushClipboard",

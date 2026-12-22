@@ -25,15 +25,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	HostCtl_AuthorizeStream_FullMethodName   = "/meridiandesk.hostctl.v1.HostCtl/AuthorizeStream"
-	HostCtl_StreamEnded_FullMethodName       = "/meridiandesk.hostctl.v1.HostCtl/StreamEnded"
-	HostCtl_PinRequested_FullMethodName      = "/meridiandesk.hostctl.v1.HostCtl/PinRequested"
-	HostCtl_GetServerIdentity_FullMethodName = "/meridiandesk.hostctl.v1.HostCtl/GetServerIdentity"
-	HostCtl_Commands_FullMethodName          = "/meridiandesk.hostctl.v1.HostCtl/Commands"
-	HostCtl_Kicked_FullMethodName            = "/meridiandesk.hostctl.v1.HostCtl/Kicked"
-	HostCtl_PairingFinished_FullMethodName   = "/meridiandesk.hostctl.v1.HostCtl/PairingFinished"
-	HostCtl_ReportPermissions_FullMethodName = "/meridiandesk.hostctl.v1.HostCtl/ReportPermissions"
-	HostCtl_ReportDisplays_FullMethodName    = "/meridiandesk.hostctl.v1.HostCtl/ReportDisplays"
+	HostCtl_AuthorizeStream_FullMethodName      = "/meridiandesk.hostctl.v1.HostCtl/AuthorizeStream"
+	HostCtl_StreamEnded_FullMethodName          = "/meridiandesk.hostctl.v1.HostCtl/StreamEnded"
+	HostCtl_PinRequested_FullMethodName         = "/meridiandesk.hostctl.v1.HostCtl/PinRequested"
+	HostCtl_GetServerIdentity_FullMethodName    = "/meridiandesk.hostctl.v1.HostCtl/GetServerIdentity"
+	HostCtl_Commands_FullMethodName             = "/meridiandesk.hostctl.v1.HostCtl/Commands"
+	HostCtl_Kicked_FullMethodName               = "/meridiandesk.hostctl.v1.HostCtl/Kicked"
+	HostCtl_PairingFinished_FullMethodName      = "/meridiandesk.hostctl.v1.HostCtl/PairingFinished"
+	HostCtl_ReportPermissions_FullMethodName    = "/meridiandesk.hostctl.v1.HostCtl/ReportPermissions"
+	HostCtl_ReportDisplays_FullMethodName       = "/meridiandesk.hostctl.v1.HostCtl/ReportDisplays"
+	HostCtl_DisplayScaleFinished_FullMethodName = "/meridiandesk.hostctl.v1.HostCtl/DisplayScaleFinished"
 )
 
 // HostCtlClient is the client API for HostCtl service.
@@ -78,6 +79,9 @@ type HostCtlClient interface {
 	// 由推流进程报而不是组网服务自己查：Win 组网服务在会话 0 里看不到控制台会话的显示器；
 	// 而且编号要和推流进程的采集编号一致，HostCommand.switch_display_index 按这个编号切（K-04 设计补充，2026-12-09）。
 	ReportDisplays(ctx context.Context, in *Displays, opts ...grpc.CallOption) (*Empty, error)
+	// DisplayScaleFinished 推流进程执行完 HostCommand.set_display_scale 后调用，成败都要调（R-044）：组网服务据此回复等着的控制端。
+	// 带上那块屏幕此刻真实的样子——系统可能没改成，也可能改成了别的档，控制端显示的要是真的。
+	DisplayScaleFinished(ctx context.Context, in *DisplayScaleResult, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type hostCtlClient struct {
@@ -187,6 +191,16 @@ func (c *hostCtlClient) ReportDisplays(ctx context.Context, in *Displays, opts .
 	return out, nil
 }
 
+func (c *hostCtlClient) DisplayScaleFinished(ctx context.Context, in *DisplayScaleResult, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, HostCtl_DisplayScaleFinished_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // HostCtlServer is the server API for HostCtl service.
 // All implementations must embed UnimplementedHostCtlServer
 // for forward compatibility.
@@ -229,6 +243,9 @@ type HostCtlServer interface {
 	// 由推流进程报而不是组网服务自己查：Win 组网服务在会话 0 里看不到控制台会话的显示器；
 	// 而且编号要和推流进程的采集编号一致，HostCommand.switch_display_index 按这个编号切（K-04 设计补充，2026-12-09）。
 	ReportDisplays(context.Context, *Displays) (*Empty, error)
+	// DisplayScaleFinished 推流进程执行完 HostCommand.set_display_scale 后调用，成败都要调（R-044）：组网服务据此回复等着的控制端。
+	// 带上那块屏幕此刻真实的样子——系统可能没改成，也可能改成了别的档，控制端显示的要是真的。
+	DisplayScaleFinished(context.Context, *DisplayScaleResult) (*Empty, error)
 	mustEmbedUnimplementedHostCtlServer()
 }
 
@@ -265,6 +282,9 @@ func (UnimplementedHostCtlServer) ReportPermissions(context.Context, *Permission
 }
 func (UnimplementedHostCtlServer) ReportDisplays(context.Context, *Displays) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportDisplays not implemented")
+}
+func (UnimplementedHostCtlServer) DisplayScaleFinished(context.Context, *DisplayScaleResult) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method DisplayScaleFinished not implemented")
 }
 func (UnimplementedHostCtlServer) mustEmbedUnimplementedHostCtlServer() {}
 func (UnimplementedHostCtlServer) testEmbeddedByValue()                 {}
@@ -442,6 +462,24 @@ func _HostCtl_ReportDisplays_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HostCtl_DisplayScaleFinished_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DisplayScaleResult)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostCtlServer).DisplayScaleFinished(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HostCtl_DisplayScaleFinished_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostCtlServer).DisplayScaleFinished(ctx, req.(*DisplayScaleResult))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // HostCtl_ServiceDesc is the grpc.ServiceDesc for HostCtl service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -480,6 +518,10 @@ var HostCtl_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportDisplays",
 			Handler:    _HostCtl_ReportDisplays_Handler,
+		},
+		{
+			MethodName: "DisplayScaleFinished",
+			Handler:    _HostCtl_DisplayScaleFinished_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

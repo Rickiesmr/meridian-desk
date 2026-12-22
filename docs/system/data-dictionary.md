@@ -35,6 +35,7 @@ flowchart LR
 | `fallback_desktop` | 布尔 | 「兜底远程桌面」开关 | true / false | R-010 |
 | `direct_on` | 布尔 | 「公网直连」开关（分享管理页）；默认关。开着时在本机公网 IPv6 的 47911 端口开入口，PIN 只在内存、不存盘 | true / false | R-036 |
 | `no_sleep_on_power` | 布尔 | 「接电源时不睡眠」开关；默认开 | true / false | R-016 |
+| `pause_airdrop` | 布尔 | 「远程时暂停隔空投送」开关，只有 Mac 起作用；默认开。0.1.50 加，旧文件里没有这一项时按默认值 | true / false | R-045 |
 | `install_id` | 字符串 | 安装编号，首次启动生成，重装前不变；同一台电脑的多个组网节点据此合成一行 | UUID v4 | R-004 |
 
 `no_sleep_on_power` 和 `install_id` 在第 3 步设计时加入。版本 1 还没发布，所以直接并进版本 1，不加迁移。

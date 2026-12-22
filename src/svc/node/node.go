@@ -127,6 +127,8 @@ type Options struct {
 	// HostChanged 在推流进程状态变了、状态已推给别的电脑之后调用，pid 是在跑的进程号（没在跑为 0）。
 	// 只有验收测试构建设：把进程号写进数据目录，驱动据此结束进程、判断是否在跑。
 	HostChanged func(pid int)
+	// PauseAirDrop 暂停（true）或恢复（false）Mac 的隔空投送接口（guard/awdl.go，R-045）。为空时不做（Windows）。
+	PauseAirDrop func(on bool) error
 	// PublicIPv6 找本机公网固定 IPv6 地址（R-036 公网直连的入口开在它上面，direct.PublicIPv6）；为空时当作没有。
 	// 验收测试构建用回环 ::1 扮演（testnet_on.go）。
 	PublicIPv6 func() (netip.Addr, bool)
@@ -142,11 +144,12 @@ type Options struct {
 type Node struct {
 	o Options
 
-	official    atomic.Bool  // 上次问到的“官方客户端在跑”（node/official.go）
-	permResetMu sync.Mutex   // 一次只清一轮失效的隐私授权（hostctl.go resetStalePermissions）
-	proxyTun    atomic.Value // 上次问到的代理软件虚拟网卡名（string，node/official.go）
-	sends       fileSends    // 本机正在往会话另一端发的文件：被控时拖去的（R-031）、控制端答应下载的（R-035），node/sendfile.go
-	downs       downloads    // 本机被控时后台模式正在下载的控制端文件（R-035，node/fileshelf.go）
+	official    atomic.Bool   // 上次问到的“官方客户端在跑”（node/official.go）
+	permResetMu sync.Mutex    // 一次只清一轮失效的隐私授权（hostctl.go resetStalePermissions）
+	proxyTun    atomic.Value  // 上次问到的代理软件虚拟网卡名（string，node/official.go）
+	sends       fileSends     // 本机正在往会话另一端发的文件：被控时拖去的（R-031）、控制端答应下载的（R-035），node/sendfile.go
+	downs       downloads     // 本机被控时后台模式正在下载的控制端文件（R-035，node/fileshelf.go）
+	sessionPoke chan struct{} // 会话开始、结束或开关改了，叫醒 watchAirDrop（node/airdrop.go）
 
 	mu       sync.Mutex
 	adm      *admission.Machine
@@ -225,6 +228,7 @@ func New(o Options) *Node {
 		phones: o.Phones, pinWait: map[string]chan string{}, records: map[admission.RequestID]openRecord{},
 		missing: map[admission.PersonID]time.Time{}}
 	n.dir.poke = make(chan struct{}, 1)
+	n.sessionPoke = make(chan struct{}, 1)
 	if o.HostFollowsAgent {
 		// 启动时还没有后台模式：给它 agentGoneGrace 来订阅，到时还没有（用户之前在菜单栏退出过）就停推流进程
 		n.agentsGone = o.Clock.Now()
@@ -383,7 +387,13 @@ func (n *Node) ServeLocal(ctx context.Context, ipcLn, hostLn stdnet.Listener) er
 	go n.ensureAgent(ctx)
 	go n.reopenAfterUpdate()
 	go n.runDirect(ctx)
-	return serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})
+	watch, stopWatch := context.WithCancel(ctx)
+	restored := make(chan struct{})
+	go func() { defer close(restored); n.watchAirDrop(watch) }()
+	err := serve(ctx, map[*grpc.Server]stdnet.Listener{ipcSrv: ipcLn, hostSrv: hostLn})
+	stopWatch()
+	<-restored // 本函数返回后进程就退出：等隔空投送接口还回去再走（R-045）
+	return err
 }
 
 // ServePeer 在组网地址上提供设备间协议，直到 ctx 结束或监听出错（组网地址变了时调用方关掉旧的、换新的）。

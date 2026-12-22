@@ -77,6 +77,8 @@ namespace meridiandesk::app {
       {"FILE_GONE", QT_TRANSLATE_NOOP("codes", "对方已经移除了这个文件")},
       {"TOO_MANY_FILES", QT_TRANSLATE_NOOP("codes", "最多放 50 个文件，先移除一些")},
       {"NO_DISPLAY", QT_TRANSLATE_NOOP("codes", "那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选")},
+      {"SCALE_UNSUPPORTED", QT_TRANSLATE_NOOP("codes", "那块屏幕现在没有这一档缩放：重新打开显示器面板再选")},
+      {"SCALE_FAILED", QT_TRANSLATE_NOOP("codes", "没能改缩放：对方的系统没有接受")},
       // 公网直连（R-036）
       {"CODE_INVALID", QT_TRANSLATE_NOOP("codes", "连接码不对：请让对方重新复制一次")},
       {"DIRECT_PIN_WRONG", QT_TRANSLATE_NOOP("codes", "PIN 不对，请向对方再确认一遍")},

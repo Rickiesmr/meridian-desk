@@ -545,7 +545,13 @@ type Display struct {
 	// 像素高。
 	Height uint32 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
 	// 显示名，如“显示器 1（主）”。
-	Name          string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	// 现在的显示缩放（R-044）；没有这个字段：旧版本被控端，或者正用着自定义缩放，读不出是哪一档。
+	Scale *DisplayScale `protobuf:"bytes,6,opt,name=scale,proto3" json:"scale,omitempty"`
+	// 系统推荐的那一档，界面上标“推荐”。
+	RecommendedScale *DisplayScale `protobuf:"bytes,7,opt,name=recommended_scale,json=recommendedScale,proto3" json:"recommended_scale,omitempty"`
+	// 这块屏幕能选的档，从小到大。少于两档时控制端不显示缩放。
+	ScaleSteps    []*DisplayScale `protobuf:"bytes,8,rep,name=scale_steps,json=scaleSteps,proto3" json:"scale_steps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -615,6 +621,138 @@ func (x *Display) GetName() string {
 	return ""
 }
 
+func (x *Display) GetScale() *DisplayScale {
+	if x != nil {
+		return x.Scale
+	}
+	return nil
+}
+
+func (x *Display) GetRecommendedScale() *DisplayScale {
+	if x != nil {
+		return x.RecommendedScale
+	}
+	return nil
+}
+
+func (x *Display) GetScaleSteps() []*DisplayScale {
+	if x != nil {
+		return x.ScaleSteps
+	}
+	return nil
+}
+
+// 一档显示缩放（R-044）。Win 用 percent，Mac 用 looks_like_*，另一边的字段填 0：
+// 两个系统说法不同——Win 是“150%”，Mac 是“看起来像 1440×900”，硬换算成一种会对不上系统设置里写的。
+type DisplayScale struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Win：缩放百分比，如 150。Mac 为 0。
+	Percent uint32 `protobuf:"varint,1,opt,name=percent,proto3" json:"percent,omitempty"`
+	// Mac：“看起来像”的宽（点）。Win 为 0。
+	LooksLikeWidth uint32 `protobuf:"varint,2,opt,name=looks_like_width,json=looksLikeWidth,proto3" json:"looks_like_width,omitempty"`
+	// Mac：“看起来像”的高（点）。Win 为 0。
+	LooksLikeHeight uint32 `protobuf:"varint,3,opt,name=looks_like_height,json=looksLikeHeight,proto3" json:"looks_like_height,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *DisplayScale) Reset() {
+	*x = DisplayScale{}
+	mi := &file_peer_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisplayScale) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisplayScale) ProtoMessage() {}
+
+func (x *DisplayScale) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisplayScale.ProtoReflect.Descriptor instead.
+func (*DisplayScale) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DisplayScale) GetPercent() uint32 {
+	if x != nil {
+		return x.Percent
+	}
+	return 0
+}
+
+func (x *DisplayScale) GetLooksLikeWidth() uint32 {
+	if x != nil {
+		return x.LooksLikeWidth
+	}
+	return 0
+}
+
+func (x *DisplayScale) GetLooksLikeHeight() uint32 {
+	if x != nil {
+		return x.LooksLikeHeight
+	}
+	return 0
+}
+
+// 一组显示器。oneof 里放不了 repeated，单独包一层。
+type DisplayList struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 被控端此刻的全部显示器，整份替换。
+	Displays      []*Display `protobuf:"bytes,1,rep,name=displays,proto3" json:"displays,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DisplayList) Reset() {
+	*x = DisplayList{}
+	mi := &file_peer_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisplayList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisplayList) ProtoMessage() {}
+
+func (x *DisplayList) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisplayList.ProtoReflect.Descriptor instead.
+func (*DisplayList) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DisplayList) GetDisplays() []*Display {
+	if x != nil {
+		return x.Displays
+	}
+	return nil
+}
+
 // RequestControl 的请求：想控制对方这台电脑。
 type ControlRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -641,7 +779,7 @@ type ControlRequest struct {
 
 func (x *ControlRequest) Reset() {
 	*x = ControlRequest{}
-	mi := &file_peer_proto_msgTypes[6]
+	mi := &file_peer_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -653,7 +791,7 @@ func (x *ControlRequest) String() string {
 func (*ControlRequest) ProtoMessage() {}
 
 func (x *ControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[6]
+	mi := &file_peer_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -666,7 +804,7 @@ func (x *ControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlRequest.ProtoReflect.Descriptor instead.
 func (*ControlRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{6}
+	return file_peer_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ControlRequest) GetRequestId() string {
@@ -730,6 +868,7 @@ type ControlUpdate struct {
 	//	*ControlUpdate_Refused
 	//	*ControlUpdate_Ended
 	//	*ControlUpdate_Resumed
+	//	*ControlUpdate_Displays
 	Update        isControlUpdate_Update `protobuf_oneof:"update"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -737,7 +876,7 @@ type ControlUpdate struct {
 
 func (x *ControlUpdate) Reset() {
 	*x = ControlUpdate{}
-	mi := &file_peer_proto_msgTypes[7]
+	mi := &file_peer_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -749,7 +888,7 @@ func (x *ControlUpdate) String() string {
 func (*ControlUpdate) ProtoMessage() {}
 
 func (x *ControlUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[7]
+	mi := &file_peer_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -762,7 +901,7 @@ func (x *ControlUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlUpdate.ProtoReflect.Descriptor instead.
 func (*ControlUpdate) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{7}
+	return file_peer_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ControlUpdate) GetUpdate() isControlUpdate_Update {
@@ -817,6 +956,15 @@ func (x *ControlUpdate) GetResumed() *Resumed {
 	return nil
 }
 
+func (x *ControlUpdate) GetDisplays() *DisplayList {
+	if x != nil {
+		if x, ok := x.Update.(*ControlUpdate_Displays); ok {
+			return x.Displays
+		}
+	}
+	return nil
+}
+
 type isControlUpdate_Update interface {
 	isControlUpdate_Update()
 }
@@ -846,6 +994,11 @@ type ControlUpdate_Resumed struct {
 	Resumed *Resumed `protobuf:"bytes,5,opt,name=resumed,proto3,oneof"`
 }
 
+type ControlUpdate_Displays struct {
+	// 会话中被控端的显示器变了（改了缩放、分辨率，插拔），整份替换（R-044）。
+	Displays *DisplayList `protobuf:"bytes,6,opt,name=displays,proto3,oneof"`
+}
+
 func (*ControlUpdate_Waiting) isControlUpdate_Update() {}
 
 func (*ControlUpdate_Allowed) isControlUpdate_Update() {}
@@ -856,6 +1009,8 @@ func (*ControlUpdate_Ended) isControlUpdate_Update() {}
 
 func (*ControlUpdate_Resumed) isControlUpdate_Update() {}
 
+func (*ControlUpdate_Displays) isControlUpdate_Update() {}
+
 // 重连接回了会话（R-018）。
 type Resumed struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -865,7 +1020,7 @@ type Resumed struct {
 
 func (x *Resumed) Reset() {
 	*x = Resumed{}
-	mi := &file_peer_proto_msgTypes[8]
+	mi := &file_peer_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -877,7 +1032,7 @@ func (x *Resumed) String() string {
 func (*Resumed) ProtoMessage() {}
 
 func (x *Resumed) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[8]
+	mi := &file_peer_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -890,7 +1045,7 @@ func (x *Resumed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Resumed.ProtoReflect.Descriptor instead.
 func (*Resumed) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{8}
+	return file_peer_proto_rawDescGZIP(), []int{10}
 }
 
 // 会话结束。
@@ -905,7 +1060,7 @@ type Ended struct {
 
 func (x *Ended) Reset() {
 	*x = Ended{}
-	mi := &file_peer_proto_msgTypes[9]
+	mi := &file_peer_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -917,7 +1072,7 @@ func (x *Ended) String() string {
 func (*Ended) ProtoMessage() {}
 
 func (x *Ended) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[9]
+	mi := &file_peer_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -930,7 +1085,7 @@ func (x *Ended) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ended.ProtoReflect.Descriptor instead.
 func (*Ended) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{9}
+	return file_peer_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Ended) GetCode() string {
@@ -953,7 +1108,7 @@ type Waiting struct {
 
 func (x *Waiting) Reset() {
 	*x = Waiting{}
-	mi := &file_peer_proto_msgTypes[10]
+	mi := &file_peer_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -965,7 +1120,7 @@ func (x *Waiting) String() string {
 func (*Waiting) ProtoMessage() {}
 
 func (x *Waiting) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[10]
+	mi := &file_peer_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -978,7 +1133,7 @@ func (x *Waiting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Waiting.ProtoReflect.Descriptor instead.
 func (*Waiting) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{10}
+	return file_peer_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Waiting) GetSecondsLeft() uint32 {
@@ -1006,14 +1161,16 @@ type Allowed struct {
 	// 被控端推流服务端证书（PEM）。控制端没做过 PIN 配对，靠它钉住被控端（实验 E5）。
 	StreamServerCertPem string `protobuf:"bytes,3,opt,name=stream_server_cert_pem,json=streamServerCertPem,proto3" json:"stream_server_cert_pem,omitempty"`
 	// 被控端电脑名。公网直连（R-036）时控制端没有设备列表、不知道对方叫什么，串流窗口标题照这个写；组网来的请求不带。
-	HostName      string `protobuf:"bytes,4,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
+	HostName string `protobuf:"bytes,4,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
+	// 放行那一刻被控端的全部显示器（R-044）。控制端从设备列表里也能拿到，但那份可能旧了；公网直连时根本没有设备列表。
+	Displays      []*Display `protobuf:"bytes,5,rep,name=displays,proto3" json:"displays,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Allowed) Reset() {
 	*x = Allowed{}
-	mi := &file_peer_proto_msgTypes[11]
+	mi := &file_peer_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1025,7 +1182,7 @@ func (x *Allowed) String() string {
 func (*Allowed) ProtoMessage() {}
 
 func (x *Allowed) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[11]
+	mi := &file_peer_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1038,7 +1195,7 @@ func (x *Allowed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Allowed.ProtoReflect.Descriptor instead.
 func (*Allowed) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{11}
+	return file_peer_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Allowed) GetGrantToken() string {
@@ -1069,6 +1226,13 @@ func (x *Allowed) GetHostName() string {
 	return ""
 }
 
+func (x *Allowed) GetDisplays() []*Display {
+	if x != nil {
+		return x.Displays
+	}
+	return nil
+}
+
 // 没放行。
 type Refused struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1082,7 +1246,7 @@ type Refused struct {
 
 func (x *Refused) Reset() {
 	*x = Refused{}
-	mi := &file_peer_proto_msgTypes[12]
+	mi := &file_peer_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1094,7 +1258,7 @@ func (x *Refused) String() string {
 func (*Refused) ProtoMessage() {}
 
 func (x *Refused) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[12]
+	mi := &file_peer_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1107,7 +1271,7 @@ func (x *Refused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Refused.ProtoReflect.Descriptor instead.
 func (*Refused) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{12}
+	return file_peer_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Refused) GetCode() string {
@@ -1135,7 +1299,7 @@ type CancelRequestMessage struct {
 
 func (x *CancelRequestMessage) Reset() {
 	*x = CancelRequestMessage{}
-	mi := &file_peer_proto_msgTypes[13]
+	mi := &file_peer_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1147,7 +1311,7 @@ func (x *CancelRequestMessage) String() string {
 func (*CancelRequestMessage) ProtoMessage() {}
 
 func (x *CancelRequestMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[13]
+	mi := &file_peer_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1160,7 +1324,7 @@ func (x *CancelRequestMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRequestMessage.ProtoReflect.Descriptor instead.
 func (*CancelRequestMessage) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{13}
+	return file_peer_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CancelRequestMessage) GetRequestId() string {
@@ -1181,7 +1345,7 @@ type EndSessionRequest struct {
 
 func (x *EndSessionRequest) Reset() {
 	*x = EndSessionRequest{}
-	mi := &file_peer_proto_msgTypes[14]
+	mi := &file_peer_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1193,7 +1357,7 @@ func (x *EndSessionRequest) String() string {
 func (*EndSessionRequest) ProtoMessage() {}
 
 func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[14]
+	mi := &file_peer_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1206,7 +1370,7 @@ func (x *EndSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EndSessionRequest.ProtoReflect.Descriptor instead.
 func (*EndSessionRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{14}
+	return file_peer_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EndSessionRequest) GetRequestId() string {
@@ -1230,7 +1394,7 @@ type RemoteRestartRequest struct {
 
 func (x *RemoteRestartRequest) Reset() {
 	*x = RemoteRestartRequest{}
-	mi := &file_peer_proto_msgTypes[15]
+	mi := &file_peer_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1242,7 +1406,7 @@ func (x *RemoteRestartRequest) String() string {
 func (*RemoteRestartRequest) ProtoMessage() {}
 
 func (x *RemoteRestartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[15]
+	mi := &file_peer_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1255,7 +1419,7 @@ func (x *RemoteRestartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoteRestartRequest.ProtoReflect.Descriptor instead.
 func (*RemoteRestartRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{15}
+	return file_peer_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RemoteRestartRequest) GetRequestId() string {
@@ -1283,7 +1447,7 @@ type RenameRequest struct {
 
 func (x *RenameRequest) Reset() {
 	*x = RenameRequest{}
-	mi := &file_peer_proto_msgTypes[16]
+	mi := &file_peer_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1295,7 +1459,7 @@ func (x *RenameRequest) String() string {
 func (*RenameRequest) ProtoMessage() {}
 
 func (x *RenameRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[16]
+	mi := &file_peer_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1308,7 +1472,7 @@ func (x *RenameRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameRequest.ProtoReflect.Descriptor instead.
 func (*RenameRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{16}
+	return file_peer_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RenameRequest) GetName() string {
@@ -1329,7 +1493,7 @@ type FallbackPlanRequest struct {
 
 func (x *FallbackPlanRequest) Reset() {
 	*x = FallbackPlanRequest{}
-	mi := &file_peer_proto_msgTypes[17]
+	mi := &file_peer_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1341,7 +1505,7 @@ func (x *FallbackPlanRequest) String() string {
 func (*FallbackPlanRequest) ProtoMessage() {}
 
 func (x *FallbackPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[17]
+	mi := &file_peer_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1354,7 +1518,7 @@ func (x *FallbackPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FallbackPlanRequest.ProtoReflect.Descriptor instead.
 func (*FallbackPlanRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{17}
+	return file_peer_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *FallbackPlanRequest) GetControllerOs() string {
@@ -1379,7 +1543,7 @@ type FallbackPlanReply struct {
 
 func (x *FallbackPlanReply) Reset() {
 	*x = FallbackPlanReply{}
-	mi := &file_peer_proto_msgTypes[18]
+	mi := &file_peer_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1391,7 +1555,7 @@ func (x *FallbackPlanReply) String() string {
 func (*FallbackPlanReply) ProtoMessage() {}
 
 func (x *FallbackPlanReply) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[18]
+	mi := &file_peer_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1404,7 +1568,7 @@ func (x *FallbackPlanReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FallbackPlanReply.ProtoReflect.Descriptor instead.
 func (*FallbackPlanReply) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{18}
+	return file_peer_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *FallbackPlanReply) GetKind() FallbackKind {
@@ -1443,7 +1607,7 @@ type SwitchDisplayRequest struct {
 
 func (x *SwitchDisplayRequest) Reset() {
 	*x = SwitchDisplayRequest{}
-	mi := &file_peer_proto_msgTypes[19]
+	mi := &file_peer_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +1619,7 @@ func (x *SwitchDisplayRequest) String() string {
 func (*SwitchDisplayRequest) ProtoMessage() {}
 
 func (x *SwitchDisplayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[19]
+	mi := &file_peer_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +1632,7 @@ func (x *SwitchDisplayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwitchDisplayRequest.ProtoReflect.Descriptor instead.
 func (*SwitchDisplayRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{19}
+	return file_peer_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SwitchDisplayRequest) GetRequestId() string {
@@ -1492,6 +1656,79 @@ func (x *SwitchDisplayRequest) GetSessionRequestId() string {
 	return ""
 }
 
+// SetDisplayScale 的请求：会话中改被控端一块屏幕的显示缩放（R-044）。
+type SetDisplayScaleRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 这次改动自己的编号（控制端组网服务生成），重复送达只改一次。不是会话的请求编号。
+	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// 改哪块屏幕（Display.index）。
+	DisplayIndex uint32 `protobuf:"varint,2,opt,name=display_index,json=displayIndex,proto3" json:"display_index,omitempty"`
+	// 属于哪次会话（RequestControl 的 request_id），不是当前会话的回 NOT_IN_SESSION。
+	SessionRequestId string `protobuf:"bytes,3,opt,name=session_request_id,json=sessionRequestId,proto3" json:"session_request_id,omitempty"`
+	// 改成哪一档，必须是 Display.scale_steps 里的一档，否则 SCALE_UNSUPPORTED。
+	Scale         *DisplayScale `protobuf:"bytes,4,opt,name=scale,proto3" json:"scale,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDisplayScaleRequest) Reset() {
+	*x = SetDisplayScaleRequest{}
+	mi := &file_peer_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDisplayScaleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDisplayScaleRequest) ProtoMessage() {}
+
+func (x *SetDisplayScaleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDisplayScaleRequest.ProtoReflect.Descriptor instead.
+func (*SetDisplayScaleRequest) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SetDisplayScaleRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *SetDisplayScaleRequest) GetDisplayIndex() uint32 {
+	if x != nil {
+		return x.DisplayIndex
+	}
+	return 0
+}
+
+func (x *SetDisplayScaleRequest) GetSessionRequestId() string {
+	if x != nil {
+		return x.SessionRequestId
+	}
+	return ""
+}
+
+func (x *SetDisplayScaleRequest) GetScale() *DisplayScale {
+	if x != nil {
+		return x.Scale
+	}
+	return nil
+}
+
 // 会话中同步的一段剪贴板文本（单向门 U-9）。
 type ClipboardText struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1510,7 +1747,7 @@ type ClipboardText struct {
 
 func (x *ClipboardText) Reset() {
 	*x = ClipboardText{}
-	mi := &file_peer_proto_msgTypes[20]
+	mi := &file_peer_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1522,7 +1759,7 @@ func (x *ClipboardText) String() string {
 func (*ClipboardText) ProtoMessage() {}
 
 func (x *ClipboardText) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[20]
+	mi := &file_peer_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1535,7 +1772,7 @@ func (x *ClipboardText) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClipboardText.ProtoReflect.Descriptor instead.
 func (*ClipboardText) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{20}
+	return file_peer_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ClipboardText) GetText() string {
@@ -1587,7 +1824,7 @@ type FileChunk struct {
 
 func (x *FileChunk) Reset() {
 	*x = FileChunk{}
-	mi := &file_peer_proto_msgTypes[21]
+	mi := &file_peer_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1599,7 +1836,7 @@ func (x *FileChunk) String() string {
 func (*FileChunk) ProtoMessage() {}
 
 func (x *FileChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[21]
+	mi := &file_peer_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1612,7 +1849,7 @@ func (x *FileChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChunk.ProtoReflect.Descriptor instead.
 func (*FileChunk) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{21}
+	return file_peer_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *FileChunk) GetTransferId() string {
@@ -1672,7 +1909,7 @@ type FileOffer struct {
 
 func (x *FileOffer) Reset() {
 	*x = FileOffer{}
-	mi := &file_peer_proto_msgTypes[22]
+	mi := &file_peer_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1684,7 +1921,7 @@ func (x *FileOffer) String() string {
 func (*FileOffer) ProtoMessage() {}
 
 func (x *FileOffer) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[22]
+	mi := &file_peer_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1697,7 +1934,7 @@ func (x *FileOffer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOffer.ProtoReflect.Descriptor instead.
 func (*FileOffer) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{22}
+	return file_peer_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *FileOffer) GetOfferId() string {
@@ -1735,7 +1972,7 @@ type FileOffers struct {
 
 func (x *FileOffers) Reset() {
 	*x = FileOffers{}
-	mi := &file_peer_proto_msgTypes[23]
+	mi := &file_peer_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1747,7 +1984,7 @@ func (x *FileOffers) String() string {
 func (*FileOffers) ProtoMessage() {}
 
 func (x *FileOffers) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[23]
+	mi := &file_peer_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1760,7 +1997,7 @@ func (x *FileOffers) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileOffers.ProtoReflect.Descriptor instead.
 func (*FileOffers) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{23}
+	return file_peer_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *FileOffers) GetOffers() []*FileOffer {
@@ -1793,7 +2030,7 @@ type FileRequest struct {
 
 func (x *FileRequest) Reset() {
 	*x = FileRequest{}
-	mi := &file_peer_proto_msgTypes[24]
+	mi := &file_peer_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1805,7 +2042,7 @@ func (x *FileRequest) String() string {
 func (*FileRequest) ProtoMessage() {}
 
 func (x *FileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[24]
+	mi := &file_peer_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1818,7 +2055,7 @@ func (x *FileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileRequest.ProtoReflect.Descriptor instead.
 func (*FileRequest) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{24}
+	return file_peer_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *FileRequest) GetOfferId() string {
@@ -1853,7 +2090,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_peer_proto_msgTypes[25]
+	mi := &file_peer_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1865,7 +2102,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[25]
+	mi := &file_peer_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1878,7 +2115,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{25}
+	return file_peer_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Ack) GetCode() string {
@@ -1927,13 +2164,23 @@ const file_peer_proto_rawDesc = "" +
 	"\x10fallback_enabled\x18\x06 \x01(\bR\x0ffallbackEnabled\x12\x1d\n" +
 	"\n" +
 	"os_edition\x18\a \x01(\tR\tosEdition\x12\x1c\n" +
-	"\tfilevault\x18\b \x01(\bR\tfilevault\"{\n" +
+	"\tfilevault\x18\b \x01(\bR\tfilevault\"\xcb\x02\n" +
 	"\aDisplay\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\bR\aprimary\x12\x14\n" +
 	"\x05width\x18\x03 \x01(\rR\x05width\x12\x16\n" +
 	"\x06height\x18\x04 \x01(\rR\x06height\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\"\x8b\x02\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x128\n" +
+	"\x05scale\x18\x06 \x01(\v2\".meridiandesk.peer.v1.DisplayScaleR\x05scale\x12O\n" +
+	"\x11recommended_scale\x18\a \x01(\v2\".meridiandesk.peer.v1.DisplayScaleR\x10recommendedScale\x12C\n" +
+	"\vscale_steps\x18\b \x03(\v2\".meridiandesk.peer.v1.DisplayScaleR\n" +
+	"scaleSteps\"~\n" +
+	"\fDisplayScale\x12\x18\n" +
+	"\apercent\x18\x01 \x01(\rR\apercent\x12(\n" +
+	"\x10looks_like_width\x18\x02 \x01(\rR\x0elooksLikeWidth\x12*\n" +
+	"\x11looks_like_height\x18\x03 \x01(\rR\x0flooksLikeHeight\"H\n" +
+	"\vDisplayList\x129\n" +
+	"\bdisplays\x18\x01 \x03(\v2\x1d.meridiandesk.peer.v1.DisplayR\bdisplays\"\x8b\x02\n" +
 	"\x0eControlRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
@@ -1942,26 +2189,28 @@ const file_peer_proto_rawDesc = "" +
 	"\x06resume\x18\x04 \x01(\bR\x06resume\x12\x10\n" +
 	"\x03pin\x18\x05 \x01(\tR\x03pin\x12%\n" +
 	"\x0erequester_name\x18\x06 \x01(\tR\rrequesterName\x12)\n" +
-	"\x10requester_device\x18\a \x01(\tR\x0frequesterDevice\"\xba\x02\n" +
+	"\x10requester_device\x18\a \x01(\tR\x0frequesterDevice\"\xfb\x02\n" +
 	"\rControlUpdate\x129\n" +
 	"\awaiting\x18\x01 \x01(\v2\x1d.meridiandesk.peer.v1.WaitingH\x00R\awaiting\x129\n" +
 	"\aallowed\x18\x02 \x01(\v2\x1d.meridiandesk.peer.v1.AllowedH\x00R\aallowed\x129\n" +
 	"\arefused\x18\x03 \x01(\v2\x1d.meridiandesk.peer.v1.RefusedH\x00R\arefused\x123\n" +
 	"\x05ended\x18\x04 \x01(\v2\x1b.meridiandesk.peer.v1.EndedH\x00R\x05ended\x129\n" +
-	"\aresumed\x18\x05 \x01(\v2\x1d.meridiandesk.peer.v1.ResumedH\x00R\aresumedB\b\n" +
+	"\aresumed\x18\x05 \x01(\v2\x1d.meridiandesk.peer.v1.ResumedH\x00R\aresumed\x12?\n" +
+	"\bdisplays\x18\x06 \x01(\v2!.meridiandesk.peer.v1.DisplayListH\x00R\bdisplaysB\b\n" +
 	"\x06update\"\t\n" +
 	"\aResumed\"\x1b\n" +
 	"\x05Ended\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\"S\n" +
 	"\aWaiting\x12!\n" +
 	"\fseconds_left\x18\x01 \x01(\rR\vsecondsLeft\x12%\n" +
-	"\x0equeue_position\x18\x02 \x01(\rR\rqueuePosition\"\xa5\x01\n" +
+	"\x0equeue_position\x18\x02 \x01(\rR\rqueuePosition\"\xe0\x01\n" +
 	"\aAllowed\x12\x1f\n" +
 	"\vgrant_token\x18\x01 \x01(\tR\n" +
 	"grantToken\x12'\n" +
 	"\x0fstream_endpoint\x18\x02 \x01(\tR\x0estreamEndpoint\x123\n" +
 	"\x16stream_server_cert_pem\x18\x03 \x01(\tR\x13streamServerCertPem\x12\x1b\n" +
-	"\thost_name\x18\x04 \x01(\tR\bhostName\"5\n" +
+	"\thost_name\x18\x04 \x01(\tR\bhostName\x129\n" +
+	"\bdisplays\x18\x05 \x03(\v2\x1d.meridiandesk.peer.v1.DisplayR\bdisplays\"5\n" +
 	"\aRefused\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x16\n" +
 	"\x06detail\x18\x02 \x01(\tR\x06detail\"5\n" +
@@ -1988,7 +2237,13 @@ const file_peer_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
 	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\x12,\n" +
-	"\x12session_request_id\x18\x03 \x01(\tR\x10sessionRequestId\"i\n" +
+	"\x12session_request_id\x18\x03 \x01(\tR\x10sessionRequestId\"\xc4\x01\n" +
+	"\x16SetDisplayScaleRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12#\n" +
+	"\rdisplay_index\x18\x02 \x01(\rR\fdisplayIndex\x12,\n" +
+	"\x12session_request_id\x18\x03 \x01(\tR\x10sessionRequestId\x128\n" +
+	"\x05scale\x18\x04 \x01(\v2\".meridiandesk.peer.v1.DisplayScaleR\x05scale\"i\n" +
 	"\rClipboardText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x04R\x03seq\x12\x1c\n" +
@@ -2030,7 +2285,7 @@ const file_peer_proto_rawDesc = "" +
 	"\x13FALLBACK_KIND_MSTSC\x10\x03\x12\"\n" +
 	"\x1eFALLBACK_KIND_NEED_WINDOWS_APP\x10\x04\x12\x1d\n" +
 	"\x19FALLBACK_KIND_UNSUPPORTED\x10\x05\x12\x15\n" +
-	"\x11FALLBACK_KIND_OFF\x10\x062\x9c\t\n" +
+	"\x11FALLBACK_KIND_OFF\x10\x062\xf8\t\n" +
 	"\x04Peer\x12M\n" +
 	"\x05Hello\x12\".meridiandesk.peer.v1.HelloRequest\x1a .meridiandesk.peer.v1.HelloReply\x12Q\n" +
 	"\tGetStatus\x12&.meridiandesk.peer.v1.GetStatusRequest\x1a\x1c.meridiandesk.peer.v1.Status\x12U\n" +
@@ -2042,7 +2297,8 @@ const file_peer_proto_rawDesc = "" +
 	"\rRemoteRestart\x12*.meridiandesk.peer.v1.RemoteRestartRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12H\n" +
 	"\x06Rename\x12#.meridiandesk.peer.v1.RenameRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12b\n" +
 	"\fFallbackPlan\x12).meridiandesk.peer.v1.FallbackPlanRequest\x1a'.meridiandesk.peer.v1.FallbackPlanReply\x12V\n" +
-	"\rSwitchDisplay\x12*.meridiandesk.peer.v1.SwitchDisplayRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12O\n" +
+	"\rSwitchDisplay\x12*.meridiandesk.peer.v1.SwitchDisplayRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12Z\n" +
+	"\x0fSetDisplayScale\x12,.meridiandesk.peer.v1.SetDisplayScaleRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12O\n" +
 	"\rPushClipboard\x12#.meridiandesk.peer.v1.ClipboardText\x1a\x19.meridiandesk.peer.v1.Ack\x12K\n" +
 	"\rPushFileChunk\x12\x1f.meridiandesk.peer.v1.FileChunk\x1a\x19.meridiandesk.peer.v1.Ack\x12I\n" +
 	"\n" +
@@ -2062,82 +2318,94 @@ func file_peer_proto_rawDescGZIP() []byte {
 }
 
 var file_peer_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_peer_proto_goTypes = []any{
-	(HostState)(0),               // 0: meridiandesk.peer.v1.HostState
-	(FallbackKind)(0),            // 1: meridiandesk.peer.v1.FallbackKind
-	(*ProtocolVersion)(nil),      // 2: meridiandesk.peer.v1.ProtocolVersion
-	(*HelloRequest)(nil),         // 3: meridiandesk.peer.v1.HelloRequest
-	(*HelloReply)(nil),           // 4: meridiandesk.peer.v1.HelloReply
-	(*GetStatusRequest)(nil),     // 5: meridiandesk.peer.v1.GetStatusRequest
-	(*Status)(nil),               // 6: meridiandesk.peer.v1.Status
-	(*Display)(nil),              // 7: meridiandesk.peer.v1.Display
-	(*ControlRequest)(nil),       // 8: meridiandesk.peer.v1.ControlRequest
-	(*ControlUpdate)(nil),        // 9: meridiandesk.peer.v1.ControlUpdate
-	(*Resumed)(nil),              // 10: meridiandesk.peer.v1.Resumed
-	(*Ended)(nil),                // 11: meridiandesk.peer.v1.Ended
-	(*Waiting)(nil),              // 12: meridiandesk.peer.v1.Waiting
-	(*Allowed)(nil),              // 13: meridiandesk.peer.v1.Allowed
-	(*Refused)(nil),              // 14: meridiandesk.peer.v1.Refused
-	(*CancelRequestMessage)(nil), // 15: meridiandesk.peer.v1.CancelRequestMessage
-	(*EndSessionRequest)(nil),    // 16: meridiandesk.peer.v1.EndSessionRequest
-	(*RemoteRestartRequest)(nil), // 17: meridiandesk.peer.v1.RemoteRestartRequest
-	(*RenameRequest)(nil),        // 18: meridiandesk.peer.v1.RenameRequest
-	(*FallbackPlanRequest)(nil),  // 19: meridiandesk.peer.v1.FallbackPlanRequest
-	(*FallbackPlanReply)(nil),    // 20: meridiandesk.peer.v1.FallbackPlanReply
-	(*SwitchDisplayRequest)(nil), // 21: meridiandesk.peer.v1.SwitchDisplayRequest
-	(*ClipboardText)(nil),        // 22: meridiandesk.peer.v1.ClipboardText
-	(*FileChunk)(nil),            // 23: meridiandesk.peer.v1.FileChunk
-	(*FileOffer)(nil),            // 24: meridiandesk.peer.v1.FileOffer
-	(*FileOffers)(nil),           // 25: meridiandesk.peer.v1.FileOffers
-	(*FileRequest)(nil),          // 26: meridiandesk.peer.v1.FileRequest
-	(*Ack)(nil),                  // 27: meridiandesk.peer.v1.Ack
+	(HostState)(0),                 // 0: meridiandesk.peer.v1.HostState
+	(FallbackKind)(0),              // 1: meridiandesk.peer.v1.FallbackKind
+	(*ProtocolVersion)(nil),        // 2: meridiandesk.peer.v1.ProtocolVersion
+	(*HelloRequest)(nil),           // 3: meridiandesk.peer.v1.HelloRequest
+	(*HelloReply)(nil),             // 4: meridiandesk.peer.v1.HelloReply
+	(*GetStatusRequest)(nil),       // 5: meridiandesk.peer.v1.GetStatusRequest
+	(*Status)(nil),                 // 6: meridiandesk.peer.v1.Status
+	(*Display)(nil),                // 7: meridiandesk.peer.v1.Display
+	(*DisplayScale)(nil),           // 8: meridiandesk.peer.v1.DisplayScale
+	(*DisplayList)(nil),            // 9: meridiandesk.peer.v1.DisplayList
+	(*ControlRequest)(nil),         // 10: meridiandesk.peer.v1.ControlRequest
+	(*ControlUpdate)(nil),          // 11: meridiandesk.peer.v1.ControlUpdate
+	(*Resumed)(nil),                // 12: meridiandesk.peer.v1.Resumed
+	(*Ended)(nil),                  // 13: meridiandesk.peer.v1.Ended
+	(*Waiting)(nil),                // 14: meridiandesk.peer.v1.Waiting
+	(*Allowed)(nil),                // 15: meridiandesk.peer.v1.Allowed
+	(*Refused)(nil),                // 16: meridiandesk.peer.v1.Refused
+	(*CancelRequestMessage)(nil),   // 17: meridiandesk.peer.v1.CancelRequestMessage
+	(*EndSessionRequest)(nil),      // 18: meridiandesk.peer.v1.EndSessionRequest
+	(*RemoteRestartRequest)(nil),   // 19: meridiandesk.peer.v1.RemoteRestartRequest
+	(*RenameRequest)(nil),          // 20: meridiandesk.peer.v1.RenameRequest
+	(*FallbackPlanRequest)(nil),    // 21: meridiandesk.peer.v1.FallbackPlanRequest
+	(*FallbackPlanReply)(nil),      // 22: meridiandesk.peer.v1.FallbackPlanReply
+	(*SwitchDisplayRequest)(nil),   // 23: meridiandesk.peer.v1.SwitchDisplayRequest
+	(*SetDisplayScaleRequest)(nil), // 24: meridiandesk.peer.v1.SetDisplayScaleRequest
+	(*ClipboardText)(nil),          // 25: meridiandesk.peer.v1.ClipboardText
+	(*FileChunk)(nil),              // 26: meridiandesk.peer.v1.FileChunk
+	(*FileOffer)(nil),              // 27: meridiandesk.peer.v1.FileOffer
+	(*FileOffers)(nil),             // 28: meridiandesk.peer.v1.FileOffers
+	(*FileRequest)(nil),            // 29: meridiandesk.peer.v1.FileRequest
+	(*Ack)(nil),                    // 30: meridiandesk.peer.v1.Ack
 }
 var file_peer_proto_depIdxs = []int32{
 	2,  // 0: meridiandesk.peer.v1.HelloRequest.protocol_version:type_name -> meridiandesk.peer.v1.ProtocolVersion
 	2,  // 1: meridiandesk.peer.v1.HelloReply.protocol_version:type_name -> meridiandesk.peer.v1.ProtocolVersion
 	0,  // 2: meridiandesk.peer.v1.Status.host_state:type_name -> meridiandesk.peer.v1.HostState
 	7,  // 3: meridiandesk.peer.v1.Status.displays:type_name -> meridiandesk.peer.v1.Display
-	12, // 4: meridiandesk.peer.v1.ControlUpdate.waiting:type_name -> meridiandesk.peer.v1.Waiting
-	13, // 5: meridiandesk.peer.v1.ControlUpdate.allowed:type_name -> meridiandesk.peer.v1.Allowed
-	14, // 6: meridiandesk.peer.v1.ControlUpdate.refused:type_name -> meridiandesk.peer.v1.Refused
-	11, // 7: meridiandesk.peer.v1.ControlUpdate.ended:type_name -> meridiandesk.peer.v1.Ended
-	10, // 8: meridiandesk.peer.v1.ControlUpdate.resumed:type_name -> meridiandesk.peer.v1.Resumed
-	1,  // 9: meridiandesk.peer.v1.FallbackPlanReply.kind:type_name -> meridiandesk.peer.v1.FallbackKind
-	24, // 10: meridiandesk.peer.v1.FileOffers.offers:type_name -> meridiandesk.peer.v1.FileOffer
-	3,  // 11: meridiandesk.peer.v1.Peer.Hello:input_type -> meridiandesk.peer.v1.HelloRequest
-	5,  // 12: meridiandesk.peer.v1.Peer.GetStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
-	5,  // 13: meridiandesk.peer.v1.Peer.WatchStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
-	8,  // 14: meridiandesk.peer.v1.Peer.RequestControl:input_type -> meridiandesk.peer.v1.ControlRequest
-	15, // 15: meridiandesk.peer.v1.Peer.CancelRequest:input_type -> meridiandesk.peer.v1.CancelRequestMessage
-	16, // 16: meridiandesk.peer.v1.Peer.EndSession:input_type -> meridiandesk.peer.v1.EndSessionRequest
-	17, // 17: meridiandesk.peer.v1.Peer.RemoteRestart:input_type -> meridiandesk.peer.v1.RemoteRestartRequest
-	18, // 18: meridiandesk.peer.v1.Peer.Rename:input_type -> meridiandesk.peer.v1.RenameRequest
-	19, // 19: meridiandesk.peer.v1.Peer.FallbackPlan:input_type -> meridiandesk.peer.v1.FallbackPlanRequest
-	21, // 20: meridiandesk.peer.v1.Peer.SwitchDisplay:input_type -> meridiandesk.peer.v1.SwitchDisplayRequest
-	22, // 21: meridiandesk.peer.v1.Peer.PushClipboard:input_type -> meridiandesk.peer.v1.ClipboardText
-	23, // 22: meridiandesk.peer.v1.Peer.PushFileChunk:input_type -> meridiandesk.peer.v1.FileChunk
-	25, // 23: meridiandesk.peer.v1.Peer.OfferFiles:input_type -> meridiandesk.peer.v1.FileOffers
-	26, // 24: meridiandesk.peer.v1.Peer.RequestFile:input_type -> meridiandesk.peer.v1.FileRequest
-	4,  // 25: meridiandesk.peer.v1.Peer.Hello:output_type -> meridiandesk.peer.v1.HelloReply
-	6,  // 26: meridiandesk.peer.v1.Peer.GetStatus:output_type -> meridiandesk.peer.v1.Status
-	6,  // 27: meridiandesk.peer.v1.Peer.WatchStatus:output_type -> meridiandesk.peer.v1.Status
-	9,  // 28: meridiandesk.peer.v1.Peer.RequestControl:output_type -> meridiandesk.peer.v1.ControlUpdate
-	27, // 29: meridiandesk.peer.v1.Peer.CancelRequest:output_type -> meridiandesk.peer.v1.Ack
-	27, // 30: meridiandesk.peer.v1.Peer.EndSession:output_type -> meridiandesk.peer.v1.Ack
-	27, // 31: meridiandesk.peer.v1.Peer.RemoteRestart:output_type -> meridiandesk.peer.v1.Ack
-	27, // 32: meridiandesk.peer.v1.Peer.Rename:output_type -> meridiandesk.peer.v1.Ack
-	20, // 33: meridiandesk.peer.v1.Peer.FallbackPlan:output_type -> meridiandesk.peer.v1.FallbackPlanReply
-	27, // 34: meridiandesk.peer.v1.Peer.SwitchDisplay:output_type -> meridiandesk.peer.v1.Ack
-	27, // 35: meridiandesk.peer.v1.Peer.PushClipboard:output_type -> meridiandesk.peer.v1.Ack
-	27, // 36: meridiandesk.peer.v1.Peer.PushFileChunk:output_type -> meridiandesk.peer.v1.Ack
-	27, // 37: meridiandesk.peer.v1.Peer.OfferFiles:output_type -> meridiandesk.peer.v1.Ack
-	27, // 38: meridiandesk.peer.v1.Peer.RequestFile:output_type -> meridiandesk.peer.v1.Ack
-	25, // [25:39] is the sub-list for method output_type
-	11, // [11:25] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	8,  // 4: meridiandesk.peer.v1.Display.scale:type_name -> meridiandesk.peer.v1.DisplayScale
+	8,  // 5: meridiandesk.peer.v1.Display.recommended_scale:type_name -> meridiandesk.peer.v1.DisplayScale
+	8,  // 6: meridiandesk.peer.v1.Display.scale_steps:type_name -> meridiandesk.peer.v1.DisplayScale
+	7,  // 7: meridiandesk.peer.v1.DisplayList.displays:type_name -> meridiandesk.peer.v1.Display
+	14, // 8: meridiandesk.peer.v1.ControlUpdate.waiting:type_name -> meridiandesk.peer.v1.Waiting
+	15, // 9: meridiandesk.peer.v1.ControlUpdate.allowed:type_name -> meridiandesk.peer.v1.Allowed
+	16, // 10: meridiandesk.peer.v1.ControlUpdate.refused:type_name -> meridiandesk.peer.v1.Refused
+	13, // 11: meridiandesk.peer.v1.ControlUpdate.ended:type_name -> meridiandesk.peer.v1.Ended
+	12, // 12: meridiandesk.peer.v1.ControlUpdate.resumed:type_name -> meridiandesk.peer.v1.Resumed
+	9,  // 13: meridiandesk.peer.v1.ControlUpdate.displays:type_name -> meridiandesk.peer.v1.DisplayList
+	7,  // 14: meridiandesk.peer.v1.Allowed.displays:type_name -> meridiandesk.peer.v1.Display
+	1,  // 15: meridiandesk.peer.v1.FallbackPlanReply.kind:type_name -> meridiandesk.peer.v1.FallbackKind
+	8,  // 16: meridiandesk.peer.v1.SetDisplayScaleRequest.scale:type_name -> meridiandesk.peer.v1.DisplayScale
+	27, // 17: meridiandesk.peer.v1.FileOffers.offers:type_name -> meridiandesk.peer.v1.FileOffer
+	3,  // 18: meridiandesk.peer.v1.Peer.Hello:input_type -> meridiandesk.peer.v1.HelloRequest
+	5,  // 19: meridiandesk.peer.v1.Peer.GetStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
+	5,  // 20: meridiandesk.peer.v1.Peer.WatchStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
+	10, // 21: meridiandesk.peer.v1.Peer.RequestControl:input_type -> meridiandesk.peer.v1.ControlRequest
+	17, // 22: meridiandesk.peer.v1.Peer.CancelRequest:input_type -> meridiandesk.peer.v1.CancelRequestMessage
+	18, // 23: meridiandesk.peer.v1.Peer.EndSession:input_type -> meridiandesk.peer.v1.EndSessionRequest
+	19, // 24: meridiandesk.peer.v1.Peer.RemoteRestart:input_type -> meridiandesk.peer.v1.RemoteRestartRequest
+	20, // 25: meridiandesk.peer.v1.Peer.Rename:input_type -> meridiandesk.peer.v1.RenameRequest
+	21, // 26: meridiandesk.peer.v1.Peer.FallbackPlan:input_type -> meridiandesk.peer.v1.FallbackPlanRequest
+	23, // 27: meridiandesk.peer.v1.Peer.SwitchDisplay:input_type -> meridiandesk.peer.v1.SwitchDisplayRequest
+	24, // 28: meridiandesk.peer.v1.Peer.SetDisplayScale:input_type -> meridiandesk.peer.v1.SetDisplayScaleRequest
+	25, // 29: meridiandesk.peer.v1.Peer.PushClipboard:input_type -> meridiandesk.peer.v1.ClipboardText
+	26, // 30: meridiandesk.peer.v1.Peer.PushFileChunk:input_type -> meridiandesk.peer.v1.FileChunk
+	28, // 31: meridiandesk.peer.v1.Peer.OfferFiles:input_type -> meridiandesk.peer.v1.FileOffers
+	29, // 32: meridiandesk.peer.v1.Peer.RequestFile:input_type -> meridiandesk.peer.v1.FileRequest
+	4,  // 33: meridiandesk.peer.v1.Peer.Hello:output_type -> meridiandesk.peer.v1.HelloReply
+	6,  // 34: meridiandesk.peer.v1.Peer.GetStatus:output_type -> meridiandesk.peer.v1.Status
+	6,  // 35: meridiandesk.peer.v1.Peer.WatchStatus:output_type -> meridiandesk.peer.v1.Status
+	11, // 36: meridiandesk.peer.v1.Peer.RequestControl:output_type -> meridiandesk.peer.v1.ControlUpdate
+	30, // 37: meridiandesk.peer.v1.Peer.CancelRequest:output_type -> meridiandesk.peer.v1.Ack
+	30, // 38: meridiandesk.peer.v1.Peer.EndSession:output_type -> meridiandesk.peer.v1.Ack
+	30, // 39: meridiandesk.peer.v1.Peer.RemoteRestart:output_type -> meridiandesk.peer.v1.Ack
+	30, // 40: meridiandesk.peer.v1.Peer.Rename:output_type -> meridiandesk.peer.v1.Ack
+	22, // 41: meridiandesk.peer.v1.Peer.FallbackPlan:output_type -> meridiandesk.peer.v1.FallbackPlanReply
+	30, // 42: meridiandesk.peer.v1.Peer.SwitchDisplay:output_type -> meridiandesk.peer.v1.Ack
+	30, // 43: meridiandesk.peer.v1.Peer.SetDisplayScale:output_type -> meridiandesk.peer.v1.Ack
+	30, // 44: meridiandesk.peer.v1.Peer.PushClipboard:output_type -> meridiandesk.peer.v1.Ack
+	30, // 45: meridiandesk.peer.v1.Peer.PushFileChunk:output_type -> meridiandesk.peer.v1.Ack
+	30, // 46: meridiandesk.peer.v1.Peer.OfferFiles:output_type -> meridiandesk.peer.v1.Ack
+	30, // 47: meridiandesk.peer.v1.Peer.RequestFile:output_type -> meridiandesk.peer.v1.Ack
+	33, // [33:48] is the sub-list for method output_type
+	18, // [18:33] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_peer_proto_init() }
@@ -2145,12 +2413,13 @@ func file_peer_proto_init() {
 	if File_peer_proto != nil {
 		return
 	}
-	file_peer_proto_msgTypes[7].OneofWrappers = []any{
+	file_peer_proto_msgTypes[9].OneofWrappers = []any{
 		(*ControlUpdate_Waiting)(nil),
 		(*ControlUpdate_Allowed)(nil),
 		(*ControlUpdate_Refused)(nil),
 		(*ControlUpdate_Ended)(nil),
 		(*ControlUpdate_Resumed)(nil),
+		(*ControlUpdate_Displays)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -2158,7 +2427,7 @@ func file_peer_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_peer_proto_rawDesc), len(file_peer_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   26,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
