@@ -460,9 +460,7 @@ func (n *Node) liveRow(p *peerInfo, nd onet.Node, now time.Time) *ipcpb.Device {
 		d.OpenForControl = s.AllowControl
 		d.ControlledBy = s.ControlledBy
 		d.DisplayCount = uint32(len(s.Displays))
-		for _, x := range s.Displays {
-			d.Displays = append(d.Displays, &ipcpb.Display{Index: x.Index, Primary: x.Primary, Name: x.Name, Width: x.Width, Height: x.Height})
-		}
+		d.Displays = uiDisplays(s.Displays)
 		d.Filevault = s.Filevault
 		d.Label = peerLabel(s)
 	}

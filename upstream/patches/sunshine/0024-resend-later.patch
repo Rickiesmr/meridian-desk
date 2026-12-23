@@ -1,0 +1,42 @@
+From f673b258ee003565837a42ffaf5881de983714aa Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:33 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20resend-later=20=E7=94=BB?=
+ =?UTF-8?q?=E9=9D=A2=E6=B2=A1=E5=8F=98=E6=97=B6=E9=9A=94=2055=20=E6=AF=AB?=
+ =?UTF-8?q?=E7=A7=92=E6=89=8D=E8=A1=A5=E5=8F=91=E4=B8=80=E5=BC=A0=E6=97=A7?=
+ =?UTF-8?q?=E7=9A=84=EF=BC=8C=E7=94=B5=E5=BD=B1=E7=9A=84=E8=8A=82=E5=A5=8F?=
+ =?UTF-8?q?=E4=B8=8D=E5=86=8D=E8=A2=AB=E6=89=93=E4=B9=B1?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+上游隔“选的帧率的一半”补发（60 帧时 33 毫秒）。60 Hz 屏幕上放 24、25 帧的电影，一张停 33 毫秒、下一张停 50 毫秒，
+每隔一张就插进一张旧的；控制端按显示器刷新一张张放（moonlight-qt 补丁 frame-pacing），旧的占掉一次刷新，新的晚一次。
+按 1/18 秒补发，比电影最长的那一停还久。模拟 60 Hz 屏幕上每秒停得不匀的画面：4.3 -> 1.0，旧做法 0.8。
+代价：画面停下来以后变清楚得慢一点（两次补发之间从 33 毫秒变成 55 毫秒）。
+测试：主仓库 tools/dev/framepacing_test.py（Film.KeepsItsRhythm，被控端这头按同样的间隔模拟）；真推流时日志里是 “Minimum FPS target set to ~18fps”。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/video.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/video.cpp b/src/video.cpp
+index 39dc61fa..3e7c4a7b 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -2507,7 +2507,10 @@ namespace video {
+     auto fail_guard = util::fail_guard(teardown);
+ 
+     // set max frame time based on client-requested target framerate.
+-    double minimum_fps_target = (config::video.minimum_fps_target > 0.0) ? config::video.minimum_fps_target : (config.framerate / 2);
++    // meridiandesk: resend-later. 画面没变时隔多久补发一张旧的（让静止画面慢慢变清楚）。上游是选的帧率的一半，60 帧时隔 33 毫秒：
++    // 放 24、25 帧的电影时每隔一张要停 50 毫秒，中间总会插进一张旧的，控制端按刷新一张张放，新的那张就晚一次刷新，看着一顿一顿。
++    // 一秒 18 张隔 55 毫秒，比电影最长的那一停还久
++    double minimum_fps_target = (config::video.minimum_fps_target > 0.0) ? config::video.minimum_fps_target : std::min(config.framerate / 2.0, 18.0);
+     std::chrono::duration<double, std::milli> max_frametime {1000.0 / minimum_fps_target};
+     BOOST_LOG(info) << "Minimum FPS target set to ~"sv << minimum_fps_target << "fps ("sv << max_frametime.count() << "ms)"sv;
+ 
+-- 
+2.52.0.windows.1
+

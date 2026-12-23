@@ -1,6 +1,7 @@
 // 控制端连接视图模型的实现（sessionmodel.h）。
 #include "sessionmodel.h"
 
+#include <algorithm>
 #include <memory>
 
 #include <QCoreApplication>
@@ -16,6 +17,7 @@
 #include <QUrl>
 #include <QVersionNumber>
 
+#include "../devices/devicesmodel.h"
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
 #include "backend/nvhttp.h"
@@ -111,6 +113,7 @@ namespace meridiandesk::app {
 
   SessionModel::SessionModel(QObject *parent):
       QObject(parent) {
+    connect(&m_rate, &RateLink::changed, this, &SessionModel::liveBitrateChanged);
     connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
     connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path, const QString &transferId) {
       m_shelf.noteReceived(path, transferId);
@@ -223,13 +226,9 @@ namespace meridiandesk::app {
     // Windows 被控端 0.1.41 起认开流请求里的 meridiandesk_cursor=local，不把指针画进画面（Sunshine 补丁 0010 host-local-cursor）。
     // 更旧的照旧画，这边再显示本机指针就是两个；版本不明（连接码直连、没报版本）按旧的算
     m_hostDrawsNoCursor = m_hostIsMac || QVersionNumber::fromString(device.value("appVersion").toString()) >= QVersionNumber(0, 1, 41);
-    m_displays = device.value("displays").toList();
-    m_display = 0;
-    for (const QVariant &d : m_displays) {
-      if (d.toMap().value("primary").toBool()) {
-        m_display = d.toMap().value("index").toInt();  // 默认推主显示器（R-007）
-      }
-    }
+    setDisplays(device.value("displays").toList());
+    m_display = primaryDisplay();
+    m_scaleBusy = false;  // 上一次连接里没等到答复的不算数（setDisplayScale 按请求编号认）
     m_linkKind = device.value("linkKind").toString();
     m_latencyMs = device.value("latencyMs").toInt();
     m_requestId.clear();
@@ -258,6 +257,38 @@ namespace meridiandesk::app {
         fail(status.isOk() ? codeText("UNAVAILABLE") : codeText("INTERNAL"));
       }
     });
+  }
+
+  void SessionModel::setDisplays(const QVariantList &displays) {
+    if (displays != m_displays) {
+      m_displays = displays;
+      emit displaysChanged();
+    }
+  }
+
+  int SessionModel::primaryDisplay() const {
+    for (const QVariant &d : m_displays) {
+      if (d.toMap().value("primary").toBool()) {
+        return d.toMap().value("index").toInt();
+      }
+    }
+    return 0;
+  }
+
+  void SessionModel::followDisplays(const QVariantList &displays) {
+    setDisplays(displays);
+    // 会话中插拔屏幕，编号不重排（被控端 meridiandesk_host.cpp 的 numbered）：编号还在，看的就还是那块。
+    // 清单空着是对方一时读不出，切过去的那块不能丢
+    const auto watched = [this](const QVariant &d) { return d.toMap().value("index").toInt() == m_display; };
+    if (displays.isEmpty() || std::any_of(displays.begin(), displays.end(), watched)) {
+      return;
+    }
+    // 连上时屏幕睡着、还不知道在看哪块：推的是主显示器。正在看的被拔了：推流进程改推清单里的第一块，不一定是主显示器
+    // （sunshine 的 refresh_displays）
+    if (const int now = m_display == 0 ? primaryDisplay() : displays.first().toMap().value("index").toInt(); now != 0) {
+      m_display = now;
+      emit changed();
+    }
   }
 
   void SessionModel::onUpdate(const pb::ConnectUpdate &u) {
@@ -291,6 +322,8 @@ namespace meridiandesk::app {
       if (m_phase == Streaming) {  // 被控端点了下载（R-035）
         m_shelf.serve(u.fileWanted());
       }
+    } else if (u.hasDisplays()) {
+      followDisplays(displayMaps(u.displays().displays()));  // 只换数据：尺寸变了画面自己跟着变，不用重开流
     } else if (u.hasPeerOffers()) {
       m_shelf.setPeerOffers(u.peerOffers());  // 被控端上复制的文件（R-035 反方向）
     } else if (u.hasReconnecting()) {
@@ -323,6 +356,11 @@ namespace meridiandesk::app {
   void SessionModel::onGrant(const pb::Grant &g) {
     if (!g.hostName().isEmpty()) {
       m_deviceName = g.hostName();  // 用连接码连的：被控端放行时报上自己的名字（R-036）
+    }
+    if (!g.displays().isEmpty()) {
+      // 对方当场给的比设备列表里的新，连接码直连时也只有它（R-044）；要在按屏幕定画质之前换上
+      setDisplays(displayMaps(g.displays()));
+      m_display = primaryDisplay();
     }
     m_savedQuality = quality();  // 默认值；下面跟随屏幕、会话中调画质改的都只是这次，endStreaming 改回去
     if (matchDisplay()) {
@@ -402,7 +440,11 @@ namespace meridiandesk::app {
     // Windows 上没人反馈，照 moonlight 默认开着。
     StreamingPreferences::get()->enableVsync = false;
 #endif
+    // R-045 按显示器刷新一帧一帧放（moonlight 补丁 frame-pacing）：隔着公网和 Wi-Fi，帧到得早晚不一，到一帧画一帧时
+    // 每秒重复 5～10 次，画面一顿一顿；排队放降到 1～2 次。代价：平稳线路多等 3～8 毫秒，抖的线路多等 10～22 毫秒
+    StreamingPreferences::get()->framePacing = true;
     auto *session = new Session(m_computer, m_app);
+    m_rate.follow(session, m_computer->uuid, StreamingPreferences::get()->bitrateKbps, StreamingPreferences::get()->fps);
     auto started = std::make_shared<bool>(false);
     connect(session, &Session::connectionStarted, this, [this, session, started] {
       *started = true;
@@ -598,6 +640,32 @@ namespace meridiandesk::app {
           emit notice(tr("已切到%1").arg(d.toMap().value("name").toString()));
         }
       }
+    });
+  }
+
+  void SessionModel::setDisplayScale(int index, const QVariantMap &step) {
+    if (m_phase != Streaming || m_scaleBusy || step.value("isCurrent").toBool()) {
+      return;
+    }
+    pb::DisplayScale scale;
+    scale.setPercent(step.value("percent").toUInt());
+    scale.setLooksLikeWidth(step.value("looksLikeWidth").toUInt());
+    scale.setLooksLikeHeight(step.value("looksLikeHeight").toUInt());
+    pb::SetDisplayScaleRequest req;
+    req.setRequestId(m_requestId);
+    req.setDisplayIndex(static_cast<quint32>(index));
+    req.setScale(scale);
+    m_scaleBusy = true;
+    emit changed();
+    const QString text = step.value("text").toString();
+    whenDone(ipc().SetDisplayScale(req), this, [this, id = m_requestId, text](QGrpcCallReply *reply, const QGrpcStatus &status) {
+      if (id != m_requestId) {
+        return;  // 等的时候会话结束、又连了一次（对方最多要十几秒）：这个答复和现在这次无关
+      }
+      m_scaleBusy = false;
+      emit changed();
+      auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
+      emit notice(!r ? codeText("UNAVAILABLE") : r->code().isEmpty() ? tr("缩放已改成%1").arg(text) : codeText(r->code(), r->detail()));
     });
   }
 

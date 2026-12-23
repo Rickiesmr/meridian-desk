@@ -1,0 +1,786 @@
+From 54d3167aeb88ad4adc9d972eb1e4acc565fab1a6 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:31 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20live-bitrate=20=E6=8E=A8?=
+ =?UTF-8?q?=E6=B5=81=E4=B8=AD=E6=8C=89=E6=8E=A7=E5=88=B6=E7=AB=AF=E7=9A=84?=
+ =?UTF-8?q?=E8=A6=81=E6=B1=82=E6=94=B9=E7=A0=81=E7=8E=87=EF=BC=8C=E4=B8=8D?=
+ =?UTF-8?q?=E6=96=AD=E6=B5=81=E3=80=81=E4=B8=8D=E9=87=8D=E5=BB=BA=E9=87=87?=
+ =?UTF-8?q?=E9=9B=86?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 新控制消息 0x5506（两个小端 u32：类型 2、配置码率 kbps），RTSP 能力位 0x40000000 告诉控制端认得它。
+  被控端夹到 [500, 开流时谈好的值]，从下一帧起生效，日志记 “meridiandesk: bitrate 80000 -> 48000 kbps (live)”。
+- 能力位 0x20000000 说这次用的编码器改一次就要重建（NVENC、VideoToolbox 以外的都是），控制端据此少改几次。
+- 配置码率换算成编码器码率的算式从 rtsp.cpp 搬到 live_bitrate.h，开流和推流中共用。
+- NVENC 用 nvEncReconfigureEncoder 在线改，缓冲大小跟着码率走，不发关键帧；Mac 走 platf::set_videotoolbox_bitrate；
+  其他编码器只重建编码器自己，采集不动，重建后先喂上一张画面（屏幕不动时不会闪黑）。
+- RTX 5080 实测 4K60 HEVC / H.264 / AV1：63000 -> 40000 -> 20000 -> 63000，1～2 帧跟上，没有关键帧，
+  改一次 0.06～0.46 毫秒，码流全部能解（主仓库 tools/dev/nvenc_rate_test.py）。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/globals.h                    |   1 +
+ src/live_bitrate.h               |  82 +++++++++++++++++++++++
+ src/nvenc/nvenc_base.cpp         |  41 ++++++++++--
+ src/nvenc/nvenc_base.h           |  25 +++++++
+ src/nvenc/nvenc_encoder.h        |  10 +++
+ src/platform/common.h            |  12 ++++
+ src/rtsp.cpp                     |  25 +++----
+ src/stream.cpp                   |  23 +++++++
+ src/stream.h                     |   9 +++
+ src/video.cpp                    | 111 ++++++++++++++++++++++++++++---
+ src/video.h                      |  25 +++++++
+ tests/unit/test_live_bitrate.cpp |  56 ++++++++++++++++
+ 12 files changed, 390 insertions(+), 30 deletions(-)
+ create mode 100644 src/live_bitrate.h
+ create mode 100644 tests/unit/test_live_bitrate.cpp
+
+diff --git a/src/globals.h b/src/globals.h
+index 2c7ee9b1..be65d2bc 100644
+--- a/src/globals.h
++++ b/src/globals.h
+@@ -57,6 +57,7 @@ namespace mail {
+   MAIL(touch_port);  ///< Touch port.
+   MAIL(idr);  ///< IDR.
+   MAIL(invalidate_ref_frames);  ///< Invalidate ref frames.
++  MAIL(bitrate);  ///< meridiandesk: live-bitrate. Newest bitrate requested by the client while streaming.
+   MAIL(gamepad_feedback);  ///< Gamepad feedback.
+   MAIL(hdr);  ///< HDR.
+ #undef MAIL
+diff --git a/src/live_bitrate.h b/src/live_bitrate.h
+new file mode 100644
+index 00000000..3844f7ab
+--- /dev/null
++++ b/src/live_bitrate.h
+@@ -0,0 +1,82 @@
++/**
++ * @file src/live_bitrate.h
++ * @brief 推流中改码率（meridiandesk: live-bitrate，主仓库 R-045）：控制消息的格式、上下限、配置码率换算成编码器码率。
++ *
++ * 为什么要能在推流中改：2026-12-22 在用户两台电脑之间量到，运营商对公网 IPv6 限速，长期约 54 Mbps，超出的包直接丢，
++ * 放慢发送没有用，只有降码率有用；而码率原来只在开流时定一次。控制端按丢包情况算出目标，经控制流发过来。
++ * 消息号和格式沿用 GPL 分叉 AlkaidLab/foundation-sunshine 已经在用的那一条，两边的控制端可以互通。
++ *
++ * 只有纯计算，不带 Sunshine 的其他头文件：rtsp.cpp（开流）和 stream.cpp（推流中）共用同一个算式，单元测试也能单独编。
++ */
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <optional>
++#include <string_view>
++
++namespace live_bitrate {
++  /// x-ss-general.featureFlags 里的一位：告诉控制端“认得 0x5506”。上游只用了低两位（platform_caps），取高位免得以后撞上。
++  constexpr std::uint32_t FEATURE_FLAG = 0x40000000;
++
++  /// 同一个字段的另一位：这次用的编码器不能在线改码率，每改一次都要重建（50～80 毫秒没有新画面，再从关键帧开始）。
++  /// 控制端看到它就少改几次；没有这一位，Intel、AMD 显卡的被控端会每隔几秒顿一下。
++  constexpr std::uint32_t REBUILD_FLAG = 0x20000000;
++
++  /// 控制消息里的“类型”：2 = 码率。同一条消息在那个分叉里还能带别的参数，其余类型一律不理。
++  constexpr std::uint32_t PARAM_BITRATE = 2;
++
++  /// 配置码率的下限（kbps）。再低 4K 画面已经没法看，也是 Moonlight 设置里能选的最小值。
++  constexpr int FLOOR_KBPS = 500;
++
++  /**
++   * @brief 把用户选的配置码率换算成编码器该用的码率（rtsp.cpp 开流时的算式，原样搬出来）。
++   *
++   * @param configured_kbps 配置码率：线上总量，含冗余包、声音和包头。
++   * @param fec_percentage 冗余包比例；超过 80 时不扣，否则留给画面的太少。
++   * @param audio_kbps 声音占的码率。
++   * @return 编码器码率（kbps）。
++   */
++  inline std::int64_t encoder_kbps(std::int64_t configured_kbps, int fec_percentage, int audio_kbps) {
++    // 冗余不太多时扣掉它的份额，画面加冗余不超过用户选的值
++    if (fec_percentage <= 80) {
++      configured_kbps /= 100.f / (100 - fec_percentage);
++    }
++    // 声音最多扣两成，包头和控制消息扣 500 kbps、最多一成：配置码率很低时宁可超一点，也不把画面压没
++    configured_kbps -= std::min<std::int64_t>(audio_kbps, configured_kbps / 5);
++    configured_kbps -= std::min<std::int64_t>(500, configured_kbps / 10);
++    return configured_kbps;
++  }
++
++  /**
++   * @brief 解析一条 0x5506 控制消息：两个小端 u32（类型、数值）。
++   *
++   * @param payload 去掉消息头以后的内容，来自网络，长度不可信。
++   * @return 要求的配置码率（kbps）；不是码率参数或长度不够时为空。
++   */
++  inline std::optional<std::uint32_t> parse(std::string_view payload) {
++    const auto word = [&](std::size_t at) {
++      std::uint32_t value = 0;
++      for (int i = 0; i < 4; ++i) {
++        value |= static_cast<std::uint32_t>(static_cast<unsigned char>(payload[at + i])) << (8 * i);
++      }
++      return value;
++    };
++    if (payload.size() < 8 || word(0) != PARAM_BITRATE) {
++      return std::nullopt;
++    }
++    return word(4);
++  }
++
++  /**
++   * @brief 夹到允许的范围：不低于下限，不高于开流时谈好的值——控制端只能往下让，不能绕过用户选的画质上限。
++   *
++   * @param kbps 控制端要的配置码率。
++   * @param negotiated_kbps 开流时谈好的配置码率。
++   * @return 实际采用的配置码率（kbps）。
++   */
++  inline int clamp(std::uint32_t kbps, int negotiated_kbps) {
++    const auto ceiling = static_cast<std::int64_t>(negotiated_kbps);
++    return static_cast<int>(std::clamp<std::int64_t>(kbps, std::min<std::int64_t>(FLOOR_KBPS, ceiling), ceiling));
++  }
++}  // namespace live_bitrate
+diff --git a/src/nvenc/nvenc_base.cpp b/src/nvenc/nvenc_base.cpp
+index 7b52cb13..d3ac033d 100644
+--- a/src/nvenc/nvenc_base.cpp
++++ b/src/nvenc/nvenc_base.cpp
+@@ -276,11 +276,20 @@ namespace NVENC_NAMESPACE {
+     }
+ 
+     enc_config.rcParams.enableAQ = config.adaptive_quantization;
+-    enc_config.rcParams.averageBitRate = client_config.bitrate * 1000;
+-    if (get_encoder_cap(encode_guid, NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
+-      enc_config.rcParams.vbvBufferSize = client_config.bitrate * 1000 / client_config.framerate;
+-      if (config.vbv_percentage_increase > 0) {
+-        enc_config.rcParams.vbvBufferSize += enc_config.rcParams.vbvBufferSize * config.vbv_percentage_increase / 100;
++    created_with.framerate = client_config.framerate;
++    created_with.vbv_percentage_increase = config.vbv_percentage_increase;
++    created_with.custom_vbv = get_encoder_cap(encode_guid, NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE);
++    apply_bitrate(enc_config.rcParams, client_config.bitrate);
++  }
++
++  // meridiandesk: live-bitrate. 缓冲大小跟着码率走（默认一帧）：只改码率不改它，降码率以后一帧还能有原来那么大，
++  // 线路照样一下子塞满；升码率以后每帧又被旧缓冲压着，用不满新码率。
++  void nvenc_base::apply_bitrate(NV_ENC_RC_PARAMS &rc_params, int kbps) const {
++    rc_params.averageBitRate = kbps * 1000;
++    if (created_with.custom_vbv) {
++      rc_params.vbvBufferSize = kbps * 1000 / created_with.framerate;
++      if (created_with.vbv_percentage_increase > 0) {
++        rc_params.vbvBufferSize += rc_params.vbvBufferSize * created_with.vbv_percentage_increase / 100;
+       }
+     }
+   }
+@@ -669,6 +678,8 @@ namespace NVENC_NAMESPACE {
+     if (!initialize_encoder_resources(init_params)) {
+       return false;
+     }
++    created_with.init_params = init_params;
++    created_with.enc_config = enc_config;
+ 
+     auto frame_size_format = stat_trackers::two_digits_after_decimal();
+     BOOST_LOG(debug) << "NvEnc: requested encoded frame size "
+@@ -835,6 +846,26 @@ namespace NVENC_NAMESPACE {
+     return true;
+   }
+ 
++  bool nvenc_base::set_bitrate(int kbps) {
++    if (!encoder || !get_encoder_cap(created_with.init_params.encodeGUID, NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE)) {
++      return false;
++    }
++
++    auto enc_config = created_with.enc_config;
++    apply_bitrate(enc_config.rcParams, kbps);
++
++    NV_ENC_RECONFIGURE_PARAMS params = {.version = NV_ENC_RECONFIGURE_PARAMS_VER};
++    params.reInitEncodeParams = created_with.init_params;
++    params.reInitEncodeParams.encodeConfig = &enc_config;
++    if (nvenc_failed(nvenc->nvEncReconfigureEncoder(encoder, &params))) {
++      BOOST_LOG(error) << "NvEnc: NvEncReconfigureEncoder() failed: " << last_nvenc_error_string;
++      return false;
++    }
++
++    created_with.enc_config = enc_config;
++    return true;
++  }
++
+   bool nvenc_base::nvenc_failed(NVENCSTATUS status) {
+     last_nvenc_error_string.clear();
+     if (status != NV_ENC_SUCCESS) {
+diff --git a/src/nvenc/nvenc_base.h b/src/nvenc/nvenc_base.h
+index c37c60ef..c627fa5a 100644
+--- a/src/nvenc/nvenc_base.h
++++ b/src/nvenc/nvenc_base.h
+@@ -75,6 +75,13 @@ namespace NVENC_NAMESPACE {
+      */
+     bool invalidate_ref_frames(uint64_t first_frame, uint64_t last_frame) override;
+ 
++    /**
++     * @brief meridiandesk: live-bitrate. Change the bitrate through `nvEncReconfigureEncoder()`, without a new IDR.
++     * @param kbps New encoder bitrate in kilobits per second.
++     * @return `true` on success, `false` when the GPU can't do it or refused.
++     */
++    bool set_bitrate(int kbps) override;
++
+   protected:
+     /**
+      * @brief Required. Used for loading NvEnc library and setting `nvenc` variable with `NvEncodeAPICreateInstance()`.
+@@ -190,6 +197,14 @@ namespace NVENC_NAMESPACE {
+       const GUID &encode_guid
+     );
+ 
++    /**
++     * @brief meridiandesk: live-bitrate. Fill in everything that follows from the bitrate; shared by encoder creation and `set_bitrate()`.
++     *
++     * @param rc_params Rate control parameters to update.
++     * @param kbps Encoder bitrate in kilobits per second.
++     */
++    void apply_bitrate(NV_ENC_RC_PARAMS &rc_params, int kbps) const;
++
+     /**
+      * @brief Configure the requested reference-frame count.
+      *
+@@ -331,6 +346,16 @@ namespace NVENC_NAMESPACE {
+ 
+     NV_ENC_OUTPUT_PTR output_bitstream = nullptr;
+ 
++    // meridiandesk: live-bitrate. nvEncReconfigureEncoder() 要把建编码器时的整套参数再交一遍，只改码率也一样，所以留一份。
++    // init_params.encodeConfig 指着建编码器时的局部变量，用之前必须改指。
++    struct {
++      NV_ENC_INITIALIZE_PARAMS init_params;
++      NV_ENC_CONFIG enc_config;
++      int framerate;  // 一帧的缓冲按它算
++      int vbv_percentage_increase;
++      bool custom_vbv;  // 显卡让不让自己定缓冲大小
++    } created_with = {};
++
+     struct {
+       uint64_t last_encoded_frame_index = 0;
+       bool rfi_needs_confirmation = false;
+diff --git a/src/nvenc/nvenc_encoder.h b/src/nvenc/nvenc_encoder.h
+index 4c750583..2466aae2 100644
+--- a/src/nvenc/nvenc_encoder.h
++++ b/src/nvenc/nvenc_encoder.h
+@@ -70,6 +70,16 @@ namespace nvenc {
+      * @return `true` on success, `false` on error.
+      */
+     virtual bool invalidate_ref_frames(std::uint64_t first_frame, std::uint64_t last_frame) = 0;
++
++    /**
++     * @brief meridiandesk: live-bitrate. Change the bitrate of the running encoder from the next frame on.
++     *
++     * @param kbps New encoder bitrate in kilobits per second.
++     * @return `true` on success, `false` when the encoder has to be created again to change it.
++     */
++    virtual bool set_bitrate(int kbps) {
++      return false;
++    }
+   };
+ 
+ }  // namespace nvenc
+diff --git a/src/platform/common.h b/src/platform/common.h
+index 325f913b..6207bc4f 100644
+--- a/src/platform/common.h
++++ b/src/platform/common.h
+@@ -1283,6 +1283,18 @@ namespace platf {
+    */
+   platform_caps::caps_t get_capabilities();
+ 
++#ifdef __APPLE__
++  /**
++   * @brief meridiandesk: live-bitrate. 改一个正在用的 VideoToolbox 编码器的码率，不重建、不断流。
++   *
++   * FFmpeg 只在建编码器时读一次码率，推流中要改只能直接设 VTCompressionSession 的属性，所以放在平台代码里。
++   * @param ctx 正在用的编码器；不是 VideoToolbox（退到软件编码）时返回 false。
++   * @param bits_per_second 新的编码器码率（比特每秒）。
++   * @return 改成了没有；false 时调用方会重建编码器。
++   */
++  bool set_videotoolbox_bitrate(AVCodecContext *ctx, std::int64_t bits_per_second);
++#endif
++
+   constexpr auto SERVICE_NAME = "Sunshine";  ///< mDNS service instance name advertised for GameStream discovery.
+   constexpr auto SERVICE_TYPE = "_nvstream._tcp";  ///< mDNS service type advertised for GameStream discovery.
+ 
+diff --git a/src/rtsp.cpp b/src/rtsp.cpp
+index 9fdaee76..7e847482 100644
+--- a/src/rtsp.cpp
++++ b/src/rtsp.cpp
+@@ -25,6 +25,7 @@ extern "C" {
+ #include "config.h"
+ #include "globals.h"
+ #include "input.h"
++#include "live_bitrate.h"
+ #include "logging.h"
+ #include "network.h"
+ #include "rtsp.h"
+@@ -927,7 +928,9 @@ namespace rtsp_stream {
+     std::stringstream ss;
+ 
+     // Tell the client about our supported features
+-    ss << "a=x-ss-general.featureFlags:" << (uint32_t) platf::get_capabilities() << std::endl;
++    // meridiandesk: live-bitrate. 多报“推流中能改码率”，被控端没报这一位时控制端就不发 0x5506；改一次要重建编码器的再多报一位
++    const auto rebuild_flag = video::bitrate_change_rebuilds_encoder() ? live_bitrate::REBUILD_FLAG : 0;
++    ss << "a=x-ss-general.featureFlags:" << ((uint32_t) platf::get_capabilities() | live_bitrate::FEATURE_FLAG | rebuild_flag) << std::endl;
+ 
+     // Always request new control stream encryption if the client supports it
+     uint32_t encryption_flags_supported = SS_ENC_CONTROL_V2 | SS_ENC_AUDIO;
+@@ -1259,24 +1262,12 @@ namespace rtsp_stream {
+     if (configuredBitrateKbps) {
+       BOOST_LOG(debug) << "Client configured bitrate is "sv << configuredBitrateKbps << " Kbps"sv;
+ 
+-      // If the FEC percentage isn't too high, adjust the configured bitrate to ensure video
+-      // traffic doesn't exceed the user's selected bitrate when the FEC shards are included.
+-      if (config::stream.fec_percentage <= 80) {
+-        configuredBitrateKbps /= 100.f / (100 - config::stream.fec_percentage);
+-      }
+-
+-      // Adjust the bitrate to account for audio traffic bandwidth usage (capped at 20% reduction).
+-      // The bitrate per channel is 256 Kbps for high quality mode and 96 Kbps for normal quality.
+-      auto audioBitrateAdjustment = (config.audio.flags[audio::config_t::HIGH_QUALITY] ? 256 : 96) * config.audio.channels;
+-      configuredBitrateKbps -= std::min((std::int64_t) audioBitrateAdjustment, configuredBitrateKbps / 5);
+-
+-      // Reduce it by another 500Kbps to account for A/V packet overhead and control data
+-      // traffic (capped at 10% reduction).
+-      configuredBitrateKbps -= std::min((std::int64_t) 500, configuredBitrateKbps / 10);
++      // meridiandesk: live-bitrate. 算式搬到 stream::encoder_bitrate，推流中改码率也用它
++      config.monitor.bitrate = stream::encoder_bitrate(config, configuredBitrateKbps);
+ 
+-      BOOST_LOG(debug) << "Final adjusted video encoding bitrate is "sv << configuredBitrateKbps << " Kbps"sv;
+-      config.monitor.bitrate = (int) configuredBitrateKbps;
++      BOOST_LOG(debug) << "Final adjusted video encoding bitrate is "sv << config.monitor.bitrate << " Kbps"sv;
+     }
++    config.monitor.configuredBitrate = (int) configuredBitrateKbps;
+ 
+     if (config.monitor.videoFormat == 1 && video::active_hevc_mode == 1) {
+       BOOST_LOG(warning) << "HEVC is disabled, yet the client requested HEVC"sv;
+diff --git a/src/stream.cpp b/src/stream.cpp
+index c56bd687..9d6570bf 100644
+--- a/src/stream.cpp
++++ b/src/stream.cpp
+@@ -31,6 +31,7 @@ extern "C" {
+ #include "display_device.h"
+ #include "globals.h"
+ #include "input.h"
++#include "live_bitrate.h"
+ #include "logging.h"
+ #include "network.h"
+ #include "platform/common.h"
+@@ -57,6 +58,7 @@ constexpr int IDX_SET_MOTION_EVENT = 13;  ///< Control-stream message index for
+ constexpr int IDX_SET_RGB_LED = 14;  ///< Control-stream message index for set rgb led.
+ constexpr int IDX_SET_ADAPTIVE_TRIGGERS = 15;  ///< Control-stream message index for set adaptive triggers.
+ constexpr int IDX_SET_PLAYER_LEDS = 16;  ///< Control-stream message index for set player indicator LEDs.
++constexpr int IDX_SET_BITRATE = 17;  ///< meridiandesk: live-bitrate. Control-stream message index for changing the bitrate while streaming.
+ 
+ static const short packetTypes[] = {
+   0x0305,  // Start A
+@@ -76,6 +78,7 @@ static const short packetTypes[] = {
+   0x5502,  // Set RGB LED (Sunshine protocol extension)
+   0x5503,  // Set Adaptive triggers (Sunshine protocol extension)
+   0x5504,  // Set player indicator LEDs (Sunshine protocol extension)
++  0x5506,  // Set bitrate (meridiandesk: live-bitrate, see live_bitrate.h)
+ };
+ 
+ namespace asio = boost::asio;
+@@ -517,6 +520,7 @@ namespace stream {
+ 
+       safe::mail_raw_t::event_t<bool> idr_events;  ///< Event requesting an instantaneous decoder refresh frame.
+       safe::mail_raw_t::event_t<std::pair<int64_t, int64_t>> invalidate_ref_frames_events;  ///< Event carrying the reference-frame range to invalidate.
++      safe::mail_raw_t::event_t<video::bitrate_t> bitrate_events;  ///< meridiandesk: live-bitrate. 控制端最近一次要的码率；只留最新的一个，前面没来得及用的作废。
+ 
+       std::unique_ptr<platf::deinit_t> qos;  ///< Lifetime guard for video-socket QoS configuration.
+     } video;  ///< Video worker thread state for the active stream.
+@@ -1160,6 +1164,12 @@ namespace stream {
+     return 0;
+   }
+ 
++  int encoder_bitrate(const config_t &config, std::int64_t configured_kbps) {
++    // 每声道高音质 256 kbps、普通 96 kbps
++    const int audio_kbps = (config.audio.flags[audio::config_t::HIGH_QUALITY] ? 256 : 96) * config.audio.channels;
++    return static_cast<int>(live_bitrate::encoder_kbps(configured_kbps, config::stream.fec_percentage, audio_kbps));
++  }
++
+   /**
+    * @brief Run the broadcast control-channel worker thread.
+    *
+@@ -1213,6 +1223,18 @@ namespace stream {
+       session->video.invalidate_ref_frames_events->raise(std::make_pair(firstFrame, lastFrame));
+     });
+ 
++    // meridiandesk: live-bitrate. 控制端按丢包情况要的新码率：夹到 [500, 开流时谈好的值]，交给编码线程在下一帧前用上
++    server->map(packetTypes[IDX_SET_BITRATE], [&](session_t *session, const std::string_view &payload) {
++      const auto negotiated = session->config.monitor.configuredBitrate;
++      const auto wanted = live_bitrate::parse(payload);
++      if (!wanted || negotiated == 0) {  // 开流时没报配置码率的客户端没有上限可比
++        return;
++      }
++
++      const int configured = live_bitrate::clamp(*wanted, negotiated);
++      session->video.bitrate_events->raise(video::bitrate_t {configured, encoder_bitrate(session->config, configured)});
++    });
++
+     server->map(packetTypes[IDX_INPUT_DATA], [&](session_t *session, const std::string_view &payload) {
+       BOOST_LOG(debug) << "type [IDX_INPUT_DATA]"sv;
+ 
+@@ -2338,6 +2360,7 @@ namespace stream {
+ 
+       session->video.idr_events = mail->event<bool>(mail::idr);
+       session->video.invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);
++      session->video.bitrate_events = mail->event<video::bitrate_t>(mail::bitrate);
+       session->video.lowseq = 0;
+       session->video.ping_payload = launch_session.av_ping_payload;
+       if (config.encryptionFlagsEnabled & SS_ENC_VIDEO) {
+diff --git a/src/stream.h b/src/stream.h
+index c0b0f962..ba0d7d69 100644
+--- a/src/stream.h
++++ b/src/stream.h
+@@ -41,6 +41,15 @@ namespace stream {
+     std::optional<int> gcmap;  ///< Optional game-controller mapping override from the launch request.
+   };
+ 
++  /**
++   * @brief meridiandesk: live-bitrate. 把配置码率换算成编码器码率，开流（rtsp.cpp）和推流中改码率共用。
++   *
++   * @param config 这次开流谈好的参数（要看声音占多少）。
++   * @param configured_kbps 配置码率（kbps）。
++   * @return 编码器码率（kbps）。
++   */
++  int encoder_bitrate(const config_t &config, std::int64_t configured_kbps);
++
+   namespace session {
+     /**
+      * @brief Enumerates supported state options.
+diff --git a/src/video.cpp b/src/video.cpp
+index 95fd8738..39dc61fa 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -536,6 +536,22 @@ namespace video {
+       request_idr_frame();
+     }
+ 
++    /**
++     * @brief meridiandesk: live-bitrate. 只有 Mac 的 VideoToolbox 能在线改。
++     *
++     * Windows 上走到这里的（AMF、QSV、Media Foundation、软件编码）一律重建：各家在 FFmpeg 里认不认推流中改的码率
++     * 不一样，手头也没有那些显卡可以试。
++     * @param kbps 新的编码器码率（kbps）。
++     * @return 改成了没有。
++     */
++    bool set_bitrate([[maybe_unused]] int kbps) override {
++#ifdef __APPLE__
++      return platf::set_videotoolbox_bitrate(avcodec_ctx.get(), std::int64_t {kbps} * 1000);
++#else
++      return false;
++#endif
++    }
++
+     avcodec_ctx_t avcodec_ctx;  ///< FFmpeg codec context owned by the encode session.
+     std::unique_ptr<platf::avcodec_encode_device_t> device;  ///< Platform device used by the FFmpeg hardware encoder.
+ 
+@@ -608,6 +624,16 @@ namespace video {
+       }
+     }
+ 
++    /**
++     * @brief meridiandesk: live-bitrate. Change the NVENC bitrate in place.
++     *
++     * @param kbps New encoder bitrate in kilobits per second.
++     * @return True when the running encoder took the new bitrate.
++     */
++    bool set_bitrate(int kbps) override {
++      return device && device->nvenc && device->nvenc->set_bitrate(kbps);
++    }
++
+     /**
+      * @brief Submit the next frame to NVENC and return the encoded payload.
+      *
+@@ -637,6 +663,7 @@ namespace video {
+     safe::mail_raw_t::event_t<bool> shutdown_event;  ///< Event raised when the stream should shut down.
+     safe::mail_raw_t::queue_t<packet_t> packets;  ///< Queue receiving encoded video packets for the stream sender.
+     safe::mail_raw_t::event_t<bool> idr_events;  ///< Event raised when an IDR frame is requested.
++    safe::mail_raw_t::event_t<bitrate_t> bitrate_events;  ///< meridiandesk: live-bitrate. Newest bitrate requested by the client.
+     safe::mail_raw_t::event_t<hdr_info_t> hdr_events;  ///< Event carrying updated HDR metadata.
+     safe::mail_raw_t::event_t<input::touch_port_t> touch_port_events;  ///< Event carrying updated touch viewport metadata.
+ 
+@@ -2411,13 +2438,32 @@ namespace video {
+     return nullptr;
+   }
+ 
++  /**
++   * @brief meridiandesk: live-bitrate. 用上控制端要的新码率，并记一行日志。
++   *
++   * @param session 正在用的编码器。
++   * @param config 这一路的参数，码率改在这里面：之后切显示器、重建采集时新编码器也用新码率。
++   * @param change 新码率。
++   * @return true 表示编码器已经在用新码率；false 表示它不能在线改，调用方要用 config 重建编码器。
++   */
++  bool apply_bitrate(encode_session_t &session, config_t &config, const bitrate_t &change) {
++    const auto before = config.configuredBitrate;
++    config.configuredBitrate = change.configured;
++    config.bitrate = change.encoder;
++    const bool live = session.set_bitrate(change.encoder);
++    BOOST_LOG(info) << "meridiandesk: bitrate "sv << before << " -> "sv << change.configured << " kbps ("sv << (live ? "live"sv : "encoder rebuilt"sv) << ')';
++    return live;
++  }
++
++  std::unique_ptr<platf::encode_device_t> make_encode_device(platf::display_t &disp, const encoder_t &encoder, const config_t &config);
++
+   /**
+    * @brief Run one encode loop for a display capture stream.
+    *
+    * @param frame_nr Frame counter updated as frames are encoded.
+    * @param mail Session mail bus.
+    * @param images Captured image event source.
+-   * @param config Video configuration.
++   * @param config Video configuration, updated when the client changes the bitrate (meridiandesk: live-bitrate).
+    * @param disp Display being encoded.
+    * @param encode_device Platform encode device.
+    * @param reinit_event Signal raised while the encoder/display is reinitializing.
+@@ -2428,7 +2474,7 @@ namespace video {
+     int &frame_nr,  // Store progress of the frame number
+     safe::mail_t mail,
+     img_event_t images,
+-    config_t config,
++    config_t &config,
+     std::shared_ptr<platf::display_t> disp,
+     std::unique_ptr<platf::encode_device_t> encode_device,
+     safe::signal_t &reinit_event,
+@@ -2446,7 +2492,7 @@ namespace video {
+     // to restart encoding as soon as possible. For cases where the NVENC driver
+     // hang occurs, this thread may probably never exit, but it will allow
+     // streaming to continue without requiring a full restart of Sunshine.
+-    auto fail_guard = util::fail_guard([&encoder, &session] {
++    auto teardown = [&encoder, &session] {
+       if (encoder.flags & ASYNC_TEARDOWN) {
+         std::jthread encoder_teardown_thread {[session = std::move(session)]() mutable {
+           BOOST_LOG(info) << "Starting async encoder teardown";
+@@ -2454,8 +2500,11 @@ namespace video {
+           BOOST_LOG(info) << "Async encoder teardown complete";
+         }};
+         encoder_teardown_thread.detach();
++      } else {
++        session.reset();
+       }
+-    });
++    };
++    auto fail_guard = util::fail_guard(teardown);
+ 
+     // set max frame time based on client-requested target framerate.
+     double minimum_fps_target = (config::video.minimum_fps_target > 0.0) ? config::video.minimum_fps_target : (config.framerate / 2);
+@@ -2466,21 +2515,42 @@ namespace video {
+     auto packets = mail::man->queue<packet_t>(mail::video_packets);
+     auto idr_events = mail->event<bool>(mail::idr);
+     auto invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);
++    auto bitrate_events = mail->event<bitrate_t>(mail::bitrate);
+ 
+-    {
++    // meridiandesk: live-bitrate. 最近一张画面。推流中重建编码器后要先把它喂进去：屏幕不动时采集不会再送图，
++    // 不喂的话控制端会看到下面那张黑的占位图，直到屏幕上有东西动。
++    std::shared_ptr<platf::img_t> last_img;
++
++    auto load_first_image = [&]() -> bool {
++      if (last_img) {
++        return !session->convert(*last_img);
++      }
+       // Load a dummy image into the AVFrame to ensure we have something to encode
+       // even if we timeout waiting on the first frame. This is a relatively large
+       // allocation which can be freed immediately after convert(), so we do this
+       // in a separate scope.
+       auto dummy_img = disp->alloc_img();
+-      if (!dummy_img || disp->dummy_img(dummy_img.get()) || session->convert(*dummy_img)) {
+-        return;
+-      }
++      return dummy_img && !disp->dummy_img(dummy_img.get()) && !session->convert(*dummy_img);
++    };
++    if (!load_first_image()) {
++      return;
+     }
+ 
+     while (true) {
+       bool requested_idr_frame = false;
+ 
++      // meridiandesk: live-bitrate. 和请求关键帧一样在两帧之间处理，此时编码器里没有正在编的帧。
++      // 不能在线改的编码器只重建它自己，采集不动。
++      if (auto change = bitrate_events->try_pop(); change && change->configured != config.configuredBitrate && !apply_bitrate(*session, config, *change)) {
++        teardown();
++        auto encode_device = make_encode_device(*disp, encoder, config);
++        session = encode_device ? make_encode_session(disp.get(), encoder, config, disp->width, disp->height, std::move(encode_device)) : nullptr;
++        if (!session || !load_first_image()) {
++          BOOST_LOG(error) << "meridiandesk: could not rebuild the encoder for the new bitrate"sv;
++          return;
++        }
++      }
++
+       while (invalidate_ref_frames_events->peek()) {
+         if (auto frames = invalidate_ref_frames_events->pop(0ms)) {
+           session->invalidate_ref_frames(frames->first, frames->second);
+@@ -2506,6 +2576,7 @@ namespace video {
+             BOOST_LOG(error) << "Could not convert image"sv;
+             return;
+           }
++          last_img = std::move(img);
+         } else if (!images->running()) {
+           break;
+         }
+@@ -2754,6 +2825,7 @@ namespace video {
+     if (!img || disp->dummy_img(img.get())) {
+       return encode_e::error;
+     }
++    auto &last_img = img;  // meridiandesk: live-bitrate. 下面的回调里 img 是参数，屏幕不动时为空，重建编码器要用这一张
+ 
+     std::vector<sync_session_t> synced_sessions;
+     for (auto &ctx : synced_session_ctxs) {
+@@ -2803,6 +2875,17 @@ namespace video {
+             continue;
+           }
+ 
++          // meridiandesk: live-bitrate. 同 encode_run；现在没有编码器走这条同步的路（都带 PARALLEL_ENCODING）
++          if (auto change = ctx->bitrate_events->try_pop(); change && change->configured != ctx->config.configuredBitrate && !apply_bitrate(*pos->session, ctx->config, *change)) {
++            pos->session.reset();
++            auto rebuilt = make_synced_session(disp.get(), encoder, *last_img, *ctx);
++            if (!rebuilt) {
++              ec = platf::capture_e::error;
++              return false;
++            }
++            *pos = std::move(*rebuilt);
++          }
++
+           if (ctx->idr_events->peek()) {
+             pos->session->request_idr_frame();
+             ctx->idr_events->pop();
+@@ -3010,6 +3093,7 @@ namespace video {
+         mail->event<bool>(mail::shutdown),
+         mail::man->queue<packet_t>(mail::video_packets),
+         std::move(idr_events),
++        mail->event<bitrate_t>(mail::bitrate),
+         mail->event<hdr_info_t>(mail::hdr),
+         mail->event<input::touch_port_t>(mail::touch_port),
+         config,
+@@ -3542,6 +3626,17 @@ namespace video {
+     return 0;
+   }
+ 
++  bool bitrate_change_rebuilds_encoder() {
++    // meridiandesk: live-bitrate. 和各家 encode_session_t::set_bitrate 对上：能在线改的只有直接调 NVENC 的和 VideoToolbox
++#ifdef _WIN32
++    return chosen_encoder != &nvenc;
++#elif defined(__APPLE__)
++    return chosen_encoder != &videotoolbox;
++#else
++    return true;
++#endif
++  }
++
+   // Linux only declaration
+   /**
+    * @brief Callback signature for VA-API AVCodec hardware input initialization.
+diff --git a/src/video.h b/src/video.h
+index 63f3cf55..31dab58d 100644
+--- a/src/video.h
++++ b/src/video.h
+@@ -39,6 +39,15 @@ namespace video {
+     int dynamicRange;  ///< Encoding color depth: 0 = 8-bit, 1 = 10-bit.
+     int chromaSamplingType;  ///< Chroma sampling type: 0 = 4:2:0, 1 = 4:4:4.
+     int enableIntraRefresh;  ///< Intra refresh setting: 0 = disabled, 1 = enabled.
++    int configuredBitrate;  ///< meridiandesk: live-bitrate. Bitrate chosen by the user in kbps, `bitrate` is derived from it; 0 = not sent.
++  };
++
++  /**
++   * @brief meridiandesk: live-bitrate. 推流中控制端要的新码率：两个值一起传，编码线程不用知道冗余和声音占多少。
++   */
++  struct bitrate_t {
++    int configured;  ///< 配置码率（kbps），线上总量，日志里写的就是它。
++    int encoder;  ///< 换算好的编码器码率（kbps）。
+   };
+ 
+   namespace amf {
+@@ -449,6 +458,14 @@ namespace video {
+      * @param last_frame Last frame.
+      */
+     virtual void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) = 0;
++
++    /**
++     * @brief meridiandesk: live-bitrate. 在线改编码器码率，从下一帧起生效。
++     *
++     * @param kbps 新的编码器码率（kbps）。
++     * @return 改成了没有；false 表示这个编码器不能在线改，调用方要重建它。
++     */
++    virtual bool set_bitrate(int kbps) = 0;
+   };
+ 
+   // encoders
+@@ -725,6 +742,14 @@ namespace video {
+    */
+   int probe_encoders();
+ 
++  /**
++   * @brief meridiandesk: live-bitrate. 这次选中的编码器改码率时要不要重建（见 live_bitrate::REBUILD_FLAG）。
++   *
++   * 要在 probe_encoders() 之后问。开流前的 /launch、/resume 都先探测再放行 RTSP，握手时已经定下来了。
++   * @return 要重建时为 true。
++   */
++  bool bitrate_change_rebuilds_encoder();
++
+   // Several NTSC standard refresh rates are hardcoded here, because their
+   // true rate requires a denominator of 1001. ffmpeg's av_d2q() would assume it could
+   // reduce 29.97 to 2997/100 but this would be slightly wrong. We also include
+diff --git a/tests/unit/test_live_bitrate.cpp b/tests/unit/test_live_bitrate.cpp
+new file mode 100644
+index 00000000..dc7536fa
+--- /dev/null
++++ b/tests/unit/test_live_bitrate.cpp
+@@ -0,0 +1,56 @@
++/**
++ * @file tests/unit/test_live_bitrate.cpp
++ * @brief meridiandesk: live-bitrate. 控制消息的格式、上下限，以及开流和推流中共用的码率算式。
++ */
++#include "../../src/live_bitrate.h"
++
++#include <gtest/gtest.h>
++
++#include <string>
++
++using namespace std::literals;
++
++namespace {
++  std::string message(std::uint32_t type, std::uint32_t value) {
++    std::string out;
++    for (auto word : {type, value}) {
++      for (int shift = 0; shift < 32; shift += 8) {
++        out.push_back(static_cast<char>(word >> shift));
++      }
++    }
++    return out;
++  }
++}  // namespace
++
++// 控制端 4K 60 帧的默认值：配置 80000、冗余 20%、高音质立体声。算式搬出来之前就是 62988（控制端日志里的帧大小对得上）。
++TEST(LiveBitrate, EncoderShareMatchesStreamStart) {
++  EXPECT_EQ(live_bitrate::encoder_kbps(80000, 20, 512), 62988);
++}
++
++// 声音最多扣两成、包头最多扣一成，码率很低时画面还有得用。
++TEST(LiveBitrate, SmallBitratesKeepMostOfTheirShare) {
++  EXPECT_EQ(live_bitrate::encoder_kbps(500, 20, 512), 288);  // 500 -> 400（冗余）-> 320（声音）-> 288（包头）
++}
++
++// 冗余超过 80% 时上游不从画面里扣冗余的份额。
++TEST(LiveBitrate, ExtremeFecIsNotSubtracted) {
++  EXPECT_EQ(live_bitrate::encoder_kbps(10000, 90, 0), 9500);
++}
++
++TEST(LiveBitrate, ParsesLittleEndianBitrateMessage) {
++  const auto msg = message(2, 48000);
++  EXPECT_EQ(live_bitrate::parse(msg), 48000u);
++}
++
++TEST(LiveBitrate, IgnoresOtherParametersAndShortMessages) {
++  EXPECT_FALSE(live_bitrate::parse(message(1, 48000)));
++  EXPECT_FALSE(live_bitrate::parse(message(2, 48000).substr(0, 7)));
++  EXPECT_FALSE(live_bitrate::parse(""sv));
++}
++
++TEST(LiveBitrate, StaysBetweenFloorAndNegotiatedValue) {
++  EXPECT_EQ(live_bitrate::clamp(48000, 80000), 48000);
++  EXPECT_EQ(live_bitrate::clamp(0, 80000), 500);
++  EXPECT_EQ(live_bitrate::clamp(4000000000u, 80000), 80000);
++  EXPECT_EQ(live_bitrate::clamp(900, 300), 300);  // 开流时就谈得比下限还低：照它谈好的
++}
+-- 
+2.52.0.windows.1
+

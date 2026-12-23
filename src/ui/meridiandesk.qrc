@@ -70,7 +70,9 @@
         <file>session/StreamBar.qml</file>
         <file>session/ToolbarHandle.qml</file>
         <file>session/FileToast.qml</file>
+        <file>session/ToolbarNotice.qml</file>
         <file>session/DisplayMenu.qml</file>
+        <file>session/ScalePicker.qml</file>
         <file>session/ToolbarPanels.qml</file>
         <file>session/WindowMorph.qml</file>
         <file>session/FileShelfPanel.qml</file>

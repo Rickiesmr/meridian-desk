@@ -10,7 +10,8 @@ set(MERIDIANDESK_PROTO_DIR "${CMAKE_CURRENT_LIST_DIR}/../protocol")
 function(meridiandesk_host_add target)
     if(NOT TARGET meridiandesk_host)
         find_package(Qt6 REQUIRED COMPONENTS Core Network Protobuf Grpc ProtobufTools GrpcTools)
-        add_library(meridiandesk_host STATIC "${MERIDIANDESK_HOST_DIR}/meridiandesk_host.cpp" "${MERIDIANDESK_HOST_DIR}/meridiandesk_host.h")
+        add_library(meridiandesk_host STATIC "${MERIDIANDESK_HOST_DIR}/meridiandesk_host.cpp" "${MERIDIANDESK_HOST_DIR}/meridiandesk_host.h"
+            "${MERIDIANDESK_HOST_DIR}/scale_session.cpp" "${MERIDIANDESK_HOST_DIR}/scale_session.h" "${MERIDIANDESK_HOST_DIR}/display_scale.h")
         target_compile_features(meridiandesk_host PUBLIC cxx_std_20)
         target_include_directories(meridiandesk_host PUBLIC "${MERIDIANDESK_HOST_DIR}")
         qt_add_protobuf(meridiandesk_host PROTO_FILES "${MERIDIANDESK_PROTO_DIR}/hostctl.proto" PROTO_INCLUDES "${MERIDIANDESK_PROTO_DIR}")
@@ -19,7 +20,13 @@ function(meridiandesk_host_add target)
         # 静态库的 PRIVATE 依赖仍会作为“只链接”传给最终的 exe。头文件 meridiandesk_host.h 里没有 Qt 类型，不需要 Qt 的头文件路径。
         target_link_libraries(meridiandesk_host PRIVATE Qt6::Core Qt6::Network Qt6::Protobuf Qt6::Grpc)
         target_compile_definitions(meridiandesk_host INTERFACE MERIDIANDESK_HOST=1)
+        if(WIN32)
+            target_sources(meridiandesk_host PRIVATE "${MERIDIANDESK_HOST_DIR}/display_scale_win.cpp" "${MERIDIANDESK_HOST_DIR}/display_scale_win.h"
+                "${MERIDIANDESK_HOST_DIR}/displays_win.cpp" "${MERIDIANDESK_HOST_DIR}/displays_win.h")
+            target_link_libraries(meridiandesk_host PRIVATE user32 dxgi wtsapi32)
+        endif()
         if(APPLE)
+            target_sources(meridiandesk_host PRIVATE "${MERIDIANDESK_HOST_DIR}/display_scale_mac.mm" "${MERIDIANDESK_HOST_DIR}/display_scale_mac.h")
             # 推流进程自己查、自己登记屏幕录制和辅助功能（需求 003）：只用 C 接口，所以是 .cpp
             target_sources(meridiandesk_host PRIVATE "${MERIDIANDESK_HOST_DIR}/meridiandesk_host_mac.cpp" "${MERIDIANDESK_HOST_DIR}/meridiandesk_host_mac.h")
             # ScreenCaptureKit：Sunshine 补丁 mac-sck-capture 用它截屏并跳过防窥画面（av_video.m 只在 MERIDIANDESK_HOST 时用）

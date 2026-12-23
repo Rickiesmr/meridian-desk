@@ -58,9 +58,9 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 工具条把手 | `StreamToolbar` 收起状态（`src/ui/session/`） | 串流工具条平时收到屏幕顶上，只露一颗深色小胶囊；鼠标移上去整条滑下来，移开一会儿收回（2026-12-11 用户反馈） | 顶部热区 | R-007 |
 | 窗口 / 全屏、最小化 | `SessionModel.toggleWindowed`、`minimizeStream`；moonlight `Session::requestWindowAction` | 串流时不断开就回到本机：把串流画面缩成普通窗口或收进任务栏，再点一次回来 | 缩放 | R-007 |
 | 收起侧栏 | `SidebarToggle`（`src/ui/shell/`） | 侧栏最底下的按钮：一键收成只剩图标、再点张开；默认张开，记在本机 | 折叠菜单 | 2026-12-11 用户反馈 |
-| 画质默认值 | `StreamingPreferences`（moonlight）、`SessionModel.defaultQuality` | 控制别的电脑时默认用的分辨率、帧率、码率，默认 1920×1080、60 帧、20 兆比特每秒；在本机设置里改。工具条里改的只影响那一次连接 | 默认分辨率设置 | R-007 |
-| 自动码率 | `RateControl`（`src/app/session/ratecontrol.h`）；控制消息 0x5506 | 控制端按收到的画面判断线路撑不撑得住，请被控端的编码器随时降、慢慢升，不断开重连；画质里选的码率是上限 | 自适应、ABR | R-045 |
-| 匀速显示 | `Pacer`（moonlight 补丁 frame-pacing） | 控制端按屏幕刷新的节奏一帧一帧放画面，把网络有早有晚的到达抹平；线路平稳时几乎不多等 | 垂直同步（只管不撕裂） | R-045 |
+| 画质默认值 | `StreamingPreferences`（moonlight）、`SessionModel.defaultQuality` | 控制别的电脑时默认用的分辨率、帧率、码率，默认 1920×1080、60 帧、20 兆比特每秒；码率是最高值，实际用多少由自动码率定（R-045）；在本机设置里改。工具条里改的只影响那一次连接 | 默认分辨率设置 | R-007 |
+| 自动码率 | `RateControl`（`src/app/session/ratecontrol.h`）；控制消息 0x5506 | 控制端按收包情况（丢包、排队）判断线路送不送得动，请被控端的编码器随时降、稳住了再往上试，不断开重连；画质里选的码率是最高值 | 自适应、ABR | R-045 |
+| 匀速显示 | `Pacer`（moonlight 补丁 frame-pacing） | 控制端按屏幕刷新的节奏一帧一帧放画面，把网络有早有晚的到达抹平；线路平稳时多等 3～8 毫秒，抖的线路 10～22 毫秒 | 垂直同步（只管不撕裂） | R-045 |
 | 暂停隔空投送 | `pause_airdrop`；`guard/awdl.go` | 远程控制或被控期间停掉 Mac 的 awdl0 接口（隔空投送、接力、隔空播放共用），结束后还回去；用网线时不动 | 关闭隔空投送（系统设置里那个开关我们不碰） | R-045 |
 | 剪贴板同步 | `ClipboardSync`（`src/app/session/`）、`PushClipboard` | 会话中一端复制的文字自动出现在另一端的剪贴板，两个方向，只文本、每次最多 1 MB | 共享剪贴板 | D-13、U-9 |
 | 显示器回报 | `ReportDisplays`（hostctl） | 推流进程把能采集的显示器（编号、是不是主显示器、分辨率）告诉组网服务，控制端的显示器菜单用它；名字统一叫“显示器 N”，主显示器加“（主）” | — | D-13，K-04 设计补充 |

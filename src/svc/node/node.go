@@ -179,6 +179,7 @@ type Node struct {
 	restarts   map[string]bool                    // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）
 	displays   []*hostctlpb.Display               // 推流进程回报的显示器（hostctl.ReportDisplays）
 	switches   map[string]bool                    // 已执行的切换显示器编号：重复送达只切一次（peer.SwitchDisplayRequest）
+	scales     map[string]*scaleAsk               // 改显示缩放，按这次改动的编号（node/displayscale.go）；点一下才一条，不用清
 	ended      endedLog                           // 被控端：最近结束的会话的原因，控制端断网后来接回时告诉它（R-018）
 	clipFrom   admission.RequestID                // 被控端：clipSeq 属于哪次会话
 	clipSeq    uint64                             // 被控端：收到的控制端剪贴板最大序号，乱序的旧内容丢掉
@@ -225,6 +226,7 @@ func New(o Options) *Node {
 	}
 	n := &Node{o: o, settings: o.Settings, controls: map[admission.RequestID]*control{}, outgoing: map[string]*outgoing{},
 		peers: map[string]*peerInfo{}, pings: map[string]pingResult{}, samples: map[string][]uint32{}, restarts: map[string]bool{}, switches: map[string]bool{},
+		scales: map[string]*scaleAsk{},
 		phones: o.Phones, pinWait: map[string]chan string{}, records: map[admission.RequestID]openRecord{},
 		missing: map[admission.PersonID]time.Time{}}
 	n.dir.poke = make(chan struct{}, 1)

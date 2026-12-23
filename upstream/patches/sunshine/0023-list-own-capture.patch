@@ -1,0 +1,42 @@
+From f2a8703a9f18cdcc05e18802fc7ef29c33346762 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:33 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20list-own-capture=20=E6=9C=AC?=
+ =?UTF-8?q?=E8=BF=9B=E7=A8=8B=E8=87=AA=E5=B7=B1=E6=AD=A3=E5=8D=A0=E7=9D=80?=
+ =?UTF-8?q?=E6=A1=8C=E9=9D=A2=E5=A4=8D=E5=88=B6=E6=97=B6=EF=BC=8C=E5=B1=8F?=
+ =?UTF-8?q?=E5=B9=95=E6=B8=85=E5=8D=95=E7=85=A7=E6=A0=B7=E5=88=97=E5=BE=97?=
+ =?UTF-8?q?=E5=85=A8?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+一个进程对一块屏幕只能开一份桌面复制，探测编码器、推流时再列清单就回 E_INVALIDARG，原来当成“采不了”，一块都列不出来：
+控制端一连上，显示器面板整次会话都是空的，切显示器、调缩放都用不了。列清单时这个错误恰好说明采得了。
+测试：主仓库 src/host/test/sunshine_live_test.py。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/platform/windows/display_base.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/platform/windows/display_base.cpp b/src/platform/windows/display_base.cpp
+index 3f820c6c..563d8c1b 100644
+--- a/src/platform/windows/display_base.cpp
++++ b/src/platform/windows/display_base.cpp
+@@ -489,6 +489,13 @@ namespace platf::dxgi {
+         return true;
+       }
+ 
++      // meridiandesk: list-own-capture. 设备就建在这块屏幕的显卡上，还回 E_INVALIDARG 只剩一种可能：本进程自己正占着它
++      // （一个进程对一块屏幕只能占一份）。列清单时这恰好说明采得了；原来当成采不了，控制端连上时的编码器探测正赶上
++      // 10 秒一次的清单，就一块都列不出来。真要采集时（enumeration_only 为假）照旧算失败
++      if (enumeration_only && status == E_INVALIDARG) {
++        return true;
++      }
++
+       // If we're not resyncing the thread desktop and we don't have permission to
+       // capture the current desktop, just bail immediately. Retrying won't help.
+       if (enumeration_only && status == E_ACCESSDENIED) {
+-- 
+2.52.0.windows.1
+

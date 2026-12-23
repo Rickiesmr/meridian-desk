@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 
 	"meridiandesk/svc/admission"
 	"meridiandesk/svc/protocol/ipcpb"
@@ -42,6 +43,7 @@ func (n *Node) resumeControl(id admission.RequestID, addr string, stream grpc.Se
 	}
 	ch := make(chan *peerpb.ControlUpdate, 16)
 	ch <- &peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Resumed{Resumed: &peerpb.Resumed{}}}
+	ch <- n.displaysUpdateLocked() // 断着的时候显示器变过的话，那次推送没人收到（R-044）
 	n.controls[id] = &control{ch: ch, addr: addr}
 	n.mu.Unlock()
 	n.o.Log.Info("控制端接回会话", "request", string(id))
@@ -284,7 +286,13 @@ func (f *follower) onPeer(e peerEvent) (done bool, err error) {
 	case *peerpb.ControlUpdate_Allowed:
 		f.setGranted(true)
 		out.Update = &ipcpb.ConnectUpdate_Grant{Grant: &ipcpb.Grant{GrantToken: u.Allowed.GrantToken,
-			StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem, HostName: u.Allowed.HostName}}
+			StreamEndpoint: u.Allowed.StreamEndpoint, StreamServerCertPem: u.Allowed.StreamServerCertPem, HostName: u.Allowed.HostName,
+			Displays: uiDisplays(u.Allowed.Displays)}}
+	case *peerpb.ControlUpdate_Displays:
+		if !f.granted {
+			return false, nil // 对方按规矩放行以后才推；早来的不收（还没有放行可以更新）
+		}
+		out.Update = &ipcpb.ConnectUpdate_Displays{Displays: &ipcpb.DisplayList{Displays: uiDisplays(u.Displays.Displays)}}
 	case *peerpb.ControlUpdate_Refused:
 		out.Update = &ipcpb.ConnectUpdate_Refused{Refused: &ipcpb.Result{Code: u.Refused.Code, Detail: u.Refused.Detail}}
 	case *peerpb.ControlUpdate_Ended:
@@ -419,15 +427,18 @@ func (f *follower) setGranted(on bool) {
 
 func (f *follower) send(u *ipcpb.ConnectUpdate) error {
 	u.RequestId = f.rid
-	if g, e := u.GetGrant(), u.GetEnded(); g != nil || e != nil {
-		f.n.mu.Lock()
-		if g != nil {
-			f.o.grant = g
-		}
-		if e != nil {
-			f.o.end = e
-		}
-		f.n.mu.Unlock()
+	f.n.mu.Lock()
+	switch v := u.Update.(type) {
+	case *ipcpb.ConnectUpdate_Grant:
+		f.o.grant = v.Grant
+	case *ipcpb.ConnectUpdate_Displays:
+		// 之后再点连接、接进这次会话的主界面（rejoin）要拿到最新的显示器。换一份新的，不改原来那份：它可能正在另一条流上发送
+		g := proto.Clone(f.o.grant).(*ipcpb.Grant)
+		g.Displays = v.Displays.Displays
+		f.o.grant = g
+	case *ipcpb.ConnectUpdate_Ended:
+		f.o.end = v.Ended
 	}
+	f.n.mu.Unlock()
 	return f.stream.Send(u)
 }

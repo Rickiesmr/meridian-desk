@@ -24,7 +24,7 @@ flowchart LR
 
 ### settings.json（组网服务设置）
 
-- 位置：Windows `C:\ProgramData\meridiandesk\settings.json`；Mac `/Library/Application Support/meridiandesk/settings.json`。
+- 位置：Windows `C:\ProgramData\Meridian Desk\settings.json`；Mac `/Library/Application Support/Meridian Desk/settings.json`。
 - 归属模块：`src/svc/config/`（`store.go`）。
 - 当前版本：1。
 
@@ -119,6 +119,23 @@ flowchart LR
 | `last-version` | 上次运行的版本号 | 组网服务每次启动 | 组网服务启动时比对，版本变了就重开主界面 | R-028（`node/reopen.go`） |
 | `reopen-ui` | `1` | 托盘菜单「重启」前主窗口开着 | 下次启动打开主界面后删掉 | 2026-12-11 托盘菜单重启 |
 | `restart-agent` | `1` | 托盘菜单「重启」或主人远程重启软件 | 下次启动不管有没有后台模式都换一个新的，然后删掉 | 2026-12-11 |
+| `/var/run/meridiandesk-awdl-paused`（只有 Mac，不在数据目录） | 空文件：有它就表示隔空投送用的 `awdl0` 接口是我们关的 | 组网服务在远程期间关 `awdl0` 之前；不用再停时（会话都结束、中途换到网线、关了「远程时暂停隔空投送」）打开接口，再删掉它 | 组网服务启动时看到它（上次在远程中崩溃了）就先把接口打开再删。放在 `/var/run`：重启电脑时系统清空这里，也自己打开接口 | R-045（`guard/awdl.go`、`guard/awdl_darwin.go`） |
+
+## 推流进程的数据（只有 Windows 有）
+
+### display-scale.json（远程改过、还没改回去的显示缩放）
+
+- 位置：安装目录的 `config\display-scale.json`，和推流服务的 `sunshine.conf` 一起。Mac 没有：那边用的改法在推流进程没了以后系统自己还原。
+- 归属模块：`src/host/`（什么时候写、什么时候改回在 `scale_session.*`，读写在 `meridiandesk_host.cpp`）。
+- 什么时候有：会话中改缩放之前先写好，写不下就不改；会话结束改回去以后，或者发现电脑前的人自己改过、不用改回了，就删掉。平时没有这个文件。推流进程启动时和之后每 10 秒看一次，有欠着的就补上（被杀、断电、当时屏幕睡着、当时登录的是别人）。
+- **不要手工删**：推流进程重启以后，原来是哪一档只有这里记着，删了那台电脑就一直停在远程改过的那一档。
+- 内容是一个数组，一块屏幕一项。没有 `schema_version`：文件只活到缩放改回去为止。0.1.50 早先的测试包写的是百分比（`original`、`ours`，`monitor` 里没有 SID），读到时按当时的分辨率和登录的人换算一次。
+
+| 字段 | 类型 | 含义 | 取值 | 需求 |
+|---|---|---|---|---|
+| `monitor` | 字符串 | 哪个人的哪块屏幕。Windows 的缩放是各人各存一份，换了人登录时不动，等那个人回来再改回 | 登录用户的 SID、一个竖线、显示器的设备路径（不用 `\\.\DISPLAY1` 这种编号，它重启后会变） | R-044 |
+| `original_step` | 整数 | 会话前的缩放，要改回的就是它 | 比系统推荐的一档高几格，低的为负。Windows 自己存的就是这个数；不记百分比，因为换了分辨率推荐的一档会变，同一个设置读出来的百分比就不同 | R-044 |
+| `ours_step` | 整数 | 远程改成的缩放；现在的值和它不同，说明电脑前的人自己改过，不再改回 | 同上 | R-044 |
 
 ## 主界面的数据（每个系统用户一份）
 
@@ -139,10 +156,24 @@ flowchart LR
 | `default_bitrate_kbps` | 整数 | 默认码率；0 表示自动 | 0 或千比特每秒 | R-007 |
 | `window` | 对象 | 主窗口位置和大小，下次打开恢复 | x、y、w、h 整数 | — |
 
+### meridiandesk.ini 的 `meridiandesk/rate/<被控端编号>`（上次稳在多少码率）
+
+- 位置：和画质默认值在同一个文件，Windows `%APPDATA%/meridiandesk/meridiandesk.ini`；Mac `~/.config/meridiandesk/meridiandesk.ini`。每台控制过的电脑一组，`<被控端编号>` 是那台电脑推流服务的编号（见「推流服务端身份」的 `unique_id`）。
+- 归属模块：读写在 `src/app/session/ratelink.cpp`，稳没稳、下次从多少起由 `ratecontrol.*` 定。
+- 写法：Qt 的 INI，在 `[meridiandesk]` 一节里写成 `rate\<被控端编号>\kbps` 这样的键。串流结束时写，三项一起写。
+- 用途：下次控制同一台电脑时自动码率从哪起步。`limit` 为 true 就从 `kbps` 起，不用每次先冲过头卡一下；为 false 就从 `kbps` 和 40000 里大的那个起（被控端每改一次码率画面会顿的，直接从这次选的码率起）；都不超过这次选的码率。删掉没有害处：下次当成没控制过的电脑，从 40000 起。
+
+| 键 | 类型 | 含义 | 取值 | 需求 |
+|---|---|---|---|---|
+| `kbps` | 整数 | 上次连接稳住的码率：用满十秒以上、没再往下降。画面不动的时间不算。说明不了线路的整组不改，以前记的还有效：一次连接里没稳过；没碰到线路上限、又没用满画质里选的码率或者比以前记的低（画质临时选低了、正试着往上升时断开）。以前记的是上限（`limit` 为 true）、这次稳住的又高出两成以上的例外，照样改：以前那次多半赶上线路不好 | 千比特每秒，和画质里选的码率同一个单位 | R-045 |
+| `limit` | 布尔 | true：线路只送得动这么多；false：没碰到线路的上限，多半是画质里只选了这么多 | true / false | R-045 |
+| `date` | 日期 | 哪天记的；超过 30 天不再用（线路会变） | 只到天，不带时间；文件里是 Qt 的二进制写法（`@Variant(…)`），不能直接读 | R-045 |
+
 ## 变更记录
 
 | 版本 | 日期 | 改动 |
 |---|---|---|
+| 1 | 2026-12-22 | 0.1.50：settings.json 加 pause_airdrop（R-045）；新登记 display-scale.json（R-044）、meridiandesk.ini 里的 `meridiandesk/rate/<被控端编号>`、Mac 的 `/var/run/meridiandesk-awdl-paused`（R-045）；settings.json 的位置改成现在用的 `Meridian Desk` 目录（0.1.34 起） |
 | 1（未发布，设计中） | 2026-12-08 | 第 3 步设计：settings.json 加 no_sleep_on_power、install_id；新增 trust.json、history.jsonl、peers.json、ui.json；设计评审后 trust.json 去掉 stream_certs、paired_phones 加 person_id |
 | 1 | 2026-12-11 | settings.json 加 direct_on；trust.json、history.jsonl 的 person_id 可以是 `direct:…`（R-036 公网直连，旧版本读到不认识的编号只当普通字符串） |
 | 1 | 2026-12-08 | 初版：allow_control、fallback_desktop |

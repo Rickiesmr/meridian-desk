@@ -35,7 +35,7 @@ func install(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := writePlist(daemonPlist, daemonLabel, []string{exe}, "", true, keepAlways); err != nil {
+	if err := writeDaemonPlist(daemonPlist, exe); err != nil {
 		return err
 	}
 	if *host != "" {
@@ -44,7 +44,7 @@ func install(args []string) error {
 			return err
 		}
 		// 不自动拉起、不让 launchd 重拉：守护按 R-009 的规则决定（host_darwin.go）
-		if err := writePlist(hostPlist, hostLabel, []string{abs}, "Aqua", false, keepNever); err != nil {
+		if err := writePlist(hostPlist, hostLabel, []string{abs}, "Aqua", "", false, keepNever); err != nil {
 			return err
 		}
 	}
@@ -56,7 +56,7 @@ func install(args []string) error {
 		// Aqua：只在有人登录到图形界面时跑；登录窗口阶段没有后台模式，推流也在等登录（R-011“等待本机登录”）。
 		// 崩溃了 launchd 重拉；用户在菜单栏点「退出」（正常退出）就不拉，否则退不掉、也拖不进废纸篓
 		//（2026-12-14 用户：“之前装的无法卸载无法退出，在活动监视器退出不了”）。
-		if err := writePlist(agentPlist, agentLabel, []string{abs, "--agent"}, "Aqua", true, keepUnlessQuit); err != nil {
+		if err := writePlist(agentPlist, agentLabel, []string{abs, "--agent"}, "Aqua", "", true, keepUnlessQuit); err != nil {
 			return err
 		}
 	}
@@ -74,6 +74,15 @@ func uninstall() error {
 	return nil
 }
 
+// writeDaemonPlist 写组网服务的 LaunchDaemon。
+//
+// 类型写明 Interactive：不写的话 launchd 当成后台杂务，限制它的处理器时间和读写（man launchd.plist）。串流的每个包都要
+// 经这个进程加解密，2026-12-22 用户的 M1 上它的调度优先级是 20，普通软件 31 起，电脑一忙包就排在后面。
+// Interactive 和前台软件一样不受限；不用 Adaptive：那要靠 XPC 请求提高优先级，这个服务没有。
+func writeDaemonPlist(path, exe string) error {
+	return writePlist(path, daemonLabel, []string{exe}, "", "Interactive", true, keepAlways)
+}
+
 // launchd 的 KeepAlive 取值（writePlist）。
 const (
 	keepAlways     = "<true/>"                                        // 组网服务：退出就重拉
@@ -81,8 +90,9 @@ const (
 	keepUnlessQuit = "<dict><key>SuccessfulExit</key><false/></dict>" // 后台模式：崩溃重拉，正常退出不拉
 )
 
-// writePlist 写一个 launchd plist。runAtLoad：加载（开机、登录）时就拉起；keepAlive 是上面三种之一。
-func writePlist(path, label string, argv []string, sessionType string, runAtLoad bool, keepAlive string) error {
+// writePlist 写一个 launchd plist。sessionType、processType 是 launchd 的 LimitLoadToSessionType、ProcessType，空的不写；
+// runAtLoad：加载（开机、登录）时就拉起；keepAlive 是上面三种之一。
+func writePlist(path, label string, argv []string, sessionType, processType string, runAtLoad bool, keepAlive string) error {
 	var b strings.Builder
 	esc := func(s string) string {
 		var e strings.Builder
@@ -107,6 +117,9 @@ func writePlist(path, label string, argv []string, sessionType string, runAtLoad
 	b.WriteString("\t</array>\n\t<key>RunAtLoad</key>" + load + "\n\t<key>KeepAlive</key>" + keepAlive + "\n")
 	if sessionType != "" {
 		b.WriteString("\t<key>LimitLoadToSessionType</key><string>" + esc(sessionType) + "</string>\n")
+	}
+	if processType != "" {
+		b.WriteString("\t<key>ProcessType</key><string>" + esc(processType) + "</string>\n")
 	}
 	b.WriteString("</dict>\n</plist>\n")
 	// launchd 要求 plist 属主 root、别人不能写，否则拒绝加载

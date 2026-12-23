@@ -1,4 +1,4 @@
-// 远程时暂停 Mac 的隔空投送接口（R-045，T-R045-2）：什么时候算“正在远程”、开关关着时不动、退出前一定还回去。
+// 远程时暂停 Mac 的隔空投送接口（R-045，T-R045-7）：什么时候算“正在远程”、开关关着时不动、退出前一定还回去。
 package node
 
 import (
@@ -86,6 +86,50 @@ func TestAirDropPausedWhileControlling(t *testing.T) {
 	default:
 		t.Fatal("会话结束要告诉同一台电脑上第二次点连接的那条流")
 	}
+}
+
+// 被控的一侧：别人请求时还没画面，不停；放行、提示条显示出来以后停。同时又去控制别的电脑，两边都结束才还回去：
+// 被控的那次先断开就还的话，正在控制别人的画面又开始顿。
+func TestAirDropPausedWhileControlledUntilBothEnd(t *testing.T) {
+	a := &airdropCalls{}
+	n := New(Options{PauseAirDrop: a.set, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Net: &stubNet{},
+		Clock: clock.NewFake(listT0), System: quietSystem{}, OS: "mac", Settings: config.Settings{AllowControl: true, PauseAirDrop: true}})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); n.watchAirDrop(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+
+	n.handle(admission.Requested{Now: listT0, Request: admission.Request{ID: "in", FP: "fp", Addr: "100.64.0.2",
+		From: admission.Requester{Person: "alice", Name: "alice", Owner: true}}})
+	time.Sleep(20 * time.Millisecond)
+	if a.paused() {
+		t.Fatal("提示条还没显示，会话没开始，不该暂停隔空投送")
+	}
+	n.mu.Lock()
+	seq := n.banner.ShowSeq
+	n.mu.Unlock()
+	n.handle(admission.BannerShown{ID: "in", Seq: seq, Now: listT0})
+	eventually(t, "被控时暂停", a.paused)
+
+	out := &outgoing{granted: true, done: make(chan struct{})}
+	n.mu.Lock()
+	n.outgoing["out"] = out
+	n.mu.Unlock()
+	n.sessionsChanged()
+	n.handle(admission.HostEnded{Now: listT0})
+	n.handle(admission.Kicked{FP: "fp", Now: listT0})
+	n.mu.Lock()
+	mode := n.adm.Mode()
+	n.mu.Unlock()
+	if mode != admission.Idle {
+		t.Fatalf("被控的那次应已结束：%v", mode)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if !a.paused() {
+		t.Fatal("还在控制别人，不该恢复")
+	}
+	n.dropOutgoing("out", out)
+	eventually(t, "两边都结束后恢复", func() bool { return !a.paused() })
 }
 
 func TestAirDropFollowsSwitch(t *testing.T) {

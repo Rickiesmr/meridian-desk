@@ -69,7 +69,8 @@ Column {
             }
             QualityRow {
                 title: qsTr("码率")
-                note: qsTr("%1 兆比特每秒。网络慢时调低。").arg(bitrate.mbps)
+                // 0.1.50 之前的被控端不会自动降；这里还不知道要连谁，连上以后画质面板另有一句教人调低（R-045）
+                note: qsTr("最高 %1 兆比特每秒。网络慢时会自动降低，不用手动调。").arg(bitrate.mbps)
                 last: true
                 OdSlider {
                     id: bitrate

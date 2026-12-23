@@ -2,8 +2,8 @@
 // 点连接 → ipc.Connect（流在整个会话期间开着）→ 等对方允许 → 拿到放行（Grant）→ 用放行里的地址和钉住的推流服务端证书
 // 建一台 moonlight 的 NvComputer，带上放行码开流（补丁 client-skip-pin）→ 交给 moonlight 的 StreamSegue 出画面。
 // 会话中（K-04，R-007、D-13）：串流工具条调画质（moonlight 断开再按新画质开流，靠会话绑定放行）、切显示器（ipc.SwitchDisplay，
-// 不重开流）、断开；两端剪贴板文本同步（ClipboardSync）。画质默认值就是 moonlight 的 StreamingPreferences（1920×1080、60 帧、
-// 码率按 moonlight 的默认算法），工具条里改的只影响这次连接，会话结束后恢复。
+// 不重开流）、改对方的显示缩放（ipc.SetDisplayScale，R-044）、断开；两端剪贴板文本同步（ClipboardSync）。
+// 画质默认值就是 moonlight 的 StreamingPreferences（1920×1080、60 帧、码率按 moonlight 的默认算法），工具条里改的只影响这次连接，会话结束后恢复。
 // 断网重连（K-09，R-018）：moonlight 意外断流时不关会话，回报组网服务（ipc.ReportStream）、显示“正在重连”，
 // 组网服务说到对方的连接通了就不带放行码重开流；“正在重连”什么时候结束、60 秒放弃都由组网服务定（reconnect.go）。
 #pragma once
@@ -17,6 +17,7 @@
 #include "clipboardsync.h"
 #include "filereceiver.h"
 #include "fileshelf.h"
+#include "ratelink.h"
 #include "streaming/session.h"
 
 namespace meridiandesk::app {
@@ -34,12 +35,17 @@ namespace meridiandesk::app {
     Q_PROPERTY(int queuePosition READ queuePosition NOTIFY changed)
     /// 失败或结束时给用户看的一句话（errors.md 的界面文字）
     Q_PROPERTY(QString message READ message NOTIFY changed)
-    /// 被控端的显示器：[{ index, name, primary, width, height }]（连接时从设备列表拿）
-    Q_PROPERTY(QVariantList displays READ displays NOTIFY changed)
+    /// 被控端的显示器，每项的内容见 devicesmodel.h 的 displayMaps。连接时先用设备列表里的，放行时换成对方当场给的，
+    /// 会话中对方改了缩放、分辨率或插拔显示器再整份换（R-044）。单独一个信号：菜单里的按钮跟着它重建，别的属性变了不该惊动它
+    Q_PROPERTY(QVariantList displays READ displays NOTIFY displaysChanged)
+    /// 正在等对方改完显示缩放（R-044）：这时各档不能点
+    Q_PROPERTY(bool scaleBusy READ scaleBusy NOTIFY changed)
     /// 正在推的显示器编号（Display.index）
     Q_PROPERTY(int currentDisplay READ currentDisplay NOTIFY changed)
     /// 这次连接的画质：{ width, height, fps, bitrateKbps }
     Q_PROPERTY(QVariantMap quality READ quality NOTIFY changed)
+    /// 串流中被控端此刻用的码率，随线路自动调（R-045）；没在串流、对方不支持时是 0。单独一个信号：它几秒就变一次
+    Q_PROPERTY(int liveBitrateKbps READ liveBitrateKbps NOTIFY liveBitrateChanged)
     /// 画质默认值（本机设置「画质默认值」，存在磁盘上）：{ width, height, fps, bitrateKbps }；会话中调过的不算
     Q_PROPERTY(QVariantMap defaultQuality READ defaultQuality NOTIFY changed)
     /// 分辨率跟随那台电脑的屏幕（默认开）：开流时用对方当前显示器的原生分辨率、码率按分辨率放大，
@@ -91,6 +97,10 @@ namespace meridiandesk::app {
     /// 串流工具条“显示器”菜单：让对方推另一块显示器（不重开流）。结果经 notice 告诉工具条
     Q_INVOKABLE void switchDisplay(int index);
 
+    /// 显示器面板「显示缩放」：把对方第 index 块屏幕改成 step 这一档（displays 里 scaleSteps 的一项）。做没做成经 notice 说；
+    /// 打勾的那一档不在这里改，等对方把新的清单推过来（ConnectUpdate.displays）：对方做完是读回系统真值才报的，这里猜会猜错
+    Q_INVOKABLE void setDisplayScale(int index, const QVariantMap &step);
+
     /// 串流工具条“画质”面板：按新画质断开再开流，只影响这次连接
     Q_INVOKABLE void changeQuality(int width, int height, int fps, int bitrateKbps);
 
@@ -132,8 +142,10 @@ namespace meridiandesk::app {
     QString message() const { return m_message; }
     QVariantList displays() const { return m_displays; }
     int currentDisplay() const { return m_display; }
+    bool scaleBusy() const { return m_scaleBusy; }
     /// 这次连接的画质：就是 moonlight 偏好里此刻的值
     QVariantMap quality() const;
+    int liveBitrateKbps() const { return m_rate.kbps(); }
     QVariantMap defaultQuality() const { return m_savedQuality.isEmpty() ? quality() : m_savedQuality; }
     /// 分辨率是否跟随那台电脑的屏幕（本机设置，默认开）
     bool matchDisplay() const;
@@ -154,6 +166,10 @@ namespace meridiandesk::app {
   signals:
     /// 任一属性变了
     void changed();
+    /// 被控端的显示器清单换了
+    void displaysChanged();
+    /// 自动码率换了一档，或者串流开始、结束（R-045）
+    void liveBitrateChanged();
     /// 串流窗口要切全屏 / 窗口（0）或最小化（1）：真串流由 moonlight 做，这个信号给开发用替身画面照做
     /// 发出时 windowed、minimized 还是切换前的样子（WindowMorph 据此算从哪到哪）
     void windowActionRequested(int action);
@@ -169,6 +185,12 @@ namespace meridiandesk::app {
     bool windowAction(int action);
     /// 处理 Connect 流里的一条更新
     void onUpdate(const pb::ConnectUpdate &u);
+    /// 换上一份显示器清单；和现在的一样就什么也不做（重连接回后对方会补发一次）
+    void setDisplays(const QVariantList &displays);
+    /// 换上会话中对方推来的清单，并跟住正在看的那块（R-044）
+    void followDisplays(const QVariantList &displays);
+    /// 主显示器的编号（R-007 默认推它）；清单是空的时为 0，对方按主显示器推
+    int primaryDisplay() const;
     /// 拿到放行：后台握手，成功后发 streamReady
     void onGrant(const pb::Grant &g);
     /// 用 m_computer、m_app 建一个 moonlight Session 并交给 QML（第一次开流和调画质后重开流都走这里）
@@ -212,6 +234,7 @@ namespace meridiandesk::app {
     QTimer *m_retry = nullptr;  // 重开流失败后隔一会儿再开
     QVariantList m_displays;
     int m_display = 0;
+    bool m_scaleBusy = false;
     QString m_linkKind;
     bool m_direct = false;
     /// connectTo、connectDirect 共用：清掉上次的状态进“已发请求”，发 ipc.Connect 并跟着它的回音
@@ -223,6 +246,7 @@ namespace meridiandesk::app {
     bool m_saveDefaults = false;  // 会话中在本机设置改了默认值：会话结束恢复后存盘
     ClipboardSync m_clip;
     FileReceiver m_files;  // 会话中被控端拖来的文件，存进「下载」（R-031）
+    RateLink m_rate;  // 按线路自动调码率（R-045）
     FileShelf m_shelf;  // 会话中放进工具条“文件传输”面板的文件，被控端点了下载才发（R-035）
   };
 

@@ -64,6 +64,10 @@ const (
 	// PairingPending：一次 iPhone 配对请求在设置页上等多久（Sunshine 的 PAIRING_SESSION_TIMEOUT 是 5 分钟，过了它那边就作废了）。
 	PairingPending = 5 * time.Minute
 
+	// DisplayScaleReply 是被控端等推流进程回报“缩放改好了”的最长时间（R-044，peer.proto SetDisplayScale）。
+	// 验收标准是 3 秒内变好；系统忙时改一次显示模式可能要几秒，留到 10 秒再当成推流进程没在工作。
+	DisplayScaleReply = 10 * time.Second
+
 	// KickAckTimeout 内推流进程没回报“已断开”，就重启推流进程（design.md「状态机验证」F1）。
 	KickAckTimeout = 5 * time.Second
 

@@ -1,4 +1,5 @@
-// 本机设置页（design.md 3b HostSettingsPage；原型「本机设置」.page；R-003 允许被控与权限引导、R-016 防睡眠、R-010 兜底远程桌面、
+// 本机设置页（design.md 3b HostSettingsPage；原型「本机设置」.page；R-003 允许被控与权限引导、R-016 防睡眠、
+// R-045 远程时暂停隔空投送（只有 Mac 有）、R-010 兜底远程桌面、
 // R-007 画质默认值）。侧栏点“本机设置”切过来；内容居中、最宽 680，按节分成圆角卡片，每行左边一个彩色图标块。
 // 状态写“可被控 / 缺少权限 / 关着”，缺权限时告诉用户授权后自动生效、不用重启软件。
 // 兜底远程桌面打开前先在下面展开确认（要有系统账号密码，R-010 安全基线），点“确认开启”才真的打开。
@@ -98,6 +99,17 @@ Rectangle {
                     checked: page.host.noSleepOnPower
                     enabled: page.host.loaded && page.host.allowControl
                     onToggled: (on) => page.host.setNoSleepOnPower(on)
+                }
+                SettingRow {
+                    width: parent.width
+                    visible: Qt.platform.os === "osx"
+                    icon: Icons.wireless
+                    tile: Theme.tileGreen
+                    title: qsTr("远程时暂停隔空投送")
+                    detail: qsTr("用 Wi-Fi 远程控制或被控时，画面不会因为隔空投送隔一会儿顿一下。这段时间隔空投送、接力和隔空播放用不了，断开后自动恢复。")
+                    checked: page.host.pauseAirdrop
+                    enabled: page.host.loaded
+                    onToggled: (on) => page.host.setPauseAirdrop(on)
                 }
             }
             Text {

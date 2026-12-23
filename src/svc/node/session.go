@@ -53,19 +53,26 @@ func (n *Node) displaysLocked() []*peerpb.Display {
 		if d.Primary {
 			name += "（主）"
 		}
-		out = append(out, &peerpb.Display{Index: d.Index, Primary: d.Primary, Width: d.Width, Height: d.Height, Name: name})
+		p := &peerpb.Display{Index: d.Index, Primary: d.Primary, Width: d.Width, Height: d.Height, Name: name,
+			Scale: peerScale(d.Scale), RecommendedScale: peerScale(d.RecommendedScale)}
+		for _, s := range d.ScaleSteps {
+			p.ScaleSteps = append(p.ScaleSteps, peerScale(s))
+		}
+		out = append(out, p)
 	}
 	return out
 }
 
-// ReportDisplays 记下推流进程能采集的显示器，有变化就推状态，别人列表和串流工具条随即更新。
+// ReportDisplays 记下推流进程能采集的显示器，有变化就推状态、推给会话的控制端，别人列表和串流工具条随即更新。
 func (s *hostServer) ReportDisplays(_ context.Context, r *hostctlpb.Displays) (*hostctlpb.Empty, error) {
 	n := s.n
 	n.mu.Lock()
-	n.displays = r.Displays
+	changed := n.setDisplaysLocked(r.Displays)
 	n.mu.Unlock()
-	n.o.Log.Info("推流进程回报显示器", "count", len(r.Displays))
-	n.pushStatus()
+	n.o.Log.Info("推流进程回报显示器", "count", len(r.Displays), "changed", changed)
+	if changed {
+		n.pushStatus()
+	}
 	return &hostctlpb.Empty{}, nil
 }
 

@@ -58,7 +58,8 @@ func (n *Node) apply(e admission.Effect) {
 	case admission.Allowed:
 		self := n.o.Net.State().Self
 		a := &peerpb.Allowed{GrantToken: string(e.Grant), StreamEndpoint: hostPort(self.Addr, StreamPort),
-			StreamServerCertPem: n.o.Identity.CertPEM} // 控制端没配对过，靠它钉证书（实验 E5）
+			StreamServerCertPem: n.o.Identity.CertPEM, // 控制端没配对过，靠它钉证书（实验 E5）
+			Displays:            n.displaysLocked()}
 		if c, ok := n.controls[e.To]; ok && c.direct && n.dir.srv != nil {
 			// 公网直连（R-036）：推流也走公网地址；控制端没有设备列表，告诉它这台叫什么
 			a.StreamEndpoint, a.HostName = hostPort(n.dir.addr.String(), StreamPort), self.Name

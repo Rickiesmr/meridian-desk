@@ -1,0 +1,54 @@
+From a0cbd1a385686fbb4e7f79fa37bf61e68385300d Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:32 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20host-display-scale=20=E8=BF=9C?=
+ =?UTF-8?q?=E7=A8=8B=E8=B0=83=E6=98=BE=E7=A4=BA=E7=BC=A9=E6=94=BE=E8=A6=81?=
+ =?UTF-8?q?=E7=94=A8=E7=9A=84=E4=B8=A4=E5=A4=84=E6=8C=82=E9=92=A9?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 把 sunshine.conf 所在目录交给 src/host：Win 上改缩放前先把原来那档记在那里，推流进程被杀、断电后下次启动时改回。
+- Mac 会话中也照列显示器：Mac 改缩放以后分辨率跟着变，控制端要马上知道；读显示设置不影响截屏。Win 照旧不列（会和桌面复制冲突），由 src/host 自己查。
+
+读、改缩放和什么时候改回去都在主仓库 src/host/（R-044）。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/main.cpp | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/main.cpp b/src/main.cpp
+index 114f9570..dfcd3438 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -495,13 +495,14 @@ int main(int argc, char *argv[]) {
+       }).detach();
+     },
+     // 采集列表：platf::display_names，切显示器用的就是它的位置。
+-    // 有会话时不列：Win 列的时候要试一次桌面复制，会和正在采集的冲突
++    // Win 上有会话时不列：列的时候要试一次桌面复制，会和正在采集的冲突。
++    // Mac 只是读显示设置，会话中照列：改了显示缩放（host-display-scale，R-044）分辨率也跟着变，控制端要马上知道
+     .list_displays = []() -> std::optional<std::vector<meridiandesk::host::display_t>> {
++      std::vector<meridiandesk::host::display_t> out;
++#ifdef _WIN32
+       if (rtsp_stream::session_count() > 0) {
+         return std::nullopt;
+       }
+-      std::vector<meridiandesk::host::display_t> out;
+-#ifdef _WIN32
+       // meridiandesk: quiet-display-logs. 只给名字，分辨率和“主显示器”由 src/host/displays_win.cpp 自己查：libdisplaydevice
+       // 在显示器都睡着时每问一次记一条错误，这里 10 秒问一次
+       for (const auto &name : platf::display_names(platf::mem_type_e::system)) {
+@@ -523,6 +524,8 @@ int main(int argc, char *argv[]) {
+ #endif
+       return out;
+     },
++    // meridiandesk: host-display-scale. 远程改缩放前把原来那档记在这个目录里，和 sunshine.conf 放一起
++    .data_dir = std::filesystem::path(config::sunshine.config_file).parent_path().string(),
+     .lost = [] {
+       rtsp_stream::terminate_sessions();
+     },
+-- 
+2.52.0.windows.1
+

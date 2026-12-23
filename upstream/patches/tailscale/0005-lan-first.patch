@@ -1,0 +1,786 @@
+From ed88fcf4c9708f026ddb6fbf5c6d627f0cc5329c Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:43 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20lan-first=20=E5=B1=80=E5=9F=9F?=
+ =?UTF-8?q?=E7=BD=91=E5=92=8C=E5=85=AC=E7=BD=91=20IPv6=20=E9=83=BD?=
+ =?UTF-8?q?=E9=80=9A=E6=97=B6=E5=85=88=E8=B5=B0=E5=B1=80=E5=9F=9F=E7=BD=91?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+补丁 0001 让通的公网 IPv6 胜过一切，局域网直连也被它抢走：用户两层楼之间局域网 1 毫秒就到，
+却绕公网 IPv6 过运营商，那里长期只有约 54 Mbps、多的直接丢。现在的规则：
+
+- 私有地址最近 5 分钟里最快的一次，不比公网 IPv6 最快的一次慢 1 毫秒以上，就算局域网，排最前；公网 IPv6 其次；其余按上游。
+  慢得更多的（VPN、两地专线）不算局域网。看最快的一次而不是最近一次，Wi-Fi 上延迟抖动不会来回换。
+- 没走在局域网上、而对端的局域网地址最近回过音，大约每 10 秒把所有的路重新量一次；一直不回音的每分钟量一次。
+- Windows 上量延迟改用 QueryPerformanceCounter：Go 的时钟 15.6 毫秒才走一格，10 毫秒的 VPN 常被量成 0，会被当成局域网。
+
+betterAddr 恢复成上游原样，0001 的“公网 IPv6 胜过公网 IPv4”搬到 betterPathLocked 里，magicsock_test.go 也和上游一样了。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ wgengine/magicsock/endpoint.go               | 115 ++++-
+ wgengine/magicsock/lanfirst_test.go          | 452 +++++++++++++++++++
+ wgengine/magicsock/magicsock_test.go         |  24 +-
+ wgengine/magicsock/pingclock_windows.go      |  27 ++
+ wgengine/magicsock/pingclock_windows_test.go |  30 ++
+ 5 files changed, 621 insertions(+), 27 deletions(-)
+ create mode 100644 wgengine/magicsock/lanfirst_test.go
+ create mode 100644 wgengine/magicsock/pingclock_windows.go
+ create mode 100644 wgengine/magicsock/pingclock_windows_test.go
+
+diff --git a/wgengine/magicsock/endpoint.go b/wgengine/magicsock/endpoint.go
+index 9ec6d02bc..cf390503e 100644
+--- a/wgengine/magicsock/endpoint.go
++++ b/wgengine/magicsock/endpoint.go
+@@ -441,7 +441,8 @@ func (e *endpointDisco) shortString() string {
+ type sentPing struct {
+ 	to      epAddr
+ 	at      mono.Time
+-	timer   *time.Timer // timeout timer
++	sentAt  time.Duration // meridiandesk: lan-first pingClock 的读数；0 = 没有，照 at 算
++	timer   *time.Timer   // timeout timer
+ 	purpose discoPingPurpose
+ 	size    int                    // size of the disco message
+ 	resCB   *pingResultAndCallback // or nil for internal use
+@@ -1013,6 +1014,10 @@ func (de *endpoint) wantFullPingLocked(now mono.Time) bool {
+ 	if now.After(de.trustBestAddrUntil) {
+ 		return true
+ 	}
++	// meridiandesk: lan-first 走着公网、对端又有局域网地址时，公网再快也要接着测，见 offLANIntervalLocked。
++	if every := de.offLANIntervalLocked(now); every > 0 {
++		return now.Sub(de.lastFullPing) >= every
++	}
+ 	if de.bestAddr.latency <= goodEnoughLatency {
+ 		return false
+ 	}
+@@ -1411,6 +1416,7 @@ func (de *endpoint) startDiscoPingLocked(ep epAddr, now mono.Time, purpose disco
+ 		de.sentPing[txid] = sentPing{
+ 			to:      ep,
+ 			at:      now,
++			sentAt:  pingClock(),
+ 			timer:   time.AfterFunc(pingTimeoutDuration, func() { de.discoPingTimeout(txid) }),
+ 			purpose: purpose,
+ 			resCB:   resCB,
+@@ -1979,6 +1985,9 @@ func (de *endpoint) handlePongConnLocked(m *disco.Pong, di *discoInfo, src epAdd
+ 	now := mono.Now()
+ 	de.c.reportExitNodePong(de.publicKey, now)
+ 	latency := now.Sub(sp.at)
++	if sp.sentAt != 0 { // meridiandesk: lan-first
++		latency = pingClock() - sp.sentAt
++	}
+ 
+ 	if hasUDPTransport && !isDerp && !src.vni.IsSet() {
+ 		// Note: we check vni.isSet() as relay [epAddr]'s are not stored in
+@@ -2024,7 +2033,8 @@ func (de *endpoint) handlePongConnLocked(m *disco.Pong, di *discoInfo, src epAdd
+ 			wireMTU: pingSizeToPktLen(sp.size, sp.to),
+ 		}
+ 		bestUntrusted := now.After(de.trustBestAddrUntil)
+-		if betterAddr(thisPong, de.bestAddr) || bestUntrusted {
++		// meridiandesk: lan-first 上游在这里直接用 betterAddr，见 betterPathLocked。
++		if de.betterPathLocked(thisPong, now) || bestUntrusted {
+ 			de.c.logf("magicsock: disco: node %v %v now using %v mtu=%v tx=%x", de.publicKey.ShortString(), de.discoShort(), sp.to, thisPong.wireMTU, m.TxID[:6])
+ 			de.debugUpdates.Add(EndpointChange{
+ 				When: time.Now(),
+@@ -2112,13 +2122,6 @@ func betterAddr(a, b addrQuality) bool {
+ 		return false
+ 	}
+ 
+-	// onedesk: 通的公网 IPv6 直连排在所有 IPv4（含局域网地址）和非公网 IPv6 前面，不比延迟（用户 2026-12-11
+-	// 要“优先 IPv6 公网”：IPv4 多半要穿运营商 NAT、VPN，路径不稳；公网 IPv6 端到端）。这里比的都是已经 ping 通的路径。
+-	// 本机回环（测试、同一台机器）不参与。
+-	if pa, pb := isPublicIPv6(a.ap.Addr()), isPublicIPv6(b.ap.Addr()); pa != pb && !a.ap.Addr().IsLoopback() && !b.ap.Addr().IsLoopback() {
+-		return pa
+-	}
+-
+ 	// Each address starts with a set of points (from 0 to 100) that
+ 	// represents how much faster they are than the highest-latency
+ 	// endpoint. For example, if a has latency 200ms and b has latency
+@@ -2361,7 +2364,99 @@ func (de *endpoint) setDERPHome(regionID uint16) {
+ 	}
+ }
+ 
+-// isPublicIPv6 是 onedesk 加的：公网 IPv6 单播地址（不含 IPv4 映射、ULA fc00::/7、链路本地、回环）。见 betterAddr。
++// meridiandesk: lan-first 局域网和公网 IPv6 都通时先走局域网（R-045；用户 2026-12-22：两层楼之间画面不流畅）。绕公网 IPv6
++// 要过运营商，那里限在 49～54 Mbps，多出来的直接丢；局域网没有这道限制。从这里到文件末尾都是我们加的。
++const (
++	// lanFirstSlack：私有地址最多比公网 IPv6 慢这么多，才当它是局域网。真的局域网不会更慢（两条路出门走的是同一段 Wi-Fi），
++	// 慢出来的多半是 VPN 或两地专线。不放宽到 3 毫秒：同城 VPN 10 毫秒、公网 8 毫秒时会一直走 VPN。
++	lanFirstSlack = time.Millisecond
++	// lanFirstWindow：只看这么久以内的回音。没在用的路一分钟才测一次，太短就只剩一两个数；太长，早就断了的公网 IPv6 还算通着。
++	lanFirstWindow = 5 * time.Minute
++	// lanFirstInterval：走着公网、局域网也通时，隔这么久全测一次（跟着 3 秒的心跳，实际 12 秒）。用着的公网测得多、最快值低，
++	// 无线一抖，一分钟才测一次的局域网要好几分钟才比得过它。
++	lanFirstInterval = 10 * time.Second
++)
++
++// pingClock 是 meridiandesk 加的（lan-first）：量 ping 用的细时钟，只有 Windows 需要（pingclock_windows.go），别的系统返回 0。
++var pingClock = func() time.Duration { return 0 }
++
++// betterPathLocked 是 meridiandesk 加的（lan-first）：刚收到回音的 a 是不是比现在用的路好。先排名次：不比公网 IPv6 慢的
++// 局域网地址、公网 IPv6、其余的（公网 IPv4、慢得像 VPN 的私有地址）；名次一样再用上游的 betterAddr。公网 IPv6 胜过公网 IPv4
++// 不比延迟（用户 2026-12-11 要“优先 IPv6 公网”：IPv4 多半要穿运营商 NAT，路径不稳）。
++//
++// 名次是几条路放在一起排的，不会转圈；两两各定一条规则就会：IPv6 胜 IPv4、IPv4 快过局域网、局域网又胜 IPv6，重放里每小时
++// 换 90 次路。
++//
++// 延迟用最近最快的一次，不用最后一次：Wi-Fi 上单独一次能慢几十毫秒，网卡离开信道时几条路的回音还会压在一起到，看着一样快，
++// VPN 就混进来了。现在用的路每 3 秒测一次、数多，最快值也低些，所以差不多快时留在原来的路上，不用再设一条换回来的线。
++//
++// de.mu must be held.
++func (de *endpoint) betterPathLocked(a addrQuality, now mono.Time) bool {
++	b := de.bestAddr
++	if a.epAddr == b.epAddr || !a.isDirect() || !b.isDirect() {
++		return betterAddr(a, b)
++	}
++	lowest := map[netip.AddrPort]time.Duration{}
++	// 私有地址最慢多少还算局域网。没有通着的公网 IPv6 可比时用上游的“够快”（5 毫秒）：这么快的路用着的时候别的路都不测，
++	// 公网 IPv6 的回音会过期，那时不能让公网 IPv4 抢走，抢走了又是那种转圈。
++	limit, haveWAN6 := goodEnoughLatency, false
++	for ap, st := range de.endpointState {
++		for _, r := range st.recentPongs {
++			if d, ok := lowest[ap]; now.Sub(r.pongAt) < lanFirstWindow && (!ok || r.latency < d) {
++				lowest[ap] = r.latency
++			}
++		}
++		if d, ok := lowest[ap]; ok && isPublicIPv6(ap.Addr()) && (!haveWAN6 || d+lanFirstSlack < limit) {
++			limit, haveWAN6 = d+lanFirstSlack, true
++		}
++	}
++	for _, q := range []*addrQuality{&a, &b} {
++		if d, ok := lowest[q.ap]; ok {
++			q.latency = d
++		}
++	}
++	rank := func(q addrQuality) int {
++		switch {
++		case isLANAddr(q.ap.Addr()) && q.latency <= limit:
++			return 2
++		case isPublicIPv6(q.ap.Addr()):
++			return 1
++		}
++		return 0
++	}
++	if ra, rb := rank(a), rank(b); ra != rb {
++		return ra > rb
++	}
++	return betterAddr(a, b)
++}
++
++// offLANIntervalLocked 是 meridiandesk 加的（lan-first）：现在用的不是局域网、对端却有局域网地址时，隔多久全测一次；
++// 别的时候是 0，照上游的来。局域网地址近来一次都没回过的（人在外面连家里）每分钟一次就够：组网服务每 5 秒 ping 一次每台
++// 在线的电脑，心跳整天不停，测得勤就是整天白测。
++//
++// de.mu must be held.
++func (de *endpoint) offLANIntervalLocked(now mono.Time) (every time.Duration) {
++	if isLANAddr(de.bestAddr.ap.Addr()) {
++		return 0
++	}
++	for ap, st := range de.endpointState {
++		if !isLANAddr(ap.Addr()) {
++			continue
++		}
++		if len(st.recentPongs) > 0 && now.Sub(st.recentPongs[st.recentPong].pongAt) < lanFirstWindow {
++			return lanFirstInterval
++		}
++		every = upgradeUDPDirectInterval
++	}
++	return every
++}
++
++// isLANAddr 是 meridiandesk 加的（lan-first）：私有地址（IPv4 三段、IPv6 ULA）、链路本地地址，或本机回环。
++func isLANAddr(ip netip.Addr) bool {
++	return ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLoopback()
++}
++
++// isPublicIPv6 是 onedesk 加的：公网 IPv6 单播地址（不含 IPv4 映射、ULA fc00::/7、链路本地、回环）。见 betterPathLocked。
+ func isPublicIPv6(ip netip.Addr) bool {
+ 	return ip.Is6() && !ip.Is4In6() && ip.IsGlobalUnicast() && !ip.IsPrivate()
+ }
+diff --git a/wgengine/magicsock/lanfirst_test.go b/wgengine/magicsock/lanfirst_test.go
+new file mode 100644
+index 000000000..7c5a2e8d0
+--- /dev/null
++++ b/wgengine/magicsock/lanfirst_test.go
+@@ -0,0 +1,452 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package magicsock
++
++import (
++	"cmp"
++	"fmt"
++	"maps"
++	"math"
++	"math/rand/v2"
++	"net/netip"
++	"slices"
++	"testing"
++	"testing/synctest"
++	"time"
++
++	"tailscale.com/disco"
++	"tailscale.com/net/stun"
++	"tailscale.com/tstime/mono"
++	"tailscale.com/types/key"
++	"tailscale.com/util/ringlog"
++)
++
++// meridiandesk: lan-first（R-045，T-R045-6）。局域网、公网 IPv6、公网 IPv4 都通时用哪条（betterPathLocked）。两层楼走局域网
++// 1 毫秒就到，绕公网 IPv6 要过运营商、限在 49～54 Mbps；可是“私有地址”也可能是 VPN 或两地专线，那时直连的公网才快。
++//
++// 用例都重放一串 ping 和回音，不单独比两条路：第一版只比两条，看不出三条路会转圈、也看不出 VPN 抢进来以后不走。
++
++const (
++	lanV4     = "192.168.1.20:41641"
++	lanULA    = "[fd00:1234::20]:41641"
++	lanLinkV4 = "169.254.7.8:41641"
++	lanLinkV6 = "[fe80::20]:41641"
++	cgnatV4   = "100.64.3.4:41641"
++	wanV6     = "[2001:db8::20]:41641"
++	wanV4     = "203.0.113.20:41641"
++)
++
++// lost 是没有回音的 ping。
++const lost = time.Duration(-1)
++
++// replay 是一台对端。回音交给真的 handlePongConnLocked、要不要全测问真的 wantFullPingLocked，只有收发包是假的；
++// 时间是 synctest 的假时钟。
++type replay struct {
++	de      *endpoint
++	paths   []netip.AddrPort
++	changes []string // 每次换路：什么时候、从哪到哪
++}
++
++func newReplay(paths ...string) *replay {
++	c := &Conn{logf: func(string, ...any) {}, peerMap: newPeerMap()}
++	c.discoAtomic.Set(key.NewDisco())
++	p := &replay{de: &endpoint{c: c, sentPing: map[stun.TxID]sentPing{},
++		endpointState: map[netip.AddrPort]*endpointState{}, debugUpdates: ringlog.New[EndpointChange](1)}}
++	for _, s := range paths {
++		ap := netip.MustParseAddrPort(s)
++		p.paths = append(p.paths, ap)
++		p.de.endpointState[ap] = &endpointState{}
++	}
++	return p
++}
++
++// path 是现在用的路。
++func (p *replay) path() string { return p.de.bestAddr.ap.String() }
++
++// beat 重放一次 3 秒心跳（endpoint.heartbeat）：ping 现在用的路，到了全测的时候再 ping 其余的。rtt 给出每条路这次多久回音。
++func (p *replay) beat(rtt func(path string) time.Duration) {
++	type pong struct {
++		from  netip.AddrPort
++		after time.Duration
++	}
++	var pongs []pong
++	start := mono.Now()
++	ping := func(ap netip.AddrPort) {
++		p.de.endpointState[ap].lastPing = start
++		if d := rtt(ap.String()); d != lost {
++			pongs = append(pongs, pong{ap, d})
++		}
++	}
++	best := p.de.bestAddr.ap
++	if best.IsValid() {
++		ping(best)
++	}
++	if p.de.wantFullPingLocked(start) {
++		p.de.lastFullPing = start
++		for _, ap := range p.paths {
++			if last := p.de.endpointState[ap].lastPing; ap != best && (last == 0 || start.Sub(last) >= discoPingInterval) {
++				ping(ap)
++			}
++		}
++	}
++	slices.SortStableFunc(pongs, func(a, b pong) int { return cmp.Compare(a.after, b.after) })
++	for _, a := range pongs {
++		time.Sleep(a.after - mono.Since(start))
++		before, txid := p.path(), stun.NewTxID()
++		p.de.sentPing[txid] = sentPing{to: epAddr{ap: a.from}, at: start, timer: time.NewTimer(time.Hour), purpose: pingDiscovery}
++		p.de.handlePongConnLocked(&disco.Pong{TxID: txid, Src: a.from}, &discoInfo{}, epAddr{ap: a.from})
++		if after := p.path(); after != before {
++			p.changes = append(p.changes, fmt.Sprintf("%v %v -> %v", time.Now().Format("15:04:05"), before, after))
++		}
++	}
++	time.Sleep(heartbeatInterval - mono.Since(start))
++}
++
++// fullPing 重放一次全测。先隔一次心跳：全测跳过 5 秒内刚测过的路。
++func (p *replay) fullPing(rtts map[string]float64) {
++	p.beat(steady(rtts))
++	p.de.lastFullPing = 0
++	p.beat(steady(rtts))
++}
++
++// beats 是一段时间里有几次心跳。
++func beats(d time.Duration) int { return int(d / heartbeatInterval) }
++
++func millis(ms float64) time.Duration { return time.Duration(ms * float64(time.Millisecond)) }
++
++// steady 是不抖的线路：每条路每次都是 rtts 里那么多毫秒。
++func steady(rtts map[string]float64) func(string) time.Duration {
++	return func(path string) time.Duration { return millis(rtts[path]) }
++}
++
++func TestLANFirst(t *testing.T) {
++	tests := []struct {
++		name string
++		rtts map[string]float64 // 每条路的往返毫秒
++		want string
++	}{
++		{"局域网快", map[string]float64{lanV4: 1, wanV6: 3}, lanV4},
++		{"局域网和公网 IPv6 一样快，走不限速的局域网", map[string]float64{lanV4: 3, wanV6: 3}, lanV4},
++		{"局域网慢 1 毫秒以内也走它", map[string]float64{lanV4: 4, wanV6: 3}, lanV4},
++		{"同城 VPN 比公网慢 2 毫秒，不走", map[string]float64{lanV4: 10, wanV6: 8}, wanV6},
++		{"VPN 14 毫秒、公网 8 毫秒，不走", map[string]float64{lanV4: 14, wanV6: 8}, wanV6},
++		{"很远的 VPN，不走", map[string]float64{lanV4: 40, wanV6: 8}, wanV6},
++		{"VPN 比公网快，走它", map[string]float64{lanV4: 12, wanV6: 14, wanV4: 8}, lanV4},
++		{"ULA 也算局域网", map[string]float64{lanULA: 2, wanV6: 2}, lanULA},
++		{"IPv4 链路本地也算局域网", map[string]float64{lanLinkV4: 2, wanV6: 2}, lanLinkV4},
++		{"IPv6 链路本地也算局域网", map[string]float64{lanLinkV6: 2, wanV6: 2}, lanLinkV6},
++		{"运营商 NAT 段不是局域网", map[string]float64{cgnatV4: 1, wanV6: 3}, wanV6},
++		{"本机回环排在前面", map[string]float64{"[::1]:41641": 1, wanV6: 1}, "[::1]:41641"},
++		{"公网 IPv6 仍然胜过公网 IPv4，不比延迟", map[string]float64{wanV6: 100, wanV4: 30}, wanV6},
++		{"没有公网 IPv6，局域网快", map[string]float64{lanV4: 1, wanV4: 3}, lanV4},
++		{"没有公网 IPv6，VPN 慢得多，不走", map[string]float64{lanV4: 40, wanV4: 8}, wanV4},
++	}
++	for _, tt := range tests {
++		for first := range tt.rtts { // 先只有这一条回音，看别的回来以后换不换得对
++			t.Run(tt.name+"/先通 "+first, func(t *testing.T) {
++				synctest.Test(t, func(t *testing.T) {
++					p := newReplay(slices.Collect(maps.Keys(tt.rtts))...)
++					p.beat(onlyFrom(first, tt.rtts))
++					// 全测两次：头一次里公网 IPv6 的回音可能最后才到，前面的回音那时还没有它可比
++					p.fullPing(tt.rtts)
++					p.fullPing(tt.rtts)
++					if p.path() != tt.want {
++						t.Errorf("在 %v，应在 %v；换路：%v", p.path(), tt.want, p.changes)
++					}
++				})
++			})
++		}
++	}
++}
++
++// ping 用多久照细时钟算（Windows 上 mono 一格 15.6 毫秒，10 毫秒的 VPN 会记成 0，被当成局域网）。
++func TestPingLatencyComesFromTheFineClock(t *testing.T) {
++	clock, old := time.Second, pingClock
++	t.Cleanup(func() { pingClock = old })
++	pingClock = func() time.Duration { return clock }
++	p := newReplay(lanV4)
++	txid, to := stun.NewTxID(), netip.MustParseAddrPort(lanV4)
++	p.de.sentPing[txid] = sentPing{to: epAddr{ap: to}, at: mono.Now(), sentAt: clock, timer: time.NewTimer(time.Hour), purpose: pingDiscovery}
++	clock += 10 * time.Millisecond
++	p.de.handlePongConnLocked(&disco.Pong{TxID: txid, Src: to}, &discoInfo{}, epAddr{ap: to})
++	if got, _ := p.de.endpointState[to].latencyLocked(); got != 10*time.Millisecond || p.de.bestAddr.latency != got {
++		t.Errorf("记成 %v，路上记的是 %v", got, p.de.bestAddr.latency)
++	}
++}
++
++// onlyFrom 是只有 path 一条有回音的那一次：别的丢了，或者对端的防火墙还没打开（先启动的一方 ping 公网 IPv6 就是这样）。
++func onlyFrom(only string, rtts map[string]float64) func(string) time.Duration {
++	return func(path string) time.Duration {
++		if path != only {
++			return lost
++		}
++		return millis(rtts[path])
++	}
++}
++
++// 三条路的延迟不管是多少，都要停在同一条上：不转圈，也不看先通的是哪条。第一版在 1～60 毫秒里有六分之一的组合会转圈，
++// 例如局域网 12、公网 IPv6 14、公网 IPv4 8 毫秒，每分钟换一圈。
++func TestLANFirstNoCycle(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		bad := 0
++		for lan := 1.0; lan <= 20; lan++ {
++			for wan6 := 1.0; wan6 <= 20; wan6++ {
++				for wan := 1.0; wan <= 20; wan++ {
++					rtts := map[string]float64{lanV4: lan, wanV6: wan6, wanV4: wan}
++					want := wanV6
++					if lan <= wan6+1 {
++						want = lanV4
++					}
++					for _, first := range []string{lanV4, wanV6, wanV4} {
++						p := newReplay(lanV4, wanV6, wanV4)
++						p.beat(onlyFrom(first, rtts))
++						p.fullPing(rtts)
++						p.fullPing(rtts)
++						settled := len(p.changes)
++						p.fullPing(rtts)
++						p.fullPing(rtts)
++						if p.path() != want || len(p.changes) != settled {
++							if bad++; bad <= 5 { // 有错时往往几千条，看几条就够
++								t.Errorf("局域网 %v、公网 IPv6 %v、公网 IPv4 %v 毫秒，先通 %v：应停在 %v；换路：%v", lan, wan6, wan, first, want, p.changes)
++							}
++						}
++					}
++				}
++			}
++		}
++		if bad > 0 {
++			t.Errorf("共 %d 种情况不对", bad)
++		}
++	})
++}
++
++// 局域网的第一个回音丢了、两边都插着网线：公网 IPv6 只要 3 毫秒，上游觉得够快、不再测别的路，会整场绕运营商。
++func TestLANFirstMeasuredAgain(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		rtts := map[string]float64{lanV4: 1, wanV6: 3}
++		p := newReplay(lanV4, wanV6)
++		p.beat(onlyFrom(wanV6, rtts))
++		for range beats(upgradeUDPDirectInterval) {
++			p.beat(steady(rtts))
++		}
++		if p.path() != lanV4 {
++			t.Fatalf("一分钟后还在 %v", p.path())
++		}
++		last := p.de.lastFullPing
++		for range beats(5 * time.Minute) {
++			p.beat(steady(rtts))
++		}
++		if p.de.lastFullPing != last {
++			t.Error("已经在局域网上、又快，不用每分钟全测")
++		}
++	})
++}
++
++// macWiFi 是用户 Mac 的无线一次让回音晚多少毫秒：照它到自己路由器的 ping 配的，2026-12-22 量到中位 7、九成 36、99% 94 毫秒
++// 以内；两份加起来（见 jitter 的 shared 和 own）是 8、30、93。
++func macWiFi(r *rand.Rand) float64 { return min(100, 3*math.Exp(1.3*r.NormFloat64())) }
++
++// 刚连上的十分钟。无线抖得厉害时，头一次全测常常是公网 IPv6 的回音先到；局域网要再量到一次快的才换得过去，一分钟才量一次的话，
++// 没丢包也有 6% 的启动五分钟后还在绕公网，局域网头一个回音丢了的有 26%。
++func TestLANFirstSoonAfterStart(t *testing.T) {
++	rtts := map[string]float64{lanV4: 1, wanV6: 3}
++	for _, tt := range []struct {
++		name  string
++		lose  bool    // 局域网的头一个回音丢了
++		share float64 // 十分钟里至少这么多时间在局域网上
++	}{
++		{"没丢包", false, 0.95},
++		{"局域网头一个回音丢了", true, 0.8},
++	} {
++		t.Run(tt.name, func(t *testing.T) {
++			const starts = 300
++			on, late := 0, 0
++			for seed := range uint64(starts) {
++				synctest.Test(t, func(t *testing.T) {
++					r := rand.New(rand.NewPCG(seed, 11))
++					p := newReplay(lanV4, wanV6)
++					reached := false
++					for i := range beats(10 * time.Minute) {
++						shared := macWiFi(r)
++						p.beat(func(path string) time.Duration {
++							if tt.lose && i == 0 && path == lanV4 {
++								return lost
++							}
++							return millis(rtts[path] + shared + macWiFi(r))
++						})
++						if p.path() == lanV4 {
++							on++
++							reached = true
++						}
++						if i == beats(5*time.Minute) && !reached {
++							late++
++						}
++					}
++				})
++			}
++			share := float64(on) / float64(starts*beats(10*time.Minute))
++			t.Logf("%.0f%% 的时间在局域网上，%d 次启动里 %d 次五分钟后还没上过", share*100, starts, late)
++			if share < tt.share {
++				t.Errorf("只有 %.0f%% 的时间在局域网上，应有 %.0f%%", share*100, tt.share*100)
++			}
++			if late > starts/100 {
++				t.Errorf("%d 次启动里有 %d 次五分钟后还没上过局域网", starts, late)
++			}
++		})
++	}
++}
++
++// 对端的私有地址从来不回（人在外面连家里），或者本来通、后来不通了（带着电脑出了门）：十来秒全测一次是白费，每分钟一次就够。
++func TestLANFirstRarelyMeasuresSilentLAN(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		p := newReplay(lanV4, wanV6)
++		rtts := map[string]float64{lanV4: 14, wanV6: 8}
++		tenMinutes := func(when string) {
++			n := 0
++			for range beats(10 * time.Minute) {
++				last := p.de.lastFullPing
++				if p.beat(onlyFrom(wanV6, rtts)); p.de.lastFullPing != last {
++					n++
++				}
++			}
++			if n > 10 {
++				t.Errorf("%s：十分钟里全测了 %d 次", when, n)
++			}
++		}
++		tenMinutes("从来不回")
++		for range beats(2 * time.Minute) {
++			p.beat(steady(rtts))
++		}
++		for range beats(lanFirstWindow) {
++			p.beat(onlyFrom(wanV6, rtts))
++		}
++		tenMinutes("五分钟没回了")
++	})
++}
++
++// 局域网 5 毫秒以内时别的路都不测，过几分钟公网 IPv6 的回音就过期了。这时 Wi-Fi 慢一下引出一次全测，公网 IPv4 的回音先到，
++// 不能因为没有公网 IPv6 可比就让它抢走：抢走以后 IPv6 又抢它，过一分钟才回到局域网。
++func TestLANFirstKeepsLANAfterQuiet(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		rtts := map[string]float64{lanV4: 4, wanV6: 9, wanV4: 2}
++		p := newReplay(lanV4, wanV6, wanV4)
++		p.fullPing(rtts)
++		p.fullPing(rtts)
++		settled := len(p.changes)
++		for range beats(2 * lanFirstWindow) {
++			p.beat(steady(rtts))
++		}
++		p.beat(steady(map[string]float64{lanV4: 40}))
++		p.beat(steady(rtts))
++		if since := mono.Since(p.de.lastFullPing); since > heartbeatInterval {
++			t.Fatalf("慢了一下应该引出全测，上次全测在 %v 前", since)
++		}
++		if p.path() != lanV4 || len(p.changes) != settled {
++			t.Errorf("应一直在局域网上；换路：%v", p.changes)
++		}
++	})
++}
++
++// 用着的局域网地址变慢：慢几次不动，一直慢（改走 VPN 了）就换到公网。
++func TestLANFirstLeavesSlowLAN(t *testing.T) {
++	synctest.Test(t, func(t *testing.T) {
++		p := newReplay(lanV4, wanV6)
++		for range beats(10 * time.Minute) {
++			p.beat(steady(map[string]float64{lanV4: 1, wanV6: 8}))
++		}
++		slow := steady(map[string]float64{lanV4: 30, wanV6: 8})
++		for range beats(time.Minute) {
++			p.beat(slow)
++		}
++		if p.path() != lanV4 {
++			t.Fatalf("只慢了一分钟，不该换到 %v", p.path())
++		}
++		for range beats(4 * time.Minute) {
++			p.beat(slow)
++		}
++		if p.path() != wanV6 {
++			t.Fatalf("慢了五分钟，还在 %v", p.path())
++		}
++	})
++}
++
++// 无线上每次 ping 都不一样，路却不能换来换去：换一次就可能丢一段画面。0001 的规则下用户这台电脑 10 天里来回换了 158 次。
++// 每种线路跑一小时，先通的是哪条都试，各 10 遍取平均。
++func TestLANFirstStaysUnderJitter(t *testing.T) {
++	// 一次心跳里各条路的回音：都先等无线（shared），再各自慢一点（own）；网卡离开信道时，压住的回音在 away 之后一起到
++	type jitter struct {
++		name              string
++		shared, own, away func(*rand.Rand) float64
++	}
++	none := func(*rand.Rand) float64 { return 0 }
++	jitters := []jitter{
++		{"无线偶尔慢", func(r *rand.Rand) float64 { return 3 * r.ExpFloat64() }, func(r *rand.Rand) float64 {
++			if r.Float64() < 0.03 {
++				return 40 * r.Float64()
++			}
++			return 2 * r.Float64()
++		}, none},
++		{"网卡常离开信道", none, (*rand.Rand).Float64, func(r *rand.Rand) float64 {
++			if r.Float64() < 0.3 {
++				return 20 + 80*r.Float64()
++			}
++			return 0
++		}},
++		{"用户 Mac 的无线", macWiFi, macWiFi, none},
++	}
++	const seeds = 10
++	for _, tt := range []struct {
++		rtts map[string]float64
++		want string
++	}{
++		{map[string]float64{lanV4: 1, wanV6: 2.5}, lanV4},
++		{map[string]float64{lanV4: 3, wanV6: 5, wanV4: 3.5}, lanV4},
++		{map[string]float64{lanV4: 12, wanV6: 14, wanV4: 8}, lanV4},
++		{map[string]float64{lanV4: 10.5, wanV6: 8, wanV4: 8}, wanV6},
++		{map[string]float64{lanV4: 14, wanV6: 8, wanV4: 12}, wanV6},
++		{map[string]float64{lanV4: 14, wanV6: 8}, wanV6},
++		{map[string]float64{lanV4: 25, wanV6: 8}, wanV6},
++		{map[string]float64{lanV4: 1, wanV4: 3}, lanV4},
++		// 正好卡在线上，走哪条都行，只要不来回换。这种线路多半是 VPN，每小时比别的多换两次左右：公网上十来秒就量一次局域网，回去得快。
++		// 试过局域网量够 10 到 30 次就不再量得勤，这里每小时还是换 4 到 5.6 次；只许 5 次能压下来，刚连上时又会困在公网上
++		{map[string]float64{lanV4: 9, wanV6: 8}, ""},
++	} {
++		limit := 4.0
++		if tt.want == "" {
++			limit = 6
++		}
++		for _, j := range jitters {
++			for first := range tt.rtts {
++				t.Run(fmt.Sprintf("%v/%v/先通 %v", tt.rtts, j.name, first), func(t *testing.T) {
++					on, changes := 0, 0
++					for seed := range uint64(seeds) {
++						synctest.Test(t, func(t *testing.T) {
++							r := rand.New(rand.NewPCG(seed, 45))
++							p := newReplay(slices.Sorted(maps.Keys(tt.rtts))...)
++							p.beat(onlyFrom(first, tt.rtts))
++							for range beats(time.Hour) {
++								shared, away := j.shared(r), j.away(r)
++								p.beat(func(path string) time.Duration {
++									return millis(max(tt.rtts[path]+shared+j.own(r), away))
++								})
++								if p.path() == tt.want {
++									on++
++								}
++							}
++							changes += len(p.changes)
++						})
++					}
++					share, perHour := float64(on)/float64(seeds*beats(time.Hour)), float64(changes)/seeds
++					t.Logf("在 %v 上 %.0f%%，每小时换 %.1f 次", tt.want, share*100, perHour)
++					if tt.want != "" && share < 0.8 {
++						t.Errorf("只有 %.0f%% 的时间在 %v 上", share*100, tt.want)
++					}
++					if perHour > limit {
++						t.Errorf("每小时换 %.1f 次路", perHour)
++					}
++				})
++			}
++		}
++	}
++}
+diff --git a/wgengine/magicsock/magicsock_test.go b/wgengine/magicsock/magicsock_test.go
+index 84dd5867e..8fdbefddc 100644
+--- a/wgengine/magicsock/magicsock_test.go
++++ b/wgengine/magicsock/magicsock_test.go
+@@ -2064,16 +2064,16 @@ func TestBetterAddr(t *testing.T) {
+ 			b:    al(publicV6, 100*ms),
+ 			want: false,
+ 		},
+-		// onedesk: public IPv6 wins even if IPv4 is much faster:
++		// But not if IPv4 is much faster:
+ 		{
+ 			a:    al(publicV6, 100*ms),
+ 			b:    al(publicV4, 30*ms),
+-			want: true,
++			want: false,
+ 		},
+ 		{
+ 			a:    al(publicV4, 30*ms),
+ 			b:    al(publicV6, 100*ms),
+-			want: false,
++			want: true,
+ 		},
+ 		// If addresses are equal, prefer larger MTU
+ 		{
+@@ -2081,27 +2081,17 @@ func TestBetterAddr(t *testing.T) {
+ 			b:    almtu(publicV4, 30*ms, 0),
+ 			want: true,
+ 		},
+-		// onedesk: public IPv6 is preferred over private IPv4 and ULA IPv6.
++		// Private IPs are preferred over public IPs even if the public
++		// IP is IPv6.
+ 		{
+ 			a:    al("192.168.0.1:555", 100*ms),
+ 			b:    al("[2001::5]:123", 101*ms),
+-			want: false,
++			want: true,
+ 		},
+ 		{
+ 			a:    al("[2001::5]:123", 101*ms),
+ 			b:    al("192.168.0.1:555", 100*ms),
+-			want: true,
+-		},
+-		{
+-			a:    al("[2001::5]:123", 150*ms),
+-			b:    al("[fd89:1a8a:8888:9999:aaaa:bbbb:cccc:dddd]:555", 100*ms),
+-			want: true,
+-		},
+-		// ...but loopback still wins.
+-		{
+-			a:    al("[::1]:555", 100*ms),
+-			b:    al("[2001::5]:123", 100*ms),
+-			want: true,
++			want: false,
+ 		},
+ 
+ 		// Link-local unicast addresses are preferred over other
+diff --git a/wgengine/magicsock/pingclock_windows.go b/wgengine/magicsock/pingclock_windows.go
+new file mode 100644
+index 000000000..dd0cf584f
+--- /dev/null
++++ b/wgengine/magicsock/pingclock_windows.go
+@@ -0,0 +1,27 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package magicsock
++
++import (
++	"time"
++	"unsafe"
++
++	"golang.org/x/sys/windows"
++)
++
++// meridiandesk: lan-first（R-045）。Go 在 Windows 上的单调时钟跟着系统计时器走，没有程序要更细的就 15.6 毫秒一格：10 毫秒的 VPN
++// 常被记成 0，betterPathLocked 又取最近最快的一次，就把它当成了局域网。QueryPerformanceCounter 一格 0.1 微秒。
++func init() {
++	kernel32 := windows.NewLazySystemDLL("kernel32.dll")
++	counter := kernel32.NewProc("QueryPerformanceCounter")
++	// Win XP 起这两个调用都不会失败
++	var perSecond int64
++	kernel32.NewProc("QueryPerformanceFrequency").Call(uintptr(unsafe.Pointer(&perSecond)))
++	pingClock = func() time.Duration {
++		var n int64
++		counter.Call(uintptr(unsafe.Pointer(&n)))
++		// 先除后乘：开机几十分钟以后，整个数乘 10 亿就超过 int64 了
++		return time.Duration(n/perSecond)*time.Second + time.Duration(n%perSecond)*time.Second/time.Duration(perSecond)
++	}
++}
+diff --git a/wgengine/magicsock/pingclock_windows_test.go b/wgengine/magicsock/pingclock_windows_test.go
+new file mode 100644
+index 000000000..d1f5b035f
+--- /dev/null
++++ b/wgengine/magicsock/pingclock_windows_test.go
+@@ -0,0 +1,30 @@
++// Copyright (c) Tailscale Inc & contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++package magicsock
++
++import (
++	"testing"
++	"time"
++)
++
++// meridiandesk: lan-first（T-R045-6）。这个时钟要一直往前走、和真的时间一样快，而且细到分得出 0.1 毫秒。
++func TestPingClockIsFine(t *testing.T) {
++	start, wall := pingClock(), time.Now()
++	finest, last := time.Hour, start
++	for time.Since(wall) < 200*time.Millisecond {
++		now := pingClock()
++		if now < last {
++			t.Fatalf("往回走了：%v 之后是 %v", last, now)
++		}
++		if now > last {
++			finest, last = min(finest, now-last), now
++		}
++	}
++	if finest > 100*time.Microsecond {
++		t.Errorf("一格 %v", finest)
++	}
++	if d := last - start; d < 170*time.Millisecond || d > 260*time.Millisecond {
++		t.Errorf("200 毫秒量成 %v", d)
++	}
++}
+-- 
+2.52.0.windows.1
+

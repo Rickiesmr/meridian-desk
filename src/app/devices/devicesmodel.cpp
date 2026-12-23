@@ -224,16 +224,34 @@ namespace meridiandesk::app {
       return out;
     }
 
-    /// 那台电脑的显示器，给串流工具条的“显示器”菜单（名字由那台的组网服务统一取，如“显示器 1（主）”）
-    QVariantList displayList(const pb::Device &d) {
+    /// 一块屏幕能选的显示缩放（见 displayMaps）
+    QVariantList scaleSteps(const pb::Display &d) {
       QVariantList out;
-      for (const auto &x : d.displays()) {
-        out.append(QVariantMap{{"index", static_cast<int>(x.index())}, {"name", x.name()}, {"primary", x.primary()},
-                               {"width", static_cast<int>(x.width())}, {"height", static_cast<int>(x.height())}});
+      for (const pb::DisplayScale &s : d.scaleSteps()) {
+        // Win 报百分比，Mac 报“看起来像”的宽高，各照各的系统设置里那样写（ipc.proto DisplayScale）
+        const QString text = s.percent() > 0 ? QStringLiteral("%1%").arg(s.percent())
+                                             : QStringLiteral("%1 × %2").arg(s.looksLikeWidth()).arg(s.looksLikeHeight());
+        out.append(QVariantMap{{"text", text},
+                               {"isCurrent", d.hasScale() && s == d.scale()},
+                               {"isRecommended", d.hasRecommendedScale() && s == d.recommendedScale()},
+                               {"percent", s.percent()},
+                               {"looksLikeWidth", s.looksLikeWidth()},
+                               {"looksLikeHeight", s.looksLikeHeight()}});
       }
       return out;
     }
   }  // namespace
+
+  QVariantList displayMaps(const QList<pb::Display> &displays) {
+    QVariantList out;
+    for (const pb::Display &x : displays) {
+      // 名字由那台的组网服务统一取，如“显示器 1（主）”
+      out.append(QVariantMap{{"index", static_cast<int>(x.index())}, {"name", x.name()}, {"primary", x.primary()},
+                             {"width", static_cast<int>(x.width())}, {"height", static_cast<int>(x.height())},
+                             {"scaleSteps", scaleSteps(x)}});
+    }
+    return out;
+  }
 
   QVariantMap DevicesModel::device(const QString &id) const {
     // 只找当前列表里显示的：切到别的分段或搜索后，检查器不该还停在看不见的那台上
@@ -268,7 +286,7 @@ namespace meridiandesk::app {
         {"latencySamples", latencySamples(d)},
         {"detail", deviceDetailLines(d, now)},
         {"relayHelp", relayHelpLines(d)},
-        {"displays", displayList(d)},
+        {"displays", displayMaps(d.displays())},
       };
     }
     return {};

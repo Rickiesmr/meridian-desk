@@ -39,6 +39,8 @@ HEADERS += \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.h \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.h \
     $$MERIDIANDESK_ROOT/src/app/session/fileshelf.h \
+    $$MERIDIANDESK_ROOT/src/app/session/ratecontrol.h \
+    $$MERIDIANDESK_ROOT/src/app/session/ratelink.h \
     $$MERIDIANDESK_ROOT/src/app/agent/agentmodel.h \
     $$MERIDIANDESK_ROOT/src/app/agent/filesender.h \
     $$MERIDIANDESK_ROOT/src/app/agent/filefetcher.h \
@@ -59,6 +61,8 @@ SOURCES += \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/fileshelf.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/ratecontrol.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/ratelink.cpp \
     $$MERIDIANDESK_ROOT/src/app/agent/agentmodel.cpp \
     $$MERIDIANDESK_ROOT/src/app/agent/filesender.cpp \
     $$MERIDIANDESK_ROOT/src/app/agent/filefetcher.cpp \

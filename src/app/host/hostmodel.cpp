@@ -188,6 +188,12 @@ namespace meridiandesk::app {
     update(next);
   }
 
+  void HostModel::setPauseAirdrop(bool on) {
+    pb::Settings next = m_settings;
+    next.setPauseAirdrop(on);
+    update(next);
+  }
+
   void HostModel::setFallbackDesktop(bool on) {
     pb::Settings next = m_settings;
     next.setFallbackDesktop(on);

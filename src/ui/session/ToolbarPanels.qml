@@ -25,16 +25,22 @@ Rectangle {
     }
     /// 这次连接的画质：{ width, height, fps, bitrateKbps }
     property var quality: ({})
-    /// 那台电脑的显示器：[{ index, name, primary, width, height }]
+    /// 现在实际用的码率（千比特每秒）；0 = 被控端不支持自动码率
+    property int liveBitrateKbps
+    /// 那台电脑的显示器：[{ index, name, primary, width, height, scaleSteps }]
     property var displays: []
     /// 正在推的显示器编号
     property int currentDisplay
+    /// 正在等对方改完显示缩放
+    property bool scaleBusy
     /// FileShelf（SessionModel.shelf）
     property var shelf
     /// 点了“按新画质重新连接”
     signal qualityApplied(int width, int height, int fps, int bitrateKbps)
     /// 在显示器菜单里选了一块
     signal displayPicked(int index)
+    /// 在显示器菜单里选了一档显示缩放（R-044）
+    signal scalePicked(var step)
     /// 要收起（Esc、文件传输面板的“收起”）
     signal closeRequested()
 
@@ -46,10 +52,15 @@ Rectangle {
     color: Theme.streamBar
     border.width: 1
     border.color: Theme.streamButton
-    Keys.onEscapePressed: box.closeRequested()
     visible: panel !== ""
     transformOrigin: Item.Top
     transform: Translate { id: shift }
+
+    Shortcut {  // 不用 Keys：刚点开面板、或等对方改缩放时按钮都禁用着，没有控件拿着键盘焦点，Keys 收不到
+        sequence: "Esc"
+        enabled: box.want !== ""
+        onActivated: box.closeRequested()
+    }
 
     ParallelAnimation {
         id: enter
@@ -73,6 +84,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: Theme.space4
         quality: box.quality
+        liveBitrateKbps: box.liveBitrateKbps
         nativeRes: {
             const d = box.displays.find(x => x.index === box.currentDisplay)
             return d && d.width > 0 ? d.width + "x" + d.height : ""
@@ -87,7 +99,9 @@ Rectangle {
         anchors.margins: Theme.space4
         displays: box.displays
         currentDisplay: box.currentDisplay
+        scaleBusy: box.scaleBusy
         onPicked: index => box.displayPicked(index)
+        onScalePicked: step => box.scalePicked(step)
     }
 
     FileShelfPanel {

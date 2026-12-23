@@ -11,6 +11,7 @@ package guard
 
 import (
 	"errors"
+	"log/slog"
 	"os"
 	"strings"
 	"sync"
@@ -23,15 +24,19 @@ type awdlPause struct {
 	set    func(up bool) error // 开、关接口
 	onWifi func() bool         // 上网走的是不是 Wi-Fi
 	// mark 是“接口是我们关的”标记文件。放在重启电脑会清空的目录里：重启后系统自己会打开接口，标记也该跟着没
-	mark  string
-	every time.Duration // 隔多久看一眼系统有没有把接口又打开
+	mark      string
+	every     time.Duration // 隔多久看一眼系统有没有把接口又打开
+	wifiEvery time.Duration // 隔多久问一次 onWifi：它要起 scutil 和几个 ipconfig，不能跟着 every 问
+	log       *slog.Logger  // 只在真的关了、开了接口时记：查“暂停起没起作用”看的就是这几行
 
-	mu   sync.Mutex
-	stop chan struct{} // 非空：正按着
-	done chan struct{} // 按着的协程退出时关闭
+	mu     sync.Mutex
+	stop   chan struct{} // 非空：正按着
+	done   chan struct{} // 按着的协程退出时关闭
+	paused bool          // 接口是我们关的，要还。按着的时候只有 hold 那个协程读写它
 }
 
-// Set 开始（true）或结束（false）暂停。重复调用同一个值没有副作用；上网走网线、接口本来就关着时什么都不动。
+// Set 开始（true）或结束（false）暂停。重复调用同一个值没有副作用。
+// 开始时走的是网线、接口本来就没开，都照样按着：会话中途会换到 Wi-Fi，系统也会过一会儿才打开接口。
 func (p *awdlPause) Set(on bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -40,21 +45,17 @@ func (p *awdlPause) Set(on bool) error {
 	}
 	if !on {
 		p.release()
+		if !p.paused {
+			return nil
+		}
 		return p.restore()
 	}
-	if !p.onWifi() || !p.isUp() {
-		return nil
-	}
-	// 先写标记再关：反过来的话，关完、写标记之前崩了就没人知道要还
-	if err := os.WriteFile(p.mark, nil, 0o600); err != nil {
-		return err
-	}
-	if err := p.set(false); err != nil {
-		os.Remove(p.mark)
+	wifi := p.onWifi()
+	if err := p.follow(wifi); err != nil {
 		return err
 	}
 	p.stop, p.done = make(chan struct{}), make(chan struct{})
-	go p.hold(p.stop, p.done)
+	go p.hold(wifi, p.stop, p.done)
 	return nil
 }
 
@@ -65,31 +66,70 @@ func (p *awdlPause) Recover() error {
 	if _, err := os.Stat(p.mark); err != nil {
 		return nil
 	}
+	p.paused = true
 	return p.restore()
 }
 
-// hold 按住接口：睡眠醒来、有程序要用隔空投送时系统会把它打开，看到开了就再关。
-func (p *awdlPause) hold(stop <-chan struct{}, done chan<- struct{}) {
+// hold 按住接口，直到 stop 关闭：睡眠醒来、有程序要用隔空投送时系统会把它打开，看到开了就再关；
+// 会话中途从网线换到 Wi-Fi 时开始关，换回网线时还回去。
+func (p *awdlPause) hold(wifi bool, stop <-chan struct{}, done chan<- struct{}) {
 	defer close(done)
-	t := time.NewTicker(p.every)
-	defer t.Stop()
+	look, ask := time.NewTicker(p.every), time.NewTicker(p.wifiEvery)
+	defer look.Stop()
+	defer ask.Stop()
 	for {
 		select {
 		case <-stop:
 			return
-		case <-t.C:
-			if p.isUp() {
-				p.set(false) // 这次没关成，下一轮再试
-			}
+		case <-look.C:
+		case <-ask.C:
+			wifi = p.onWifi()
+		}
+		// 关成过的，这次没关成、没还成，下一轮再试；从没关成的就是系统不让，每秒试也没用
+		if err := p.follow(wifi); err != nil && !p.paused {
+			p.log.Warn("开关不了隔空投送接口，这次会话不再试", "err", err)
+			return
 		}
 	}
 }
 
-// restore 打开接口并删掉标记；没打开时标记留着，下次启动再还。调用方持有 mu。
+// follow 让接口跟上现在的网络：走 Wi-Fi 就关，不走了就还。
+func (p *awdlPause) follow(wifi bool) error {
+	switch {
+	case wifi && p.isUp():
+		return p.pause()
+	case !wifi && p.paused:
+		return p.restore()
+	}
+	return nil
+}
+
+// pause 关掉接口，留下标记。
+func (p *awdlPause) pause() error {
+	// 先写标记再关：反过来的话，关完、写标记之前崩了就没人知道要还
+	if err := os.WriteFile(p.mark, nil, 0o600); err != nil {
+		return err
+	}
+	if err := p.set(false); err != nil {
+		if !p.paused {
+			os.Remove(p.mark)
+		}
+		return err
+	}
+	if !p.paused { // 系统打开、我们又关掉的不记：暂停一直算数
+		p.log.Info("已暂停隔空投送接口")
+	}
+	p.paused = true
+	return nil
+}
+
+// restore 打开接口并删掉标记；没打开时标记和 paused 都留着，下次会话结束或下次启动再还。
 func (p *awdlPause) restore() error {
 	if err := p.set(true); err != nil {
 		return err
 	}
+	p.paused = false
+	p.log.Info("已恢复隔空投送接口")
 	if err := os.Remove(p.mark); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

@@ -19,7 +19,8 @@ const (
 // NewAirDropPause 返回本平台的“暂停隔空投送接口”（node.Options.PauseAirDrop）。
 // 组网服务上次在远程中崩溃、接口还关着的话，这里先还回去。
 func NewAirDropPause(log *slog.Logger) func(on bool) error {
-	p := &awdlPause{isUp: awdlUp, set: awdlSet, onWifi: onWifi, mark: awdlMark, every: time.Second}
+	p := &awdlPause{isUp: awdlUp, set: awdlSet, onWifi: onWifi, mark: awdlMark,
+		every: time.Second, wifiEvery: 10 * time.Second, log: log}
 	if err := p.Recover(); err != nil {
 		log.Warn("上次远程时关掉的隔空投送接口还不回去", "err", err)
 	}

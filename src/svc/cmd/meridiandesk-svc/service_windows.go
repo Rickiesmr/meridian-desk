@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -28,8 +29,16 @@ func runAsService(run func(context.Context) error) (bool, error) {
 	if err != nil || !isSvc {
 		return false, err
 	}
-	_ = setRecovery() // 设不上不影响运行，只是崩溃后不会自动拉起；下次启动再试
+	_ = setRecovery()   // 设不上不影响运行，只是崩溃后不会自动拉起；下次启动再试
+	_ = raisePriority() // 设不上照样能用，只是电脑忙时串流更容易卡
 	return true, svc.Run(serviceName, &handler{run: run})
+}
+
+// raisePriority 把本进程的优先级提到“高于正常”。串流的每个包都要经这个进程加解密，而推流进程开流时把自己提到“高”
+// （Sunshine 的 streaming_will_start）、别的软件是“正常”：不提的话，电脑一忙，画面编好了却在这里排队。
+// 不提到“高”：那会和推流进程抢采集、编码的时间。
+func raisePriority() error {
+	return windows.SetPriorityClass(windows.CurrentProcess(), windows.ABOVE_NORMAL_PRIORITY_CLASS)
 }
 
 // setRecovery 把本服务设成崩溃后 5 秒重启（一天内前三次都重启）。install 子命令注册时设一次；从安装包装的（Win 安装包的

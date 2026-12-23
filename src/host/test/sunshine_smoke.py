@@ -6,7 +6,8 @@
 3. 证书、私钥没有落盘（配置里的 cert / pkey 路径下没有文件）；
 4. 没有放行码的客户端在 TLS 校验处被拒（401），日志里有 meridiandesk 的拒绝记录；
 5. 不是本机主人的设备发起 PIN 配对（K-11，R-019）：组网服务 WhoIs 不到本机主人，Sunshine 取消这次配对，不等 PIN；
-6. 组网服务退出后 Sunshine 记下指令流断开。
+6. 报给组网服务的显示器带着真实的分辨率和缩放（R-044，只读；显示器都睡着时跳过）；
+7. 组网服务退出后 Sunshine 记下指令流断开。
 本机主人的 iPhone 输 PIN 配对成功要真 iPhone（假组网的地址不在本机网卡上，WhoIs 不到本人），在 T-R019-3 真机实测里验。
 带放行码出画面要 moonlight 一侧的 client-skip-pin 补丁，在 K-01 真机实测里验。
 
@@ -86,6 +87,8 @@ def main() -> int:
             f"credentials_file = {(run / 'credentials.json').as_posix()}",
             f"pkey = {(run / 'key.pem').as_posix()}", f"cert = {(run / 'cert.pem').as_posix()}",
             f"file_apps = {(run / 'apps.json').as_posix()}", f"log_path = {log.as_posix()}",
+            # 不让它改 NVIDIA 控制面板的全局设置：这里直接杀进程，来不及改回，本机装的推流进程也在用
+            "nvenc_opengl_vulkan_on_dxgi = disabled",
             "min_log_level = info", "origin_web_ui_allowed = pc", ""]), encoding="utf-8")
         (run / "apps.json").write_text(json.dumps({"env": {}, "apps": [{"name": "Desktop", "image-path": "desktop.png"}]}))
         senv = dict(os.environ, MERIDIANDESK_HOSTCTL="http://" + hostctl,
@@ -132,9 +135,17 @@ def main() -> int:
         wait(lambda: "不是本机主人的设备发起配对" in text(), 5, "日志里的取消记录")
         print("5 不是本机主人的设备发起 PIN 配对被取消：通过")
 
+        wait(lambda: "已回报显示器" in text(), 15, "Sunshine 报显示器")
+        shown = re.search(r"已回报显示器 (\d+) 块(.*)", text())
+        if shown[1] == "0":
+            print("6 显示器清单：没有亮着的显示器，跳过")
+        else:
+            assert re.match(r"：1(（主）)? [1-9]\d+×[1-9]\d+ 缩放 (\d+%|读不出)", shown[2]), "显示器清单不对：" + shown[0]
+            print("6 " + shown[0] + "：通过")
+
         svc.kill()
         wait(lambda: "指令流断开" in text(), 15, "Sunshine 记下指令流断开")
-        print("6 组网服务退出后指令流断开：通过")
+        print("7 组网服务退出后指令流断开：通过")
         ok = True
     except AssertionError as e:
         print("失败：", e)

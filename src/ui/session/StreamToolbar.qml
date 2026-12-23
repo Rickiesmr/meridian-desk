@@ -23,12 +23,16 @@ Window {
     property int latencyMs
     /// 正在重连（K-09）：状态写“正在重连”，工具条不收
     property bool reconnecting
-    /// 那台电脑的显示器：[{ index, name, primary, width, height }]；只有一块时不显示菜单
+    /// 那台电脑的显示器：[{ index, name, primary, width, height, scaleSteps }]；只有一块、也不能改显示缩放时不显示菜单
     property var displays: []
     /// 正在推的显示器编号
     property int currentDisplay
+    /// 正在等对方改完显示缩放（R-044）
+    property bool scaleBusy
     /// 这次连接的画质：{ width, height, fps, bitrateKbps }
     property var quality: ({})
+    /// 现在实际用的码率（千比特每秒，R-045）；0 = 被控端不支持自动码率
+    property int liveBitrateKbps
     /// 串流窗口现在是普通窗口（SessionModel.windowed）
     property bool windowed
     /// FileShelf（SessionModel.shelf）：文件传输面板放上去的文件
@@ -39,6 +43,8 @@ Window {
     signal qualityRequested(int width, int height, int fps, int bitrateKbps)
     /// 在显示器菜单里选了另一块
     signal displaySwitchRequested(int index)
+    /// 给第 index 块显示器选了一档显示缩放，step 是它 scaleSteps 里的那一项
+    signal displayScaleRequested(int index, var step)
     /// 点了“窗口 / 全屏”
     signal windowToggleRequested()
     /// 点了“最小化”
@@ -46,11 +52,8 @@ Window {
     /// 点了“断开”
     signal disconnectRequested()
 
-    /// 在工具条下方短暂显示一句话（切到了哪块、剪贴板只同步了前 1 MB）
-    function showNotice(text) {
-        notice.text = text
-        noticeTimer.restart()
-    }
+    /// 在工具条下方短暂显示一句话（ToolbarNotice）
+    function showNotice(text) { notice.show(text) }
 
     /// 左右拖过的距离（离屏幕正中，像素）；超出屏幕的部分在 slide 里截掉，换到小一点的屏幕也不会跑出去
     property real offsetX: 0
@@ -64,7 +67,7 @@ Window {
     property string panel: ""
     readonly property var current: displays.find(d => d.index === currentDisplay) || ({})
     /// 整条该露出来
-    readonly property bool shown: panel !== "" || panels.visible || reconnecting || noticeTimer.running || hover.hovered || linger.running || peek.running
+    readonly property bool shown: panel !== "" || panels.visible || reconnecting || notice.showing || hover.hovered || linger.running || peek.running
     /// 露出的程度：0 只剩把手，1 整条在屏幕上；动画里小窗保持大尺寸，收完才缩成把手大小
     property real reveal: shown ? 1 : 0
     Behavior on reveal {
@@ -122,7 +125,8 @@ Window {
             linkKind: root.linkKind
             latencyMs: root.latencyMs
             reconnecting: root.reconnecting
-            displayName: root.displays.length > 1 ? (root.current.name || qsTr("显示器")) : ""
+            revealed: root.reveal > 0
+            displayName: root.displays.length > 1 || (root.current.scaleSteps || []).length > 1 ? (root.current.name || qsTr("显示器")) : ""
             windowed: root.windowed
             onQualityClicked: root.panel = root.panel === "quality" ? "" : "quality"
             onDisplayClicked: root.panel = root.panel === "display" ? "" : "display"
@@ -144,8 +148,10 @@ Window {
             anchors.horizontalCenter: parent.horizontalCenter
             want: root.panel
             quality: root.quality
+            liveBitrateKbps: root.liveBitrateKbps
             displays: root.displays
             currentDisplay: root.currentDisplay
+            scaleBusy: root.scaleBusy
             shelf: root.shelf
             onQualityApplied: (w, h, fps, kbps) => {
                 root.panel = ""
@@ -155,35 +161,16 @@ Window {
                 root.panel = ""
                 root.displaySwitchRequested(index)
             }
+            onScalePicked: step => root.displayScaleRequested(root.currentDisplay, step)  // 面板不收：要看着新的一档打上勾
             onCloseRequested: root.panel = ""
         }
 
-        Rectangle {
-            visible: notice.text !== "" && noticeTimer.running
+        ToolbarNotice {
+            id: notice
             anchors.horizontalCenter: parent.horizontalCenter
-            width: notice.implicitWidth + Theme.space4 * 2
-            height: notice.implicitHeight + Theme.space2 * 2
-            radius: Theme.radiusPill
-            color: Theme.streamBar
-            border.width: 1
-            border.color: Theme.streamButton
-
-            Text {
-                id: notice
-                anchors.centerIn: parent
-                color: Theme.streamText
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontFootnote
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
         }
     }
 
-    Timer {
-        id: noticeTimer
-        interval: Theme.durationSlow * 4
-    }
     Timer {  // 鼠标移开后再留一会儿，免得擦边就收
         id: linger
         interval: Theme.durationSlow

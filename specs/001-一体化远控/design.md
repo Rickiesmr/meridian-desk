@@ -59,7 +59,7 @@ flowchart LR
 | `ipc/` | 给主界面和推流进程用的本机接口（K-01 先写在 `node/ipc.go`、`node/hostctl.go`，模块多了再拆出来） | 无 |
 | `node/` | 把各模块接成一台电脑上的组网服务：执行准入动作、设备间协议服务端和客户端、发现其他电脑、拼设备列表 | 无（只接线） |
 | `config/` | 读写设置文件（已有 `store.go`） | `settings.json` |
-| `guard/` | 防火墙规则（推流、设备间协议、兜底远程桌面只放行组网地址）、防睡眠 | 无（规则由设置和组网状态推出，启动时重建） |
+| `guard/` | 防火墙规则（推流、设备间协议、兜底远程桌面只放行组网地址）、防睡眠、远程时暂停 Mac 的隔空投送接口（`awdl.go`，R-045） | 无（规则由设置和组网状态推出，启动时重建）；Mac 上有一个“接口是我们关的”标记文件 |
 | `history/` | 连接记录：只记连上了的会话，最多 500 条、180 天，启动时和每天裁一次（K-06） | `history.jsonl` |
 | `update/` | 检查新版本、下载、校验签名、调用安装器 | 无 |
 
@@ -100,7 +100,7 @@ flowchart TD
 
 ### 基础组件（`src/ui/base/`，设计系统已有样子）
 
-`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）；码率滑块 `OdSlider`（K-04，用 Qt Quick Controls 的 Slider 拿键盘和读屏，外观只用令牌）；线条图标 `OdIcon`（K-13，原型的 SVG 图标换算成路径放 `base/icons.js`，用 Shape 画，换色不糊）。K-06 实际做了 `OdCheckbox`、`OdTable`（只读、按比例分列、长字省略），并把本机设置页的内联组件提成 `OdGroupCard`（原型 `.grp-card`）、`OdSectionTitle`（`.sect > h3`）；倒计时条在 `AllowPrompt` 里直接画，没单独做 `OdCountdownBar`。
+`OdButton`（主 / 普通 / 文字 / 危险 / 危险实心，`loading`；`checked`：一组里正在用的那个，文字前打勾，R-044）、`OdStatus`（状态胶囊）、`OdSwitch`、`OdSegmented`、`OdListGroup` + `OdListRow`（系统设置式分组列表）、`OdTextField`（含 `error` 晃动）、`OdPinField`、`OdCheckbox`、`OdDialog`（顶部滑下的确认框）、`OdMenu`、`OdToast`、`OdSkeleton`、`OdEmptyState`、`OdCallout`（蓝 / 橙 / 红 / 绿提示块）、`OdCountdownBar`。**新增**：分享管理的“最近谁连过”表格 `OdTable`，3b 起补进样式页（设计系统里原写“3a 原型时补”，原型已画出样子）；码率滑块 `OdSlider`（K-04，用 Qt Quick Controls 的 Slider 拿键盘和读屏，外观只用令牌）；线条图标 `OdIcon`（K-13，原型的 SVG 图标换算成路径放 `base/icons.js`，用 Shape 画，换色不糊）。K-06 实际做了 `OdCheckbox`、`OdTable`（只读、按比例分列、长字省略），并把本机设置页的内联组件提成 `OdGroupCard`（原型 `.grp-card`）、`OdSectionTitle`（`.sect > h3`）；倒计时条在 `AllowPrompt` 里直接画，没单独做 `OdCountdownBar`。
 
 ### 业务组件（属性、状态、数据来源、事件）
 
@@ -122,7 +122,7 @@ flowchart TD
 | `ProxyTunNotice` | `devices/` | `adapter: string`（`WizardModel.proxyTun`） | `copied`；QtCore Settings `devices/settledAdapter`（点过不再提示的网卡名） | `ClipboardWatch.copy` | 无。设备页列表顶上的橙底提醒：本机开着代理软件虚拟网卡，「复制绕开设置」「已设置好，不再提示」，R-030 |
 | `FileDropPad` | `host/` | `agent: AgentModel` | `enabledNow`（每次会话开始重读 onedesk.ini 的 `host/dropSendPad`）、拖进来时高亮 | `FileSender`（C++，`src/app/agent/`） | 无。被控端屏幕右侧的发送浮窗：拖文件进来逐个发给控制端，显示进度、已发送、错误，R-031；进推流画面（`objectName: fileDropPad`，onedeskui.cpp 不排除它），控制者也能点「下载」，2026-12-11 |
 | `FileToast` | `session/` | 无 | `show(name, folderUrl)`，8 秒后自己收起 | 无 | 无。控制端串流时右下角“收到 文件名”+「打开文件夹」，R-031；文件由 `FileReceiver`（C++，`src/app/session/`）写进「下载」 |
-| `ToolbarPanels` | `session/` | `want: string`（要展开哪个；`panel` 是正在显示的，收起动画播完才变空）、`quality`、`displays`、`currentDisplay`、`shelf: FileShelf` | 无 | `QualityPanel`、`DisplayMenu`、`FileShelfPanel` | `qualityApplied`、`displayPicked`、`closeRequested`。串流工具条下方展开的面板，三选一（从 `StreamToolbar` 拆出，R-035） |
+| `ToolbarPanels` | `session/` | `want: string`（要展开哪个；`panel` 是正在显示的，收起动画播完才变空）、`quality`、`liveBitrateKbps: int`（R-045）、`displays`、`currentDisplay`、`scaleBusy: bool`（R-044）、`shelf: FileShelf` | 无 | `QualityPanel`、`DisplayMenu`、`FileShelfPanel` | `qualityApplied`、`displayPicked`、`scalePicked(step)`（R-044）、`closeRequested`。串流工具条下方展开的面板，三选一（从 `StreamToolbar` 拆出，R-035）。Esc 用快捷键收：等对方改缩放时按钮都不可用，没有控件拿着键盘焦点 |
 | `WindowMorph` | `session/` | 无 | 动画中的窗框位置 | `SessionLayer`（`SessionModel.windowActionRequested`、`streamWindowRect()`、`minimized`） | 方法 `play(from, to)`。串流窗口切全屏 / 窗口 / 最小化时的过渡：透明、不接收输入的置顶小窗里半透明窗框从旧位置变到新位置并淡出，系统关了动画时不播 |
 | `FileShelfPanel` | `session/` | `shelf: FileShelf` | `nothingToPaste`；拖进来时高亮 | `ShelfRow`、`ShelfReceived`、`FileShelf`（C++，`src/app/session/`） | `closeRequested()`。串流工具条「文件传输」面板：标题下写文件去哪里下载；拖文件、Ctrl+V 或「粘贴」放上，列出、可移除，每行写对方下载到哪一步；点到别处不收（要从资源管理器拖），拖着文件经过收起的工具条会自动展开，R-035 |
 | `ShelfReceived` | `session/` | `peerFiles`（`FileShelf.peerFiles`）、`files`（`FileShelf.received`） | `fetch(id)` | `ShelfPeerRow` | 无。文件传输面板下半截“从对方拿文件”：被控端上复制的文件（点「下载」走 `ipc.FetchFile`）和被控端直接发来的文件，R-035 反方向 |
@@ -131,11 +131,14 @@ flowchart TD
 | `AssistSettings` | `host/` | `invites` | QtCore Settings `host/dropSendPad`（默认开） | `SettingRow` | 无。本机设置「远程协助」一节：剪贴板识别（R-029）、被控时拖拽文件显示发送浮窗（R-031） |
 | `LoginWaiting` | `wizard/` | `account: WizardModel` | `now`（每秒刷新倒计时）、复制后“已复制”2 秒 | `OdButton` | 无。向导第 1 步等浏览器授权时的卡片：三步说明、还剩几分几秒、再打开 / 复制登录链接 / 取消；WizardModel 加 `loginUrl`、`loginDeadline`、`cancelLogin`、`copyLink`，R-032 |
 | ~~`FallbackDialog`~~ | — | K-08 没做成对话框：矩阵结果只有一句话，写在检查器的 `note` 里；能连时 `DevicesModel.fallbackConnect` 直接调起系统程序（Win `mstsc /v:地址`、Mac `vnc://地址`），要装 Windows App 时同时打开下载页。做内置 VNC 查看器（D-12）时再看要不要窗口 | — | — | — |
-| `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块时不显示菜单）、`currentDisplay: int`、`quality: Quality`、`reconnecting`（K-09：状态写“正在重连”，橙） | 展开着的面板（画质 / 显示器）、提示文字 | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`disconnectRequested()`；方法 `showNotice(text)`；`direct`（R-036 公网直连会话，不显示「文件传输」、不接拖放）。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04。2026-12-11：条身拆成 `StreamBar`、显示器菜单拆成 `DisplayMenu`；加 `windowed`、`windowToggleRequested()`、`minimizeRequested()`；平时收起只露把手（`reveal` 动画），面板打开时拿激活、失去激活收回 |
-| `QualityPanel` | `session/` | `quality: Quality`、`nativeRes`（那台电脑当前显示器的“宽x高”，列在分辨率第一项） | 面板里正在选的分辨率、帧率、码率 | `StreamToolbar` | `applied(w, h, fps, kbps)`（点“按新画质重新连接”） |
+| `StreamToolbar` | `session/` | `deviceName`、`linkKind`（direct / relay）、`latencyMs`、`displays: list`（只有一块、也不能改显示缩放时不显示菜单）、`currentDisplay: int`、`scaleBusy: bool`（正在等对方改完缩放，R-044）、`quality: Quality`、`liveBitrateKbps: int`（现在的码率，0 = 被控端不能边推边改，R-045）、`reconnecting`（K-09：状态写“正在重连”，橙） | 展开着的面板（画质 / 显示器） | `SessionModel` | `qualityRequested(w, h, fps, kbps)`、`displaySwitchRequested(int)`、`displayScaleRequested(index, step)`（R-044，点了以后面板不收，要看着新的一档打勾）、`disconnectRequested()`；方法 `showNotice(text)`（交给 `ToolbarNotice`）；`direct`（R-036 公网直连会话，不显示「文件传输」、不接拖放）。单独的无边框置顶小窗（不画进 SDL 串流窗口：那里没有 Qt 控件和读屏），K-04。2026-12-11：条身拆成 `StreamBar`、显示器菜单拆成 `DisplayMenu`；加 `windowed`、`windowToggleRequested()`、`minimizeRequested()`；平时收起只露把手（`reveal` 动画），面板打开时拿激活、失去激活收回。2026-12-22：收起后状态圆点停住（`StreamBar.revealed`、`OdStatus.still`），不然这个置顶小窗整个会话都按屏幕刷新率重画 |
+| `QualityPanel` | `session/` | `quality: Quality`、`nativeRes`（那台电脑当前显示器的“宽x高”，列在分辨率第一项）、`liveBitrateKbps: int`（R-045） | 面板里正在选的分辨率、帧率、码率 | `StreamToolbar` | `applied(w, h, fps, kbps)`（点“按新画质重新连接”）。滑块选的是最高码率；`liveBitrateKbps` 大于 0 时下面写现在的码率、底部写“会自动降低”，等于 0 时底部仍教人调低。分辨率里总有这次连接正在用的那一项：会话中对方改了缩放或换了显示器，它就不再等于那台电脑的屏幕 |
+| `DisplayMenu` | `session/` | `displays: list`（每块带 `scaleSteps`）、`currentDisplay: int`、`scaleBusy: bool` | 无 | `ToolbarPanels` | `picked(index)`、`scalePicked(step)`。显示器面板：每块显示器一个按钮，正在推的那块高亮；下面是正在推的那块的「显示缩放」（`ScalePicker`），少于两档时不显示，R-044 |
+| `ScalePicker` | `session/` | `steps: list`（一项是 `{ text, percent, looksLikeWidth, looksLikeHeight, isCurrent, isRecommended }`，从小到大）、`busy: bool` | 无 | `DisplayMenu`（`SessionModel.displays` 里那块屏幕的 `scaleSteps`） | `picked(step)`。各档全摊开，不用下拉框：工具条是刚好包住内容的小窗，浮层会被切掉；下拉框按上下键还会当场换项。打勾的永远是对方报来的现值，点了不先换勾，R-044 |
+| `ToolbarNotice` | `session/` | 只读 `showing: bool`（这时工具条不收） | 显示 3 秒的计时 | 无 | 方法 `show(text)`，上一句还在就直接换掉。工具条下方的一句话：切到了哪块显示器、缩放改成了多少或为什么没改成、剪贴板只同步了前 1 MB（从 `StreamToolbar` 拆出，R-007、R-044） |
 | `StreamLoading` | `session/` | `stage`（moonlight 原文阶段名）、`running` | 无 | `SessionModel.deviceName` | 无。画面出来前的等待页（moonlight `StreamSegue` 载入它）：本机和那台电脑之间的经线、流动光点、准备 / 协商 / 接通三段进度，接通变绿；2026-12-11 用户要求不沿用 moonlight 的转圈 |
 | `SessionLayer` | `session/` | `stack`（设备页所在的页面栈） | 无 | `SessionModel` | 无。放行后把 moonlight 的 `StreamSegue` 推上页面栈、串流中显示 `StreamToolbar`、开发时显示 `FakeStreamWindow`；从 `DevicesPage` 拆出（页面 200 行上限），K-04 |
-| `QualityDefaults` | `session/` | 无 | 无 | `SessionModel.defaultQuality` | 无（直接调 `setDefaultQuality`，改了立即存盘）。本机设置「画质默认值（控制别的电脑时）」，K-04 |
+| `QualityDefaults` | `session/` | 无 | 无 | `SessionModel.defaultQuality` | 无（直接调 `setDefaultQuality`，改了立即存盘）。本机设置「画质默认值（控制别的电脑时）」，K-04；码率写明是最高值、会自动降（R-045） |
 | `ReconnectOverlay` | `session/` | `reconnecting`、`secondsDown`、`ended`、`deviceName`、`reason` | 进场淡入、转圈 | `SessionModel.reconnecting`、`secondsDown`、`dropped`、`message` | `giveUpRequested()`（“不等了，断开”）、`dismissRequested()`（“回到设备列表”）。原型 `netDrop` 的 `.over`：盖住整个主窗口的弹出层（重开流时 moonlight 的“正在连接”页推在页面栈里，被它盖住、不闪），K-09 |
 | `FakeStreamWindow` | `session/`（开发用） | `deviceName`、`displayName`、`quality` | 无 | `SessionModel` | `closeRequested()`。假组网里没有推流进程，`ONEDESK_IPC` + `ONEDESK_FAKE_STREAM=1` 时代替串流窗口，验工具条，K-04 |
 | `ReconnectOverlay` | `session/` | `secondsDown: int`、`ended: bool`、`reason: string` | 无 | `SessionModel` | `giveUpRequested()` |
@@ -165,6 +168,8 @@ flowchart TD
 `DevicesModel`（订阅 `WatchDevices`）、`SessionModel`（控制端的请求和会话）、`ShareModel`（分享名单、总是允许、记录）、`HostModel`（本机设置、权限、配对、组网账号、关于、更新）、`WizardModel`、`AgentModel`（后台模式：订阅 `WatchHost`，驱动提示条和允许弹窗）。只在 Win 版：`VncSession`（内置 VNC 查看器的一次连接，`src/app/vnc/`，不经组网服务，直接连对方组网地址的 5900）和画面控件 `VncView`（K-08b）。
 
 R-036 公网直连（`docs/adr/0002-公网直连.md`）在视图模型上的改动：`ShareModel` 加 `direct`、`directPeople`、`setDirect(on)`、`newDirectPin()`、`copy(text)`（ipc.SetDirect，GetShares.direct）；`SessionModel` 加 `connectDirect(code, pin)` 和 `direct`（直连会话工具条不显示「文件传输」），放行时用 `Grant.host_name` 当对方名字；`AgentModel` 加 `askDirect`（允许弹窗提醒名字是对方自报的）。主界面错误码文字表 `src/app/ipc/ipcclient.cpp` 由检查 `tools/check/error_texts.py` 保证和 errors.md 一致。
+
+R-044、R-045 的改动：`SessionModel` 加 `setDisplayScale(index, step)`、`scaleBusy`（等对方改完）、`liveBitrateKbps`（现在的码率，0 = 没在串流或对方不能边推边改），`displays` 每块带 `scaleSteps`，会话中整份换、单独发 `displaysChanged`；`HostModel` 加 `pauseAirdrop`、`setPauseAirdrop(on)`。`RateLink`（`src/app/session/`，在自己的线程里）把收包情况喂给规则 `RateControl`、把算出的码率发给被控端、每 10 秒写一行日志；它不经组网服务，直接用 moonlight 的控制流。
 
 ### 界面状态和设计系统的对应
 
@@ -202,11 +207,13 @@ erDiagram
 
 | 文件 | 位置（Win / Mac） | 主人 | 内容 | 敏感级别 |
 |---|---|---|---|---|
-| `settings.json` | `C:\ProgramData\onedesk\` / `/Library/Application Support/onedesk/` | 组网服务 `config/` | 允许被控、兜底远程桌面、防睡眠、安装编号 | 普通 |
+| `settings.json` | `C:\ProgramData\onedesk\` / `/Library/Application Support/onedesk/` | 组网服务 `config/` | 允许被控、兜底远程桌面、防睡眠、远程时暂停隔空投送（R-045）、安装编号 | 普通 |
 | `trust.json` | 同上 | 组网服务 `admission/`、`pairing/` | 总是允许名单、已配对 iPhone | 中：能决定谁免弹窗进来，只有 SYSTEM / root 能写（管理员本来就能提权，不另防） |
 | `peers.json` | 同上 | 组网服务 `peer/` | 对端缓存 | 低 |
 | `history.jsonl` | 同上 | 组网服务 `history/` | 每次连接一行：时间、谁、从哪台、时长、怎么进来的 | 中：家庭成员的使用记录 |
 | `ui.json` | `%APPDATA%\onedesk\` / `~/Library/Application Support/onedesk/` | 主界面 | 画质默认值、窗口位置 | 普通 |
+| `display-scale.json` | Win 安装目录的 `config\`（和 `sunshine.conf` 一起）/ Mac 没有 | 推流进程 `src/host/` | 远程改过、还没改回去的显示缩放（R-044） | 低 |
+| `meridiandesk.ini` 的 `meridiandesk/rate/` 一组 | `%APPDATA%\meridiandesk\` / `~/.config/meridiandesk/` | 主界面 `src/app/session/` | 控制过的每台电脑上次稳在多少码率（R-045） | 普通 |
 | 推流服务端证书和私钥 | Win DPAPI（机器范围）加密文件 / Mac System 钥匙串 | 组网服务 `pairing/`，启动推流进程后经 `hostctl.GetServerIdentity` 交给它（Mac 推流进程是用户身份，读不了 System 钥匙串） | 推流的 TLS 身份 | 高 |
 | 推流客户端证书和私钥 | 主界面用户目录（moonlight 原有） | 主界面 | 本机作为控制端的推流身份 | 高：Win 用 DPAPI（用户范围），Mac 存登录钥匙串 |
 | 组网状态 | `…/onedesk/tailscale/` | tailscaled | 组网节点密钥、登录状态 | 高：不出这个目录，不进日志 |
@@ -348,12 +355,29 @@ lint 规则在 `src/protocol/buf.yaml`（标准规则加注释必填；设计里
 
 **剪贴板和显示器（D-13）**：会话中两端主界面监听本机剪贴板的文本变化，经各自组网服务用 `peer.PushClipboard` 发给对端（只在会话中、只文本、≤ 1 MB，截断在 UTF-8 字符边界上）。接收方只认会话的另一端：被控端只收当前控制端（WhoIs 节点）的，控制端只收自己正在控制的那台的，其余回 `NOT_IN_SESSION`。被控端把内容只发给**当前控制台会话**里的后台模式写入剪贴板；控制端经 `ipc.Connect` 流里的 `clipboard` 交给发起这次会话的主界面写入。超过 1 MB 时发送方截断、带 `truncated`，接收方照常写入，发送方界面提示“只同步了前 1 MB”。显示器：切换只有一种机制——控制端组网服务为每次切换生成自己的编号，调 `peer.SwitchDisplay(切换编号, 显示器, 会话编号)`；被控端准入状态机记下会话的“当前显示器”，再经 `hostctl` 的 `switch_display_index` 让推流进程换采集的显示器（补丁 `host-switch-display`），不重开流。之后因重连、调画质重开流时，`AuthorizeStream` 回的是记下的当前显示器，不会切回原来那块。
 
-**会话功能（R-007、D-13，K-04 实现）**：画质默认值就是 moonlight 的 `StreamingPreferences`（1920×1080、60 帧、码率按 moonlight 的默认算法，1080p60 是 20 兆比特每秒；声音推给控制端），驱动从 moonlight 源码读默认值，不另抄一份。串流工具条（`StreamToolbar`）是浮在屏幕顶部中间的置顶小窗：设备名、直连毫秒 / 中继、“剪贴板同步中”、画质、显示器（多于一块时）、断开。调画质：只改内存里的偏好、不存盘，`interrupt()` 当前 moonlight 会话，等 `StreamSegue` 弹出后用同一台 `NvComputer`、清掉一次性放行码再开流（组网服务按会话绑定放行）；会话真正结束时改回默认值。切显示器：`ipc.SwitchDisplay` → 上面那条机制，工具条显示“已切到显示器 N”，不重开流。剪贴板：`ClipboardSync`（`src/app/session/`）监听本机剪贴板文本，控制端在 `SessionModel` 里用这次会话的编号推，被控端在后台模式（`AgentModel`，提示条显示着时）用提示条上的会话编号推；收到的写进剪贴板。防回声：记住“两边最近一次对上的文字”（推出去的或替对方写进来的），和它一样就不推——只记“写进来的”、推完清掉的话，两端在同一台电脑上（开发时）会互相推个不停（实测见到）。画质默认值在本机设置「画质默认值（控制别的电脑时）」改，立即存盘；会话中改的不动这次连接，会话结束恢复时再存。开发时主界面在已用 `ONEDESK_IPC` 连假组网的前提下认 `ONEDESK_FAKE_STREAM=1`：放行后不开 moonlight，打开替身窗口 `FakeStreamWindow`，用来验工具条走真组网服务（`tools/dev/fake_pair.py` 的 MacBook Pro 回报两块显示器，主显示器是第 2 块）。
+**会话功能（R-007、D-13，K-04 实现）**：画质默认值就是 moonlight 的 `StreamingPreferences`（1920×1080、60 帧、码率按 moonlight 的默认算法，1080p60 是 20 兆比特每秒；声音推给控制端），驱动从 moonlight 源码读默认值，不另抄一份。串流工具条（`StreamToolbar`）是浮在屏幕顶部中间的置顶小窗：设备名、直连毫秒 / 中继、“剪贴板同步中”、画质、显示器（多于一块，或能改显示缩放时）、断开。调画质：只改内存里的偏好、不存盘，`interrupt()` 当前 moonlight 会话，等 `StreamSegue` 弹出后用同一台 `NvComputer`、清掉一次性放行码再开流（组网服务按会话绑定放行）；会话真正结束时改回默认值。切显示器：`ipc.SwitchDisplay` → 上面那条机制，工具条显示“已切到显示器 N”，不重开流。剪贴板：`ClipboardSync`（`src/app/session/`）监听本机剪贴板文本，控制端在 `SessionModel` 里用这次会话的编号推，被控端在后台模式（`AgentModel`，提示条显示着时）用提示条上的会话编号推；收到的写进剪贴板。防回声：记住“两边最近一次对上的文字”（推出去的或替对方写进来的），和它一样就不推——只记“写进来的”、推完清掉的话，两端在同一台电脑上（开发时）会互相推个不停（实测见到）。画质默认值在本机设置「画质默认值（控制别的电脑时）」改，立即存盘；会话中改的不动这次连接，会话结束恢复时再存。开发时主界面在已用 `ONEDESK_IPC` 连假组网的前提下认 `ONEDESK_FAKE_STREAM=1`：放行后不开 moonlight，打开替身窗口 `FakeStreamWindow`，用来验工具条走真组网服务（`tools/dev/fake_pair.py` 的 MacBook Pro 回报两块显示器，主显示器是第 2 块）。
 
 **K-04 设计补充（2026-12-09，实现时定的，请你过目）**：
 
-1. 显示器列表由**推流进程**回报：`hostctl` 新增 `ReportDisplays(Displays)`（每块：编号、是不是主显示器、宽、高），组网服务存下来、起名“显示器 N”加“（主）”，放进设备列表给控制端的显示器菜单。原因：Win 上组网服务跑在会话 0，看不到控制台会话的显示器；编号也必须和推流进程采集用的一致。推流进程（`src/host/`）在订阅上指令流时和之后每 10 秒列一次（有会话在推时不列：Win 列的时候要试一次桌面复制，会和正在采集的冲突），变了才报；编号从 1 起，0 仍表示“主显示器”。Sunshine 补丁 `host-switch-display` 只给列表回调（`platf::display_names` 的顺序配 libdisplaydevice 的分辨率、主显示器），切显示器和开流选显示器都走 Sunshine 自带的 `mail::switch_display`，采集线程启动时先取已指定的那块。
+1. 显示器列表由**推流进程**回报：`hostctl` 新增 `ReportDisplays(Displays)`（每块：编号、是不是主显示器、宽、高），组网服务存下来、起名“显示器 N”加“（主）”，放进设备列表给控制端的显示器菜单。原因：Win 上组网服务跑在会话 0，看不到控制台会话的显示器；编号也必须和推流进程采集用的一致。推流进程（`src/host/`）在订阅上指令流时和之后每 10 秒列一次，变了才报（Win 列的时候要试一次桌面复制，会和正在采集的冲突，所以有会话在推时原来不列；0.1.50 起这时改成只查系统的显示器清单，开流才叫醒的屏幕也报得上来，R-044）；编号从 1 起，0 仍表示“主显示器”。Sunshine 补丁 `host-switch-display` 只给列表回调（`platf::display_names` 的顺序；Mac 配 libdisplaydevice 的分辨率、主显示器，Win 从 0.1.50 起由 `src/host/displays_win.cpp` 自己查），切显示器和开流选显示器都走 Sunshine 自带的 `mail::switch_display`，采集线程启动时先取已指定的那块。
 2. 画质默认值和推流客户端证书存在 moonlight 自己的设置文件里，**没有用原设计的 `ui.json`**：moonlight 补丁 `own-settings` 把组织名、应用名改成 onedesk、设置存成 INI（Win `%APPDATA%\onedesk\onedesk.ini`，Mac `~/.config/onedesk/onedesk.ini`）。起因是实测发现 moonlight 默认把设置写在注册表里官方 Moonlight 的位置：这台电脑装过官方 Moonlight，它存的 1280×720 变成了我们的默认画质，客户端证书也和它共用。改成 INI 后两者分开；再另写一份 `ui.json` 就有两处画质默认值要同步，所以没做。代价：这个文件的格式由 moonlight 管，没有我们的 `schema_version`；窗口位置没有存。单向门 U-6 列的是 `ui.json`：自动化模式下按推荐先做，记进 spec.md「待复核」（排最前）。
+
+**显示缩放（R-044，0.1.50）**：
+
+1. 一次改动：主界面 `ipc.SetDisplayScale(会话的请求编号, 显示器, 档)` → 本机组网服务给这次改动另编一个号，调 `peer.SetDisplayScale` → 被控端组网服务核对是不是当前会话的控制端、有没有这块屏幕和这一档，经 `HostCommand.set_display_scale` 交给推流进程（同一编号重复送达只改一次）→ 推流进程改完，读回系统真实的样子，用 `hostctl.DisplayScaleFinished` 回报 → 结果原路返回。不成时是 `NOT_IN_SESSION`、`NO_DISPLAY`、`SCALE_UNSUPPORTED`、`SCALE_FAILED`、`UNAVAILABLE`；推流进程 10 秒没回报按 `UNAVAILABLE`（`timing.DisplayScaleReply`），控制端多等 5 秒。低于 0.1.50 的被控端没有这个方法，控制端回 `VERSION_TOO_OLD`。公网直连的会话也能改（R-036 的公网入口放行了这个方法）。
+2. 三份协议的 `Display` 都加了 `scale`（现在的一档；读不出、用着自定义缩放时没有）、`recommended_scale`、`scale_steps`（从小到大，少于两档时界面不显示）。一档 `DisplayScale` 在 Win 填 `percent`，在 Mac 填 `looks_like_width`、`looks_like_height`，另一边填 0：两个系统说法不同，换算成一种就和系统设置里写的对不上。
+3. 会话中更新显示器清单：放行时带一份（`peer.Allowed.displays` → `ipc.Grant.displays`），之后被控端的显示器一变（改缩放、改分辨率、插拔）就整份推过来（`peer.ControlUpdate.displays` → `ipc.ConnectUpdate.displays`），重连接回后补发一次。不只靠设备列表：公网直连的会话订不了 `WatchStatus`。界面只照推来的清单打勾，不按点击假定改成了。显示器编号由推流进程发，会话中不重排，拔掉的也占着号（`meridiandesk_host.cpp` 的 `numbered`），三处记着的“正在看第几块”就不会指到别的屏幕上；没有会话时清单一变就从 1 重排。正在看的那块拔了，推流改推清单里的第一块，主界面跟着标（`SessionModel::followDisplays`）。
+4. 改回去由推流进程自己管（`src/host/scale_session.*`），组网服务崩了它也还在：会话真正结束（收到 `kick`）或指令流断开时改回会话前那一档，期间电脑前的人自己改过的不动；当时屏幕睡着、改不成的，之后每 10 秒再试；换画质、断网重连中不改回。认“改过没有”和改回都用系统自己存的数（Win 是比推荐的高几格，不用百分比：换了分辨率，同一个设置读出来的百分比就不同）。Win 改之前先把原来那档写进 `display-scale.json`（数据字典），推流进程被杀、断电后下次启动时改回，中途换了人登录就等那个人回来再改回；Mac 用的改法在进程没了以后系统自己还原，不写盘。
+
+**自动码率（R-045，0.1.50）**：码率原来只在开流时定一次，线路送不动时就一直丢包。
+
+1. 控制端定目标：数收到的包（moonlight 补丁 `video-ticks`，约 50 毫秒一次），按 `src/app/session/ratecontrol.*` 的规则算。没控制过的电脑从 40 兆比特每秒起，控制过的从上次稳住的值起（那次没碰到线路上限的，至少从 40 起），都不超过画质里选的，最低降到 2。连着三拍（约 150 毫秒）丢 8% 以上、一秒里大半时间在丢，或者排队一直变长，才降到线路真送到的九成；丢不到 8% 的冗余补得回来，不降。稳住以后再往上试。全部规则、试过放弃的做法在 `evidence/smooth-scale-1222/plan.md` 第 3 节。
+2. 告诉被控端：经推流的控制流发消息 `0x5506`，8 字节，两个小端 32 位数：类型（2 = 码率，别的类型不理）、码率（千比特每秒，和画质里选的同一个单位，含冗余和声音）。被控端（Sunshine 补丁 `live-bitrate`、`mac-live-bitrate`）夹到 500 和开流时谈好的值之间，下一帧前用上，不断流；控制端只能往下让，绕不过画质里选的上限。
+3. 被控端认不认得：在 RTSP 的 `x-ss-general.featureFlags` 里说。`0x40000000` 表示推流中能改码率；没有这一位（0.1.50 之前的版本、别的 Sunshine）控制端不发这条消息、只写日志，码率照开流时谈的，画质面板仍教人自己调低。`0x20000000` 表示每改一次要重建编码器、画面顿一下（NVENC 和 VideoToolbox 以外的编码器）：控制端就直接从谈好的码率起（记着线路上限时从那个数起），往上改至少隔一分钟。
+4. 消息号和格式沿用 GPL 分叉 foundation-sunshine 的；能力位是我们加的，取高位免得和上游撞上。
+5. 每台电脑上次稳在多少，记在主界面的设置文件里（数据字典 `meridiandesk/rate/`），30 天内有效。
+
+**远程时暂停隔空投送（R-045，0.1.50）**：`ipc.Settings.pause_airdrop`（存进 `settings.json` 同名字段，默认开；主界面只在 Mac 的本机设置里显示这个开关）。开着、而且本机正在控制别人或正被控制时，组网服务（`node/airdrop.go` 管什么时候，`guard/awdl.go` 管怎么做）关掉 Mac 的 `awdl0` 接口，会话都结束后打开；期间每秒看一眼，系统又把它打开了就再关；上网走网线时不动，会话中途换到 Wi-Fi 或换回网线，10 秒内跟着关或打开。会话中改这个开关当场生效。关之前先留标记文件，组网服务崩溃后下次启动时还回去（数据字典）。
 
 **允许被控、权限和等待登录（R-003、R-011、R-016；K-03 实现时补）**：`guard/` 把系统相关的部分藏在 `guard.System` 接口后面（控制台用户、FileVault、是否接着电源、防睡眠、防火墙规则、系统变化通知），规则是纯函数：要防睡眠 = 允许被控 且 「接着电源时不睡眠」开着 且 接着电源；权限清单 Mac 是屏幕录制、辅助功能，Win 是防火墙；Mac 没有控制台用户时状态是“等待本机登录”。Mac 的屏幕录制、辅助功能是按进程授权的（TCC），组网服务以 root 运行查不到推流进程的授权，所以由推流进程用新增的 `hostctl.ReportPermissions` 回报，组网服务记下后推给主界面和其他电脑；Win 的防火墙由组网服务自己加三条只放行 `100.64.0.0/10` 的规则（设备间协议 TCP 47910、推流 TCP 47984/47989/48010、推流 UDP 47998/47999/48000/48002），每 60 秒复查，失败时显示“去授权”，点了就重新提交设置再加一次。系统变化（登录、拔电源、授权）到了就重算一遍并推送状态和设备列表，所以授权后不用重启软件（T-R003-2；真机上推流进程授权后要不要重启看实验 E9）。请求控制时先看本机是否就绪：等待登录回 `WAITING_LOGIN`、缺权限回 `MISSING_PERMISSION`，这一步在准入状态机之外，不改第 4 步的模型。设备列表的状态标签优先级：等待本机登录 > 未开放控制 > 缺少权限 > 被控中；本机一行：未开放控制 > 缺少权限 > 可被控。开机自启：Win 注册成系统服务（失败后 5 秒重启，最多 3 次），后台模式写进 HKLM Run；Mac 是 LaunchDaemon `com.onedesk.svc` 加 Aqua LaunchAgent `com.onedesk.agent`；由 `onedesk-svc install / uninstall` 做，安装包（K-12）调用。
 

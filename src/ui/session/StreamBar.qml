@@ -1,5 +1,5 @@
 // 串流工具条的那一条（design.md 3b StreamToolbar；R-007、D-13，K-04）：连的是哪台、直连还是中继、剪贴板同步中，
-// 按钮：画质、显示器（多块时）、文件传输（R-035，放了文件时带个数）、窗口 / 全屏和最小化（用户 2026-12-11：远程时要能回到本机，
+// 按钮：画质、显示器（多块，或能改显示缩放时）、文件传输（R-035，放了文件时带个数）、窗口 / 全屏和最小化（用户 2026-12-11：远程时要能回到本机，
 // 不用断开）、断开。
 // 只画和发信号，展开面板、自动收起、左右拖动的位置在 StreamToolbar。
 import QtQuick
@@ -17,12 +17,14 @@ Rectangle {
     property int latencyMs
     /// 正在重连（K-09）
     property bool reconnecting
-    /// 显示器按钮上的名字；空 = 只有一块，不显示按钮
+    /// 显示器按钮上的名字；空 = 不显示按钮（只有一块、也不能改显示缩放）
     property string displayName
     /// 串流窗口现在是普通窗口：按钮写“全屏”
     property bool windowed
     /// 文件传输面板里放了几个文件：按钮上带个数
     property int fileCount
+    /// 整条露在屏幕上（StreamToolbar 收起时为 false）：看不见时状态圆点不动，免得这个置顶小窗整个会话都在重画
+    property bool revealed: true
     /// 显示“文件传输”按钮（公网直连的会话不能传文件，R-036）
     property bool files: true
     /// 点了“画质”
@@ -79,6 +81,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.reconnecting || root.linkKind === "direct" || root.linkKind === "relay"
             onGlass: true
+            still: !root.revealed
             kind: root.reconnecting ? "warn" : root.linkKind
             text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "relay" ? qsTr("中继")
                   : root.latencyMs > 0 ? qsTr("直连 %1 毫秒").arg(root.latencyMs) : qsTr("直连")

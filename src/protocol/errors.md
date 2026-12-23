@@ -29,7 +29,7 @@ flowchart LR
 | `NOT_OPEN` | 未开放控制 | 否 | RequestControl | R-004 |
 | `MISSING_PERMISSION` | 那台电脑缺少系统权限 | 否 | RequestControl | R-003 |
 | `WAITING_LOGIN` | 等待本机登录 | 登录后 | RequestControl | R-011 |
-| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御）；ipc.SendFileChunk：控制端是 0.1.7 之前的版本、收不了文件（R-031） | R-017、D-14 |
+| `VERSION_TOO_OLD` | 版本过旧，需升级到 ≥ {} | 否 | 由 Hello 的 min_app_version 推出，主要作状态标签；本机 ipc.Connect 对版本不兼容的电脑也回它（按钮本就灰着，防御）；ipc.SendFileChunk：控制端是 0.1.7 之前的版本、收不了文件（R-031）；ipc.SetDisplayScale：被控端低于 0.1.50（R-044） | R-017、D-14 |
 | `PERMISSION_DENIED` | 无权操作 | 否 | RemoteRestart、FallbackPlan、SwitchDisplay、Rename | R-006 第 6 条、R-027 |
 | `NAME_EMPTY` | 名字不能为空 | 否 | RenameDevice、Rename | R-027 |
 | `NAME_TOO_LONG` | 名字最多 63 个字 | 否 | RenameDevice、Rename | R-027（Tailscale 机器名的上限） |
@@ -49,12 +49,12 @@ flowchart LR
 | `RATE_LIMITED` | 请求太频繁，稍后再试 | 稍后 | RequestControl | 安全设计 |
 | `GRANT_INVALID` | 放行已失效，请重新连接 | 是 | AuthorizeStream、RequestControl 的 Ended（放行码 60 秒没用） | 安全设计 |
 | `TOO_LARGE` | 复制的内容太大，只同步了前 1 MB | 否 | ipc.PushClipboard：截断后照常同步了前 1 MB，回它让发送方界面显示这句（不算失败）；peer.PushClipboard：收到超过 1 MB 的（对方没截断），不写入 | 单向门 U-9 |
-| `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard、SendFileChunk / PushFileChunk（含不是会话另一端发来的）、OfferFiles、DownloadFile / RequestFile、SwitchDisplay | D-13 |
+| `NOT_IN_SESSION` | 没有进行中的会话 | 否 | PushClipboard、SendFileChunk / PushFileChunk（含不是会话另一端发来的）、OfferFiles、DownloadFile / RequestFile、SwitchDisplay、SetDisplayScale | D-13 |
 | `FILE_TOO_LARGE` | 文件太大，一次最多发 2 GB | 否 | ipc.SendFileChunk、peer.PushFileChunk、OfferFiles（R-035 放上去的文件）：文件声明的大小超过 2 GB，或一块超过 1 MB；发送前就拒，不发数据 | R-031 |
 | `TRANSFER_BROKEN` | 文件没发完，传输断了，请重新拖一次 | 是 | ipc.SendFileChunk、peer.PushFileChunk：块的起点和上一块对不上、没见过的传输编号、接收方的主界面没在收；R-035：被控端没点下载的传输、一分钟没有下一块、ipc.DownloadFile 的下载断了 | R-031 |
 | `FILE_GONE` | 对方已经移除了这个文件 | 否 | ipc.DownloadFile、ipc.FetchFile、peer.RequestFile：要下载的文件已经不在对方的“文件传输”清单里（控制端移除了，或被控端会话已换） | R-035 |
 | `TOO_MANY_FILES` | 最多放 50 个文件，先移除一些 | 否 | ipc.OfferFiles、peer.OfferFiles：放上去的文件超过 50 个 | R-035 |
-| `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay | D-13 |
+| `NO_DISPLAY` | 那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选 | 否 | SwitchDisplay、SetDisplayScale | D-13 |
 | `SCALE_UNSUPPORTED` | 那块屏幕现在没有这一档缩放：重新打开显示器面板再选 | 否 | SetDisplayScale（分辨率刚变过，或那边改用了自定义缩放） | R-044 |
 | `SCALE_FAILED` | 没能改缩放：对方的系统没有接受 | 是 | SetDisplayScale | R-044 |
 | `UPDATE_DISABLED` | 这个安装包没开通自动更新：新版本先手动安装；装上开通了自动更新的安装包以后，这里才能一键更新 | 否 | CheckUpdate、ApplyUpdate（没有发布证书公钥的开发构建，或打包时没编进发布仓库令牌） | R-014 |
@@ -123,7 +123,9 @@ flowchart LR
 |---|---|---|
 | `ended_by_me` | 你断开了连接 | 点工具条上的“断开”或关掉串流窗口之后 |
 | `clip_syncing` | 剪贴板同步中 | 工具条上，会话中一直显示：两边复制的文字会自动同步 |
-| `quality_hint` | 默认值在本机设置里改。网络慢时调低码率，字会稍微糊一点 | 画质面板底部 |
+| `quality_max` | 码率最高 {} 兆比特每秒 | 画质面板的码率滑块左边；{} 是选的码率，自动码率在它下面调（R-045） |
+| `quality_hint` | 默认值在本机设置里改。网络慢时会自动降低，不用手动调 | 画质面板底部，写着现在的码率（`rate_auto`）时（R-045） |
+| `quality_hint_fixed` | 默认值在本机设置里改。网络慢时调低码率，字会稍微糊一点 | 画质面板底部，对方不能边推边改码率时（0.1.50 之前的版本） |
 | `quality_applying` | 正在按新画质重新连接… | 改了画质，串流窗口断开再开流时 |
 | `scale_title` | 显示缩放 | 显示器面板里，对方那块屏幕能改缩放时（R-044） |
 | `scale_recommended` | {}（推荐） | 系统推荐的那一档；Mac 写“{}（默认）” |

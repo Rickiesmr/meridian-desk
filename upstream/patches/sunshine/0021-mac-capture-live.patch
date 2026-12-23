@@ -1,0 +1,852 @@
+From 33bc1ec2de00b4ff2ea80d52ed8e043936845ccc Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:33 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20mac-capture-live=20Mac=20?=
+ =?UTF-8?q?=E6=88=AA=E5=B1=8F=E9=9A=8F=E6=97=B6=E5=81=9C=E5=BE=97=E4=B8=8B?=
+ =?UTF-8?q?=E6=9D=A5=EF=BC=8C=E5=B1=8F=E5=B9=95=E6=94=B9=E4=BA=86=E5=A4=A7?=
+ =?UTF-8?q?=E5=B0=8F=E8=87=AA=E5=B7=B1=E6=8E=A5=E4=B8=8A?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 屏幕不动就没有新画面，原来只在有画面时才看要不要停。现在每 200 毫秒叫一次流水线（和 Windows 截屏的超时一样）：断开、切显示器不用等画面。
+- 同时发现屏幕的像素尺寸变了（改了显示缩放、分辨率）就重建截屏，画面不断，鼠标按新尺寸算。可截屏的清单里暂时没有这块屏幕时最多再找 2 秒，
+  不马上退到会露出防窥画面的旧截屏。
+- 垫底图和正在截的那一路不再共用状态：原来会互相盖掉“系统停的”这个标记；每次探测漏掉一个定时器。垫底图 3 秒等不到就算失败。
+- 画面带上屏时刻（frame_timestamp），被控端处理用时和控制端的画面节奏从这里算。
+- 间隔要成 0.9/帧率、缓冲 8 张：照上游 2026-11 的 ScreenCaptureKit 截屏。截屏队列的 QoS 原来写法不合法，等于没设。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/platform/macos/av_video.h              |  18 +-
+ src/platform/macos/av_video.m              | 149 +++++---
+ src/platform/macos/display.mm              |  81 ++++-
+ tests/unit/platform/macos/test_av_video.mm | 374 +++++++++++++++++++++
+ 4 files changed, 544 insertions(+), 78 deletions(-)
+ create mode 100644 tests/unit/platform/macos/test_av_video.mm
+
+diff --git a/src/platform/macos/av_video.h b/src/platform/macos/av_video.h
+index 9ba676b0..7af02761 100644
+--- a/src/platform/macos/av_video.h
++++ b/src/platform/macos/av_video.h
+@@ -64,21 +64,6 @@ typedef bool (^FrameCallbackBlock)(CMSampleBufferRef);
+  */
+ @property (nonatomic, assign) NSMapTable<AVCaptureConnection *, dispatch_semaphore_t> *captureSignals;
+ 
+-#ifdef MERIDIANDESK_HOST
+-/**
+- * @brief meridiandesk: mac-sck-capture. The running ScreenCaptureKit stream, nil when idle or after falling back
+- * to AVCaptureScreenInput.
+- */
+-@property (nonatomic, retain) id screenStream;
+-/**
+- * @brief meridiandesk: mac-sck-capture. Whether the last capture ended because the system stopped the stream
+- * (display gone, permission revoked) rather than because the pipeline asked to stop; the caller reinitializes.
+- *
+- * @return YES when the system stopped the last ScreenCaptureKit capture.
+- */
+-- (BOOL)lastCaptureFailed;
+-#endif
+-
+ /**
+  * @brief Initialize AVFoundation capture for a display and frame rate.
+  *
+@@ -98,6 +83,9 @@ typedef bool (^FrameCallbackBlock)(CMSampleBufferRef);
+ /**
+  * @brief Run the capture loop for this backend.
+  *
++ * meridiandesk: mac-capture-live. 用 ScreenCaptureKit 截屏时，除了新画面，还每 200 毫秒用 NULL 调一次 frameCallback：屏幕不动就没有
++ * 新画面，这样调用方随时能停。frameCallback 总在同一个串行队列里调，返回 NO 以后、或系统自己停掉截屏以后不会再调。
++ *
+  * @param frameCallback Frame callback.
+  * @return Capture status reported to the streaming pipeline.
+  */
+diff --git a/src/platform/macos/av_video.m b/src/platform/macos/av_video.m
+index 804a7ab6..c6c2de87 100644
+--- a/src/platform/macos/av_video.m
++++ b/src/platform/macos/av_video.m
+@@ -26,6 +26,10 @@ static NSString *const MD_APP_BUNDLE_ID = @"com.onedesk.meridian";
+ static NSString *const MD_HIDDEN_TITLE_PREFIX = @"meridiandesk-hide:";
+ /// How often the window list is re-read to pick up new or closed windows of our app.
+ static const int64_t MD_REFRESH_SECONDS = 1;
++/// meridiandesk: mac-capture-live. 画面不动时隔多久叫一次流水线，和 Windows 截屏等新画面的超时一样（display_base.cpp 的 200ms）。
++static const int64_t MD_HEARTBEAT_NS = 200 * NSEC_PER_MSEC;
++/// meridiandesk: mac-capture-live. 屏幕刚改完分辨率时，可截屏的清单里可能暂时没有它，隔半秒再找，最多找这么多次。
++static const int MD_DISPLAY_LOOKUPS = 5;
+ 
+ /**
+  * @brief Read the current shareable content synchronously (the API is asynchronous only).
+@@ -105,9 +109,10 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+ @property (nonatomic, retain) SCStream *stream;  ///< The stream.
+ @property (nonatomic, copy) NSString *filterKey;  ///< Key of the filter in use (md_content_filter).
+ @property (nonatomic, assign) dispatch_source_t refresh;  ///< Timer re-reading the window list.
++@property (nonatomic, assign) dispatch_source_t heartbeat;  ///< Timer calling the pipeline while the screen is still.
++@property (nonatomic, assign) dispatch_queue_t frames;  ///< Serial queue all callbacks and finish run on.
+ @property (nonatomic, assign) CVPixelBufferPoolRef padding;  ///< Buffers of md_copy_padded_sample.
+ @property (nonatomic, assign) BOOL finished;  ///< Capture has ended.
+-@property (nonatomic, assign) BOOL failed;  ///< Ended by the system, not by the pipeline.
+ @end
+ 
+ @implementation MDScreenStream
+@@ -116,32 +121,42 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+   [_callback release];
+   [_stream release];
+   [_filterKey release];
++  dispatch_release(_refresh);
++  dispatch_release(_heartbeat);
++  dispatch_release(_frames);
+   CVPixelBufferPoolRelease(_padding);
+   [super dealloc];
+ }
+ 
+ /**
+- * @brief End capture once: stop the timer and the stream, then wake the capture thread.
+- *
+- * @param failed The system stopped the stream.
++ * @brief End capture once: stop the timers and the stream, then wake the capture thread. Runs on the frames queue,
++ * so no callback is running or will run afterwards.
+  */
+-- (void)finish:(BOOL)failed {
+-  @synchronized(self) {
+-    if (self.finished) {
+-      return;
+-    }
+-    self.finished = YES;
+-    self.failed = failed;
+-    if (self.refresh) {
+-      dispatch_source_cancel(self.refresh);
+-      dispatch_release(self.refresh);
+-      self.refresh = nil;
+-    }
++- (void)finish {
++  if (self.finished) {
++    return;
+   }
+-  [self.stream stopCaptureWithCompletionHandler:^(NSError *error) {}];
++  self.finished = YES;
++  dispatch_source_cancel(self.refresh);
++  dispatch_source_cancel(self.heartbeat);
++  // Stopping is asynchronous: the block keeps this object, and with it the stream, alive until it is done.
++  [self.stream stopCaptureWithCompletionHandler:^(NSError *error) {
++    (void) self;
++  }];
+   dispatch_semaphore_signal(self.done);
+ }
+ 
++/**
++ * @brief Hand one frame, or NULL while the screen is still, to the pipeline and end capture when it says so.
++ *
++ * @param sample Complete frame, or NULL.
++ */
++- (void)deliver:(CMSampleBufferRef)sample {
++  if (!self.finished && !self.callback(sample)) {
++    [self finish];
++  }
++}
++
+ /**
+  * @brief Re-read the window list and replace the filter when our app's processes or visible windows changed.
+  */
+@@ -179,15 +194,15 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+     return;
+   }
+   CMSampleBufferRef padded = md_copy_padded_sample(&_padding, sampleBuffer);
+-  if (!self.callback(padded)) {
+-    [self finish:NO];
+-  }
++  [self deliver:padded];
+   CFRelease(padded);
+ }
+ 
+ - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
+   NSLog(@"meridiandesk: screen capture stopped: %@", error);
+-  [self finish:YES];
++  dispatch_async(self.frames, ^{
++    [self finish];
++  });
+ }
+ 
+ @end
+@@ -262,10 +277,6 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+   [self.captureCallbacks release];
+   [self.captureSignals release];
+   [self.session stopRunning];
+-#ifdef MERIDIANDESK_HOST
+-  [(MDScreenStream *) self.screenStream finish:NO];
+-  self.screenStream = nil;
+-#endif
+   [super dealloc];
+ }
+ 
+@@ -282,12 +293,18 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+  * @return Semaphore signaled when capture ends, or nil when ScreenCaptureKit cannot start.
+  */
+ - (dispatch_semaphore_t)captureWithScreenCaptureKit:(FrameCallbackBlock)frameCallback {
+-  SCShareableContent *content = md_shareable_content();
+-  if (content == nil) {
+-    return nil;
+-  }
+   NSString *key = nil;
+-  SCContentFilter *filter = md_content_filter(content, self.displayID, &key);
++  SCContentFilter *filter = nil;
++  for (int lookup = 0; filter == nil && lookup < MD_DISPLAY_LOOKUPS; ++lookup) {
++    if (lookup > 0) {
++      [NSThread sleepForTimeInterval:0.5];
++    }
++    SCShareableContent *content = md_shareable_content();
++    if (content == nil) {
++      return nil;
++    }
++    filter = md_content_filter(content, self.displayID, &key);
++  }
+   if (filter == nil) {
+     NSLog(@"meridiandesk: display %u not in shareable content", self.displayID);
+     return nil;
+@@ -296,10 +313,15 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+   SCStreamConfiguration *config = [[[SCStreamConfiguration alloc] init] autorelease];
+   config.width = self.frameWidth;
+   config.height = self.frameHeight;
+-  config.minimumFrameInterval = self.minFrameDuration;
++  // meridiandesk: mac-capture-live. 要的间隔比 1/帧率 短一成：正好 1/帧率 时，系统送画面的时钟早到一点点的那些帧会被扣下，60 帧的
++  // 屏幕送不满 60 帧。上游 2026-11 的 ScreenCaptureKit 截屏（sc_capture.mm）也是这么改的。
++  config.minimumFrameInterval = CMTimeMultiplyByRatio(self.minFrameDuration, 9, 10);
+   config.pixelFormat = self.pixelFormat;
+   config.showsCursor = NO;  // mac-no-cursor, see setupScreenInput
+-  config.queueDepth = 6;
++  // 系统只在还有空缓冲时才送新画面。流水线里最多同时占着四张（正在送来的、排队的、正在编的、留着重编的），取系统允许的最大值
++  config.queueDepth = 8;
++  // 推流的大小是控制端定的，屏幕改成“更大字体”以后会比它小，要放大到铺满：鼠标位置按“画面铺满”换算（video.cpp 的 make_port）
++  config.scalesToFit = YES;
+ 
+   MDScreenStream *capture = [[[MDScreenStream alloc] init] autorelease];
+   capture.displayID = self.displayID;
+@@ -309,11 +331,36 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+   SCStream *stream = [[[SCStream alloc] initWithFilter:filter configuration:config delegate:capture] autorelease];
+   capture.stream = stream;
+ 
+-  dispatch_queue_attr_t qos = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, DISPATCH_QUEUE_PRIORITY_HIGH);
++  // meridiandesk: mac-capture-live. 相对优先级只能是 0 或负数，下面退路里那种写法（HIGH = 2）不合法，系统当没设 QoS，电脑一忙截屏就排在
++  // 后面。这个队列每帧还要补行，用和截屏线程一样的最高一档（misc.mm 的 critical）
++  dispatch_queue_attr_t qos = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
+   dispatch_queue_t frames = dispatch_queue_create("videoCaptureQueue", qos);
++  capture.frames = frames;
++
++  // Both timers exist before the stream starts: its first frame may already end the capture (dummy_img).
++  dispatch_queue_t refreshQueue = dispatch_queue_create("captureFilterQueue", DISPATCH_QUEUE_SERIAL);
++  capture.refresh = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, refreshQueue);
++  dispatch_release(refreshQueue);
++  dispatch_source_set_timer(capture.refresh, dispatch_time(DISPATCH_TIME_NOW, MD_REFRESH_SECONDS * NSEC_PER_SEC), MD_REFRESH_SECONDS * NSEC_PER_SEC, NSEC_PER_SEC / 10);
++  dispatch_source_set_event_handler(capture.refresh, ^{
++    if (!capture.finished) {
++      [capture refreshFilter];
++    }
++  });
++  dispatch_resume(capture.refresh);
++  capture.heartbeat = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, frames);
++  dispatch_source_set_timer(capture.heartbeat, dispatch_time(DISPATCH_TIME_NOW, MD_HEARTBEAT_NS), MD_HEARTBEAT_NS, MD_HEARTBEAT_NS / 10);
++  dispatch_source_set_event_handler(capture.heartbeat, ^{
++    [capture deliver:NULL];
++  });
++  dispatch_resume(capture.heartbeat);
++
+   NSError *error = nil;
+   if (![stream addStreamOutput:capture type:SCStreamOutputTypeScreen sampleHandlerQueue:frames error:&error]) {
+     NSLog(@"meridiandesk: add stream output: %@", error);
++    dispatch_sync(frames, ^{
++      [capture finish];
++    });
+     return nil;
+   }
+ 
+@@ -322,40 +369,38 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+   [stream startCaptureWithCompletionHandler:^(NSError *err) {
+     startError = [err retain];
+     dispatch_semaphore_signal(started);
++    // meridiandesk: mac-capture-live. 还没开始时叫停（刚连上就断开、上一张垫底图 3 秒没等到、下面等了 5 秒放弃），系统只认正在截的，
++    // 那次 stop 不算数，等它开始就一直在后台截下去。真开始了再看一眼，已经结束的再停一次。
++    dispatch_async(frames, ^{
++      if (capture.finished) {
++        [stream stopCaptureWithCompletionHandler:nil];
++      }
++    });
+   }];
+   if (dispatch_semaphore_wait(started, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) != 0 || startError != nil) {
+     NSLog(@"meridiandesk: start screen capture: %@", startError);
+     [startError release];
++    dispatch_sync(frames, ^{
++      [capture finish];
++    });
+     return nil;
+   }
+ 
+-  dispatch_queue_t refreshQueue = dispatch_queue_create("captureFilterQueue", DISPATCH_QUEUE_SERIAL);
+-  dispatch_source_t refresh = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, refreshQueue);
+-  dispatch_source_set_timer(refresh, dispatch_time(DISPATCH_TIME_NOW, MD_REFRESH_SECONDS * NSEC_PER_SEC), MD_REFRESH_SECONDS * NSEC_PER_SEC, NSEC_PER_SEC / 10);
+-  dispatch_source_set_event_handler(refresh, ^{
+-    if (!capture.finished) {
+-      [capture refreshFilter];
+-    }
+-  });
+-  capture.refresh = refresh;
+-  dispatch_resume(refresh);
+-
+-  self.screenStream = capture;
+   NSLog(@"meridiandesk: screen capture via ScreenCaptureKit (privacy cover excluded)");
+   return capture.done;
+ }
+-
+-- (BOOL)lastCaptureFailed {
+-  return [(MDScreenStream *) self.screenStream failed];
+-}
+ #endif
+ 
+ - (dispatch_semaphore_t)capture:(FrameCallbackBlock)frameCallback {
+ #ifdef MERIDIANDESK_HOST
+   if (self.session == nil) {
+-    [(MDScreenStream *) self.screenStream finish:NO];
+-    self.screenStream = nil;
+-    dispatch_semaphore_t signal = [self captureWithScreenCaptureKit:frameCallback];
++    dispatch_semaphore_t signal;
++    // meridiandesk: mac-capture-live. 截屏线程和编码线程是普通的 C++ 线程，没有自动释放池：不在这里套一个，每次重建截屏（改显示缩放、
++    // 切显示器）都留下一整套 MDScreenStream，连同它补行用的缓冲（2880x1800 一张 7.8 MB），到会话结束才放。
++    // 交出去的信号量不归这个池管。
++    @autoreleasepool {
++      signal = [self captureWithScreenCaptureKit:frameCallback];
++    }
+     if (signal != nil) {
+       return signal;
+     }
+diff --git a/src/platform/macos/display.mm b/src/platform/macos/display.mm
+index 76726ea1..8682000a 100644
+--- a/src/platform/macos/display.mm
++++ b/src/platform/macos/display.mm
+@@ -4,6 +4,7 @@
+  */
+ 
+ // standard includes
++#include <algorithm>
+ #include <charconv>
+ #include <chrono>
+ #include <optional>
+@@ -52,6 +53,40 @@ namespace platf {
+       const auto colorspace {video::colorspace_from_client_config(config, false)};
+       return colorspace.bit_depth == 10 ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+     }
++
++    /**
++     * @brief meridiandesk: mac-capture-live. 画面是什么时候显示在被控端屏幕上的，用来算被控端处理用时和发给控制端的时间戳。
++     *
++     * 系统给的时间在 mach 时钟上，睡眠时不走，和 steady_clock 差着睡过的时间，所以换算成“离现在多久”再减。
++     * @param sample 截到的画面。
++     * @return 显示的时刻；画面超过一秒前就显示了（开流时屏幕早就不动了）返回空，按没有时间的重复帧算，不然处理用时会报成几十秒。
++     */
++    std::optional<std::chrono::steady_clock::time_point> display_time(CMSampleBufferRef sample) {
++      const auto age = CMTimeGetSeconds(CMTimeSubtract(CMClockGetTime(CMClockGetHostTimeClock()), CMSampleBufferGetPresentationTimeStamp(sample)));
++      if (!(age < 1)) {  // 这样写，时间无效（NaN）时也走这里
++        return std::nullopt;
++      }
++      // 系统给的是这一帧上屏的时刻，可能比送来的时刻还晚一点
++      return std::chrono::steady_clock::now() - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(std::max(age, 0.0)));
++    }
++
++    /**
++     * @brief meridiandesk: mac-capture-live. 屏幕的像素尺寸和截屏开始时不一样了（改了显示缩放或分辨率）。
++     *
++     * @param display_id 屏幕。
++     * @param width 截屏开始时的宽。
++     * @param height 截屏开始时的高。
++     * @return 变了没有；查不到（屏幕没了）算没变，系统会自己停掉截屏。
++     */
++    bool display_resized(CGDirectDisplayID display_id, int width, int height) {
++      const auto mode = CGDisplayCopyDisplayMode(display_id);
++      if (!mode) {
++        return false;
++      }
++      const bool resized = static_cast<int>(CGDisplayModeGetPixelWidth(mode)) != width || static_cast<int>(CGDisplayModeGetPixelHeight(mode)) != height;
++      CGDisplayModeRelease(mode);
++      return resized;
++    }
+   }  // namespace
+ 
+   /**
+@@ -67,7 +102,23 @@ namespace platf {
+     }
+ 
+     capture_e capture(const push_captured_image_cb_t &push_captured_image_cb, const pull_free_image_cb_t &pull_free_image_cb, bool *cursor) override {
++      // meridiandesk: mac-capture-live. 流水线没叫停截屏就结束了，是系统停的（拔了屏幕、收回了权限），要重建；屏幕尺寸变了也重建。
++      __block auto result = capture_e::reinit;
+       auto signal = [av_capture capture:^(CMSampleBufferRef sampleBuffer) {
++        if (!sampleBuffer) {
++          // meridiandesk: mac-capture-live. 每 200 毫秒来一次，屏幕不动也来。原来只在有新画面时才看要不要停：屏幕不动时断开，
++          // 截屏线程一直等不到画面，10 秒后 stream.cpp 当成卡死，整个推流进程退出；切显示器也要等到有画面才切。
++          if (!push_captured_image_cb(nullptr, false)) {
++            result = capture_e::ok;
++            return false;
++          }
++          if (display_resized(display_id, width, height)) {
++            BOOST_LOG(info) << "meridiandesk: capture reinit: display size changed"sv;
++            return false;
++          }
++          return true;
++        }
++
+         auto new_sample_buffer = std::make_shared<av_sample_buf_t>(sampleBuffer);
+         auto new_pixel_buffer = std::make_shared<av_pixel_buf_t>(new_sample_buffer->buf);
+ 
+@@ -75,6 +126,7 @@ namespace platf {
+         if (!pull_free_image_cb(img_out)) {
+           // got interrupt signal
+           // returning false here stops capture backend
++          result = capture_e::ok;
+           return false;
+         }
+         auto av_img = std::static_pointer_cast<av_img_t>(img_out);
+@@ -93,29 +145,25 @@ namespace platf {
+         img_out->height = (int) CVPixelBufferGetHeight(new_pixel_buffer->buf);
+         img_out->row_pitch = (int) CVPixelBufferGetBytesPerRow(new_pixel_buffer->buf);
+         img_out->pixel_pitch = img_out->row_pitch / img_out->width;
++        img_out->frame_timestamp = display_time(sampleBuffer);
+ 
+         old_data_retainer = nullptr;
+ 
+         if (!push_captured_image_cb(std::move(img_out), true)) {
+           // got interrupt signal
+           // returning false here stops capture backend
++          result = capture_e::ok;
+           return false;
+         }
+ 
+         return true;
+       }];
+ 
+-      // FIXME: We should time out if an image isn't returned for a while
+-      dispatch_semaphore_wait(signal, DISPATCH_TIME_FOREVER);
+-
+-#ifdef MERIDIANDESK_HOST
+-      // meridiandesk: mac-sck-capture. The system stopped the stream (display unplugged, permission revoked):
+-      // rebuild capture instead of reporting a normal stop.
+-      if ([av_capture lastCaptureFailed]) {
+-        return capture_e::reinit;
++      if (!signal) {
++        return capture_e::error;
+       }
+-#endif
+-      return capture_e::ok;
++      dispatch_semaphore_wait(signal, DISPATCH_TIME_FOREVER);
++      return result;
+     }
+ 
+     /**
+@@ -164,7 +212,15 @@ namespace platf {
+         return 1;
+       }
+ 
++      // meridiandesk: mac-capture-live. 3 秒（15 次 200 毫秒）还没有第一张画面就算失败，由调用方重试；原来会一直等下去，断开时卡死。
++      __block bool got_image = false;
++      __block int heartbeats = 0;
+       auto signal = [av_capture capture:^(CMSampleBufferRef sampleBuffer) {
++        if (!sampleBuffer) {
++          return ++heartbeats < 15;
++        }
++        got_image = true;
++
+         auto new_sample_buffer = std::make_shared<av_sample_buf_t>(sampleBuffer);
+         auto new_pixel_buffer = std::make_shared<av_pixel_buf_t>(new_sample_buffer->buf);
+ 
+@@ -191,9 +247,12 @@ namespace platf {
+         return false;
+       }];
+ 
++      if (!signal) {
++        return 1;
++      }
+       dispatch_semaphore_wait(signal, DISPATCH_TIME_FOREVER);
+ 
+-      return 0;
++      return got_image ? 0 : 1;
+     }
+ 
+     /**
+diff --git a/tests/unit/platform/macos/test_av_video.mm b/tests/unit/platform/macos/test_av_video.mm
+new file mode 100644
+index 00000000..395dec39
+--- /dev/null
++++ b/tests/unit/platform/macos/test_av_video.mm
+@@ -0,0 +1,374 @@
++/**
++ * @file tests/unit/platform/macos/test_av_video.mm
++ * @brief meridiandesk: mac-capture-live. ScreenCaptureKit 截屏什么时候停：屏幕不动也停得下来，两路截屏互不打断。
++ *
++ * 真截屏要用户授权，这里把 ScreenCaptureKit 的几个方法换成假的：清单里有一块屏幕，画面由测试决定送不送。屏幕的显示模式也由测试说，
++ * 不碰真的设置。只有定义了 MERIDIANDESK_HOST 时才编（没有它时截屏走 AVFoundation，没有这些东西可测）。
++ */
++#if defined(__APPLE__) && defined(MERIDIANDESK_HOST)
++
++  #include <atomic>
++  #include <dlfcn.h>
++  #include <future>
++  #include <gtest/gtest.h>
++
++  #import <objc/runtime.h>
++  #import <ScreenCaptureKit/ScreenCaptureKit.h>
++  #import <src/platform/macos/av_video.h>
++  // FFmpeg 和 AVFoundation 都有 AVMediaType，display.mm 也是这么错开的
++  #define AVMediaType AVMediaType_FFmpeg
++  #include <src/platform/common.h>
++  #include <src/video.h>
++  #undef AVMediaType
++
++/// 假的可截屏清单，也当里面那块屏幕用（只有这几个属性会被读到）。
++@interface MDFakeContent: NSObject
++@property (nonatomic, readonly) NSArray *displays;
++@property (nonatomic, readonly) NSArray *applications;
++@property (nonatomic, readonly) NSArray *windows;
++@property (nonatomic, readonly) CGDirectDisplayID displayID;
++@end
++
++@implementation MDFakeContent
++- (NSArray *)displays {
++  return @[self];
++}
++- (NSArray *)applications {
++  return @[];
++}
++- (NSArray *)windows {
++  return @[];
++}
++- (CGDirectDisplayID)displayID {
++  return CGMainDisplayID();
++}
++@end
++
++/// 测试说屏幕现在是哪个模式；空表示问系统。
++static std::atomic<CGDisplayModeRef> pretended_mode;
++
++// 链接时排在系统库前面，被测代码调到的是这一个。
++CGDisplayModeRef CGDisplayCopyDisplayMode(CGDirectDisplayID display) {
++  if (const auto mode = pretended_mode.load()) {
++    return CGDisplayModeRetain(mode);
++  }
++  return reinterpret_cast<decltype(&CGDisplayCopyDisplayMode)>(dlsym(RTLD_NEXT, "CGDisplayCopyDisplayMode"))(display);
++}
++
++namespace {
++  id<SCStreamOutput, SCStreamDelegate> output;  ///< 最近一路截屏的接收方
++  SCStream *stream;
++  SCStreamConfiguration *configuration;
++  dispatch_queue_t queue;
++  bool frame_on_start;  ///< 一开始截就送一张，像真的屏幕那样
++  std::atomic_bool hold_start;  ///< 系统迟迟没开始截（电脑正忙），到 finish_start 为止
++  void (^held_start)(NSError *);
++  std::atomic_bool running;  ///< 系统正在截
++  std::atomic_int stops;  ///< 叫系统停了几次
++  std::atomic_int calls;  ///< 流水线被叫了几次
++  std::atomic_int frames;  ///< 其中几次带着画面
++  std::atomic_bool stop;  ///< 流水线要停了
++
++  void replace(Class cls, SEL selector, id block) {
++    method_setImplementation(class_getInstanceMethod(cls, selector), imp_implementationWithBlock(block));
++  }
++
++  /// 送一张完整的画面。
++  void send_frame() {
++    CVPixelBufferRef pixels {};
++    CVPixelBufferCreate(kCFAllocatorDefault, 1920, 1080, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nullptr, &pixels);
++    CMVideoFormatDescriptionRef format {};
++    CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixels, &format);
++    const CMSampleTimingInfo timing {kCMTimeInvalid, CMClockGetTime(CMClockGetHostTimeClock()), kCMTimeInvalid};
++    CMSampleBufferRef sample {};
++    CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, pixels, format, &timing, &sample);
++    auto info = (NSMutableDictionary *) CFArrayGetValueAtIndex(CMSampleBufferGetSampleAttachmentsArray(sample, true), 0);
++    info[SCStreamFrameInfoStatus] = @(SCFrameStatusComplete);
++    auto to = output;
++    auto from = stream;
++    dispatch_sync(queue, ^{
++      [to stream:from didOutputSampleBuffer:sample ofType:SCStreamOutputTypeScreen];
++    });
++    CFRelease(sample);
++    CFRelease(format);
++    CVPixelBufferRelease(pixels);
++  }
++
++  /// 系统这才真的开始截。
++  void finish_start() {
++    running = true;
++    held_start(nil);
++    [held_start release];
++    held_start = nil;
++  }
++
++  class ScreenCapture: public ::testing::Test {
++  protected:
++    static void SetUpTestSuite() {
++      replace(object_getClass([SCShareableContent class]), @selector(getShareableContentExcludingDesktopWindows:onScreenWindowsOnly:completionHandler:), ^(id, BOOL, BOOL, void (^done)(id, NSError *)) {
++        done([[[MDFakeContent alloc] init] autorelease], nil);
++      });
++      replace([SCContentFilter class], @selector(initWithDisplay:excludingApplications:exceptingWindows:), ^id(id self, id, id, id) {
++        return self;
++      });
++      replace([SCStream class], @selector(initWithFilter:configuration:delegate:), ^id(id self, id, SCStreamConfiguration *config, id) {
++        stream = self;
++        configuration = [config retain];
++        return self;
++      });
++      replace([SCStream class], @selector(addStreamOutput:type:sampleHandlerQueue:error:), ^BOOL(id, id<SCStreamOutput, SCStreamDelegate> to, SCStreamOutputType, dispatch_queue_t on, NSError **) {
++        output = to;
++        queue = on;
++        return YES;
++      });
++      replace([SCStream class], @selector(startCaptureWithCompletionHandler:), ^(id, void (^done)(NSError *)) {
++        if (hold_start) {
++          held_start = [done copy];
++          return;
++        }
++        running = true;
++        if (frame_on_start) {
++          send_frame();
++        }
++        done(nil);
++      });
++      replace([SCStream class], @selector(stopCaptureWithCompletionHandler:), ^(id, void (^done)(NSError *)) {
++        ++stops;
++        // 没在截的停不了，系统返回错误，这一次不算数
++        const bool stopped = running.exchange(false);
++        if (done) {
++          done(stopped ? nil : [NSError errorWithDomain:SCStreamErrorDomain code:SCStreamErrorAttemptToStopStreamState userInfo:nil]);
++        }
++      });
++    }
++
++    void SetUp() override {
++      if (!CGMainDisplayID()) {
++        GTEST_SKIP() << "no display";
++      }
++      frame_on_start = false;
++      hold_start = running = false;
++      stops = calls = frames = 0;
++      stop = false;
++      video = [[AVVideo alloc] initWithDisplay:CGMainDisplayID() frameRate:60];
++      ASSERT_NE(video, nil);
++    }
++
++    void TearDown() override {
++      [video release];
++    }
++
++    /// 截屏在这么多秒内结束了没有。
++    static bool ended(dispatch_semaphore_t done, double seconds) {
++      return dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t) (seconds * NSEC_PER_SEC))) == 0;
++    }
++
++    AVVideo *video;
++  };
++}  // namespace
++
++// 屏幕不动就没有新画面，断开、切显示器照样要能停下来。
++TEST_F(ScreenCapture, StopsWhileTheScreenIsStill) {
++  auto done = [video capture:^bool(CMSampleBufferRef sample) {
++    frames += sample != nullptr;
++    return !stop;
++  }];
++  send_frame();
++  EXPECT_FALSE(ended(done, 0.5));
++  stop = true;
++  EXPECT_TRUE(ended(done, 0.5));
++  EXPECT_EQ(frames, 1);
++  EXPECT_EQ(stops, 1);
++}
++
++// 开流时截屏线程在截，编码线程同时要一张垫底图（dummy_img）：垫底图拿到就停，不能把正在截的那一路也停掉。
++TEST_F(ScreenCapture, SecondCaptureLeavesTheFirstAlone) {
++  auto first = [video capture:^bool(CMSampleBufferRef) {
++    ++calls;
++    return !stop;
++  }];
++  frame_on_start = true;
++  auto second = [video capture:^bool(CMSampleBufferRef sample) {
++    return sample == nullptr;
++  }];
++  EXPECT_TRUE(ended(second, 0.5));
++  EXPECT_FALSE(ended(first, 0.5));
++  EXPECT_GT(calls, 0);
++  stop = true;
++  EXPECT_TRUE(ended(first, 0.5));
++}
++
++// 系统停掉截屏（拔了屏幕、收回了权限）：结束，之后不再叫流水线，它可能已经不在了。
++TEST_F(ScreenCapture, EndsWhenTheSystemStopsIt) {
++  auto done = [video capture:^bool(CMSampleBufferRef) {
++    ++calls;
++    return true;
++  }];
++  [output stream:stream didStopWithError:[NSError errorWithDomain:SCStreamErrorDomain code:SCStreamErrorSystemStoppedStream userInfo:nil]];
++  EXPECT_TRUE(ended(done, 0.5));
++  const int before = calls;
++  EXPECT_FALSE(ended(done, 0.5));
++  EXPECT_EQ(calls, before);
++}
++
++// 停了的截屏要整个放掉。原来每要一张垫底图就留下一个每秒醒一次的定时器：一次连接五六个，推流进程活多久它们就醒多久。
++// 截屏线程是普通的 C++ 线程，没有自动释放池，活到会话结束，所以这里也不套：套了就看不出“改一次显示缩放留下一整套补行用的缓冲”。
++TEST_F(ScreenCapture, NothingIsLeftBehind) {
++  frame_on_start = true;
++  static id leftover;  // 弱引用要有固定的地址；趁它还活着时记下
++  auto done = [video capture:^bool(CMSampleBufferRef sample) {
++    if (sample) {
++      objc_storeWeak(&leftover, output);
++    }
++    return sample == nullptr;
++  }];
++  EXPECT_TRUE(ended(done, 0.5));
++  [NSThread sleepForTimeInterval:0.2];
++  @autoreleasepool {
++    EXPECT_EQ(objc_loadWeak(&leftover), nil);
++  }
++}
++
++// 刚连上就断开：系统还没开始截，叫它停不算数。等它真开始了要再停一次，不然推流进程活多久它就在后台截多久。
++TEST_F(ScreenCapture, StopsEvenIfTheSystemHadNotStartedYet) {
++  hold_start = true;
++  auto done = std::async(std::launch::async, [this] {
++    return [video capture:^bool(CMSampleBufferRef) {
++      return false;
++    }];
++  });
++  [NSThread sleepForTimeInterval:0.5];
++  EXPECT_EQ(stops, 1);
++  finish_start();
++  EXPECT_TRUE(ended(done.get(), 0.5));
++  [NSThread sleepForTimeInterval:0.2];
++  EXPECT_FALSE(running);
++}
++
++// 要的间隔比 1/60 秒短，不然系统时钟早到一点的画面会被扣下；高度不是 16 的倍数的画面，交出去的是补过行的。
++TEST_F(ScreenCapture, AsksForEveryFrameAndPadsIt) {
++  __block std::size_t extra = 0;
++  auto done = [video capture:^bool(CMSampleBufferRef sample) {
++    if (sample) {
++      CVPixelBufferGetExtendedPixels(CMSampleBufferGetImageBuffer(sample), nullptr, nullptr, nullptr, &extra);
++    }
++    return sample == nullptr;
++  }];
++  send_frame();
++  EXPECT_TRUE(ended(done, 0.5));
++  EXPECT_LT(CMTimeGetSeconds(configuration.minimumFrameInterval), 1.0 / 60);
++  EXPECT_EQ(extra, 8u);
++}
++
++  #ifdef __arm64__
++// 上次探测没测出 HEVC，是那几秒出了岔子（屏幕正好睡着，3 秒等不到垫底图）：下次连接要重测，不能到推流进程重启都只有 H.264。
++// 测出来了就不再重测，每次连接省 0.6～1.1 秒。
++TEST(EncoderProbe, RepeatsOnlyWhileHevcIsMissing) {
++  const auto before = video::active_hevc_mode;
++  video::active_hevc_mode = 1;
++  EXPECT_TRUE(platf::needs_encoder_reenumeration());
++  for (const int found : {2, 3}) {
++    video::active_hevc_mode = found;
++    EXPECT_FALSE(platf::needs_encoder_reenumeration());
++  }
++  video::active_hevc_mode = before;
++}
++  #endif
++
++/// platf::display_t 这一层：截屏线程真正调的就是它。
++class DisplayCapture: public ScreenCapture {
++protected:
++  void SetUp() override {
++    ScreenCapture::SetUp();
++    if (IsSkipped()) {
++      return;
++    }
++    video::config_t config {};
++    config.width = 1920;
++    config.height = 1080;
++    config.framerate = 60;
++    display = platf::display(platf::mem_type_e::videotoolbox, "", config);
++    ASSERT_TRUE(display);
++  }
++
++  void TearDown() override {
++    pretended_mode = nullptr;
++    ScreenCapture::TearDown();
++  }
++
++  /// 在另一个线程里截，像推流时一样。
++  std::future<platf::capture_e> start() {
++    return std::async(std::launch::async, [this] {
++      return display->capture(
++        [this](std::shared_ptr<platf::img_t> &&image, bool captured) {
++          ++calls;
++          if (captured) {
++            last = image;
++            ++frames;
++          }
++          return !stop;
++        },
++        [this](std::shared_ptr<platf::img_t> &image) {
++          image = display->alloc_img();
++          return true;
++        },
++        nullptr
++      );
++    });
++  }
++
++  /// 等到真的截起来了：第一次心跳。
++  static void wait_for_heartbeat() {
++    for (int i = 0; i < 100 && calls == 0; ++i) {
++      [NSThread sleepForTimeInterval:0.02];
++    }
++  }
++
++  std::shared_ptr<platf::display_t> display;
++  std::shared_ptr<platf::img_t> last;
++};
++
++// 屏幕不动时断开：截屏马上结束，而且是“正常停”，不是“要重建”。
++TEST_F(DisplayCapture, StopsWhileTheScreenIsStill) {
++  auto done = start();
++  wait_for_heartbeat();
++  stop = true;
++  ASSERT_EQ(done.wait_for(std::chrono::milliseconds(500)), std::future_status::ready);
++  EXPECT_EQ(done.get(), platf::capture_e::ok);
++}
++
++// 改了显示缩放：像素尺寸变了，结束并要求重建，重建时会按新尺寸算鼠标位置。
++TEST_F(DisplayCapture, NewDisplaySizeAsksForAReinit) {
++  auto done = start();
++  wait_for_heartbeat();
++  EXPECT_EQ(done.wait_for(std::chrono::milliseconds(500)), std::future_status::timeout);
++  auto modes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), nullptr);
++  for (CFIndex i = 0; i < CFArrayGetCount(modes); ++i) {
++    auto mode = (CGDisplayModeRef) CFArrayGetValueAtIndex(modes, i);
++    if (static_cast<int>(CGDisplayModeGetPixelWidth(mode)) != display->width) {
++      pretended_mode = mode;
++    }
++  }
++  ASSERT_NE(pretended_mode, nullptr);
++  ASSERT_EQ(done.wait_for(std::chrono::milliseconds(500)), std::future_status::ready);
++  EXPECT_EQ(done.get(), platf::capture_e::reinit);
++  pretended_mode = nullptr;
++  CFRelease(modes);
++}
++
++// 每张画面都带着它上屏的时刻，被控端处理用时从这里算起。
++TEST_F(DisplayCapture, FramesCarryTheTimeTheyWereShown) {
++  auto done = start();
++  wait_for_heartbeat();
++  const auto before = std::chrono::steady_clock::now();
++  send_frame();
++  const auto after = std::chrono::steady_clock::now();
++  stop = true;
++  done.wait();
++  ASSERT_TRUE(last);
++  ASSERT_TRUE(last->frame_timestamp);
++  EXPECT_GE(*last->frame_timestamp, before - std::chrono::milliseconds(1));
++  EXPECT_LE(*last->frame_timestamp, after);
++}
++
++#endif
+-- 
+2.52.0.windows.1
+

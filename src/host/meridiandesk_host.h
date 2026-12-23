@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "display_scale.h"
+
 namespace meridiandesk::host {
 
   /// 推流服务端身份（hostctl.ServerIdentity）。key_pem 只在内存里用，不写盘、不进日志。
@@ -25,10 +27,11 @@ namespace meridiandesk::host {
 
   /// 一块能采集的显示器（K-04，R-007、D-13）。
   struct display_t {
-    std::string name;  ///< Sunshine 的采集名（Win 如 \\.\DISPLAY1）：只用来判断列表变没变，不上报
+    std::string name;  ///< Sunshine 的采集名（Win 如 \\.\DISPLAY1）：认屏幕、判断列表变没变用，不上报
     bool primary = false;
     uint32_t width = 0;
     uint32_t height = 0;
+    std::optional<scale_state_t> scale;  ///< 显示缩放（R-044），本模块自己读；读不出、自定义缩放时为空
     bool operator==(const display_t &) const = default;
   };
 
@@ -42,9 +45,12 @@ namespace meridiandesk::host {
     /// 本机主人在设置页输入了 iPhone 上的 PIN（HostCommand.submit_pin，R-019，K-11）：完成 pairing_id 那次配对，
     /// 完成或放弃后调用 pairing_finished。Sunshine 的 nvhttp::pin 会阻塞到 iPhone 回应（最长约 10 秒），所以要另开线程，不能堵在这里。
     std::function<void(const std::string &pairing_id, const std::string &pin)> submit_pin;
-    /// 列出能采集的显示器，顺序就是 Sunshine 采集用的位置。有客户端在推时返回 nullopt：采集中再枚举会和正在用的
-    /// 桌面复制冲突（Win 枚举时要试一次桌面复制），等会话结束再问。在内部线程里调用，组网服务订阅上时和之后每 10 秒一次。
+    /// 列出能采集的显示器，顺序就是 Sunshine 采集用的位置。Win 上有客户端在推时返回 nullopt：枚举时要试一次桌面复制，
+    /// 会和正在用的那个冲突，这时由本模块自己列（displays_win.h）。Win 上只填 name 就行，其余本模块自己查。
+    /// 在内部线程里调用，组网服务订阅上时、改过缩放后，以及每 10 秒一次。
     std::function<std::optional<std::vector<display_t>>()> list_displays;
+    /// 推流进程自己的数据目录（Win）：远程改缩放前把原来那档记在这里（display-scale.json），被杀、断电以后下次启动时改回。
+    std::string data_dir;
     /// 指令流断了（组网服务崩溃、重启）：立刻断开全部客户端（第 4 步模型检查 F2）。之后 authorize 一律拒绝，直到重新订阅上。
     std::function<void()> lost;
     /// 写一行日志（Sunshine 里接到 BOOST_LOG）。不会带私钥。

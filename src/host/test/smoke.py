@@ -1,5 +1,6 @@
 """src/host 冒烟测试：编 hostctl_smoke（MSYS2 + 静态 Qt，和推流进程同一套），起一个真实组网服务（测试构建，假组网），
 让 hostctl_smoke 扮演推流进程走一遍 hostctl，中途杀掉组网服务看它是否收到 lost 并拒绝开流（第 4 步模型检查 F2）。
+先跑一遍同一目录的单元测试（host_unit）。
 
 用法（仓库根目录）：python -X utf8 src/host/test/smoke.py
 只在 Windows 上跑（MSYS2 工具链）；Mac 一侧随 CI 构建验。
@@ -37,6 +38,12 @@ def build_smoke():
 
 def main() -> int:
     build_smoke()
+    # 不经组网服务也能验的规则（R-044 的缩放换算和改回）；读缩放那条在真屏幕上只读地核对
+    unit = subprocess.run([str(OUT / "host_unit.exe"), "--gtest_brief=1"], text=True, encoding="utf-8", errors="replace", capture_output=True,
+                          env=dict(os.environ, PATH=str(MSYS / "ucrt64" / "bin") + os.pathsep + os.environ["PATH"]))
+    print(unit.stdout.rstrip())
+    if unit.returncode != 0:
+        return 1
     live.build()
     net = FakeNet()
     node = net.add("测试电脑", "我", "win", logged_in=True)

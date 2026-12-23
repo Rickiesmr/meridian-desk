@@ -45,15 +45,16 @@ const directPreflight = 8 * time.Second
 
 // directMethods 是公网入口放行的方法。状态订阅、远程重启、兜底、改名这些只给组网里的自己人，公网上不开。
 var directMethods = map[string]bool{
-	"/meridiandesk.peer.v1.Peer/Hello":          true,
-	"/meridiandesk.peer.v1.Peer/RequestControl": true,
-	"/meridiandesk.peer.v1.Peer/CancelRequest":  true,
-	"/meridiandesk.peer.v1.Peer/EndSession":     true,
-	"/meridiandesk.peer.v1.Peer/SwitchDisplay":  true,
-	"/meridiandesk.peer.v1.Peer/PushClipboard":  true,
-	"/meridiandesk.peer.v1.Peer/PushFileChunk":  true,
-	"/meridiandesk.peer.v1.Peer/OfferFiles":     true,
-	"/meridiandesk.peer.v1.Peer/RequestFile":    true,
+	"/meridiandesk.peer.v1.Peer/Hello":           true,
+	"/meridiandesk.peer.v1.Peer/RequestControl":  true,
+	"/meridiandesk.peer.v1.Peer/CancelRequest":   true,
+	"/meridiandesk.peer.v1.Peer/EndSession":      true,
+	"/meridiandesk.peer.v1.Peer/SwitchDisplay":   true,
+	"/meridiandesk.peer.v1.Peer/SetDisplayScale": true,
+	"/meridiandesk.peer.v1.Peer/PushClipboard":   true,
+	"/meridiandesk.peer.v1.Peer/PushFileChunk":   true,
+	"/meridiandesk.peer.v1.Peer/OfferFiles":      true,
+	"/meridiandesk.peer.v1.Peer/RequestFile":     true,
 }
 
 // directState 是被控端公网入口此刻的样子。除 mu 外由 Node.mu 保护。

@@ -1,0 +1,716 @@
+From ac580b4e54626c29902efc0989aa9091f5532fc0 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:32 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20mac-encode-now=20Mac=20?=
+ =?UTF-8?q?=E4=B8=8A=E6=AF=8F=E5=B8=A7=E7=BC=96=E5=AE=8C=E5=BD=93=E5=9C=BA?=
+ =?UTF-8?q?=E5=8F=91=E8=B5=B0=EF=BC=8C=E4=B8=8D=E5=86=8D=E5=9B=BA=E5=AE=9A?=
+ =?UTF-8?q?=E6=99=9A=E5=9B=9B=E5=B8=A7?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- FFmpeg 送一帧只取一个已经编好的包、没编好也不等，画面高度不是 16 的倍数时从此每次取到的都是四帧以前的。同名函数
+  VTCompressionSessionEncodeFrame 送完就等这一帧编完，包在送它的那次调用里出来。
+- 截屏线程里先把高度补成 16 的倍数（block_padding），省掉编码器自己转一遍的 2 毫秒，截屏的缓冲也马上还给系统。
+- 每秒超过 3.2 亿像素（4K60、3360x2100 60 帧）换成普通码率控制：低延迟的那种 M1 编不到 60 帧。它的“一秒最多多少”
+  放宽到码率的 1.5 倍，不然要 63 Mbps 只出 46、要 40 只出 13。
+- 等编完时出错只记日志，照样回“收下了”：告诉 FFmpeg 没收下，它会把这一帧的记录再释放一次，推流进程就崩。
+
+M1 实测（合成画面，60 帧），画面在编码器里停留的时间，中位数：2880x1800 66.9 -> 15.6 毫秒，1920x1080 66.3 -> 8.1，
+3360x2100 91.5 -> 12.4，3840x2160 21.3 -> 12.7。屏幕不动时最后一帧从晚 133 毫秒变成 10 毫秒。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ cmake/compile_definitions/macos.cmake         |   2 +
+ src/platform/macos/av_video.m                 |   8 +-
+ src/platform/macos/block_padding.h            |  30 ++
+ src/platform/macos/block_padding.m            |  63 +++
+ src/platform/macos/nv12_zero_device.cpp       |  57 +++
+ src/platform/macos/nv12_zero_device.h         |   8 +
+ .../unit/platform/macos/test_videotoolbox.mm  | 395 ++++++++++++++++++
+ 7 files changed, 562 insertions(+), 1 deletion(-)
+ create mode 100644 src/platform/macos/block_padding.h
+ create mode 100644 src/platform/macos/block_padding.m
+ create mode 100644 tests/unit/platform/macos/test_videotoolbox.mm
+
+diff --git a/cmake/compile_definitions/macos.cmake b/cmake/compile_definitions/macos.cmake
+index f82c40a9..75657c56 100644
+--- a/cmake/compile_definitions/macos.cmake
++++ b/cmake/compile_definitions/macos.cmake
+@@ -49,6 +49,8 @@ set(PLATFORM_TARGET_FILES
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/av_img_t.h"
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/av_video.h"
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/av_video.m"
++        "${CMAKE_SOURCE_DIR}/src/platform/macos/block_padding.h"
++        "${CMAKE_SOURCE_DIR}/src/platform/macos/block_padding.m"
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/display.mm"
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/input.cpp"
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/microphone.mm"
+diff --git a/src/platform/macos/av_video.m b/src/platform/macos/av_video.m
+index 5c2ba9c2..804a7ab6 100644
+--- a/src/platform/macos/av_video.m
++++ b/src/platform/macos/av_video.m
+@@ -6,6 +6,8 @@
+ #import "av_video.h"
+ 
+ #ifdef MERIDIANDESK_HOST
++  #import "block_padding.h"
++
+   #import <ScreenCaptureKit/ScreenCaptureKit.h>
+ 
+ // meridiandesk: mac-sck-capture. Capture with ScreenCaptureKit instead of AVCaptureScreenInput so that our own
+@@ -103,6 +105,7 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+ @property (nonatomic, retain) SCStream *stream;  ///< The stream.
+ @property (nonatomic, copy) NSString *filterKey;  ///< Key of the filter in use (md_content_filter).
+ @property (nonatomic, assign) dispatch_source_t refresh;  ///< Timer re-reading the window list.
++@property (nonatomic, assign) CVPixelBufferPoolRef padding;  ///< Buffers of md_copy_padded_sample.
+ @property (nonatomic, assign) BOOL finished;  ///< Capture has ended.
+ @property (nonatomic, assign) BOOL failed;  ///< Ended by the system, not by the pipeline.
+ @end
+@@ -113,6 +116,7 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+   [_callback release];
+   [_stream release];
+   [_filterKey release];
++  CVPixelBufferPoolRelease(_padding);
+   [super dealloc];
+ }
+ 
+@@ -174,9 +178,11 @@ static SCContentFilter *md_content_filter(SCShareableContent *content, CGDirectD
+   if (status == nil || status.integerValue != SCFrameStatusComplete || CMSampleBufferGetImageBuffer(sampleBuffer) == NULL) {
+     return;
+   }
+-  if (!self.callback(sampleBuffer)) {
++  CMSampleBufferRef padded = md_copy_padded_sample(&_padding, sampleBuffer);
++  if (!self.callback(padded)) {
+     [self finish:NO];
+   }
++  CFRelease(padded);
+ }
+ 
+ - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
+diff --git a/src/platform/macos/block_padding.h b/src/platform/macos/block_padding.h
+new file mode 100644
+index 00000000..e2ee3170
+--- /dev/null
++++ b/src/platform/macos/block_padding.h
+@@ -0,0 +1,30 @@
++/**
++ * @file src/platform/macos/block_padding.h
++ * @brief meridiandesk: mac-encode-now. 编码之前把画面的高度补成 16 的倍数。
++ *
++ * 视频编码器按 16x16 的块工作。高度不是 16 的倍数（2880x1800、1920x1080）时，VideoToolbox 收到画面后先自己转一遍再编：
++ * M1 上 2880x1800 一帧要 17.9 毫秒，60 帧只有 16.7 毫秒。截屏线程里先补好就是 15.6 毫秒，补一次 1 毫秒，和编码同时进行。
++ * 顺带的好处：复制完截屏的画面马上还给系统，编码慢的时候不会占住系统那几张缓冲、让它停止送画面。
++ */
++#pragma once
++
++// platform includes
++#include <CoreMedia/CoreMedia.h>
++#include <CoreVideo/CoreVideo.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++  /**
++   * @brief 返回高度补成 16 的倍数的画面。显示的大小不变，多出来的几行标成“不显示”。
++   *
++   * @param pool 补行用的画面反复使用，由调用方保管：第一次传进来时为 NULL，用完 CVPixelBufferPoolRelease。画面大小、格式不能中途变。
++   * @param sample 截到的画面（NV12 或 P010）。
++   * @return 调用方释放。高度本来就是 16 的倍数、不是这两种格式、分配不出来时，就是原来那一张。
++   */
++  CMSampleBufferRef md_copy_padded_sample(CVPixelBufferPoolRef *pool, CMSampleBufferRef sample) CF_RETURNS_RETAINED;
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/src/platform/macos/block_padding.m b/src/platform/macos/block_padding.m
+new file mode 100644
+index 00000000..796c4407
+--- /dev/null
++++ b/src/platform/macos/block_padding.m
+@@ -0,0 +1,63 @@
++/**
++ * @file src/platform/macos/block_padding.m
++ * @brief meridiandesk: mac-encode-now. 编码之前把画面的高度补成 16 的倍数，为什么见 block_padding.h。
++ */
++#import "block_padding.h"
++
++#import <Foundation/Foundation.h>
++
++static const size_t MD_BLOCK = 16;
++
++/// 逐行复制两个平面；多出来的行重复最后一行。它们不显示，但一样要编，重复最省码率。
++static void md_copy_rows(CVPixelBufferRef from, CVPixelBufferRef to) {
++  CVPixelBufferLockBaseAddress(from, kCVPixelBufferLock_ReadOnly);
++  CVPixelBufferLockBaseAddress(to, 0);
++  for (size_t plane = 0; plane < 2; ++plane) {
++    const uint8_t *source = CVPixelBufferGetBaseAddressOfPlane(from, plane);
++    uint8_t *target = CVPixelBufferGetBaseAddressOfPlane(to, plane);
++    const size_t sourceStride = CVPixelBufferGetBytesPerRowOfPlane(from, plane);
++    const size_t targetStride = CVPixelBufferGetBytesPerRowOfPlane(to, plane);
++    const size_t rows = CVPixelBufferGetHeightOfPlane(from, plane);
++    const size_t block = plane == 0 ? MD_BLOCK : MD_BLOCK / 2;  // 色度的高度是一半
++    for (size_t y = 0; y < (rows + block - 1) / block * block; ++y) {
++      memcpy(target + y * targetStride, source + MIN(y, rows - 1) * sourceStride, MIN(sourceStride, targetStride));
++    }
++  }
++  CVPixelBufferUnlockBaseAddress(to, 0);
++  CVPixelBufferUnlockBaseAddress(from, kCVPixelBufferLock_ReadOnly);
++}
++
++CMSampleBufferRef md_copy_padded_sample(CVPixelBufferPoolRef *pool, CMSampleBufferRef sample) {
++  CVPixelBufferRef image = CMSampleBufferGetImageBuffer(sample);
++  const size_t height = CVPixelBufferGetHeight(image);
++  if (height % MD_BLOCK == 0 || CVPixelBufferGetPlaneCount(image) != 2) {
++    return (CMSampleBufferRef) CFRetain(sample);
++  }
++
++  if (*pool == NULL) {
++    NSDictionary *attributes = @{
++      (id) kCVPixelBufferPixelFormatTypeKey: @(CVPixelBufferGetPixelFormatType(image)),
++      (id) kCVPixelBufferWidthKey: @(CVPixelBufferGetWidth(image)),
++      (id) kCVPixelBufferHeightKey: @(height),
++      (id) kCVPixelBufferExtendedPixelsBottomKey: @(MD_BLOCK - height % MD_BLOCK),
++      (id) kCVPixelBufferIOSurfacePropertiesKey: @{},  // 有 IOSurface 硬件编码器才能直接读
++    };
++    CVPixelBufferPoolCreate(kCFAllocatorDefault, NULL, (CFDictionaryRef) attributes, pool);
++  }
++  CVPixelBufferRef padded = NULL;
++  if (*pool == NULL || CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, *pool, &padded) != kCVReturnSuccess) {
++    return (CMSampleBufferRef) CFRetain(sample);
++  }
++  md_copy_rows(image, padded);
++  CVBufferPropagateAttachments(image, padded);  // 色彩信息跟着走，编码器会看
++
++  CMSampleTimingInfo timing;
++  CMSampleBufferGetSampleTimingInfo(sample, 0, &timing);
++  CMVideoFormatDescriptionRef format = NULL;
++  CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, padded, &format);
++  CMSampleBufferRef out = NULL;
++  CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, padded, format, &timing, &out);
++  CFRelease(format);
++  CVPixelBufferRelease(padded);
++  return out ?: (CMSampleBufferRef) CFRetain(sample);
++}
+diff --git a/src/platform/macos/nv12_zero_device.cpp b/src/platform/macos/nv12_zero_device.cpp
+index 97701987..a26fa028 100644
+--- a/src/platform/macos/nv12_zero_device.cpp
++++ b/src/platform/macos/nv12_zero_device.cpp
+@@ -5,15 +5,46 @@
+ // standard includes
+ #include <utility>
+ 
++// platform includes
++#include <dlfcn.h>
++#include <VideoToolbox/VideoToolbox.h>
++
+ // local includes
++#include "src/logging.h"
+ #include "src/platform/macos/av_img_t.h"
+ #include "src/platform/macos/nv12_zero_device.h"
++#include "src/platform/macos/videotoolbox.h"
+ #include "src/video.h"
+ 
+ extern "C" {
+ #include "libavutil/imgutils.h"
+ }
+ 
++/**
++ * @brief meridiandesk: mac-encode-now. 送进去一帧就等它编完再返回，画面当场就能发出去。
++ *
++ * 为什么要等：FFmpeg 每送一帧只取一个已经编好的包，没编好也不等。第一帧要 50～70 毫秒，这期间又送进去几帧，从此每次取到的
++ * 都是四帧以前的，一直补不回来。2026-12-22 在 M1 上量到，2880x1800、60 帧时画面固定晚 67 毫秒才离开编码器，屏幕不动时晚
++ * 133 毫秒；等编完再返回是 16 毫秒。
++ *
++ * 为什么写成同名函数：FFmpeg 是编好的静态库，送帧和取包在它的同一次调用里，外面插不进去；链接时本程序里的定义优先于系统框架的，
++ * FFmpeg 就会走到这里。不改 FFmpeg，是因为它由上游在另一个仓库里编，自己编要多维护一整套。
++ *
++ * 等的时候出错（编码会话失效、系统的编码服务没了）只记日志，照样回“收下了”：系统收下一帧以后，这一帧的记录（refcon）归输出回调管，
++ * 回调会释放它或者放进取包的队列；FFmpeg 看到错误会当成没收下，自己再释放一次，推流进程就崩了（M1 上让会话在这时失效，次次都崩）。
++ * 真坏了也瞒不住：回调会把错误告诉 FFmpeg，下一帧也送不进去，流水线照样重建编码器。
++ */
++OSStatus VTCompressionSessionEncodeFrame(VTCompressionSessionRef session, CVImageBufferRef image, CMTime pts, CMTime duration, CFDictionaryRef options, void *refcon, VTEncodeInfoFlags *flags) {
++  static const auto system_encode = reinterpret_cast<decltype(&VTCompressionSessionEncodeFrame)>(dlsym(RTLD_NEXT, "VTCompressionSessionEncodeFrame"));
++  const auto status = system_encode(session, image, pts, duration, options, refcon, flags);
++  if (status == noErr) {
++    if (const auto waited = VTCompressionSessionCompleteFrames(session, pts); waited != noErr) {
++      BOOST_LOG(warning) << "meridiandesk: waiting for the encoded frame failed: " << waited;
++    }
++  }
++  return status;
++}
++
+ namespace platf {
+ 
+   /**
+@@ -54,6 +85,23 @@ namespace platf {
+     return 0;
+   }
+ 
++  void nv12_zero_device::init_codec_options(AVCodecContext *ctx, AVDictionary **options) {
++    // meridiandesk: mac-encode-now. 每秒的像素超过这个数，低延迟码率控制在 M1 上就编不完：2880x1800 一帧 15.6 毫秒，60 帧还够
++    // （每秒 3.11 亿像素），3360x2100 要 20 毫秒，4K 要 21 毫秒。
++    constexpr double low_latency_pixels_per_second = 320e6;
++
++    codec_ctx = ctx;
++    // Sunshine 一律要求低延迟码率控制（FFmpeg 看这个标志）。它的字更清楚（M1、40 Mbps 滚动文字，51 分贝对 43 分贝），所以编得完就用它；
++    // 编不完时换普通的，4K 一帧 12.5 毫秒。上面已经等到编完才返回，换了也不会多等。
++    if (1.0 * ctx->width * ctx->height * av_q2d(ctx->framerate) > low_latency_pixels_per_second) {
++      ctx->flags &= ~AV_CODEC_FLAG_LOW_DELAY;
++      // meridiandesk: mac-live-bitrate. “一秒最多多少”放宽到码率的 1.5 倍。上限等于码率时，普通码率控制怕撞上它，只敢用一部分：M1 上放
++      // 4K 视频，要 63 Mbps 只出 46，要 40 只出 13；放宽后是 64 和 40，平均值照样守得住。不能干脆不设：画面静止一阵再动起来，
++      // 一帧能有 769 KB，40 Mbps 的线路要发 150 毫秒。低延迟码率控制不看这个上限，不用动。
++      ctx->rc_max_rate = ctx->bit_rate * 3 / 2;
++    }
++  }
++
+   int nv12_zero_device::set_frame(AVFrame *frame, AVBufferRef *hw_frames_ctx) {
+     this->frame = frame;
+ 
+@@ -61,6 +109,15 @@ namespace platf {
+ 
+     resolution_fn(this->display, frame->width, frame->height);
+ 
++    // meridiandesk: mac-encode-now. 普通码率控制把帧率说成两倍，每帧的码率分得更匀：M1 上 2880x1800 放视频，总码率一样，最大的一帧从
++    // 149 KB 降到 100 KB，每 20 帧里最慢的那帧从 18.5 毫秒降到 10.7 毫秒。
++    if (const auto session = videotoolbox_session(codec_ctx); session && !(codec_ctx->flags & AV_CODEC_FLAG_LOW_DELAY)) {
++      const double doubled = 2 * av_q2d(codec_ctx->framerate);
++      const auto number = CFNumberCreate(kCFAllocatorDefault, kCFNumberDoubleType, &doubled);
++      VTSessionSetProperty(session, kVTCompressionPropertyKey_ExpectedFrameRate, number);
++      CFRelease(number);
++    }
++
+     return 0;
+   }
+ 
+diff --git a/src/platform/macos/nv12_zero_device.h b/src/platform/macos/nv12_zero_device.h
+index bd92b025..9b5ed3e9 100644
+--- a/src/platform/macos/nv12_zero_device.h
++++ b/src/platform/macos/nv12_zero_device.h
+@@ -56,6 +56,13 @@ namespace platf {
+      * @return Conversion status.
+      */
+     int convert(img_t &img) override;
++    /**
++     * @brief meridiandesk: mac-encode-now. 打开编码器之前按画面大小选码率控制方式。
++     *
++     * @param ctx 还没打开的编码器；记下来，set_frame 里还要用。
++     * @param options 传给编码器的选项，不改。
++     */
++    void init_codec_options(AVCodecContext *ctx, AVDictionary **options) override;
+     /**
+      * @brief Attach frame resources used by the next conversion or encode operation.
+      *
+@@ -67,6 +74,7 @@ namespace platf {
+ 
+   private:
+     util::safe_ptr<AVFrame, free_frame> av_frame;
++    AVCodecContext *codec_ctx {};  ///< meridiandesk: mac-encode-now. 编码会话持有它，也持有本对象，一起释放。
+   };
+ 
+ }  // namespace platf
+diff --git a/tests/unit/platform/macos/test_videotoolbox.mm b/tests/unit/platform/macos/test_videotoolbox.mm
+new file mode 100644
+index 00000000..15812b48
+--- /dev/null
++++ b/tests/unit/platform/macos/test_videotoolbox.mm
+@@ -0,0 +1,395 @@
++/**
++ * @file tests/unit/platform/macos/test_videotoolbox.mm
++ * @brief T-R045-4（M1 那一半）。meridiandesk: mac-live-bitrate、mac-encode-now. 用真的硬件编码器量：每帧当场出包，码率能在推流中改，
++ * 出来的码流解得开；等一帧编完时出错不会把它释放两次；补行不改画面。
++ *
++ * 编码器按 src/video.cpp 的参数打开，画面走推流时同一个 nv12_zero_device。没有硬件编码器的机器（虚拟机）跳过。
++ */
++#ifdef __APPLE__
++
++  #include <src/platform/macos/av_img_t.h>
++  #include <src/platform/macos/block_padding.h>
++  #include <src/platform/macos/nv12_zero_device.h>
++
++extern "C" {
++  #include <libavcodec/avcodec.h>
++  #include <libavutil/hwcontext.h>
++}
++
++  #include <algorithm>
++  #include <array>
++  #include <climits>
++  #include <cstdint>
++  #include <cstdio>
++  #include <cstring>
++  #include <dlfcn.h>
++  #include <gtest/gtest.h>
++  #include <memory>
++  #include <vector>
++  #include <VideoToolbox/VideoToolbox.h>
++
++/// 等一帧编完时出什么错。
++enum class completing_e {
++  works,
++  reports_an_error,  ///< 帧照样编完了，只是返回错误
++  loses_the_session,  ///< 编码会话在这时失效，像系统的编码服务没了
++};
++static completing_e completing = completing_e::works;
++
++// 链接时排在系统库前面，被测代码和 FFmpeg 调到的都是这一个。
++OSStatus VTCompressionSessionCompleteFrames(VTCompressionSessionRef session, CMTime until) {
++  if (completing == completing_e::loses_the_session) {
++    VTCompressionSessionInvalidate(session);
++  }
++  const auto status = reinterpret_cast<decltype(&VTCompressionSessionCompleteFrames)>(dlsym(RTLD_NEXT, "VTCompressionSessionCompleteFrames"))(session, until);
++  return completing == completing_e::works ? status : kVTInvalidSessionErr;
++}
++
++namespace {
++  constexpr int FPS = 60;
++  constexpr int NUMBER_BITS = 16;  ///< 画面最上面一条写着帧号，一位一个 64x64 的方块
++
++  struct packet_info_t {
++    std::int64_t pts;
++    int size;
++    bool key;
++    std::vector<std::uint8_t> data;
++  };
++
++  /// 每帧都变的噪点：怎么编都不够用，出包大小由码率说了算。最上面一条是帧号，糊成什么样都认得出，解码以后核对是不是这一帧。
++  /// 噪点不能太重：明暗差大一倍，2880x1800 用 20 Mbps 调到最糊也装不下，编码器每两帧扔一帧，量的就不是码率了（放视频、滚动文字
++  /// 在 M1 上降到 5 Mbps 也一帧不丢）。
++  std::shared_ptr<platf::av_img_t> noise_picture(int width, int height, unsigned seed) {
++    CVPixelBufferRef pixels {};
++    NSDictionary *attributes = @{(NSString *) kCVPixelBufferIOSurfacePropertiesKey: @{}};
++    CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, (CFDictionaryRef) attributes, &pixels);
++    CVPixelBufferLockBaseAddress(pixels, 0);
++    auto *luma = static_cast<std::uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixels, 0));
++    const auto stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, 0);
++    auto random = seed * 2654435761u + 1;
++    for (int y = 0; y < height; ++y) {
++      for (int x = 0; x < width; x += 4) {
++        random = random * 1664525u + 1013904223u;
++        const bool number = y < 64 && x < 64 * NUMBER_BITS;
++        std::memset(luma + y * stride + x, number ? (seed >> (x / 64) & 1 ? 208 : 48) : 96 + (random >> 26), 4);
++      }
++    }
++    std::memset(CVPixelBufferGetBaseAddressOfPlane(pixels, 1), 128, CVPixelBufferGetBytesPerRowOfPlane(pixels, 1) * (height / 2));
++    CVPixelBufferUnlockBaseAddress(pixels, 0);
++
++    CMVideoFormatDescriptionRef format {};
++    CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixels, &format);
++    const CMSampleTimingInfo timing {kCMTimeInvalid, CMTimeMake(seed, FPS), kCMTimeInvalid};
++    CMSampleBufferRef sample {};
++    CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, pixels, format, &timing, &sample);
++
++    auto image = std::make_shared<platf::av_img_t>();
++    image->sample_buffer = std::make_shared<platf::av_sample_buf_t>(sample);
++    image->pixel_buffer = std::make_shared<platf::av_pixel_buf_t>(sample);
++    CFRelease(sample);
++    CFRelease(format);
++    CVPixelBufferRelease(pixels);
++    return image;
++  }
++
++  class encoder_t {
++  public:
++    ~encoder_t() {
++      device.reset();
++      avcodec_free_context(&ctx);
++      av_buffer_unref(&hw_device);
++    }
++
++    /// 打不开（没有硬件编码器）返回 false。
++    bool open(const char *name, int width, int height, std::int64_t bitrate) {
++      const auto *codec = avcodec_find_encoder_by_name(name);
++      if (!codec || av_hwdevice_ctx_create(&hw_device, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, nullptr, nullptr, 0) < 0) {
++        return false;
++      }
++      ctx = avcodec_alloc_context3(codec);
++      ctx->width = width;
++      ctx->height = height;
++      ctx->framerate = {FPS, 1};
++      ctx->time_base = {1, FPS};
++      ctx->gop_size = INT_MAX;
++      ctx->keyint_min = INT_MAX;
++      ctx->flags = AV_CODEC_FLAG_CLOSED_GOP | AV_CODEC_FLAG_LOW_DELAY;
++      ctx->color_range = AVCOL_RANGE_MPEG;
++      ctx->pix_fmt = AV_PIX_FMT_VIDEOTOOLBOX;
++      ctx->sw_pix_fmt = AV_PIX_FMT_NV12;
++      ctx->bit_rate = ctx->rc_max_rate = ctx->rc_min_rate = bitrate;
++      ctx->hw_frames_ctx = av_hwframe_ctx_alloc(hw_device);
++      auto *frames = reinterpret_cast<AVHWFramesContext *>(ctx->hw_frames_ctx->data);
++      frames->format = ctx->pix_fmt;
++      frames->sw_format = ctx->sw_pix_fmt;
++      frames->width = width;
++      frames->height = height;
++      av_hwframe_ctx_init(ctx->hw_frames_ctx);
++
++      device = std::make_unique<platf::nv12_zero_device>();
++      device->init(nullptr, platf::pix_fmt_e::nv12, [](void *, int, int) {}, [](void *, int) {});
++
++      AVDictionary *options = nullptr;
++      av_dict_set_int(&options, "allow_sw", 0, 0);
++      av_dict_set_int(&options, "realtime", 1, 0);
++      av_dict_set_int(&options, "prio_speed", 1, 0);
++      device->init_codec_options(ctx, &options);
++      const auto status = avcodec_open2(ctx, codec, &options);
++      av_dict_free(&options);
++      if (status < 0) {
++        return false;
++      }
++
++      auto *frame = av_frame_alloc();
++      frame->format = ctx->pix_fmt;
++      frame->width = width;
++      frame->height = height;
++      frame->hw_frames_ctx = av_buffer_ref(ctx->hw_frames_ctx);
++      return device->set_frame(frame, ctx->hw_frames_ctx) == 0;
++    }
++
++    /// 送一帧，返回 FFmpeg 的错误码。
++    int send(std::int64_t pts, bool force_key = false) {
++      const auto image = noise_picture(ctx->width, ctx->height, static_cast<unsigned>(pts));
++      EXPECT_EQ(device->convert(*image), 0);
++      device->frame->pts = pts;
++      device->frame->pict_type = force_key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
++      device->frame->flags = force_key ? AV_FRAME_FLAG_KEY : 0;
++      return avcodec_send_frame(ctx, device->frame);
++    }
++
++    /// 送一帧，返回同一次调用里出来的包（encode_avcodec 也是送完立刻取）。
++    std::vector<packet_info_t> encode(std::int64_t pts, bool force_key = false) {
++      EXPECT_EQ(send(pts, force_key), 0);
++      return receive();
++    }
++
++    std::vector<packet_info_t> receive() {
++      std::vector<packet_info_t> out;
++      auto *packet = av_packet_alloc();
++      while (avcodec_receive_packet(ctx, packet) == 0) {
++        out.push_back({packet->pts, packet->size, (packet->flags & AV_PKT_FLAG_KEY) != 0, {packet->data, packet->data + packet->size}});
++        av_packet_unref(packet);
++      }
++      av_packet_free(&packet);
++      return out;
++    }
++
++    AVCodecContext *ctx {};
++
++  private:
++    AVBufferRef *hw_device {};
++    std::unique_ptr<platf::nv12_zero_device> device;
++  };
++
++  /// 控制端那一头：用硬件解码器把 HEVC 包一个个解出来，读出画面上写着的帧号。推流进程带的 FFmpeg 里没有解码器。
++  class decoder_t {
++  public:
++    ~decoder_t() {
++      if (session) {
++        VTDecompressionSessionInvalidate(session);
++        CFRelease(session);
++        CFRelease(format);
++      }
++    }
++
++    /// 返回解出来的是第几帧，解不出来是 -1。
++    int decode(const packet_info_t &packet) {
++      std::vector<std::uint8_t> units;  // 解码器要的是“长度 + 数据”，编码器出的是起始码隔开的
++      std::vector<const std::uint8_t *> sets;  // VPS、SPS、PPS，只有关键帧带
++      std::vector<std::size_t> set_sizes;
++      constexpr std::array<std::uint8_t, 4> start_code {0, 0, 0, 1};
++      const auto end = packet.data.end();
++      for (auto at = std::search(packet.data.begin(), end, start_code.begin(), start_code.end()); at != end;) {
++        const auto body = at + start_code.size();
++        const auto next = std::search(body, end, start_code.begin(), start_code.end());
++        const auto size = static_cast<std::size_t>(next - body);
++        if (const auto type = *body >> 1 & 0x3F; type >= 32 && type <= 34) {
++          sets.push_back(&*body);
++          set_sizes.push_back(size);
++        } else {
++          for (const int shift : {24, 16, 8, 0}) {
++            units.push_back(static_cast<std::uint8_t>(size >> shift));
++          }
++          units.insert(units.end(), body, next);
++        }
++        at = next;
++      }
++      if (!session) {
++        if (CMVideoFormatDescriptionCreateFromHEVCParameterSets(kCFAllocatorDefault, sets.size(), sets.data(), set_sizes.data(), 4, nullptr, &format) != noErr) {
++          return -1;
++        }
++        NSDictionary *wanted = @{(NSString *) kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)};
++        if (VTDecompressionSessionCreate(kCFAllocatorDefault, format, nullptr, (CFDictionaryRef) wanted, nullptr, &session) != noErr) {
++          return -1;
++        }
++      }
++
++      CMBlockBufferRef block {};
++      CMBlockBufferCreateWithMemoryBlock(kCFAllocatorDefault, units.data(), units.size(), kCFAllocatorNull, nullptr, 0, units.size(), 0, &block);
++      CMSampleBufferRef sample {};
++      const std::size_t size = units.size();
++      CMSampleBufferCreateReady(kCFAllocatorDefault, block, format, 1, 0, nullptr, 1, &size, &sample);
++      __block int number = -1;
++      // 不带异步标志：解完才返回
++      VTDecompressionSessionDecodeFrameWithOutputHandler(session, sample, 0, nullptr, ^(OSStatus status, VTDecodeInfoFlags, CVImageBufferRef image, CMTime, CMTime) {
++        if (status == noErr && image) {
++          number = number_on(image);
++        }
++      });
++      CFRelease(sample);
++      CFRelease(block);
++      return number;
++    }
++
++  private:
++    static int number_on(CVImageBufferRef image) {
++      CVPixelBufferLockBaseAddress(image, kCVPixelBufferLock_ReadOnly);
++      const auto *row = static_cast<const std::uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(image, 0)) + 32 * CVPixelBufferGetBytesPerRowOfPlane(image, 0);
++      int number = 0;
++      for (int bit = 0; bit < NUMBER_BITS; ++bit) {
++        number |= (row[bit * 64 + 32] > 128) << bit;
++      }
++      CVPixelBufferUnlockBaseAddress(image, kCVPixelBufferLock_ReadOnly);
++      return number;
++    }
++
++    CMVideoFormatDescriptionRef format {};
++    VTDecompressionSessionRef session {};
++  };
++
++  class VideoToolboxFrame: public ::testing::TestWithParam<std::tuple<const char *, int, int>> {};
++}  // namespace
++
++// 每一帧的包都在送它的那次调用里出来。高度不是 16 的倍数时，FFmpeg 原样用会固定晚四帧（60 帧时 67 毫秒）。
++TEST_P(VideoToolboxFrame, LeavesInItsOwnCall) {
++  const auto [name, width, height] = GetParam();
++  encoder_t encoder;
++  if (!encoder.open(name, width, height, 40'000'000)) {
++    GTEST_SKIP() << "no hardware encoder";
++  }
++  for (int n = 0; n < 30; ++n) {
++    const auto packets = encoder.encode(n, n == 20);
++    ASSERT_EQ(packets.size(), 1u) << "frame " << n;
++    EXPECT_EQ(packets[0].pts, n);
++    EXPECT_EQ(packets[0].key, n == 0 || n == 20) << "frame " << n;  // 要关键帧的那一帧就是关键帧，别的都不是
++  }
++}
++
++INSTANTIATE_TEST_SUITE_P(Sizes, VideoToolboxFrame, ::testing::Values(std::tuple {"hevc_videotoolbox", 2880, 1800}, std::tuple {"hevc_videotoolbox", 1920, 1080}, std::tuple {"hevc_videotoolbox", 3840, 2160}, std::tuple {"h264_videotoolbox", 2880, 1800}));
++
++// 高度不是 16 的倍数的画面，编码之前换成补了行的复制品：看得见的部分一个字节都不能变，补的行重复最后一行（不然每帧白编一条乱码），
++// 时间戳照旧（控制端的画面节奏要用）。
++TEST(BlockPadding, KeepsThePicture) {
++  const auto image = noise_picture(1920, 1080, 7);
++  CVPixelBufferPoolRef pool {};
++  const auto sample = md_copy_padded_sample(&pool, image->sample_buffer->buf);
++  const auto source = image->pixel_buffer->buf;
++  const auto padded = CMSampleBufferGetImageBuffer(sample);
++  ASSERT_NE(padded, source);
++  EXPECT_EQ(CVPixelBufferGetHeight(padded), 1080u);
++  EXPECT_EQ(CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(sample), CMTimeMake(7, FPS)), 0);
++  std::size_t extra = 0;
++  CVPixelBufferGetExtendedPixels(padded, nullptr, nullptr, nullptr, &extra);
++  EXPECT_EQ(extra, 8u);
++
++  CVPixelBufferLockBaseAddress(padded, kCVPixelBufferLock_ReadOnly);
++  for (std::size_t plane = 0; plane < 2; ++plane) {
++    const auto row = [&](CVPixelBufferRef pixels, std::size_t y) {
++      return static_cast<const std::uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixels, plane)) + y * CVPixelBufferGetBytesPerRowOfPlane(pixels, plane);
++    };
++    const auto rows = CVPixelBufferGetHeightOfPlane(source, plane);
++    for (std::size_t y = 0; y < (plane == 0 ? 1088u : 544u); ++y) {
++      ASSERT_EQ(std::memcmp(row(padded, y), row(source, std::min(y, rows - 1)), 1920), 0) << "plane " << plane << " row " << y;
++    }
++  }
++  CVPixelBufferUnlockBaseAddress(padded, kCVPixelBufferLock_ReadOnly);
++  CFRelease(sample);
++  CVPixelBufferPoolRelease(pool);
++}
++
++// 高度已经是 16 的倍数（4K）时不复制，原样交回去。
++TEST(BlockPadding, LeavesAlignedPicturesAlone) {
++  const auto image = noise_picture(3840, 2160, 1);
++  CVPixelBufferPoolRef pool {};
++  const auto sample = md_copy_padded_sample(&pool, image->sample_buffer->buf);
++  EXPECT_EQ(sample, image->sample_buffer->buf);
++  EXPECT_EQ(pool, nullptr);
++  CFRelease(sample);
++}
++
++// 系统已经收下一帧，等它编完时报错，编好的包照样在 FFmpeg 的队列里。这时告诉 FFmpeg“没送进去”，它会把这一帧的记录再释放一次，
++// 推流进程随后崩掉。
++TEST(VideoToolboxFailure, AcceptedFrameIsNeverReportedAsRefused) {
++  encoder_t encoder;
++  if (!encoder.open("hevc_videotoolbox", 1280, 720, 10'000'000)) {
++    GTEST_SKIP() << "no hardware encoder";
++  }
++  completing = completing_e::reports_an_error;
++  for (int n = 0; n < 30; ++n) {
++    EXPECT_EQ(encoder.encode(n).size(), 1u) << "frame " << n;
++  }
++  completing = completing_e::works;
++}
++
++// 编码会话在推流中失效：下一帧送不进去，报错让流水线重建编码器，不能崩，也不能当没事。
++TEST(VideoToolboxFailure, LostSessionIsReportedOnTheNextFrame) {
++  for (int round = 0; round < 20; ++round) {
++    encoder_t encoder;
++    if (!encoder.open("hevc_videotoolbox", 1280, 720, 10'000'000)) {
++      GTEST_SKIP() << "no hardware encoder";
++    }
++    encoder.encode(0);
++    completing = completing_e::loses_the_session;
++    encoder.send(1);
++    encoder.receive();
++    completing = completing_e::works;
++    EXPECT_NE(encoder.send(2), 0);
++  }
++}
++
++class VideoToolboxLiveBitrate: public ::testing::TestWithParam<std::pair<int, int>> {};
++
++// 推流中改码率：出包大小跟着变，不出关键帧，每一帧都解得出来。63 -> 40 -> 20 -> 63 Mbps 是自动降码率再升回来的一趟。
++// 2880x1800 用低延迟码率控制，3840x2160 编不完、换成普通的（nv12_zero_device.cpp），两种都要跟得上。
++TEST_P(VideoToolboxLiveBitrate, FollowsWithoutKeyFrame) {
++  const auto [width, height] = GetParam();
++  encoder_t encoder;
++  if (!encoder.open("hevc_videotoolbox", width, height, 63'000'000)) {
++    GTEST_SKIP() << "no hardware encoder";
++  }
++  decoder_t decoder;
++  std::int64_t pts = 0;
++  for (const std::int64_t target : {63'000'000, 40'000'000, 20'000'000, 63'000'000}) {
++    if (pts > 0) {
++      ASSERT_TRUE(platf::set_videotoolbox_bitrate(encoder.ctx, target));
++    }
++    std::int64_t bytes = 0;
++    for (int n = 0; n < FPS * 3 / 2; ++n, ++pts) {
++      const auto packets = encoder.encode(pts);
++      ASSERT_EQ(packets.size(), 1u);
++      EXPECT_EQ(packets[0].key, pts == 0);
++      ASSERT_EQ(decoder.decode(packets[0]), pts);
++      bytes += n >= FPS ? packets[0].size : 0;  // 头一秒留给码率控制走到新值：第一帧偏大，编码器会先压后面几帧来还账
++    }
++    const auto measured = static_cast<double>(bytes) * 8 * 2;
++    std::printf("%dx%d asked %.0f Mbps, got %.1f\n", width, height, target / 1e6, measured / 1e6);
++    EXPECT_LT(measured, target * 1.2);
++    EXPECT_GT(measured, target * 0.8);
++  }
++}
++
++INSTANTIATE_TEST_SUITE_P(Sizes, VideoToolboxLiveBitrate, ::testing::Values(std::pair {1920, 1080}, std::pair {2880, 1800}, std::pair {3840, 2160}));
++
++// 不是 VideoToolbox、还没打开的编码器，不去碰里面的内存，让调用方重建编码器。
++TEST(VideoToolboxBitrate, RefusesWhatItDoesNotKnow) {
++  EXPECT_FALSE(platf::set_videotoolbox_bitrate(nullptr, 1'000'000));
++  for (const auto *name : {"libx264", "hevc_videotoolbox"}) {
++    auto *ctx = avcodec_alloc_context3(avcodec_find_encoder_by_name(name));
++    ASSERT_NE(ctx, nullptr);
++    EXPECT_FALSE(platf::set_videotoolbox_bitrate(ctx, 1'000'000)) << name;
++    avcodec_free_context(&ctx);
++  }
++}
++
++#endif
+-- 
+2.52.0.windows.1
+

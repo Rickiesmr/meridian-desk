@@ -158,4 +158,10 @@ namespace meridiandesk::app {
   /// 中继时的原因和处理步骤（errors.md「检查器说明」relay_step_*）；不是中继时为空
   QStringList relayHelpLines(const pb::Device &d);
 
+  /// 显示器清单给 QML 的样子。设备列表、放行（Grant）、会话中更新（ConnectUpdate.displays）带的是同一种消息，SessionModel 也用它：
+  /// [{ index, name, primary, width, height, scaleSteps }]；scaleSteps 是这块屏幕能选的显示缩放（R-044），从小到大：
+  /// [{ text, isCurrent, isRecommended, percent, looksLikeWidth, looksLikeHeight }]，text 是“150%”（Win）或“1440 × 900”（Mac），
+  /// 后三个是 DisplayScale 里的原数，改缩放时原样发回去。
+  QVariantList displayMaps(const QList<pb::Display> &displays);
+
 }  // namespace meridiandesk::app

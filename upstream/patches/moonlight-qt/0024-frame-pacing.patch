@@ -1,0 +1,1042 @@
+From cdd4b828eba8de6bf2c11ee7135d778bcc8afc9e Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:39 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20frame-pacing=20=E6=8C=89?=
+ =?UTF-8?q?=E6=98=BE=E7=A4=BA=E5=99=A8=E5=88=B7=E6=96=B0=E4=B8=80=E5=B8=A7?=
+ =?UTF-8?q?=E4=B8=80=E5=B8=A7=E6=94=BE=EF=BC=8CMac=20=E4=B8=8A=E4=B9=9F?=
+ =?UTF-8?q?=E6=9C=89=E5=88=B7=E6=96=B0=E4=BF=A1=E5=8F=B7=EF=BC=9B=E6=B2=A1?=
+ =?UTF-8?q?=E4=BF=A1=E5=8F=B7=E6=97=B6=E6=9D=A5=E4=B8=80=E5=B8=A7=E7=94=BB?=
+ =?UTF-8?q?=E4=B8=80=E5=B8=A7?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+隔着公网和 Wi-Fi，帧到得早晚不一，到一帧画一帧时每秒重复 5～10 次画面。Pacer 的放帧规则换成 framepacing.h：
+每次刷新放最旧的一帧，多于两帧马上追上，连续一秒每帧都早到就把多排的收回来；刷新间隔自己量，120、144 Hz 也走得匀，
+系统报的刷新率变了就照新的重新量。选的帧率比被控端真发来的高时，不等不会来的帧。
+Mac 加 CADisplayLink 的信号源（macOS 14 起）；V-sync 关着也能按刷新放。等不到刷新信号（显示器睡了、锁屏）时
+不再每 100 毫秒当一次刷新，改成来一帧画一帧，信号回来接着排。
+测试：主仓库 tools/dev/framepacing_test.py（回放实测的到达时刻）、pacer_smoke.py（真的线程和刷新信号）。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ app/app.pro                                   |  10 +-
+ app/streaming/session.cpp                     |   8 +-
+ .../ffmpeg-renderers/pacer/dxvsyncsource.cpp  |  66 +++--
+ .../ffmpeg-renderers/pacer/dxvsyncsource.h    |   9 +-
+ .../ffmpeg-renderers/pacer/framepacing.h      | 246 ++++++++++++++++++
+ .../video/ffmpeg-renderers/pacer/framestats.h |  18 ++
+ .../ffmpeg-renderers/pacer/macvsyncsource.h   |  28 ++
+ .../ffmpeg-renderers/pacer/macvsyncsource.mm  | 124 +++++++++
+ .../video/ffmpeg-renderers/pacer/pacer.cpp    | 169 +++++++-----
+ .../video/ffmpeg-renderers/pacer/pacer.h      |  21 +-
+ 10 files changed, 608 insertions(+), 91 deletions(-)
+ create mode 100644 app/streaming/video/ffmpeg-renderers/pacer/framepacing.h
+ create mode 100644 app/streaming/video/ffmpeg-renderers/pacer/framestats.h
+ create mode 100644 app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.h
+ create mode 100644 app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.mm
+
+diff --git a/app/app.pro b/app/app.pro
+index 0f433c99..567efadb 100644
+--- a/app/app.pro
++++ b/app/app.pro
+@@ -262,7 +262,9 @@ ffmpeg {
+         streaming/video/ffmpeg-renderers/genhwaccel.h \
+         streaming/video/ffmpeg-renderers/sdlvid.h \
+         streaming/video/ffmpeg-renderers/swframemapper.h \
+-        streaming/video/ffmpeg-renderers/pacer/pacer.h
++        streaming/video/ffmpeg-renderers/pacer/pacer.h \
++        streaming/video/ffmpeg-renderers/pacer/framepacing.h \
++        streaming/video/ffmpeg-renderers/pacer/framestats.h
+ }
+ libva {
+     message(VAAPI renderer selected)
+@@ -411,10 +413,12 @@ macx {
+     SOURCES += \
+         streaming/video/ffmpeg-renderers/vt_base.mm \
+         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \
+-        streaming/video/ffmpeg-renderers/vt_metal.mm
++        streaming/video/ffmpeg-renderers/vt_metal.mm \
++        streaming/video/ffmpeg-renderers/pacer/macvsyncsource.mm
+ 
+     HEADERS += \
+-        streaming/video/ffmpeg-renderers/vt.h
++        streaming/video/ffmpeg-renderers/vt.h \
++        streaming/video/ffmpeg-renderers/pacer/macvsyncsource.h
+ }
+ discord-rpc {
+     message(Discord integration enabled)
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 6aca0894..90861fad 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -2243,9 +2243,11 @@ void Session::exec()
+                 // If the stream exceeds the display refresh rate (plus some slack),
+                 // forcefully disable V-sync to allow the stream to render faster
+                 // than the display.
++                // meridiandesk: frame-pacing. 开着节奏时 Pacer 每次刷新最多画一帧，不会比显示器快，V-sync 照旧：
++                // Windows 上关了它就允许撕裂，那时画面撕一条
+                 int displayHz = StreamUtils::getDisplayRefreshRate(m_Window);
+                 bool enableVsync = m_Preferences->enableVsync;
+-                if (displayHz + 5 < m_StreamConfig.fps) {
++                if (!m_Preferences->framePacing && displayHz + 5 < m_StreamConfig.fps) {
+                     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                                 "Disabling V-sync because refresh rate limit exceeded");
+                     enableVsync = false;
+@@ -2258,7 +2260,9 @@ void Session::exec()
+                                    m_Window, m_ActiveVideoFormat, m_ActiveVideoWidth,
+                                    m_ActiveVideoHeight, m_ActiveVideoFrameRate,
+                                    enableVsync,
+-                                   enableVsync && m_Preferences->framePacing,
++                                   // meridiandesk: frame-pacing. 不再要求开 V-sync：Mac 上为了少等一帧一直关着它，
++                                   // 节奏由 Pacer 跟着刷新信号放
++                                   m_Preferences->framePacing,
+                                    false,
+                                    s_ActiveSession->m_VideoDecoder)) {
+                     SDL_UnlockMutex(m_DecoderLock);
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.cpp b/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.cpp
+index 2d30aadb..eeba382f 100644
+--- a/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.cpp
++++ b/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.cpp
+@@ -7,7 +7,10 @@
+ DxVsyncSource::DxVsyncSource(Pacer* pacer) :
+     m_Pacer(pacer),
+     m_Gdi32Handle(nullptr),
+-    m_LastMonitor(nullptr)
++    m_LastMonitor(nullptr),
++    m_LastFailure(nullptr),
++    m_PeriodMs(0),
++    m_PeriodReadAt(0)
+ {
+     SDL_zero(m_WaitForVblankEventParams);
+ }
+@@ -72,7 +75,38 @@ bool DxVsyncSource::isAsync()
+     return false;
+ }
+ 
+-void DxVsyncSource::waitForVsync()
++// meridiandesk: frame-pacing. 显示器关着或锁屏时每次都失败，同一个错误只记一次，不然日志每秒长一百行
++bool DxVsyncSource::fail(const char* what, unsigned int code)
++{
++    if (m_LastFailure != what) {
++        m_LastFailure = what;
++        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s() failed: %x", what, code);
++    }
++    return false;
++}
++
++// meridiandesk: frame-pacing. 一秒读一次：在系统设置里改刷新率时显示器还是那一台，waitForVsync 里“换了显示器”那段不会走。
++// 读一次不到 0.3 毫秒（实测），不会耽误这次刷新
++double DxVsyncSource::periodMs()
++{
++    const ULONGLONG now = GetTickCount64();
++    if (now - m_PeriodReadAt >= 1000) {
++        m_PeriodReadAt = now;
++
++        MONITORINFOEXA monitorInfo = {};
++        monitorInfo.cbSize = sizeof(monitorInfo);
++        DEVMODEA mode = {};
++        mode.dmSize = sizeof(mode);
++        // 0 和 1 的意思是“硬件默认”，不是真的刷新率
++        if (GetMonitorInfoA(m_LastMonitor, &monitorInfo) &&
++                EnumDisplaySettingsA(monitorInfo.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1) {
++            m_PeriodMs = 1000.0 / mode.dmDisplayFrequency;
++        }
++    }
++    return m_PeriodMs;
++}
++
++bool DxVsyncSource::waitForVsync()
+ {
+     NTSTATUS status;
+ 
+@@ -82,19 +116,13 @@ void DxVsyncSource::waitForVsync()
+         MONITORINFOEXA monitorInfo = {};
+         monitorInfo.cbSize = sizeof(monitorInfo);
+         if (!GetMonitorInfoA(currentMonitor, &monitorInfo)) {
+-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+-                         "GetMonitorInfo() failed: %d",
+-                         GetLastError());
+-            return;
++            return fail("GetMonitorInfo", GetLastError());
+         }
+ 
+         DEVMODEA monitorMode;
+         monitorMode.dmSize = sizeof(monitorMode);
+         if (!EnumDisplaySettingsA(monitorInfo.szDevice, ENUM_CURRENT_SETTINGS, &monitorMode)) {
+-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+-                         "EnumDisplaySettings() failed: %d",
+-                         GetLastError());
+-            return;
++            return fail("EnumDisplaySettings", GetLastError());
+         }
+ 
+         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+@@ -112,10 +140,7 @@ void DxVsyncSource::waitForVsync()
+         D3DKMT_OPENADAPTERFROMHDC openAdapterParams = {};
+         openAdapterParams.hDc = CreateDCA(nullptr, monitorInfo.szDevice, nullptr, nullptr);
+         if (!openAdapterParams.hDc) {
+-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+-                         "CreateDC() failed: %d",
+-                         GetLastError());
+-            return;
++            return fail("CreateDC", GetLastError());
+         }
+ 
+         // Open the new adapter
+@@ -123,10 +148,7 @@ void DxVsyncSource::waitForVsync()
+         DeleteDC(openAdapterParams.hDc);
+ 
+         if (status != STATUS_SUCCESS) {
+-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+-                         "D3DKMTOpenAdapterFromHdc() failed: %x",
+-                         status);
+-            return;
++            return fail("D3DKMTOpenAdapterFromHdc", status);
+         }
+ 
+         m_WaitForVblankEventParams.hAdapter = openAdapterParams.hAdapter;
+@@ -138,9 +160,9 @@ void DxVsyncSource::waitForVsync()
+ 
+     status = m_D3DKMTWaitForVerticalBlankEvent(&m_WaitForVblankEventParams);
+     if (status != STATUS_SUCCESS) {
+-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+-                     "D3DKMTWaitForVerticalBlankEvent() failed: %x",
+-                     status);
+-        return;
++        return fail("D3DKMTWaitForVerticalBlankEvent", status);
+     }
++
++    m_LastFailure = nullptr;
++    return true;
+ }
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.h b/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.h
+index f126df15..41fa8aec 100644
+--- a/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.h
++++ b/app/streaming/video/ffmpeg-renderers/pacer/dxvsyncsource.h
+@@ -39,13 +39,20 @@ public:
+ 
+     virtual bool isAsync() override;
+ 
+-    virtual void waitForVsync() override;
++    virtual bool waitForVsync() override;
++
++    virtual double periodMs() override;
+ 
+ private:
++    bool fail(const char* what, unsigned int code);
++
+     Pacer* m_Pacer;
+     HMODULE m_Gdi32Handle;
+     HWND m_Window;
+     HMONITOR m_LastMonitor;
++    const char* m_LastFailure;
++    double m_PeriodMs;
++    ULONGLONG m_PeriodReadAt;
+     D3DKMT_WAITFORVERTICALBLANKEVENT m_WaitForVblankEventParams;
+ 
+     PFND3DKMTOPENADAPTERFROMHDC m_D3DKMTOpenAdapterFromHdc;
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/framepacing.h b/app/streaming/video/ffmpeg-renderers/pacer/framepacing.h
+new file mode 100644
+index 00000000..077dfea0
+--- /dev/null
++++ b/app/streaming/video/ffmpeg-renderers/pacer/framepacing.h
+@@ -0,0 +1,246 @@
++// meridiandesk: frame-pacing。按显示器刷新一帧一帧放的规则（主仓库需求 R-045）。
++// 为什么换掉上游的规则：不排队时帧到得早一点晚一点，同一次刷新就会撞上两帧或零帧，隔着公网和 Wi-Fi 每秒重复 5～10 次，
++// 眼睛看得见；上游的规则只在队列里长期多于一帧时才丢，停顿一次之后延迟要过很久才回来。
++// 这里：每次刷新放最旧的一帧；多于两帧马上追上；连续一秒每帧都早到，说明多排了，收回来。
++// 数字来自 2026-12-22 用实测到达时刻做的回放（主仓库 evidence/smooth-scale-1222 的 “q2 win1 burst2”）。
++// 只用标准库，不带 SDL、Qt 和时钟，主仓库 tools/dev/framepacing_test.py 单独编它。不加锁，由 Pacer 的队列锁保护。
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <deque>
++#include <limits>
++
++namespace framepacing {
++
++// 时刻一律是毫秒，同一个单调时钟
++template <class Frame> class Queue {
++public:
++    // streamFps 是串流的帧率，displayHz 是系统报的刷新率；真实的刷新间隔随后按信号量
++    Queue(double streamFps, double displayHz) :
++        m_StreamFps(streamFps), m_Reported(1000 / displayHz), m_Period(m_Reported), m_ContentMs(1000 / streamFps) {}
++
++    // 最多排几帧。解码器的缓冲池按它留的，不能多
++    static constexpr size_t kMax = 3;
++
++    // 解码好的一帧进来。captureMs 是被控端的时间戳（只看差），用来数重复帧
++    void push(Frame frame, double nowMs, double captureMs)
++    {
++        if (m_Frames.size() == kMax) {
++            dropOldest();
++        }
++        m_Frames.push_back({frame, nowMs, captureMs});
++
++        const double step = captureMs - m_LastCapture;
++        m_LastCapture = captureMs;
++        if (step > 0 && step < 100) {  // 更久的是画面停过
++            m_ContentMs += (step - m_ContentMs) / 16;
++        }
++    }
++
++    // 系统现在报的刷新间隔，毫秒；0 = 不知道。只在它变了的时候（换显示器、在系统设置里改刷新率）照它重新来过：平时按信号量的更准，
++    // 系统把 59.94 报成 59。变了以后光靠量不行：选了 120 帧、屏幕从 60 Hz 换到 120 Hz 时，按旧间隔每次都要等两帧，等的时候
++    // 正好漏掉一次刷新，怎么量都还是 60
++    void displaySays(double periodMs)
++    {
++        if (periodMs > 0 && std::fabs(periodMs / m_Reported - 1) >= 0.02) {
++            m_Reported = m_Period = periodMs;
++            m_GapCount = 0;
++        }
++    }
++
++    // 显示器刷新了一次。返回值：等新帧最晚等到什么时候（队列里够用时就是现在）。
++    // 等到 enough() 或者到点以后调 take()
++    double refresh(double nowMs)
++    {
++        measurePeriod(nowMs);
++        ++m_Refresh;
++        const double perRefresh = framesPerRefresh();
++        m_Credit += perRefresh;
++        // 差百分之二以内也算攒够：空了一次之后攒的正好是一帧，这中间刷新间隔又量了一次、差一丁点，就要平白多等一次刷新
++        m_Due = static_cast<size_t>(m_Credit + 0.02);
++        if (m_Due == 0) {
++            m_Want = 0;
++            return nowMs;
++        }
++        while (m_Frames.size() > std::max<size_t>(kKeep, m_Due)) {
++            dropOldest();
++        }
++        m_Want = m_Due + (m_CatchUp ? 1 : 0);
++        m_CatchUp = false;
++        return enough() ? nowMs : nowMs + m_Period - kRenderMs;
++    }
++
++    bool enough() const { return m_Frames.size() >= m_Want; }
++
++    // 这次刷新画哪一帧；false = 不用画（还没轮到，或者没有新的）。没轮到显示的旧帧进 nextDropped()
++    bool take(double nowMs, Frame *out)
++    {
++        m_Busy = nowMs - m_LastRefresh;
++        if (m_Due == 0) {
++            return false;
++        }
++        const size_t due = m_Due, got = std::min(m_Frames.size(), m_Want);
++        m_Due = 0;
++        if (got == 0) {
++            // 没帧可画，下一次刷新马上轮到，不攒着
++            m_Credit = std::max(0.0, 1 - framesPerRefresh());
++            restartCleanSecond(nowMs);
++            return false;
++        }
++        m_Credit -= static_cast<double>(due);
++        while (m_Frames.size() > 1 && m_Want-- > 1) {
++            dropOldest();
++        }
++        const Held shown = m_Frames.front();
++        m_Frames.pop_front();
++        *out = shown.frame;
++
++        m_Spare = std::min(m_Spare, got < due ? 0 : m_LastRefresh + m_Period - kRenderMs - shown.readyMs);
++        if (m_Spare < m_Period) {
++            restartCleanSecond(nowMs);  // 早一次刷新放就赶不上：排的这一帧有用
++        }
++        else if (nowMs - m_CleanSince >= kCleanMs) {
++            if (framesPerRefresh() < 1) {
++                // 显示器比串流快：下一帧早几次刷新放就行，不用丢。这一秒里最紧的一帧还富余几次就一起收回来：一秒只收一次的话，
++                // 刷新越快一次越短，停顿 200 毫秒多出来的延迟，60 Hz 两秒收完，240 Hz 要八秒、360 Hz 要十三秒
++                m_Credit += std::floor(m_Spare / m_Period) * framesPerRefresh();
++            }
++            else {
++                m_CatchUp = true;
++            }
++            restartCleanSecond(nowMs);
++        }
++        countRepeats(shown.captureMs);
++        return true;
++    }
++
++    // 刷新信号还在来吗。显示器睡了、窗口整个被挡住时系统会停发（Mac 上量过：睡着后一次都不来），这时不能再等刷新，
++    // 否则画面冻住；来一帧画一帧，信号回来再接着排
++    bool refreshing(double nowMs) const { return nowMs - m_LastRefresh <= silenceMs(); }
++
++    // 多久没信号算停了：三次刷新；至少 50 毫秒，免得系统一忙就来回切
++    double silenceMs() const { return std::max(3 * m_Period, 50.0); }
++
++    // 没有刷新信号时：拿最新的一帧，旧的不要
++    bool takeNewest(Frame *out)
++    {
++        if (m_Frames.empty()) {
++            return false;
++        }
++        while (m_Frames.size() > 1) {
++            dropOldest();
++        }
++        *out = m_Frames.front().frame;
++        m_Frames.pop_front();
++        m_ShownAt = 0;
++        return true;
++    }
++
++    // 丢掉的帧，一次取一个去释放（放到锁外面）
++    bool nextDropped(Frame *out)
++    {
++        if (m_Dropped.empty()) {
++            return false;
++        }
++        *out = m_Dropped.front();
++        m_Dropped.pop_front();
++        return true;
++    }
++
++    size_t size() const { return m_Frames.size(); }
++    double periodMs() const { return m_Period; }
++
++    // 本该换新画面、却又放了一次旧画面的刷新次数。按被控端的时间戳算：桌面不动时本来就没有新帧，不算
++    unsigned long long repeats() const { return m_Repeats; }
++
++private:
++    struct Held {
++        Frame frame;
++        double readyMs;
++        double captureMs;
++    };
++
++    static constexpr size_t kKeep = 2;          // 停顿之后一起到的帧：留两帧，其余马上丢掉追上
++    static constexpr double kCleanMs = 1000;
++    static constexpr double kRenderMs = 3;      // 离下一次刷新不到 3 毫秒就来不及画了（上游的 TIMER_SLACK_MS）
++
++    // 一次刷新该放几帧。接近整数倍的按整数倍算：刷新间隔量出来总差零点几毫秒，不取整就时不时“还没轮到”，
++    // 平白多停一次刷新（回放里 60 Hz 每秒多 0.2～0.7 次）。真差的那点（59.94 对 60）由队列丢一帧、空一次自然补上
++    double framesPerRefresh() const
++    {
++        double r = m_StreamFps * m_Period / 1000;
++        if (r > 1 && m_ContentMs * m_StreamFps > 1100) {
++            // 选的帧率比被控端真发来的高（选了 120，它的屏幕只有 60 Hz）：不等那帧不会来的，等了白等，还把来了的挤掉。
++            // 只降到每次刷新一帧：再低也照实际的算的话，24 帧的电影夹着被控端 33 毫秒一次的补发，按平均数放反而更乱
++            r = std::max(1.0, m_Period / m_ContentMs);
++        }
++        const double n = std::max(1.0, std::round(r < 1 ? 1 / r : r));
++        const double whole = r < 1 ? 1 / n : n;
++        return std::fabs(r / whole - 1) < 0.02 ? whole : r;
++    }
++
++    // 刷新间隔取最近 31 次的中位数：系统报的是取整的，跟着显示器调节的刷新率（G-Sync）更不是它报的那个；中位数不怕线程偶尔晚醒。
++    // 上次等帧等掉了间隔的一半，中间就可能漏了一次刷新，这个间隔不能算：算进去越量越长、下次等得越久、漏得越多，
++    // 桌面静止十秒再动起来只剩每秒 6～10 帧，自己回不来
++    void measurePeriod(double nowMs)
++    {
++        const double gap = nowMs - m_LastRefresh;
++        m_LastRefresh = nowMs;
++        if (gap > silenceMs() || m_Busy > 0.4 * gap) {  // 0.4：信号到线程手里也要晚一点，留出余量
++            return;
++        }
++        m_Gaps[m_GapCount++ % m_Gaps.size()] = gap;
++        if (m_GapCount >= m_Gaps.size()) {
++            std::array<double, 31> sorted = m_Gaps;
++            std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
++            m_Period = sorted[sorted.size() / 2];
++        }
++    }
++
++    void restartCleanSecond(double nowMs)
++    {
++        m_CleanSince = nowMs;
++        m_Spare = std::numeric_limits<double>::infinity();
++    }
++
++    void countRepeats(double captureMs)
++    {
++        if (m_ShownAt != 0 && captureMs > m_ShownCapture) {  // 时间戳 32 位，13 小时绕回来一次，那一帧不数
++            const double shownFor = static_cast<double>(m_Refresh - m_ShownAt);
++            // 该停 2.4 次刷新的（144 Hz 放 60 帧）停两次、三次都是正常节奏，超过三次才是重复；0.1 是时间戳取整到毫秒的误差
++            const double extra = shownFor - std::ceil((captureMs - m_ShownCapture) / m_Period - 0.1);
++            m_Repeats += extra > 0 ? static_cast<unsigned long long>(extra) : 0;
++        }
++        m_ShownAt = m_Refresh;
++        m_ShownCapture = captureMs;
++    }
++
++    void dropOldest()
++    {
++        m_Dropped.push_back(m_Frames.front().frame);
++        m_Frames.pop_front();
++    }
++
++    const double m_StreamFps;                   // 开流时选的；真发来的可能少，见 m_ContentMs
++    double m_Reported;                          // 系统上次报的刷新间隔
++    double m_Period;
++    double m_ContentMs;                         // 被控端隔多久出一帧，按时间戳算的滑动平均
++    double m_LastCapture = 0;
++    double m_Busy = 0;                          // 上次刷新来了以后，等帧用掉多久
++    std::deque<Held> m_Frames;
++    std::deque<Frame> m_Dropped;
++    double m_LastRefresh = -1e9;                // 还没有过信号：先来一帧画一帧
++    std::array<double, 31> m_Gaps {};
++    size_t m_GapCount = 0;
++    double m_Credit = 0;                        // 攒了几帧该放；显示器比串流快时几次刷新才攒够一帧
++    size_t m_Due = 0, m_Want = 0;               // 这次刷新该放几帧、想拿几帧（多拿的那帧用来收延迟）
++    bool m_CatchUp = false;
++    double m_CleanSince = 0;                    // 从这时起每帧都早到
++    double m_Spare = 0;                         // 这段时间里最紧的一帧，再晚到这么多毫秒也赶得上
++    unsigned long long m_Refresh = 0, m_ShownAt = 0, m_Repeats = 0;
++    double m_ShownCapture = 0;
++};
++
++}  // namespace framepacing
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/framestats.h b/app/streaming/video/ffmpeg-renderers/pacer/framestats.h
+new file mode 100644
+index 00000000..17ed986b
+--- /dev/null
++++ b/app/streaming/video/ffmpeg-renderers/pacer/framestats.h
+@@ -0,0 +1,18 @@
++// meridiandesk: frame-pacing。放帧情况的累计数，只增不减；主仓库 src/app/session/ratelink.cpp 每 10 秒取差写一行日志（R-045）。
++// 上游的 VIDEO_STATS 只在解码线程里合成、开着统计浮层才算得出来，别的线程读不到
++#pragma once
++
++#include <atomic>
++
++namespace framepacing {
++
++struct Stats {
++    std::atomic<unsigned long long> rendered {0};   // 画了几帧
++    std::atomic<unsigned long long> dropped {0};    // 为了追上进度丢了几帧
++    std::atomic<unsigned long long> repeats {0};    // 本该换新画面却又放了一次旧画面的刷新次数
++    std::atomic<double> refreshHz {0};              // 量到的刷新率；0 = 没有刷新信号，来一帧画一帧
++};
++
++inline Stats g_Stats;
++
++}  // namespace framepacing
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.h b/app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.h
+new file mode 100644
+index 00000000..b522bc08
+--- /dev/null
++++ b/app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.h
+@@ -0,0 +1,28 @@
++// meridiandesk: frame-pacing。Mac 的显示器刷新信号，给 Pacer 按刷新放帧用（主仓库 R-045）；上游只有 Windows 和 Wayland 的。
++// 用 CADisplayLink（macOS 14 起有，我们的 Mac 包最低就是 14.4，所以不留 CVDisplayLink 那条路）：跟着窗口走，
++// 拖到另一台显示器自动换；窗口整个看不见、显示器睡了就停发，Pacer 收不到信号时改成来一帧画一帧。
++#pragma once
++
++#include "pacer.h"
++
++#include <atomic>
++
++class MacVsyncSource : public IVsyncSource
++{
++public:
++    MacVsyncSource(Pacer* pacer);
++
++    virtual ~MacVsyncSource();
++
++    // 在主线程调（要从窗口的 NSView 建）
++    virtual bool initialize(SDL_Window* window, int displayFps) override;
++
++    virtual bool isAsync() override;
++
++    virtual double periodMs() override;
++
++private:
++    Pacer* m_Pacer;
++    std::atomic<double> m_PeriodMs {0};  // 信号线程写，节奏线程读
++    void* m_Link;    // MdDisplayLink，头文件要给 C++ 文件 include，不能出现 Objective-C 类型
++};
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.mm b/app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.mm
+new file mode 100644
+index 00000000..b937d310
+--- /dev/null
++++ b/app/streaming/video/ffmpeg-renderers/pacer/macvsyncsource.mm
+@@ -0,0 +1,124 @@
++#include "macvsyncsource.h"
++
++#include <SDL_syswm.h>
++
++#import <AppKit/AppKit.h>
++#import <QuartzCore/QuartzCore.h>
++
++#include <pthread.h>
++
++// 信号跑在自己的线程上：主线程被 SDL 的事件循环占着，挂在主线程的话要等它转到才响，早晚差几毫秒
++API_AVAILABLE(macos(14.0))
++@interface MdDisplayLink : NSObject
++- (instancetype)initWithPacer:(Pacer*)pacer period:(std::atomic<double>*)periodMs view:(NSView*)view;
++- (void)stop;
++@end
++
++@implementation MdDisplayLink {
++    Pacer* _pacer;
++    std::atomic<double>* _periodMs;
++    CADisplayLink* _link;
++    NSThread* _thread;
++    dispatch_semaphore_t _finished;
++}
++
++- (instancetype)initWithPacer:(Pacer*)pacer period:(std::atomic<double>*)periodMs view:(NSView*)view
++{
++    self = [super init];
++    _pacer = pacer;
++    _periodMs = periodMs;
++    _finished = dispatch_semaphore_create(0);
++    _link = [[view displayLinkWithTarget:self selector:@selector(refreshed:)] retain];
++    _thread = [[NSThread alloc] initWithTarget:self selector:@selector(run) object:nil];
++    _thread.name = @"MdDisplayLink";
++    _thread.qualityOfService = NSQualityOfServiceUserInteractive;
++    [_thread start];
++    return self;
++}
++
++- (void)run
++{
++    @autoreleasepool {
++        [_link addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
++    }
++    while (![[NSThread currentThread] isCancelled]) {
++        @autoreleasepool {
++            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate distantFuture]];
++        }
++    }
++    // 在它自己的线程上停，停完不会再有一次正在路上的 refreshed:
++    [_link invalidate];
++    dispatch_semaphore_signal(_finished);
++}
++
++- (void)refreshed:(CADisplayLink*)link
++{
++    _periodMs->store((link.targetTimestamp - link.timestamp) * 1000);
++    _pacer->signalVsync();
++}
++
++- (void)finish
++{
++    [[NSThread currentThread] cancel];
++}
++
++- (void)stop
++{
++    // 送到它的线程上去取消：显示器睡着时一次都不响，线程停在 run loop 里，光设标志叫不醒
++    [self performSelector:@selector(finish) onThread:_thread withObject:nil waitUntilDone:NO];
++    dispatch_semaphore_wait(_finished, DISPATCH_TIME_FOREVER);
++}
++
++- (void)dealloc
++{
++    [_link release];
++    [_thread release];
++    dispatch_release(_finished);
++    [super dealloc];
++}
++
++@end
++
++MacVsyncSource::MacVsyncSource(Pacer* pacer) :
++    m_Pacer(pacer),
++    m_Link(nullptr)
++{
++}
++
++MacVsyncSource::~MacVsyncSource()
++{
++    if (@available(macOS 14.0, *)) {
++        MdDisplayLink* link = (MdDisplayLink*)m_Link;
++        [link stop];
++        [link release];
++    }
++}
++
++bool MacVsyncSource::initialize(SDL_Window* window, int)
++{
++    SDL_SysWMinfo info;
++
++    SDL_VERSION(&info.version);
++    if (!SDL_GetWindowWMInfo(window, &info)) {
++        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
++                     "SDL_GetWindowWMInfo() failed: %s",
++                     SDL_GetError());
++        return false;
++    }
++
++    if (@available(macOS 14.0, *)) {
++        m_Link = [[MdDisplayLink alloc] initWithPacer:m_Pacer period:&m_PeriodMs view:info.info.cocoa.window.contentView];
++        return true;
++    }
++    return false;
++}
++
++bool MacVsyncSource::isAsync()
++{
++    return true;
++}
++
++double MacVsyncSource::periodMs()
++{
++    return m_PeriodMs;
++}
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp b/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
+index 27fec656..41f9cb11 100644
+--- a/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
++++ b/app/streaming/video/ffmpeg-renderers/pacer/pacer.cpp
+@@ -1,4 +1,5 @@
+ #include "pacer.h"
++#include "framestats.h"
+ #include "streaming/streamutils.h"
+ 
+ #ifdef Q_OS_WIN32
+@@ -11,6 +12,10 @@
+ #include "waylandvsyncsource.h"
+ #endif
+ 
++#ifdef Q_OS_DARWIN
++#include "macvsyncsource.h"
++#endif
++
+ #include <SDL_syswm.h>
+ 
+ // Limit the number of queued frames to prevent excessive memory consumption
+@@ -21,19 +26,21 @@
+ #define MAX_QUEUED_FRAMES 3
+ static_assert(PACER_MAX_OUTSTANDING_FRAMES == MAX_QUEUED_FRAMES + 2,
+               "PACER_MAX_OUTSTANDING_FRAMES and MAX_QUEUED_FRAMES must agree");
++static_assert(framepacing::Queue<AVFrame*>::kMax == MAX_QUEUED_FRAMES,
++              "The pacing queue is part of the decoder surface budget");
+ 
+-// We may be woken up slightly late so don't go all the way
+-// up to the next V-sync since we may accidentally step into
+-// the next V-sync period. It also takes some amount of time
+-// to do the render itself, so we can't render right before
+-// V-sync happens.
+-#define TIMER_SLACK_MS 3
++// meridiandesk: frame-pacing
++static double nowMs()
++{
++    return LiGetMicroseconds() / 1000.0;
++}
+ 
+ Pacer::Pacer(IFFmpegRenderer* renderer, PVIDEO_STATS videoStats) :
+     m_RenderThread(nullptr),
+     m_VsyncThread(nullptr),
+     m_DeferredFreeFrame(nullptr),
+     m_Stopping(false),
++    m_VsyncPending(false),
+     m_VsyncSource(nullptr),
+     m_VsyncRenderer(renderer),
+     m_MaxVideoFps(0),
+@@ -74,9 +81,12 @@ Pacer::~Pacer()
+         AVFrame* frame = m_RenderQueue.dequeue();
+         av_frame_free(&frame);
+     }
+-    while (!m_PacingQueue.isEmpty()) {
+-        AVFrame* frame = m_PacingQueue.dequeue();
+-        av_frame_free(&frame);
++    if (m_PacingQueue) {
++        AVFrame* frame;
++        if (m_PacingQueue->takeNewest(&frame)) {
++            av_frame_free(&frame);
++        }
++        freeDroppedFrames();
+     }
+     av_frame_free(&m_DeferredFreeFrame);
+ }
+@@ -111,24 +121,44 @@ int Pacer::vsyncThread(void *context)
+     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+ #endif
+ 
++    // meridiandesk: frame-pacing. 只有真来了刷新才放帧。上游等 100 毫秒没信号也当刷新一次，显示器睡着时画面就成了每秒 10 帧
+     bool async = me->m_VsyncSource->isAsync();
++    double lastReturn = 0;
+     while (!me->m_Stopping) {
++        bool refreshed;
+         if (async) {
+-            // Wait for the VSync source to invoke signalVsync() or 100ms to elapse
++            // Wait for the VSync source to invoke signalVsync()
+             me->m_FrameQueueLock.lock();
+-            me->m_VsyncSignalled.wait(&me->m_FrameQueueLock, 100);
++            if (!me->m_VsyncPending) {
++                me->m_VsyncSignalled.wait(&me->m_FrameQueueLock, (unsigned long)me->m_PacingQueue->silenceMs());
++            }
++            refreshed = me->m_VsyncPending;
++            me->m_VsyncPending = false;
+             me->m_FrameQueueLock.unlock();
+         }
+         else {
+             // Let the VSync source wait in the context of our thread
+-            me->m_VsyncSource->waitForVsync();
++            refreshed = me->m_VsyncSource->waitForVsync();
++
++            // 显示器关着时有的驱动报成功却马上返回；不到 1 毫秒一次的不可能是刷新
++            const double now = nowMs();
++            refreshed = refreshed && now - lastReturn >= 1;
++            lastReturn = now;
++            if (!refreshed && !me->m_Stopping) {
++                SDL_Delay(10);
++            }
+         }
+ 
+         if (me->m_Stopping) {
+             break;
+         }
+ 
+-        me->handleVsync(1000 / me->m_DisplayFps);
++        if (refreshed) {
++            me->handleVsync();
++        }
++        else {
++            me->renderUnpacedIfSilent();
++        }
+     }
+ 
+     return 0;
+@@ -198,65 +228,71 @@ void Pacer::enqueueFrameForRenderingAndUnlock(AVFrame *frame)
+ 
+ // Called in an arbitrary thread by the IVsyncSource on V-sync
+ // or an event synchronized with V-sync
+-void Pacer::handleVsync(int timeUntilNextVsyncMillis)
++// meridiandesk: frame-pacing. 放哪一帧、丢哪一帧由 framepacing.h 定，这里只管锁、等待和释放
++void Pacer::handleVsync()
+ {
+-    // Make sure initialize() has been called
+-    SDL_assert(m_MaxVideoFps != 0);
+-
+     m_FrameQueueLock.lock();
+ 
+-    // If the queue length history entries are large, be strict
+-    // about dropping excess frames.
+-    int frameDropTarget = 1;
+-
+-    // If we may get more frames per second than we can display, use
+-    // frame history to drop frames only if consistently above the
+-    // one queued frame mark.
+-    if (m_MaxVideoFps >= m_DisplayFps) {
+-        for (int queueHistoryEntry : std::as_const(m_PacingQueueHistory)) {
+-            if (queueHistoryEntry <= 1) {
+-                // Be lenient as long as the queue length
+-                // resolves before the end of frame history
+-                frameDropTarget = 3;
+-                break;
+-            }
++    m_PacingQueue->displaySays(m_VsyncSource->periodMs());
++    const double deadline = m_PacingQueue->refresh(nowMs());
++    while (!m_Stopping && !m_PacingQueue->enough()) {
++        // Wait for a frame to arrive or our V-sync timeout to expire
++        const double left = deadline - nowMs();
++        if (left <= 0 || !m_PacingQueueNotEmpty.wait(&m_FrameQueueLock, (unsigned long)left)) {
++            break;
+         }
++    }
+ 
+-        // Keep a rolling 500 ms window of pacing queue history
+-        if (m_PacingQueueHistory.count() == m_DisplayFps / 2) {
+-            m_PacingQueueHistory.dequeue();
+-        }
++    AVFrame* frame;
++    const unsigned long long repeats = m_PacingQueue->repeats();
++    const bool show = !m_Stopping && m_PacingQueue->take(nowMs(), &frame);
++    framepacing::g_Stats.repeats += m_PacingQueue->repeats() - repeats;
++    framepacing::g_Stats.refreshHz = 1000 / m_PacingQueue->periodMs();
++    if (show) {
++        enqueueFrameForRenderingAndUnlock(frame);
++    }
++    else {
++        m_FrameQueueLock.unlock();
++    }
+ 
+-        m_PacingQueueHistory.enqueue(m_PacingQueue.count());
++    freeDroppedFrames();
++}
++
++void Pacer::renderUnpacedIfSilent()
++{
++    AVFrame* frame;
++
++    m_FrameQueueLock.lock();
++    const bool silent = !m_PacingQueue->refreshing(nowMs());
++    if (silent) {
++        framepacing::g_Stats.refreshHz = 0;
++    }
++    if (silent && m_PacingQueue->takeNewest(&frame)) {
++        enqueueFrameForRenderingAndUnlock(frame);
++    }
++    else {
++        m_FrameQueueLock.unlock();
+     }
+ 
+-    // Catch up if we're several frames ahead
+-    while (m_PacingQueue.count() > frameDropTarget) {
+-        AVFrame* frame = m_PacingQueue.dequeue();
++    // meridiandesk: frame-pacing. 刷新信号还在时也要当场还给解码器：停顿之后十几帧在一次刷新里到齐，挤掉的帧留到下一次刷新才放，
++    // 就占着 12～14 张解码缓冲，超过给 Pacer 留的 PACER_MAX_OUTSTANDING_FRAMES（AV1 硬解一共 17 张，自己最多要 9 张）
++    freeDroppedFrames();
++}
++
++void Pacer::freeDroppedFrames()
++{
++    AVFrame* frame;
+ 
++    m_FrameQueueLock.lock();
++    while (m_PacingQueue->nextDropped(&frame)) {
+         // Drop the lock while we call av_frame_free()
+         m_FrameQueueLock.unlock();
+         m_VideoStats->pacerDroppedFrames++;
++        framepacing::g_Stats.dropped++;
+         av_frame_free(&frame);
+         m_FrameQueueLock.lock();
+     }
+-
+-    if (m_PacingQueue.isEmpty()) {
+-        // Wait for a frame to arrive or our V-sync timeout to expire
+-        if (!m_PacingQueueNotEmpty.wait(&m_FrameQueueLock, SDL_max(timeUntilNextVsyncMillis, TIMER_SLACK_MS) - TIMER_SLACK_MS)) {
+-            // Wait timed out - unlock and bail
+-            m_FrameQueueLock.unlock();
+-            return;
+-        }
+-
+-        if (m_Stopping) {
+-            m_FrameQueueLock.unlock();
+-            return;
+-        }
+-    }
+-
+-    // Place the first frame on the render queue
+-    enqueueFrameForRenderingAndUnlock(m_PacingQueue.dequeue());
++    m_FrameQueueLock.unlock();
+ }
+ 
+ bool Pacer::initialize(SDL_Window* window, int maxVideoFps, bool enablePacing)
+@@ -286,6 +322,13 @@ bool Pacer::initialize(SDL_Window* window, int maxVideoFps, bool enablePacing)
+             break;
+     #endif
+ 
++    #ifdef Q_OS_DARWIN
++        // meridiandesk: frame-pacing
++        case SDL_SYSWM_COCOA:
++            m_VsyncSource = new MacVsyncSource(this);
++            break;
++    #endif
++
+     #if defined(SDL_VIDEO_DRIVER_WAYLAND) && defined(HAS_WAYLAND)
+         case SDL_SYSWM_WAYLAND:
+             m_VsyncSource = new WaylandVsyncSource(this);
+@@ -314,6 +357,7 @@ bool Pacer::initialize(SDL_Window* window, int maxVideoFps, bool enablePacing)
+     }
+ 
+     if (m_VsyncSource != nullptr) {
++        m_PacingQueue = std::make_unique<framepacing::Queue<AVFrame*>>(m_MaxVideoFps, m_DisplayFps);
+         m_VsyncThread = SDL_CreateThread(Pacer::vsyncThread, "PacerVsync", this);
+     }
+ 
+@@ -326,6 +370,10 @@ bool Pacer::initialize(SDL_Window* window, int maxVideoFps, bool enablePacing)
+ 
+ void Pacer::signalVsync()
+ {
++    // meridiandesk: frame-pacing. 节奏线程可能还在等上一帧，先记下来，不然这次刷新就漏了
++    m_FrameQueueLock.lock();
++    m_VsyncPending = true;
++    m_FrameQueueLock.unlock();
+     m_VsyncSignalled.wakeOne();
+ }
+ 
+@@ -341,6 +389,7 @@ void Pacer::renderFrame(AVFrame* frame)
+ 
+     m_VideoStats->totalRenderTimeUs += (afterRender - beforeRender);
+     m_VideoStats->renderedFrames++;
++    framepacing::g_Stats.rendered++;
+ 
+     // Wait until after next frame to free this one to ensure the GPU
+     // doesn't stall or read garbage if the backing buffer gets returned
+@@ -384,6 +433,7 @@ void Pacer::renderFrame(AVFrame* frame)
+         // Drop the lock while we call av_frame_free()
+         m_FrameQueueLock.unlock();
+         m_VideoStats->pacerDroppedFrames++;
++        framepacing::g_Stats.dropped++;
+         av_frame_free(&frame);
+         m_FrameQueueLock.lock();
+     }
+@@ -408,10 +458,11 @@ void Pacer::submitFrame(AVFrame* frame)
+     // Queue the frame and possibly wake up the render thread
+     m_FrameQueueLock.lock();
+     if (m_VsyncSource != nullptr) {
+-        dropFrameForEnqueue(m_PacingQueue);
+-        m_PacingQueue.enqueue(frame);
++        // meridiandesk: frame-pacing. pts 是 RTP 时间戳，每秒 90000
++        m_PacingQueue->push(frame, nowMs(), frame->pts / 90.0);
+         m_FrameQueueLock.unlock();
+         m_PacingQueueNotEmpty.wakeOne();
++        renderUnpacedIfSilent();
+     }
+     else {
+         enqueueFrameForRenderingAndUnlock(frame);
+diff --git a/app/streaming/video/ffmpeg-renderers/pacer/pacer.h b/app/streaming/video/ffmpeg-renderers/pacer/pacer.h
+index a1bb9eab..248e04e7 100644
+--- a/app/streaming/video/ffmpeg-renderers/pacer/pacer.h
++++ b/app/streaming/video/ffmpeg-renderers/pacer/pacer.h
+@@ -2,11 +2,14 @@
+ 
+ #include "../../decoder.h"
+ #include "../renderer.h"
++#include "framepacing.h"
+ 
+ #include <QQueue>
+ #include <QMutex>
+ #include <QWaitCondition>
+ 
++#include <memory>
++
+ // The maximum number of frames pacer will ever hold is:
+ // - 3 frames in the pacing queue
+ // - 1 frame removed from the render queue in the process of rendering
+@@ -22,10 +25,15 @@ public:
+     // sources require calls to waitForVsync().
+     virtual bool isAsync() = 0;
+ 
+-    virtual void waitForVsync() {
++    // meridiandesk: frame-pacing. false = 没等到刷新（显示器关着、锁屏时系统马上报错返回），Pacer 就不排队，来一帧画一帧
++    virtual bool waitForVsync() {
+         // Synchronous sources must implement waitForVsync()!
+         SDL_assert(false);
++        return false;
+     }
++
++    // meridiandesk: frame-pacing. 系统现在报的刷新间隔，毫秒；0 = 不知道。推流中会变，节奏线程每次刷新问一次
++    virtual double periodMs() { return 0; }
+ };
+ 
+ class Pacer
+@@ -48,7 +56,12 @@ private:
+ 
+     static int renderThread(void* context);
+ 
+-    void handleVsync(int timeUntilNextVsyncMillis);
++    void handleVsync();
++
++    // meridiandesk: frame-pacing. 没有刷新信号时把排着的最新一帧直接拿去画
++    void renderUnpacedIfSilent();
++
++    void freeDroppedFrames();
+ 
+     void enqueueFrameForRenderingAndUnlock(AVFrame* frame);
+ 
+@@ -57,8 +70,7 @@ private:
+     void dropFrameForEnqueue(QQueue<AVFrame*>& queue);
+ 
+     QQueue<AVFrame*> m_RenderQueue;
+-    QQueue<AVFrame*> m_PacingQueue;
+-    QQueue<int> m_PacingQueueHistory;
++    std::unique_ptr<framepacing::Queue<AVFrame*>> m_PacingQueue;
+     QQueue<int> m_RenderQueueHistory;
+     QMutex m_FrameQueueLock;
+     QWaitCondition m_RenderQueueNotEmpty;
+@@ -68,6 +80,7 @@ private:
+     SDL_Thread* m_VsyncThread;
+     AVFrame* m_DeferredFreeFrame;
+     bool m_Stopping;
++    bool m_VsyncPending;
+ 
+     IVsyncSource* m_VsyncSource;
+     IFFmpegRenderer* m_VsyncRenderer;
+-- 
+2.52.0.windows.1
+

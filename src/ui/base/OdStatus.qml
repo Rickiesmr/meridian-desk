@@ -14,9 +14,12 @@ Rectangle {
     property bool onAccent: false
     /// 放在串流工具条的深色玻璃上（原型 .rbar .st：半透明白底，绿、橙换成深底上看得清的亮色）
     property bool onGlass: false
+    /// 圆点不动：放在暂时看不见、又没设成不可见的地方时用。波纹会让它所在的窗口按屏幕刷新率一直重画
+    property bool still: false
 
     readonly property color tone: onAccent ? Theme.textOnAccent
-                                : onGlass ? (kind === "direct" || kind === "ok" ? Theme.streamGreen : Theme.streamOrange)
+                                : onGlass ? (kind === "direct" || kind === "ok" ? Theme.streamGreen
+                                             : kind === "busy" ? Theme.streamText : Theme.streamOrange)
                                 : kind === "direct" || kind === "ok" ? Theme.green
                                 : kind === "relay" || kind === "warn" ? Theme.orange
                                 : kind === "busy" ? Theme.accent
@@ -45,7 +48,7 @@ Rectangle {
             radius: width / 2
             color: root.tone
             opacity: 0
-            visible: root.kind === "direct" || root.kind === "busy"
+            visible: !root.still && (root.kind === "direct" || root.kind === "busy")
             SequentialAnimation {
                 running: ripple.visible && root.visible
                 loops: Animation.Infinite

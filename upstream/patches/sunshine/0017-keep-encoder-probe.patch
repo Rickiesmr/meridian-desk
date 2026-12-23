@@ -1,0 +1,99 @@
+From 89ac6c6151d230c485eaed4b2e7eb3c167ea78da Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:32 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20keep-encoder-probe=20=E6=98=BE?=
+ =?UTF-8?q?=E5=8D=A1=E5=92=8C=E5=B1=8F=E5=B9=95=E9=83=BD=E6=B2=A1=E5=8F=98?=
+ =?UTF-8?q?=E6=97=B6=EF=BC=8C=E4=B8=8B=E4=B8=80=E6=AC=A1=E8=BF=9E=E6=8E=A5?=
+ =?UTF-8?q?=E4=B8=8D=E5=86=8D=E9=87=8D=E6=B5=8B=E7=BC=96=E7=A0=81=E5=99=A8?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+DXGI 工厂过期只说明“显示设置动过”：屏幕睡了又醒、改了显示缩放都算。Sunshine 见到过期就在下一次连接开头把编码器全部重测一遍，
+2026-12-22 用户日志里 16 次连接有 9 次因此多等 2.1～5.6 秒；远程调缩放（R-044）每次结束都改回去，会变成次次都慢。
+
+过期时先比显卡（LUID、驱动版本）和各自接着的屏幕（位置、分辨率、方向、色彩空间、位深）：和上次一样就接着用探测好的编码器，
+比一次约 2 毫秒；有一点不同照旧重测。软件编码本来就每次重测（ALWAYS_REPROBE），不受影响。
+
+没有动推流中的那一半（工厂过期就整套重建采集）：不改真的显示设置，证明不了旧的桌面复制还会继续出帧。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/platform/windows/display_base.cpp | 47 +++++++++++++++++++++++++++
+ 1 file changed, 47 insertions(+)
+
+diff --git a/src/platform/windows/display_base.cpp b/src/platform/windows/display_base.cpp
+index 2a4fb6a7..3f820c6c 100644
+--- a/src/platform/windows/display_base.cpp
++++ b/src/platform/windows/display_base.cpp
+@@ -1191,6 +1191,42 @@ namespace platf {
+     return display_names;
+   }
+ 
++  /**
++   * @brief meridiandesk: keep-encoder-probe. 把编码器探测的结果取决于的东西写成一行字，用来比较变没变。
++   *
++   * 包括每块显卡（LUID：重装驱动、换卡、重启都会变；驱动版本）和它接着的每块屏幕（位置和分辨率、方向、色彩空间、位深）。
++   * 显示缩放、屏幕睡了又醒不在里面：它们不影响用哪个编码器。
++   *
++   * @param factory 刚建的 DXGI 工厂；旧的工厂给的是建它那一刻的情况。
++   * @return 比较用的文字。
++   */
++  static std::string describe_gpus(IDXGIFactory1 *factory) {
++    std::ostringstream out;
++    dxgi::adapter_t::pointer adapter_p;
++    for (int x = 0; factory->EnumAdapters1(x, &adapter_p) != DXGI_ERROR_NOT_FOUND; ++x) {
++      dxgi::adapter_t adapter {adapter_p};
++      DXGI_ADAPTER_DESC1 adapter_desc;
++      adapter->GetDesc1(&adapter_desc);
++      LARGE_INTEGER driver {};
++      adapter->CheckInterfaceSupport(IID_IDXGIDevice, &driver);
++      out << "gpu "sv << adapter_desc.AdapterLuid.HighPart << ':' << adapter_desc.AdapterLuid.LowPart << " driver "sv << driver.QuadPart << ';';
++
++      dxgi::output_t::pointer output_p {};
++      for (int y = 0; adapter->EnumOutputs(y, &output_p) != DXGI_ERROR_NOT_FOUND; ++y) {
++        dxgi::output_t output {output_p};
++        dxgi::output6_t output6 {};
++        DXGI_OUTPUT_DESC1 desc {};
++        if (FAILED(output->QueryInterface(IID_IDXGIOutput6, (void **) &output6)) || FAILED(output6->GetDesc1(&desc))) {
++          continue;
++        }
++        const auto &r = desc.DesktopCoordinates;
++        out << " output "sv << utf_utils::to_utf8(desc.DeviceName) << ' ' << desc.AttachedToDesktop << ' ' << r.left << ',' << r.top << ',' << r.right << ',' << r.bottom
++            << " r"sv << desc.Rotation << " c"sv << desc.ColorSpace << " b"sv << desc.BitsPerColor << ';';
++      }
++    }
++    return out.str();
++  }
++
+   /**
+    * @brief Check whether DXGI reports that adapter or driver enumeration is stale.
+    *
+@@ -1203,6 +1239,7 @@ namespace platf {
+ 
+     // Keep a reference to the DXGI factory, which will keep track of changes internally.
+     static dxgi::factory1_t factory;
++    static std::string probed_gpus;  // meridiandesk: keep-encoder-probe. 上次要求重新探测时的样子
+     if (!factory || !factory->IsCurrent()) {
+       factory.reset();
+ 
+@@ -1212,6 +1249,16 @@ namespace platf {
+         factory.release();
+       }
+ 
++      // meridiandesk: keep-encoder-probe. 工厂过期只说明“显示设置动过”：屏幕睡了又醒、改了显示缩放都算，而重新探测要 2～6 秒，
++      // 全算在下一次连接头上（2026-12-22 用户日志：16 次连接里 9 次多等了 2.1～5.6 秒；远程调缩放以后每次结束都会改回，等于次次都慢）。
++      // 显卡、驱动、屏幕都和上次一样，探测结果不会变，就不重测。
++      auto gpus = factory ? describe_gpus(factory.get()) : std::string {};
++      if (!gpus.empty() && gpus == probed_gpus) {
++        BOOST_LOG(info) << "meridiandesk: display settings changed but GPUs and displays are the same, keeping the encoder"sv;
++        return false;
++      }
++      probed_gpus = std::move(gpus);
++
+       // Always request reenumeration on the first streaming session just to ensure we
+       // can deal with any initialization races that may occur when the system is booting.
+       BOOST_LOG(info) << "Encoder reenumeration is required"sv;
+-- 
+2.52.0.windows.1
+

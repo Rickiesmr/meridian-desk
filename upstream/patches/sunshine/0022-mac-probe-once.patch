@@ -1,0 +1,45 @@
+From 52adca9fa2d21a1d3671f03b939f12c4d1449a82 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:33 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20mac-probe-once=20Apple=20?=
+ =?UTF-8?q?=E8=8A=AF=E7=89=87=E4=B8=8A=E6=B5=8B=E8=BF=87=E4=B8=80=E6=AC=A1?=
+ =?UTF-8?q?=E7=BC=96=E7=A0=81=E5=99=A8=E5=B0=B1=E4=B8=8D=E5=86=8D=E9=87=8D?=
+ =?UTF-8?q?=E6=B5=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Apple 芯片只有自带的编码器，换不了。原来每次连接、每次改画质都重测，用户 M1 的日志里一次 0.6～1.1 秒。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/platform/macos/display.mm | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/platform/macos/display.mm b/src/platform/macos/display.mm
+index 8682000a..a70014af 100644
+--- a/src/platform/macos/display.mm
++++ b/src/platform/macos/display.mm
+@@ -366,10 +366,18 @@ namespace platf {
+   /**
+    * @brief Report whether encoder backends should be probed again before streaming.
+    *
+-   * @return Always `true` because macOS GPU changes are not tracked by this backend.
++   * @return Always `true` on Intel because macOS GPU changes are not tracked by this backend.
+    */
+   bool needs_encoder_reenumeration() {
++#ifdef __arm64__
++    // meridiandesk: mac-probe-once. Apple 芯片只有自带的编码器，换不了，测过一次就一直算数；重测要 0.6～1.1 秒，每次连接、每次改画质
++    // 都在等它（2026-12-21 用户 M1 的日志）。只有上次选中硬件编码器时才会问到这里，软件编码照旧每次重测。
++    // Apple 芯片都能编 HEVC。上次没测出来，是测的那几秒出了岔子（屏幕正好睡着，3 秒等不到垫底图），下次连接再测，
++    // 不然到推流进程重启都只有 H.264。
++    return video::active_hevc_mode < 2;
++#else
+     // We don't track GPU state, so we will always reenumerate. Fortunately, it is fast on macOS.
+     return true;
++#endif
+   }
+ }  // namespace platf
+-- 
+2.52.0.windows.1
+

@@ -22,6 +22,8 @@ namespace meridiandesk::app {
     Q_PROPERTY(bool allowControl READ allowControl NOTIFY changed)
     /// 「接着电源时不睡眠」
     Q_PROPERTY(bool noSleepOnPower READ noSleepOnPower NOTIFY changed)
+    /// 「远程时暂停隔空投送」（R-045；设置页只在 Mac 上显示）
+    Q_PROPERTY(bool pauseAirdrop READ pauseAirdrop NOTIFY changed)
     /// 「兜底远程桌面」（R-010）
     Q_PROPERTY(bool fallbackDesktop READ fallbackDesktop NOTIFY changed)
     /// 本机能不能开兜底（Win 家庭版没有远程桌面服务）
@@ -56,6 +58,7 @@ namespace meridiandesk::app {
     bool loaded() const { return m_loaded; }
     bool allowControl() const { return m_settings.allowControl(); }
     bool noSleepOnPower() const { return m_settings.noSleepOnPower(); }
+    bool pauseAirdrop() const { return m_settings.pauseAirdrop(); }
     bool fallbackDesktop() const { return m_settings.fallbackDesktop(); }
     bool fallbackSupported() const { return m_settings.fallbackSupported(); }
     /// 打开兜底前的确认文字（按平台，见 hostmodel.cpp）
@@ -82,6 +85,8 @@ namespace meridiandesk::app {
     Q_INVOKABLE void setAllowControl(bool on);
     /// 拨「接着电源时不睡眠」
     Q_INVOKABLE void setNoSleepOnPower(bool on);
+    /// 拨「远程时暂停隔空投送」：正在远程时也当场生效（组网服务随即停掉或还回 Mac 的 awdl0）
+    Q_INVOKABLE void setPauseAirdrop(bool on);
     /// 拨「兜底远程桌面」：打开前页面先给 fallbackConfirmText 让用户确认；组网服务随即开系统远程桌面、改防火墙
     Q_INVOKABLE void setFallbackDesktop(bool on);
     /// 点某项权限的“去授权”：Mac 打开系统设置对应的隐私页；Win 防火墙让组网服务重建规则

@@ -1,0 +1,143 @@
+From c31ff2d5cff176010f8c1b539567e018ac37ba6f Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:32 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20mac-live-bitrate=20Mac=20?=
+ =?UTF-8?q?=E6=8E=A8=E6=B5=81=E4=B8=AD=E6=94=B9=E7=A1=AC=E4=BB=B6=E7=BC=96?=
+ =?UTF-8?q?=E7=A0=81=E5=99=A8=E7=9A=84=E7=A0=81=E7=8E=87?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+live-bitrate 在 Mac 上要的那一半：platf::set_videotoolbox_bitrate 直接改 FFmpeg 正在用的 VTCompressionSession
+（AverageBitRate，按 rc_max_rate 设过的 DataRateLimits 照原来的比例一起改）。FFmpeg 没有给出拿会话的接口，读它的私有结构，开头几项对不上就返回 false，
+由调用方重建编码器。
+
+M1 实测 2880x1800 60 帧，63 -> 40 -> 20 -> 63 Mbps：每次调用不到 5 毫秒，半秒内出包大小跟上，全程只有第一帧是关键帧。
+单元测试在下一个补丁的 tests/unit/platform/macos/test_videotoolbox.mm（VideoToolboxBitrate）。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ cmake/compile_definitions/macos.cmake |  2 +
+ src/platform/macos/videotoolbox.cpp   | 67 +++++++++++++++++++++++++++
+ src/platform/macos/videotoolbox.h     | 22 +++++++++
+ 3 files changed, 91 insertions(+)
+ create mode 100644 src/platform/macos/videotoolbox.cpp
+ create mode 100644 src/platform/macos/videotoolbox.h
+
+diff --git a/cmake/compile_definitions/macos.cmake b/cmake/compile_definitions/macos.cmake
+index acf336c1..f82c40a9 100644
+--- a/cmake/compile_definitions/macos.cmake
++++ b/cmake/compile_definitions/macos.cmake
+@@ -57,6 +57,8 @@ set(PLATFORM_TARGET_FILES
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/nv12_zero_device.cpp"
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/nv12_zero_device.h"
+         "${CMAKE_SOURCE_DIR}/src/platform/macos/publish.cpp"
++        "${CMAKE_SOURCE_DIR}/src/platform/macos/videotoolbox.cpp"
++        "${CMAKE_SOURCE_DIR}/src/platform/macos/videotoolbox.h"
+         "${CMAKE_SOURCE_DIR}/third-party/TPCircularBuffer/TPCircularBuffer.c"
+         "${CMAKE_SOURCE_DIR}/third-party/TPCircularBuffer/TPCircularBuffer.h"
+         ${APPLE_ENTITLEMENTS_FILE}
+diff --git a/src/platform/macos/videotoolbox.cpp b/src/platform/macos/videotoolbox.cpp
+new file mode 100644
+index 00000000..a23d0a77
+--- /dev/null
++++ b/src/platform/macos/videotoolbox.cpp
+@@ -0,0 +1,67 @@
++/**
++ * @file src/platform/macos/videotoolbox.cpp
++ * @brief meridiandesk: mac-live-bitrate. 推流中改 VideoToolbox 编码器的码率（主仓库 R-045），不重建编码器、不补关键帧。
++ */
++// standard includes
++#include <string_view>
++
++// local includes
++#include "src/platform/common.h"
++#include "src/platform/macos/videotoolbox.h"
++
++extern "C" {
++#include <libavcodec/avcodec.h>
++#include <libavutil/mathematics.h>
++}
++
++namespace platf {
++  using namespace std::literals;
++
++  namespace {
++    /// VTEncContext 的开头三项（对照的是我们用的预编译库那份源码，libavcodec 63.1.101）。
++    struct vt_encoder_head_t {
++      const AVClass *av_class;
++      AVCodecID codec_id;
++      VTCompressionSessionRef session;
++    };
++
++    CFNumberRef make_number(std::int64_t value) {
++      return CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt64Type, &value);
++    }
++  }  // namespace
++
++  VTCompressionSessionRef videotoolbox_session(const AVCodecContext *ctx) {
++    if (!ctx || !ctx->codec || !ctx->priv_data || !std::string_view {ctx->codec->name}.ends_with("_videotoolbox"sv)) {
++      return nullptr;
++    }
++    // 前两项的值从公开字段就能知道，都对上了才说明结构没变，第三项才能当指针用
++    const auto *head = static_cast<const vt_encoder_head_t *>(ctx->priv_data);
++    if (head->av_class != ctx->codec->priv_class || head->codec_id != ctx->codec_id || !head->session) {
++      return nullptr;
++    }
++    return CFGetTypeID(head->session) == VTCompressionSessionGetTypeID() ? head->session : nullptr;
++  }
++
++  bool set_videotoolbox_bitrate(AVCodecContext *ctx, std::int64_t bits_per_second) {
++    const auto session = videotoolbox_session(ctx);
++    if (!session) {
++      return false;
++    }
++
++    const auto average = make_number(bits_per_second);
++    auto status = VTSessionSetProperty(session, kVTCompressionPropertyKey_AverageBitRate, average);
++    CFRelease(average);
++
++    // FFmpeg 建编码器时按 rc_max_rate 设了“一秒最多多少字节”，不跟着改的话往上调会被旧的上限压住。上限和码率的比例照旧（见 init_codec_options）
++    if (status == noErr && ctx->rc_max_rate > 0 && ctx->bit_rate > 0) {
++      const auto limit_per_second = av_rescale(bits_per_second, ctx->rc_max_rate, ctx->bit_rate) / 8;
++      const CFTypeRef limit[] = {make_number(limit_per_second), make_number(1)};
++      const auto limits = CFArrayCreate(kCFAllocatorDefault, const_cast<const void **>(limit), 2, &kCFTypeArrayCallBacks);
++      status = VTSessionSetProperty(session, kVTCompressionPropertyKey_DataRateLimits, limits);
++      CFRelease(limits);
++      CFRelease(limit[0]);
++      CFRelease(limit[1]);
++    }
++    return status == noErr;
++  }
++}  // namespace platf
+diff --git a/src/platform/macos/videotoolbox.h b/src/platform/macos/videotoolbox.h
+new file mode 100644
+index 00000000..5800beba
+--- /dev/null
++++ b/src/platform/macos/videotoolbox.h
+@@ -0,0 +1,22 @@
++/**
++ * @file src/platform/macos/videotoolbox.h
++ * @brief meridiandesk: mac-live-bitrate. 拿到 FFmpeg 正在用的 VideoToolbox 编码会话。
++ */
++#pragma once
++
++// platform includes
++#include <VideoToolbox/VideoToolbox.h>
++
++struct AVCodecContext;
++
++namespace platf {
++  /**
++   * @brief 取一个已经打开的 FFmpeg 编码器里的 VTCompressionSession。
++   *
++   * FFmpeg 没有给出拿它的接口，只能读它的私有结构（libavcodec/videotoolboxenc.c 的 VTEncContext）。开头几项对得上才认，
++   * 对不上（不是 VideoToolbox、以后升级 FFmpeg 改了结构）就返回空，不去碰不认识的内存。
++   * @param ctx FFmpeg 编码器，可以为空。
++   * @return 编码会话，不加引用计数，跟编码器一起失效；拿不准时为空。
++   */
++  VTCompressionSessionRef videotoolbox_session(const AVCodecContext *ctx);
++}  // namespace platf
+-- 
+2.52.0.windows.1
+

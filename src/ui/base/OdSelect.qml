@@ -71,6 +71,7 @@ Rectangle {
         id: menu
         y: root.height + Theme.space1
         x: root.width - width
+        margins: 0  // 放不下时往上挪，不出窗口：串流工具条的小窗只有面板那么高，出界的几项画不出来也点不到
         padding: Theme.space1 + 1
         focus: true
         background: Rectangle {

@@ -1,0 +1,369 @@
+From 724daa04d7ebb8a9d85f341878c10fb575ed5442 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:39 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20video-ticks=20=E6=94=B6?=
+ =?UTF-8?q?=E5=8C=85=E6=83=85=E5=86=B5=E7=BA=A6=2050=20=E6=AF=AB=E7=A7=92?=
+ =?UTF-8?q?=E6=8A=A5=E4=B8=80=E6=AC=A1=EF=BC=8C=E7=9B=B4=E6=92=AD=E4=B8=AD?=
+ =?UTF-8?q?=E9=80=94=E5=8F=AF=E4=BB=A5=E6=94=B9=E8=A2=AB=E6=8E=A7=E7=AB=AF?=
+ =?UTF-8?q?=E7=A0=81=E7=8E=87?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+自动码率（R-045）要的两样东西：RTP 视频队列里的到包、丢包、坏帧、修好的帧、排队延迟；控制连接上的私有消息
+0x5506（类型 2 = 码率）和被控端认不认、改一次会不会顿一下的标志位。都做成 meridiandesk_*.c 整个包含上游的 .c 再改名包一层，
+嵌套子模块 moonlight-common-c 不动，上游升级时不冲突。
+测试：主仓库 tools/dev/videotick_test.py。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ app/app.pro                                |   3 +
+ moonlight-common-c/meridiandesk_common.h   |  44 ++++++
+ moonlight-common-c/meridiandesk_control.c  |  62 ++++++++
+ moonlight-common-c/meridiandesk_rtpvideo.c | 161 +++++++++++++++++++++
+ moonlight-common-c/moonlight-common-c.pro  |   6 +-
+ 5 files changed, 274 insertions(+), 2 deletions(-)
+ create mode 100644 moonlight-common-c/meridiandesk_common.h
+ create mode 100644 moonlight-common-c/meridiandesk_control.c
+ create mode 100644 moonlight-common-c/meridiandesk_rtpvideo.c
+
+diff --git a/app/app.pro b/app/app.pro
+index d708b7db..0f433c99 100644
+--- a/app/app.pro
++++ b/app/app.pro
+@@ -502,6 +502,9 @@ else:unix: LIBS += -L$$OUT_PWD/../moonlight-common-c/ -lmoonlight-common-c
+ INCLUDEPATH += $$PWD/../moonlight-common-c/moonlight-common-c/src
+ DEPENDPATH += $$PWD/../moonlight-common-c/moonlight-common-c/src
+ 
++# meridiandesk: video-ticks — meridiandesk_common.h
++INCLUDEPATH += $$PWD/../moonlight-common-c
++
+ win32:CONFIG(release, debug|release): LIBS += -L$$OUT_PWD/../qmdnsengine/release/ -lqmdnsengine
+ else:win32:CONFIG(debug, debug|release): LIBS += -L$$OUT_PWD/../qmdnsengine/debug/ -lqmdnsengine
+ else:unix: LIBS += -L$$OUT_PWD/../qmdnsengine/ -lqmdnsengine
+diff --git a/moonlight-common-c/meridiandesk_common.h b/moonlight-common-c/meridiandesk_common.h
+new file mode 100644
+index 00000000..cf7f431f
+--- /dev/null
++++ b/moonlight-common-c/meridiandesk_common.h
+@@ -0,0 +1,44 @@
++// meridiandesk: video-ticks。会话中按线路改码率（R-045）要的两头：收包线程里数丢包和排队，控制流里请被控端改码率。
++// moonlight-common-c 是官方子模块，不改它：本目录的 meridiandesk_rtpvideo.c、meridiandesk_control.c 把上游的 .c 整个
++// include 进来再包一层，moonlight-common-c.pro 里换掉原文件。上游更新时只要 RtpvAddPacket、startControlStream、
++// stopControlStream、sendMessageAndForget 的签名没变就不用动。
++#pragma once
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++// 累计值都从这次开流起算；重开流归零。
++typedef struct _MD_VIDEO_TICK {
++    uint64_t nowUs;            // 本机单调时钟（PltGetMicroseconds）
++    uint32_t packetsExpected;  // 按 RTP 序号应该到的包（含冗余）
++    uint32_t packetsReceived;  // 真到了的，晚到、拼帧时用不上的也算：线路没丢它
++    uint64_t bytesReceived;    // 到了的 RTP 包字节（含 RTP 头，不含 UDP、隧道的头）
++    uint32_t framesSeen;       // 帧号走过的帧（含一个包都没见到的），正在收的那帧不算
++    uint32_t framesBroken;     // 其中收不齐、冗余也补不回来的
++    uint32_t framesRepaired;   // 其中靠冗余补回来的
++    int32_t queueDelayMs;      // 最近一帧比近 5～10 秒里最快的那帧在路上多待了多久；-1：被控端没给采集时刻
++} MD_VIDEO_TICK;
++
++typedef void (*MdVideoTickCallback)(const MD_VIDEO_TICK* tick, void* context);
++
++// 登记回调：收包线程里调，每 50 毫秒最多一次，要快，也不能在里面再调本函数。一帧都拼不成时照样调（按包走，不按帧走）；
++// 一个包都没到时不调。传 NULL 取消，返回后保证不再调。
++void MdSetVideoTickCallback(MdVideoTickCallback callback, void* context);
++
++// 这次连的被控端认不认得会话中改码率（x-ss-general.featureFlags 的 0x40000000 位）。开流成功后才有意义。
++bool MdHostHasLiveBitrate(void);
++
++// 被控端的编码器每改一次码率都要重建、顿一下（NVENC 和 VideoToolbox 以外的都是；featureFlags 的 0x20000000 位）。
++bool MdBitrateChangeStutters(void);
++
++// 请被控端把码率改成 kbps（和画质里选的码率同一个单位，含冗余和声音）。没连着、对方不认得时返回 false。
++// 最多等十几毫秒（上游等包真正发出），别在收包线程和界面线程里调。
++bool MdSendBitrate(uint32_t kbps);
++
++#ifdef __cplusplus
++}
++#endif
+diff --git a/moonlight-common-c/meridiandesk_control.c b/moonlight-common-c/meridiandesk_control.c
+new file mode 100644
+index 00000000..ed19a29d
+--- /dev/null
++++ b/moonlight-common-c/meridiandesk_control.c
+@@ -0,0 +1,62 @@
++// meridiandesk: video-ticks。会话中请被控端改码率（R-045，控制消息 0x5506，接口见 meridiandesk_common.h）。
++// sendMessageAndForget 是 ControlStream.c 的 static 函数，所以把它整个 include 进来，不给上游子模块打补丁。
++#include "meridiandesk_common.h"
++
++#define startControlStream upstreamStartControlStream
++#define stopControlStream upstreamStopControlStream
++#include "ControlStream.c"
++#undef startControlStream
++#undef stopControlStream
++
++// 类型和布局沿用 GPL-3.0 分叉 foundation-sunshine 已发布的格式（两个小端 u32：参数类型、值；2 = 码率），和它的被控端也通
++#define MD_BITRATE_PTYPE 0x5506
++#define MD_PARAM_BITRATE 2
++// 被控端在 x-ss-general.featureFlags 里说自己认得它；上游只用了最低两位（Limelight.h 的 LI_FF_*）
++#define MD_FF_LIVE_BITRATE 0x40000000
++#define MD_FF_BITRATE_REBUILD 0x20000000
++
++#ifdef LC_WINDOWS
++static PLT_MUTEX mdLock = SRWLOCK_INIT;
++#else
++static PLT_MUTEX mdLock = PTHREAD_MUTEX_INITIALIZER;
++#endif
++static bool mdUp;
++
++int startControlStream(void) {
++    int err = upstreamStartControlStream();
++    if (err == 0) {
++        PltLockMutex(&mdLock);
++        mdUp = true;
++        PltUnlockMutex(&mdLock);
++    }
++    return err;
++}
++
++int stopControlStream(void) {
++    // 上游拆 ENet 连接时不拿锁，只保证它自己的线程都停了。我们从别的线程发，先等手上这条发完再让它拆
++    PltLockMutex(&mdLock);
++    mdUp = false;
++    PltUnlockMutex(&mdLock);
++    return upstreamStopControlStream();
++}
++
++bool MdHostHasLiveBitrate(void) {
++    return IS_SUNSHINE() && (SunshineFeatureFlags & MD_FF_LIVE_BITRATE) != 0;
++}
++
++bool MdBitrateChangeStutters(void) {
++    return (SunshineFeatureFlags & MD_FF_BITRATE_REBUILD) != 0;
++}
++
++bool MdSendBitrate(uint32_t kbps) {
++    const uint32_t payload[2] = { LE32(MD_PARAM_BITRATE), LE32(kbps) };
++    bool sent = false;
++
++    PltLockMutex(&mdLock);
++    if (mdUp && MdHostHasLiveBitrate()) {
++        sent = sendMessageAndForget(MD_BITRATE_PTYPE, sizeof(payload), payload,
++                                    CTRL_CHANNEL_GENERIC, ENET_PACKET_FLAG_RELIABLE, false);
++    }
++    PltUnlockMutex(&mdLock);
++    return sent;
++}
+diff --git a/moonlight-common-c/meridiandesk_rtpvideo.c b/moonlight-common-c/meridiandesk_rtpvideo.c
+new file mode 100644
+index 00000000..a0e0ceac
+--- /dev/null
++++ b/moonlight-common-c/meridiandesk_rtpvideo.c
+@@ -0,0 +1,161 @@
++// meridiandesk: video-ticks。收包线程里数丢包、坏帧和排队，每 50 毫秒交一次（R-045 自动码率的输入，接口见 meridiandesk_common.h）。
++// 上游现成的数用不上：LiGetRTPVideoStats 的包数是“宣布要发的”，坏帧才报的 SS_FRAME_FEC_STATUS 说不出整帧没到的，
++// 解码那边一帧都没拼成时根本不会被叫到，而线路过载时恰恰就是这样。所以包在 RtpvAddPacket 外面，按包数。
++#include "meridiandesk_common.h"
++
++// 上游的三个函数改名收进本文件，原名由下面的包装接管；VideoStream.c 照旧调原名
++#define RtpvInitializeQueue upstreamRtpvInitializeQueue
++#define RtpvAddPacket upstreamRtpvAddPacket
++#define RtpvGetCurrentFrameNumber upstreamRtpvGetCurrentFrameNumber
++#include "RtpVideoQueue.c"
++#undef RtpvInitializeQueue
++#undef RtpvAddPacket
++#undef RtpvGetCurrentFrameNumber
++
++// 每拍的最短间隔。60 帧下一拍约 3 帧，够判断又不增加收包线程的负担
++#define MD_TICK_INTERVAL_US 50000
++
++// “最快的那帧”只在最近两段各 5 秒里找：两台电脑的时钟慢慢漂、线路换路后固定变慢，都不该一直算成排队
++#define MD_BASE_WINDOW_US 5000000
++
++// 除 mdCallback、mdContext 外都只在收包线程里用（RtpvInitializeQueue 在收包线程起来之前调）
++static struct {
++    MD_VIDEO_TICK tick;
++    bool started;
++    uint16_t highestSequence;
++    uint32_t highestFrame;
++    uint32_t openFrame;   // 正在收的帧，和它有没有用过冗余
++    bool openFrameRepaired;
++    uint32_t framesComplete;
++    uint64_t lastTickUs;
++    bool hasBase;
++    uint32_t fastest, fastestBefore;  // 这一段、上一段里最短的路上时间，90 kHz，按 2^32 取模（两边时钟的差也在里面，相减时抵消）
++    uint64_t baseStartUs;
++} md;
++
++#ifdef LC_WINDOWS
++static PLT_MUTEX mdLock = SRWLOCK_INIT;
++#else
++static PLT_MUTEX mdLock = PTHREAD_MUTEX_INITIALIZER;
++#endif
++static MdVideoTickCallback mdCallback;
++static void* mdContext;
++
++void MdSetVideoTickCallback(MdVideoTickCallback callback, void* context) {
++    // 回调也在这把锁里调，所以拿到锁就说明没有正在跑的回调，放锁之后也不会再有
++    PltLockMutex(&mdLock);
++    mdCallback = callback;
++    mdContext = context;
++    PltUnlockMutex(&mdLock);
++}
++
++void RtpvInitializeQueue(PRTP_VIDEO_QUEUE queue) {
++    upstreamRtpvInitializeQueue(queue);
++    memset(&md, 0, sizeof(md));
++    md.tick.queueDelayMs = -1;
++}
++
++// sentTicks：这一帧开始发送的时刻，被控端时钟，90 kHz
++static void measureQueueDelay(uint64_t nowUs, uint32_t sentTicks) {
++    uint32_t transit = (uint32_t)(nowUs * 9 / 100) - sentTicks;
++
++    if (!md.hasBase) {
++        md.hasBase = true;
++        md.fastest = md.fastestBefore = transit;
++        md.baseStartUs = nowUs;
++    }
++    else if (nowUs - md.baseStartUs >= MD_BASE_WINDOW_US) {
++        md.fastestBefore = md.fastest;
++        md.fastest = transit;
++        md.baseStartUs = nowUs;
++    }
++    else if ((int32_t)(transit - md.fastest) < 0) {
++        md.fastest = transit;
++    }
++
++    // 时间戳 13 小时绕一圈、路上时间本身也是取模的，所以只看差值的正负
++    uint32_t base = (int32_t)(md.fastestBefore - md.fastest) < 0 ? md.fastestBefore : md.fastest;
++    int32_t behind = (int32_t)(transit - base);
++    md.tick.queueDelayMs = behind > 0 ? behind / 90 : 0;
++}
++
++// 画面加密时（经公网地址直连，被控端会要求加密），VideoStream.c 用它在解密之前就扔掉已经拼完的帧剩下的包，也就是每帧的
++// 冗余包。它们到了却没经过 RtpvAddPacket，会被数成两成丢包，好线路也一路降到底。报 0 让它们照常解密、数上，
++// 再由上游的队列丢掉，和不加密时一样；代价是多解密这两成
++uint32_t RtpvGetCurrentFrameNumber(PRTP_VIDEO_QUEUE queue) {
++    (void)queue;
++    return 0;
++}
++
++int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_QUEUE_ENTRY packetEntry) {
++    int dataOffset = sizeof(*packet) + ((packet->header & FLAG_EXTENSION) ? 4 : 0);
++    if (length < dataOffset + (int)sizeof(NV_VIDEO_PACKET)) {
++        return upstreamRtpvAddPacket(queue, packet, length, packetEntry);
++    }
++
++    // 要用的都先读出来：上游会就地改字段，收进去的包随时可能被解码线程用完释放
++    const NV_VIDEO_PACKET* nvPacket = (const NV_VIDEO_PACKET*)((char*)packet + dataOffset);
++    const uint8_t* payload = (const uint8_t*)(nvPacket + 1);
++    uint64_t nowUs = PltGetMicroseconds();
++    uint32_t frame = LE32(nvPacket->frameIndex);
++    uint32_t fecIndex = (LE32(nvPacket->fecInfo) & 0x3FF000) >> 12;
++    uint16_t sequence = packet->sequenceNumber;
++
++    if (!md.started) {
++        md.started = true;
++        md.tick.packetsExpected = fecIndex + 1;  // 开头就丢的包：这一段里排在它前面的都该到
++        md.highestSequence = sequence;
++        md.highestFrame = frame;
++    }
++    // 序号只有 16 位，80 Mbps 时 7 秒绕一圈：往前还是往后先看帧号，同一帧里才看序号的先后
++    else if (isBefore32(md.highestFrame, frame) ||
++             (frame == md.highestFrame && isBefore16(md.highestSequence, sequence))) {
++        md.tick.packetsExpected += U16(sequence - md.highestSequence);
++        md.highestSequence = sequence;
++        md.highestFrame = frame;
++    }
++    md.tick.packetsReceived++;
++    md.tick.bytesReceived += length;
++
++    // Sunshine 的帧头（8 字节，第一段第一个包的开头）第 2、3 字节是“采集到开始发送”花了多久，0.1 毫秒一格；减掉它，
++    // 编码忽快忽慢才不会看成排队。0 = 没给采集时刻（重复帧、Mac 和旧版被控端），这时 RTP 时间戳是上一帧发完的时刻，不能用
++    if (IS_SUNSHINE() && fecIndex == 0 && (nvPacket->multiFecBlocks & 0x30) == 0 && length >= dataOffset + (int)sizeof(*nvPacket) + 3) {
++        uint32_t latency = payload[1] | (uint32_t)payload[2] << 8;
++        if (latency != 0) {
++            measureQueueDelay(nowUs, packet->timestamp + latency * 9);
++        }
++    }
++
++    int result = upstreamRtpvAddPacket(queue, packet, length, packetEntry);
++
++    if (result == RTPF_RET_QUEUED) {
++        if (frame != md.openFrame) {
++            md.openFrame = frame;
++            md.openFrameRepaired = false;
++        }
++        // 收进去之后队列反而空了 = 这一段刚拼完；数据包没到齐就拼完，靠的是冗余
++        if (queue->pendingFecBlockList.count == 0 && queue->receivedDataPackets < queue->bufferDataPackets) {
++            md.openFrameRepaired = true;
++        }
++        if (queue->currentFrameNumber == frame + 1) {
++            md.framesComplete++;
++            if (md.openFrameRepaired) {
++                md.tick.framesRepaired++;
++            }
++        }
++    }
++    md.tick.framesSeen = queue->currentFrameNumber - 1;  // 帧号从 1 起
++    md.tick.framesBroken = md.tick.framesSeen - md.framesComplete;
++
++    if (nowUs - md.lastTickUs >= MD_TICK_INTERVAL_US) {
++        md.lastTickUs = nowUs;
++        md.tick.nowUs = nowUs;
++        PltLockMutex(&mdLock);
++        if (mdCallback != NULL) {
++            mdCallback(&md.tick, mdContext);
++        }
++        PltUnlockMutex(&mdLock);
++    }
++
++    return result;
++}
+diff --git a/moonlight-common-c/moonlight-common-c.pro b/moonlight-common-c/moonlight-common-c.pro
+index b42427af..a50a99cf 100644
+--- a/moonlight-common-c/moonlight-common-c.pro
++++ b/moonlight-common-c/moonlight-common-c.pro
+@@ -40,6 +40,7 @@ unix:!macx {
+ 
+ COMMON_C_DIR = $$PWD/moonlight-common-c
+ ENET_DIR = $$COMMON_C_DIR/enet
++# meridiandesk: video-ticks。ControlStream.c 和 RtpVideoQueue.c 由 meridiandesk_*.c 整个 include 进去，这里不再单列（R-045）
+ SOURCES += \
+     $$ENET_DIR/callbacks.c \
+     $$ENET_DIR/compress.c \
+@@ -57,7 +58,7 @@ SOURCES += \
+     $$COMMON_C_DIR/src/ByteBuffer.c \
+     $$COMMON_C_DIR/src/Connection.c \
+     $$COMMON_C_DIR/src/ConnectionTester.c \
+-    $$COMMON_C_DIR/src/ControlStream.c \
++    $$PWD/meridiandesk_control.c \
+     $$COMMON_C_DIR/src/FakeCallbacks.c \
+     $$COMMON_C_DIR/src/InputStream.c \
+     $$COMMON_C_DIR/src/LinkedBlockingQueue.c \
+@@ -66,7 +67,7 @@ SOURCES += \
+     $$COMMON_C_DIR/src/PlatformCrypto.c \
+     $$COMMON_C_DIR/src/PlatformSockets.c \
+     $$COMMON_C_DIR/src/RtpAudioQueue.c \
+-    $$COMMON_C_DIR/src/RtpVideoQueue.c \
++    $$PWD/meridiandesk_rtpvideo.c \
+     $$COMMON_C_DIR/src/RtspConnection.c \
+     $$COMMON_C_DIR/src/RtspParser.c \
+     $$COMMON_C_DIR/src/SdpGenerator.c \
+@@ -74,6 +75,7 @@ SOURCES += \
+     $$COMMON_C_DIR/src/VideoDepacketizer.c \
+     $$COMMON_C_DIR/src/VideoStream.c
+ HEADERS += \
++    $$PWD/meridiandesk_common.h \
+     $$COMMON_C_DIR/src/Limelight.h
+ INCLUDEPATH += \
+     $$ENET_DIR/include \
+-- 
+2.52.0.windows.1
+

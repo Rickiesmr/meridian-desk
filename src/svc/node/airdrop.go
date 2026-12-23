@@ -27,6 +27,7 @@ func (n *Node) sessionsChanged() {
 
 // watchAirDrop 跟着会话暂停、恢复隔空投送接口，直到 ctx 结束；返回前一定还回去。
 // 单独一个协程：开关接口要起系统命令，不能放在持有 mu 的状态机里做，也不能两次并着做。
+// 这里只说“要不要停”；是不是真停了看走不走 Wi-Fi，会话中途还会变，日志由 guard 在真的关、开接口时记。
 func (n *Node) watchAirDrop(ctx context.Context) {
 	if n.o.PauseAirDrop == nil {
 		return
@@ -49,7 +50,6 @@ func (n *Node) watchAirDrop(ctx context.Context) {
 		if want != paused {
 			set(want)
 			paused = want
-			n.o.Log.Info("远程时暂停隔空投送", "on", want)
 		}
 		select {
 		case <-ctx.Done():

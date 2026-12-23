@@ -1,0 +1,95 @@
+From 1b011f2f277548e6a32c04bcb48ccdff261bb0d5 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:01:32 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20quiet-display-logs=20=E6=98=BE?=
+ =?UTF-8?q?=E7=A4=BA=E5=99=A8=E9=83=BD=E7=9D=A1=E7=9D=80=E6=97=B6=E4=B8=8D?=
+ =?UTF-8?q?=E5=86=8D=E6=AF=8F=205=20=E7=A7=92=E3=80=81=E6=AF=8F=2010=20?=
+ =?UTF-8?q?=E7=A7=92=E5=90=84=E8=AE=B0=E4=B8=80=E6=9D=A1=E9=94=99=E8=AF=AF?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+2026-12-16 用户被控电脑一夜 36,339 条 “Failed to collect path source data or none was available!”，来自两个循环：
+
+- Sunshine 还原显示设置的重试：“上次试过的”初值是空清单，显示器都睡着时此刻的清单也是空的，两者相等就跳过，
+  既不还原也不结束，每 5 秒一次直到有显示器。改成 std::optional，第一次一定真调 revertSettings；没有要还原的就回 Ok，任务结束。
+- 我们 10 秒一次的显示器清单：Win 上只向 Sunshine 要名字，分辨率和主显示器由主仓库 src/host/displays_win.cpp 自己查，
+  没有显示器时不记日志。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/display_device.cpp |  7 +++++--
+ src/main.cpp           | 12 ++++++++++--
+ 2 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/src/display_device.cpp b/src/display_device.cpp
+index bcc81bdb..0db3f69a 100644
+--- a/src/display_device.cpp
++++ b/src/display_device.cpp
+@@ -713,7 +713,7 @@ namespace display_device {
+         scheduler_option.m_execution = SchedulerOptions::Execution::ScheduledOnly;
+       }
+ 
+-      DD_DATA.sm_instance->schedule([try_once = (option == revert_option_e::try_once), tried_out_devices = StringSet {}](auto &settings_iface, auto &stop_token) mutable {
++      DD_DATA.sm_instance->schedule([try_once = (option == revert_option_e::try_once), tried_out_devices = std::optional<StringSet> {}](auto &settings_iface, auto &stop_token) mutable {
+         if (try_once) {
+           std::ignore = settings_iface.revertSettings();
+           stop_token.requestStop();
+@@ -735,6 +735,9 @@ namespace display_device {
+ 
+           return parsed_devices;
+         }()};
++        // meridiandesk: quiet-display-logs. “上次试过的”第一次必须是“还没试过”，不能是空清单：显示器都睡着时列出来的也是空的，
++        // 两个空清单相等，一次都没真去还原就当成试过了，之后每 5 秒空转一次、记一条错误，直到有显示器（一夜两万多行）。
++        // 平时没有要还原的东西，真调一次 revertSettings 就回 Ok，任务随即结束。
+         if (available_devices == tried_out_devices) {
+           BOOST_LOG(debug) << "Skipping reverting configuration, because no newly added/removed devices were detected since last check. Currently available devices:\n"
+                            << toJson(available_devices);
+@@ -753,7 +756,7 @@ namespace display_device {
+         // If we have failed to revert settings then we will try to do it next time only if a device was added/removed
+         BOOST_LOG(warning) << "Failed to revert display device configuration (will retry once devices are added or removed). Enabling all of the available devices:\n"
+                            << toJson(available_devices);
+-        tried_out_devices.swap(available_devices);
++        tried_out_devices = std::move(available_devices);
+       },
+                                     scheduler_option);
+     }
+diff --git a/src/main.cpp b/src/main.cpp
+index e15d9549..114f9570 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -494,14 +494,21 @@ int main(int argc, char *argv[]) {
+         meridiandesk::host::pairing_finished(id, ok, ok ? fp : "", ok ? "" : "PIN_WRONG");
+       }).detach();
+     },
+-    // 采集列表（platf::display_names，切显示器用的就是它的位置）配上 libdisplaydevice 的分辨率和“主显示器”。
++    // 采集列表：platf::display_names，切显示器用的就是它的位置。
+     // 有会话时不列：Win 列的时候要试一次桌面复制，会和正在采集的冲突
+     .list_displays = []() -> std::optional<std::vector<meridiandesk::host::display_t>> {
+       if (rtsp_stream::session_count() > 0) {
+         return std::nullopt;
+       }
+-      const auto devices = display_device::enumerate_devices();
+       std::vector<meridiandesk::host::display_t> out;
++#ifdef _WIN32
++      // meridiandesk: quiet-display-logs. 只给名字，分辨率和“主显示器”由 src/host/displays_win.cpp 自己查：libdisplaydevice
++      // 在显示器都睡着时每问一次记一条错误，这里 10 秒问一次
++      for (const auto &name : platf::display_names(platf::mem_type_e::system)) {
++        out.push_back({.name = name});
++      }
++#else
++      const auto devices = display_device::enumerate_devices();
+       for (const auto &name : platf::display_names(platf::mem_type_e::system)) {
+         meridiandesk::host::display_t d {.name = name};
+         for (const auto &dev : devices) {
+@@ -513,6 +520,7 @@ int main(int argc, char *argv[]) {
+         }
+         out.push_back(d);
+       }
++#endif
+       return out;
+     },
+     .lost = [] {
+-- 
+2.52.0.windows.1
+

@@ -33,6 +33,9 @@ iPhone 配对（K-11，R-019）：输入 `iphone add` 模拟 alice 的 iPhone �
 关于和自动更新（K-12，R-014、R-015）：本机设置最下面是“关于”。`release 0.2.0` 在假发布页上发新版本并把时钟拨过一天：
   后台模式弹“一体远控 0.2.0 可以更新”和“去更新”（点了拉起主窗口、停在本机设置），本机设置顶上多一张“可以更新”卡片。
   卡片上点“更新”会让那台的组网服务按假安装程序退出（验收测试里驱动会重新起它，这里不会），本脚本随之结束。
+显示缩放（R-044）：两台都报了能选的档——书房电脑是 Windows 的 100%～300%，MacBook Pro 每块屏幕 4 档“看起来像”多大。
+  连上以后在串流工具条的显示器面板里点一档，约 0.3 秒后改好，这里打印一行；会话结束改回原来那档。
+  `refuse scale` 之后点哪一档都改不成（对方的系统没有接受），`accept scale` 恢复。
 
 假组网里没有真的推流进程：放行之后的握手会失败（“连不上那台电脑的推流服务”），出画面要真机（K-01 evidence.md）；
 本脚本替推流进程订阅 hostctl 指令、收到踢人就回报 Kicked（同验收驱动），被控端的提示条才会按 F1 收起。
@@ -187,10 +190,43 @@ PAIRINGS: dict[str, tuple[str, str]] = {}
 PHONE_FP = hashlib.sha256(b"fake iphone").hexdigest()
 
 
-def act_as_stream_process(proxy: Proxy, hostctl: str, name: str, displays: int = 1):
-    """扮演推流进程那一端：回报能采集的显示器，照做踢人并回报，切显示器时打印一行，主人输了 PIN 就核对并回报配对结果
-    （hostctl 契约，src/protocol/hostctl.proto）。多块显示器时主显示器是第 2 块（和验收驱动一样，默认推的是主显示器，不是第一块）。"""
+SCALE_SECONDS = 0.3  # 假装系统改一次缩放花的时间：够看清面板上“正在改”的样子
+REFUSE_SCALE = threading.Event()  # refuse scale：假装系统不接受改缩放
+
+
+def scale_steps(os_name: str) -> tuple[list[dict], dict]:
+    """一块屏幕能选的缩放和推荐的那一档（hostctl.proto DisplayScale）：Windows 是百分比，Mac 是“看起来像”多大。"""
+    if os_name == "win":
+        return [{"percent": p} for p in (100, 125, 150, 175, 200, 225, 250, 300)], {"percent": 150}
+    steps = [{"looks_like_width": w, "looks_like_height": w * 9 // 16} for w in (1024, 1280, 1600, 1920)]
+    return steps, steps[1]
+
+
+def act_as_stream_process(proxy: Proxy, hostctl: str, name: str, os_name: str, displays: int = 1):
+    """扮演推流进程那一端：回报能采集的显示器，照做踢人并回报，切显示器时打印一行，改显示缩放并回报，主人输了 PIN 就核对并回报
+    配对结果（hostctl 契约，src/protocol/hostctl.proto）。多块显示器时主显示器是第 2 块（和验收驱动一样，默认推的是主显示器，不是第一块）。"""
+    primary = 1 if displays == 1 else 2
+    screens = {i: {"index": i, "primary": i == primary, "width": 2560 if i == primary else 1920, "height": 1440 if i == primary else 1080}
+               for i in range(1, displays + 1)}
+    for d in screens.values():
+        d["scale_steps"], d["recommended_scale"] = scale_steps(os_name)
+        d["scale"] = d["recommended_scale"]
+
+    def report():
+        proxy.watch(hostctl, HOST + "ReportDisplays", {"displays": list(screens.values())}, lambda _: None)
+
+    def finish_scale(c):
+        d, code = screens[c["display_index"]], "SCALE_FAILED" if REFUSE_SCALE.is_set() else ""
+        if not code:
+            d["scale"] = c["scale"]
+        proxy.watch(hostctl, HOST + "DisplayScaleFinished", {"request_id": c["request_id"], "code": code, "display": d}, lambda _: None)
+        print(json.dumps({"stream_process": name, "display": d["index"], "scale": d["scale"], "code": code}, ensure_ascii=False), flush=True)
+
     def on_command(m):
+        if m.get("set_display_scale"):
+            # 换个线程等：这里是 testproxy 的读线程，在这里睡会把别的消息也压住
+            threading.Timer(SCALE_SECONDS, finish_scale, (m["set_display_scale"],)).start()
+            return
         sp = m.get("submit_pin")
         if sp:
             pin, fp = PAIRINGS.pop(sp.get("pairing_id", ""), ("", ""))
@@ -203,13 +239,13 @@ def act_as_stream_process(proxy: Proxy, hostctl: str, name: str, displays: int =
         fp = m.get("kick_client_cert_sha256")
         if fp:
             proxy.watch(hostctl, HOST + "Kicked", {"client_cert_sha256": fp}, lambda _: None)
+            for d in screens.values():  # 会话结束：改过的缩放改回原来那档
+                d["scale"] = d["recommended_scale"]
+            report()
         if m.get("switch_display_index"):
             print(json.dumps({"stream_process": name, "switch_display": m["switch_display_index"]}, ensure_ascii=False), flush=True)
     proxy.watch(hostctl, HOST + "Commands", {}, on_command)
-    primary = 1 if displays == 1 else 2
-    proxy.call(hostctl, HOST + "ReportDisplays", {"displays": [
-        {"index": i, "primary": i == primary, "width": 2560 if i == primary else 1920, "height": 1440 if i == primary else 1080}
-        for i in range(1, displays + 1)]})
+    report()
 
 
 def main() -> int:
@@ -242,7 +278,7 @@ def main() -> int:
             procs.append(p)
             print(f"{role}「{name}」MERIDIANDESK_IPC={addr(d, p)}  日志 {d / 'stdout.txt'}", flush=True)
             hostctl = read_addr(d / "hostctl.addr")
-            act_as_stream_process(proxy, hostctl, name, displays=2 if os_name == "mac" else 1)
+            act_as_stream_process(proxy, hostctl, name, os_name, displays=2 if os_name == "mac" else 1)
             if os_name == "mac":
                 mac_hostctl, mac_dir = hostctl, d
                 report()
@@ -309,6 +345,9 @@ def main() -> int:
             elif len(cmd) == 2 and cmd[0] == "advance" and cmd[1].isdigit():
                 net.advance(int(cmd[1]))
                 print(f"假时钟往前拨了 {cmd[1]} 秒", flush=True)
+            elif cmd in (["refuse", "scale"], ["accept", "scale"]):
+                (REFUSE_SCALE.set if cmd[0] == "refuse" else REFUSE_SCALE.clear)()
+                print("改显示缩放：" + ("假装系统不接受" if cmd[0] == "refuse" else "照常"), flush=True)
             elif cmd[:1] == ["iphone"] and len(cmd) >= 2 and cmd[1] in ("add", "connect"):
                 owner = cmd[2] if len(cmd) > 2 else "alice"
                 phone_name = "iPhone" if owner == "alice" else f"{owner} 的 iPhone"
@@ -343,7 +382,7 @@ def main() -> int:
                 print("MacBook Pro 的推流进程连着失败 3 次，去检查器点“远程重启服务”", flush=True)
             elif cmd:
                 print("不认识：只有 grant 屏幕录制、grant 辅助功能、block / unblock 电脑名、crash、drop / restore 电脑名、"
-                      "advance 秒数、expire 电脑名 天数、iphone add / connect [bob]、release 版本号、ask bob / carol（--share）、quit", flush=True)
+                      "advance 秒数、expire 电脑名 天数、refuse / accept scale、iphone add / connect [bob]、release 版本号、ask bob / carol（--share）、quit", flush=True)
             if any(p.poll() is not None for p in procs):
                 return 1
         while all(p.poll() is None for p in procs):  # 没有标准输入（在后台跑）时一直跑
