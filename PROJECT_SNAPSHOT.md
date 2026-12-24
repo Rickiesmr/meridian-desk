@@ -49,6 +49,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
   - 匀速显示：moonlight 0024 的 `pacer/framepacing.h`（单测 `tools/dev/framepacing_test.py`，真线程 `pacer_smoke.py`）；被控端配合改了补发旧画面的间隔（sunshine 0024）。
   - 显示缩放：被控端 `src/host/scale_session.*`、`display_scale_{win.cpp,mac.mm}`，Win 把原来那档先写进推流进程 `config` 目录的 `display-scale.json` 再改；中转 `src/svc/node/displayscale.go`；界面 `src/ui/session/ScalePicker.qml`。
   - 整条推流一条命令：`python tools/dev/stream_bench/run.py`（模拟限速线路；`--mac 用户@地址` 走真线路，会占满带宽）。
+  - 打 Mac 包前别按改动清单同步源码（漏过 0.1.49 的改动）：用 `git -c core.autocrlf=false archive HEAD` 整份送过去，再按 `git ls-tree` 的哈希逐个核对。
 - 2026-12-14 [用户体验复查](specs/001-一体化远控/ux-review.md) 仅作审查。Windows 0.1.42、0.1.43 隔离环境复现向导提前开启被控、服务断开仍显示直连，另复现「总是允许」保存故障后关闭和重试无效。未修复。整体验收中途停止，分模块 144 通过、3 待实现，详见 [实测证据](specs/001-一体化远控/evidence.md)。
 - 已完成：devflow 初始化（2026-12-07）。
 - 卡口「需求」2026-12-07 已通过（Q9～Q13 回写为 D-09～D-13）。
@@ -167,7 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-24：0.1.50（没发布）——R-044 远程时调被控电脑的显示缩放；R-045 更流畅：自动码率（sunshine 0015、moonlight 0023）、匀速显示（moonlight 0024、sunshine 0024）、局域网优先（tailscale 0005）、Mac 每帧编完就发和截屏改进（sunshine 0019～0022）、远程时暂停隔空投送；会话中显示器面板不再是空的（sunshine 0023）；连接不再每次重测编码器（sunshine 0017）；`package_mac.sh` 自己用固定证书签名。
+- 2026-12-24：0.1.50（Win、Mac 包已打好核对，没发布；真机上还没改过一次缩放）——R-044 远程时调被控电脑的显示缩放；R-045 更流畅：自动码率（sunshine 0015、moonlight 0023）、匀速显示（moonlight 0024、sunshine 0024）、局域网优先（tailscale 0005）、Mac 每帧编完就发和截屏改进（sunshine 0019～0022）、远程时暂停隔空投送；会话中显示器面板不再是空的（sunshine 0023）；连接不再每次重测编码器（sunshine 0017）；`package_mac.sh` 自己用固定证书签名。
 - 2026-12-14：0.1.49（用户 12-14 已发布，清单和哈希核对过；真机按键没试）——R-043 系统快捷键跟着鼠标走：moonlight 补丁 0022 syskeys（`app/streaming/input/syskeys.h` 判断和换键，单测 `tools/dev/syskeys_test.py`）；鼠标在画面上且窗口有焦点时接管键盘，工具条悬停经 `SessionModel.setToolbarHovered` 通知；Mac 上我们的 SDL 不支持键盘接管，补丁里用 CGSSetGlobalHotKeyOperatingMode 自己关全局快捷键；Win 控 Mac 的 Alt+Tab→Command+Tab、Win+Tab→Control+↑，Mac 控 Win 的 Command+Tab→Alt+Tab。
 - 2026-12-14：已发布 v0.1.48（清单和文件哈希已核对）——文件传输面板只有点「收起」/再点按钮/Esc 才收，点远程画面、去别处复制文件、鼠标移开不收（用户试 0.1.47 后定的，推翻 12-11“点别处就收”）；画质面板照旧点别处就收。
 - 2026-12-14：0.1.47（已发布 v0.1.47：用户在对话里要求直接发，自己运行 publish.py；清单哈希和本地包一致；核验台 v0147 阶段未点通过）——文件传输面板没拿到激活时鼠标离开工具条约 1.5 秒就收、拖文件松手后拿激活（复现脚本 tools/dev/toolbar_away_repro.py）；Sunshine 0013 idr-tracker：Mac 被控“没按要求出关键帧”是晚出一帧的误报（M1 实测编码器每次都按时出），改按帧号核对、真漏了主机自己再要；0014 quiet-encoder-logs：NVENC 探测不再注销没登记的异步事件、DRM 警告每次截屏一次、MAC 地址每个一次。Mac 被控卡顿主因（VideoToolbox 不支持作废参考帧，丢包后等完整关键帧）未改，要控制端日志。截图里卡在“正在准备登录页”的那台 Mac 还是 0.1.45 或更早。

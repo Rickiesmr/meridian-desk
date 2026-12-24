@@ -26,10 +26,12 @@ summary: 每个版本发布前写在这里：发哪几个文件、发布命令�
 | 文件 | sha256 前 16 位 |
 |---|---|
 | `dist/Meridian-Desk-0.1.50-win-x64.msi` | `ace79cf9bf0907b7` |
-| `dist/Meridian-Desk-0.1.50-mac-arm64.pkg` | 待填 |
-| `dist/Meridian-Desk-0.1.50-mac-arm64.dmg`（随 pkg 一起传，不进清单） | 待填 |
+| `dist/Meridian-Desk-0.1.50-mac-arm64.pkg` | `39a9b5b798a74447` |
+| `dist/Meridian-Desk-0.1.50-mac-arm64.dmg`（随 pkg 一起传，不进清单） | `b2fdd4721512ea9d` |
 
-包内检查（Windows）：三个程序都是 0.1.50，签名证书 83C39FED；主程序、推流程序在最后一次改代码之后编的；内嵌令牌读发布仓库 HTTP 200，构建日志没有令牌。Mac：待填。
+包内检查（Windows）：三个程序都是 0.1.50，签名证书 83C39FED；主程序、推流程序在最后一次改代码之后编的；内嵌令牌读发布仓库 HTTP 200，构建日志没有令牌。
+
+包内检查（Mac）：主程序、推流程序、组网服务都是固定证书签名（`certificate leaf`，不是 `cdhash`），版本 0.1.50，最低系统 14.4，内嵌令牌 HTTP 200，构建日志没有令牌。编之前把仓库全部文件和 Mac 上的逐个核对过。「关于」里的提交号是 Mac 上旧的 git 记录，不作准。
 
 ### 发布命令（你自己运行，会问发布证书密码）
 
