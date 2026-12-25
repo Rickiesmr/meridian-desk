@@ -545,6 +545,33 @@
       "gate_before": {}
     },
     {
+      "id": "v0151",
+      "title": "0.1.51：Windows 托盘右键能退出",
+      "gate": "",
+      "files": [
+        "specs/001-一体化远控/bugfix.md"
+      ],
+      "inline": [
+        {
+          "title": "原因和验证",
+          "path": "specs/001-一体化远控/bugfix.md",
+          "section": "2026-12-25",
+          "placeholder": "",
+          "open": true
+        }
+      ],
+      "note": "右键托盘图标点「退出」原来没反应，现在能退掉。只有 Windows 包。",
+      "checks": [
+        "右键托盘图标 → 退出 → 是：图标消失",
+        "再打开 Meridian Desk，图标回来"
+      ],
+      "available": true,
+      "locked_reason": "",
+      "passed_at": "",
+      "fingerprint": "",
+      "gate_before": {}
+    },
+    {
       "id": "code",
       "title": "代码与实测证据",
       "gate": "",
@@ -580,7 +607,7 @@
     },
     {
       "id": "release",
-      "title": "上线：0.1.50",
+      "title": "上线：0.1.51",
       "gate": "上线",
       "files": [
         "specs/001-一体化远控/release.md"
@@ -588,18 +615,17 @@
       "note": "发哪几个文件、发布命令、发完看什么、出问题怎么办。点「核验通过」后你自己运行发布命令（会问发布证书密码）。",
       "checks": [
         "发布的文件和说明文字对",
-        "回滚办法可行（发 0.1.51 修）",
-        "没真机验的几件你接受发完再看"
+        "回滚办法可行（发 0.1.52 修）"
       ],
       "available": false,
-      "locked_reason": "0.1.50 测试包核验通过后开放",
+      "locked_reason": "0.1.51 核验通过后开放",
       "passed_at": "",
       "fingerprint": "",
       "inline": [
         {
-          "title": "0.1.50 上线计划",
+          "title": "0.1.51 上线计划",
           "path": "specs/001-一体化远控/release.md",
-          "section": "0.1.50",
+          "section": "0.1.51",
           "placeholder": "搜文件名、命令或回滚",
           "open": true
         }

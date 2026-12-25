@@ -210,7 +210,7 @@ namespace meridiandesk::app {
       auto r = reply->read<pb::Result>();
       if (status.isOk() && r && r->code().isEmpty()) {
         qInfo() << "meridiandesk: 组网服务要重启了，后台模式先退出，等它起来后再被拉起";
-        QCoreApplication::quit();
+        QCoreApplication::exit(0);  // 不用 quit，原因同 quit()
         return;
       }
       const QString why = r ? codeText(r->code()) : status.message();
@@ -228,7 +228,9 @@ namespace meridiandesk::app {
     }
     meridiandesk::ui::quitMainWindow();
     qInfo() << "meridiandesk: 托盘菜单退出";
-    QCoreApplication::quit();
+    // 用 exit 不用 quit：Qt 6 的 quit 先挨个关窗口（藏着的也关），提示条、允许弹窗不许关（onClosing 拒绝），退出就被悄悄取消，
+    // 图标和进程都还在（2026-12-25 用户：“win无法右键退出”；Mac 那边 0.1.44 已这么改，tools/dev/tray_quit_smoke.py 看着）
+    QCoreApplication::exit(0);
   }
 
   void TrayIcon::openMainWindow() {

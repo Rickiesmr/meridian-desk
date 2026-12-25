@@ -1,5 +1,5 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-24 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
+> 最后更新：2026-12-25 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
@@ -44,7 +44,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 详见 `specs/001-一体化远控/design.md`。三个进程：组网服务 `meridiandesk-svc`（Go，SYSTEM / root，内嵌 tailscaled，授权、会话、本机数据的唯一主人）；推流进程 `meridiandesk-host`（Sunshine 分叉，每次开流调 `hostctl.AuthorizeStream`）；主界面 `meridiandesk`（moonlight-qt 分叉，关窗后以“后台模式”常驻画提示条、允许弹窗）。控制流程：主界面 `ipc.Connect`（报推流证书指纹）→ 本机组网服务 `peer.RequestControl` → 对方按 WhoIs 认人、走准入状态机 → 先让后台模式显示提示条 → 发一次性放行码 → 串流窗口带放行码开流，会话期间认（证书指纹，组网地址）；`RequestControl` 流贯穿会话，结束时发 `Ended`。
 
 ## 5. 当前进度
-- **0.1.50（2026-12-24，没发布）**：R-044 会话里调被控电脑的显示缩放、R-045 远程画面更流畅。需求在 spec.md；做法、规则、放弃的方案、已知不好的在 `specs/001-一体化远控/evidence/smooth-scale-1222/plan.md`；根因在 bugfix.md；实测在 evidence.md 的 0.1.50 一节；发布计划在 release.md。
+- **0.1.50（用户 12-24 已发布）**：R-044 会话里调被控电脑的显示缩放、R-045 远程画面更流畅。需求在 spec.md；做法、规则、放弃的方案、已知不好的在 `specs/001-一体化远控/evidence/smooth-scale-1222/plan.md`；根因在 bugfix.md；实测在 evidence.md 的 0.1.50 一节；发布计划在 release.md。
   - 自动码率：规则 `src/app/session/ratecontrol.*`（纯 C++，单测 `tools/dev/ratecontrol_test.py`），接线 `ratelink.*`，收包计数和 0x5506 消息在 moonlight 补丁 0023，被控端在 sunshine 0015、0019。改规则时整套重跑，几条规则互相影响。
   - 匀速显示：moonlight 0024 的 `pacer/framepacing.h`（单测 `tools/dev/framepacing_test.py`，真线程 `pacer_smoke.py`）；被控端配合改了补发旧画面的间隔（sunshine 0024）。
   - 显示缩放：被控端 `src/host/scale_session.*`、`display_scale_{win.cpp,mac.mm}`，Win 把原来那档先写进推流进程 `config` 目录的 `display-scale.json` 再改；中转 `src/svc/node/displayscale.go`；界面 `src/ui/session/ScalePicker.qml`。
@@ -168,7 +168,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-24：0.1.50（Win、Mac 包已打好核对，没发布；真机上还没改过一次缩放）——R-044 远程时调被控电脑的显示缩放；R-045 更流畅：自动码率（sunshine 0015、moonlight 0023）、匀速显示（moonlight 0024、sunshine 0024）、局域网优先（tailscale 0005）、Mac 每帧编完就发和截屏改进（sunshine 0019～0022）、远程时暂停隔空投送；会话中显示器面板不再是空的（sunshine 0023）；连接不再每次重测编码器（sunshine 0017）；`package_mac.sh` 自己用固定证书签名。
+- 2026-12-25：0.1.51（只有 Windows，没发布）——托盘右键「退出」「重启」改用 `QCoreApplication::exit(0)`：Qt 6 的 `quit()` 会被不许关的提示条窗口悄悄取消。复现 `tools/dev/tray_quit_smoke.py`（看不见的桌面上点真菜单）。
+- 2026-12-24：0.1.50（用户 12-24 已发布；真机上还没改过一次缩放）——R-044 远程时调被控电脑的显示缩放；R-045 更流畅：自动码率（sunshine 0015、moonlight 0023）、匀速显示（moonlight 0024、sunshine 0024）、局域网优先（tailscale 0005）、Mac 每帧编完就发和截屏改进（sunshine 0019～0022）、远程时暂停隔空投送；会话中显示器面板不再是空的（sunshine 0023）；连接不再每次重测编码器（sunshine 0017）；`package_mac.sh` 自己用固定证书签名。
 - 2026-12-14：0.1.49（用户 12-14 已发布，清单和哈希核对过；真机按键没试）——R-043 系统快捷键跟着鼠标走：moonlight 补丁 0022 syskeys（`app/streaming/input/syskeys.h` 判断和换键，单测 `tools/dev/syskeys_test.py`）；鼠标在画面上且窗口有焦点时接管键盘，工具条悬停经 `SessionModel.setToolbarHovered` 通知；Mac 上我们的 SDL 不支持键盘接管，补丁里用 CGSSetGlobalHotKeyOperatingMode 自己关全局快捷键；Win 控 Mac 的 Alt+Tab→Command+Tab、Win+Tab→Control+↑，Mac 控 Win 的 Command+Tab→Alt+Tab。
 - 2026-12-14：已发布 v0.1.48（清单和文件哈希已核对）——文件传输面板只有点「收起」/再点按钮/Esc 才收，点远程画面、去别处复制文件、鼠标移开不收（用户试 0.1.47 后定的，推翻 12-11“点别处就收”）；画质面板照旧点别处就收。
 - 2026-12-14：0.1.47（已发布 v0.1.47：用户在对话里要求直接发，自己运行 publish.py；清单哈希和本地包一致；核验台 v0147 阶段未点通过）——文件传输面板没拿到激活时鼠标离开工具条约 1.5 秒就收、拖文件松手后拿激活（复现脚本 tools/dev/toolbar_away_repro.py）；Sunshine 0013 idr-tracker：Mac 被控“没按要求出关键帧”是晚出一帧的误报（M1 实测编码器每次都按时出），改按帧号核对、真漏了主机自己再要；0014 quiet-encoder-logs：NVENC 探测不再注销没登记的异步事件、DRM 警告每次截屏一次、MAC 地址每个一次。Mac 被控卡顿主因（VideoToolbox 不支持作废参考帧，丢包后等完整关键帧）未改，要控制端日志。截图里卡在“正在准备登录页”的那台 Mac 还是 0.1.45 或更早。
@@ -177,4 +178,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-14：R-042 退出组网登录：本机设置新增「组网账号」一节（账号、组网地址、退出登录先确认）；组网服务实现 ipc.Logout（危险操作，调 tailscaled Logout 作废节点密钥并删账号，重启不会登回去），成功后主界面回登录向导。假组网实测通过，随 0.1.45 打包。
 - 2026-12-14：0.1.44（Win、Mac 包已打好核对，未发布）——Mac Command+Q / 程序坞「退出」连后台模式一起退出（后台模式用 exit(0)，Qt 6 的 quit 会被不许关的提示条窗口取消）；登录等待页 20 秒还没拿到登录页时红字写明可能原因。0.1.43 已发布（用户运行 publish.py）。同事 Mac（26.6）登录卡在“正在准备登录页…”，等日志。
 - 2026-12-14：0.1.43（Win MSI 已打好核对，Mac 包待编）——Mac 最低系统降到 14.4（官方 Qt）、安装器系统太旧时提示；拖进废纸篓即卸载（菜单栏「退出」、launchd 正常退出不重拉、Mac 后台模式退出 10 秒后停推流、组网服务发现 App 被移走就卸下自己）；Mac 防窥（ScreenCaptureKit 跳过 `meridiandesk-hide:` 窗口，Sunshine 补丁 0011）；publish.py 另传固定名 msi/dmg，README 下载改两个直接链接（GitHub 软件包页 ghcr.io 停在 0.1.31，不再用）。
-- 2026-12-14：Mac 安装盘（DMG）——用户要 DMG，选“DMG 里放安装包”：`tools/build/make_dmg.sh` 把 .pkg 装进带说明背景的安装盘（dmgbuild 写窗口布局，不用访达脚本），`package_mac.sh` 打完 pkg 自动出 DMG，`publish.py` 发 Mac 时同名 DMG 一起传、不进更新清单。已给 0.1.42 补了 DMG（里面的 pkg 和已发布的逐字节相同）。
