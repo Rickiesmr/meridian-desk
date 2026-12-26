@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+MAC = sys.platform == "darwin"  # Mac 上要用 QTDIR 指出 Qt 在哪（tools/build/mac_deps.sh 装的那份）
 QT = Path(os.environ.get("QTDIR", r"C:/Qt/6.11.3/msvc2022_64"))
 
 
@@ -28,6 +29,8 @@ def assemble(work: Path) -> None:
         shutil.copytree(ROOT / "src/ui" / module, work / module)
     fonts = work / "fonts"  # offscreen 不读系统字体，没有字体时文字宽度全是假的，“有没有被切掉”就白测了
     fonts.mkdir()
+    if MAC:  # offscreen 在 Mac 上读的就是系统字体
+        return
     # Theme.fontFamily 在 Win 上是微软雅黑 UI；offscreen 只认 .ttf 后缀，改名就读得进（实测）
     for f in ("msyh.ttc", "msyhbd.ttc"):
         shutil.copy(Path(os.environ["WINDIR"], "Fonts", f), fonts / Path(f).with_suffix(".ttf"))
@@ -49,7 +52,7 @@ def main() -> int:
         assemble(work)
         test = work / "tst_control_center.qml"
         shutil.copy(ROOT / "tools/dev/tst_control_center.qml", test)
-        code = subprocess.run([str(QT / "bin/qmltestrunner.exe"), "-import", str(work), "-input", str(test), *args],
+        code = subprocess.run([str(QT / "bin" / ("qmltestrunner" if MAC else "qmltestrunner.exe")), "-import", str(work), "-input", str(test), *args],
                               cwd=work, env=environment(work), timeout=180).returncode
         if shots:
             shots.mkdir(parents=True, exist_ok=True)
