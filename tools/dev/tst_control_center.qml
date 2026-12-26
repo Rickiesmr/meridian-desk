@@ -134,7 +134,8 @@ Item {
 
         function initTestCase() {
             // 没读到字体时每个字都是同宽的方框，下面的“没被切掉”就没有意义
-            verify(Qt.fontFamilies().includes("Microsoft YaHei UI"))
+            const need = Qt.platform.os === "osx" ? "Hiragino Sans GB" : "Microsoft YaHei UI"
+            verify(Qt.fontFamilies().includes(need), "没读到字体 " + need)
         }
         function init() {
             failOnWarning(/TypeError|ReferenceError|Unable to assign|binding loop/i)
