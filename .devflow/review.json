@@ -653,8 +653,8 @@
         "发布的文件和说明文字对",
         "回滚办法可行（发 0.1.53 修）"
       ],
-      "available": false,
-      "locked_reason": "0.1.52 打好包、核验通过后开放",
+      "available": true,
+      "locked_reason": "",
       "passed_at": "",
       "fingerprint": "",
       "inline": [
