@@ -168,7 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-27：0.1.53 代码（没打包）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。
+- 2026-12-27：0.1.53（两个平台的包已打好核对，等用户发布）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。
 - 2026-12-26：0.1.52（用户 12-27 已发布）——R-046 控制中心进远程窗口标题栏；R-047 文件传输窗口代替发送浮窗和工具条文件面板；两位独立评审查出 21 条，全部修了。
 - 2026-12-25：0.1.51（只有 Windows，用户 12-25 已发布）——托盘右键「退出」「重启」改用 `QCoreApplication::exit(0)`：Qt 6 的 `quit()` 会被不许关的提示条窗口悄悄取消。复现 `tools/dev/tray_quit_smoke.py`（看不见的桌面上点真菜单）。
 - 2026-12-24：0.1.50（用户 12-24 已发布；真机上还没改过一次缩放）——R-044 远程时调被控电脑的显示缩放；R-045 更流畅：自动码率（sunshine 0015、moonlight 0023）、匀速显示（moonlight 0024、sunshine 0024）、局域网优先（tailscale 0005）、Mac 每帧编完就发和截屏改进（sunshine 0019～0022）、远程时暂停隔空投送；会话中显示器面板不再是空的（sunshine 0023）；连接不再每次重测编码器（sunshine 0017）；`package_mac.sh` 自己用固定证书签名。
