@@ -14,12 +14,15 @@ Rectangle {
     property bool onAccent: false
     /// 放在串流工具条的深色玻璃上（原型 .rbar .st：半透明白底，绿、橙换成深底上看得清的亮色）
     property bool onGlass: false
+    /// 放在远程窗口的白色标题栏上：颜色固定用浅底的那套，不跟着系统深浅色变
+    property bool onTitle: false
     /// 圆点不动：放在暂时看不见、又没设成不可见的地方时用。波纹会让它所在的窗口按屏幕刷新率一直重画
     property bool still: false
 
     readonly property color tone: onAccent ? Theme.textOnAccent
                                 : onGlass ? (kind === "direct" || kind === "ok" ? Theme.streamGreen
                                              : kind === "busy" ? Theme.streamText : Theme.streamOrange)
+                                : onTitle ? (kind === "direct" || kind === "ok" ? Theme.streamTitleGreen : Theme.streamTitleOrange)
                                 : kind === "direct" || kind === "ok" ? Theme.green
                                 : kind === "relay" || kind === "warn" ? Theme.orange
                                 : kind === "busy" ? Theme.accent
@@ -30,7 +33,7 @@ Rectangle {
     implicitHeight: label.implicitHeight + Theme.space1 + Theme.space1 / 2
     implicitWidth: label.implicitWidth + Theme.sizeStatusDot + Theme.space2 * 2 + Theme.space1 / 2
     radius: Theme.radiusPill
-    color: onAccent ? Theme.selectionChip : onGlass ? Theme.streamButton : Theme.statusBg
+    color: onAccent ? Theme.selectionChip : onGlass ? Theme.streamButton : onTitle ? Theme.streamTitleChip : Theme.statusBg
 
     Rectangle {
         id: dot

@@ -69,7 +69,6 @@ QtObject {
     readonly property color tileOrange: dark ? "#FF9500" : "#FF9500"
     readonly property color tileGray: dark ? "#8E8E93" : "#8E8E93"
     readonly property color tilePurple: dark ? "#AF52DE" : "#AF52DE"
-    readonly property color tileRed: dark ? "#FF3B30" : "#FF3B30"
     readonly property color streamBar: dark ? "#D11E1E20" : "#D11E1E20"
     readonly property color streamButton: dark ? "#24FFFFFF" : "#24FFFFFF"
     readonly property color streamStop: dark ? "#D12C22" : "#D12C22"
@@ -78,6 +77,11 @@ QtObject {
     readonly property color streamText: dark ? "#FFFFFF" : "#FFFFFF"
     readonly property color streamGreen: dark ? "#30D158" : "#30D158"
     readonly property color streamOrange: dark ? "#FF9F0A" : "#FF9F0A"
+    readonly property color streamTitle: dark ? "#FFFFFF" : "#FFFFFF"
+    readonly property color streamTitleText: dark ? "#1D1D1F" : "#1D1D1F"
+    readonly property color streamTitleGreen: dark ? "#1A7F37" : "#1A7F37"
+    readonly property color streamTitleOrange: dark ? "#9F5300" : "#9F5300"
+    readonly property color streamTitleChip: dark ? "#1A767680" : "#1A767680"
     readonly property color streamScrim: dark ? "#73000000" : "#73000000"
     readonly property color streamSpinTrack: dark ? "#40FFFFFF" : "#40FFFFFF"
     readonly property color streamCanvas: dark ? "#000000" : "#000000"
@@ -109,7 +113,6 @@ QtObject {
     readonly property int weightRegular: 400
     readonly property int weightMedium: 500
     readonly property int weightSemibold: 600
-    readonly property int weightBold: 600
 
     // 间距、圆角、尺寸
     readonly property int space1: 4

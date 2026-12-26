@@ -109,12 +109,12 @@ namespace meridiandesk::app {
 
     qreal scaleOf(HWND h) { return GetDpiForWindow(h) / 96.0; }
 
-    /// 标题栏的深色样子：系统设了浅色也用深色，上面的状态文字固定是白的（和串流时别的浮层一致）。
+    /// 标题栏固定白底（用户 2026-12-27：“上面我要白色的背景”），系统设了深色也是，上面的状态文字颜色据此固定。
     /// Win11 能直接定颜色；Win10 只有深色模式这个开关
-    void darkCaption(HWND h) {
-      const BOOL dark = TRUE;
+    void whiteCaption(HWND h) {
+      const BOOL dark = FALSE;
       DwmSetWindowAttribute(h, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
-      const COLORREF back = RGB(0x1E, 0x1E, 0x20), text = RGB(0xFF, 0xFF, 0xFF);  // tokens streamBar、streamText
+      const COLORREF back = RGB(0xFF, 0xFF, 0xFF), text = RGB(0x1D, 0x1D, 0x1F);  // tokens streamTitle、streamTitleText
       DwmSetWindowAttribute(h, 35 /* DWMWA_CAPTION_COLOR */, &back, sizeof back);
       DwmSetWindowAttribute(h, 36 /* DWMWA_TEXT_COLOR */, &text, sizeof text);
     }
@@ -192,7 +192,7 @@ namespace meridiandesk::app {
       if (!cbt) {
         cbt = SetWindowsHookExW(WH_CBT, beforeDestroy, nullptr, GetCurrentThreadId());
       }
-      darkCaption(h);
+      whiteCaption(h);
     }
     if (GetWindow(o, GW_OWNER) != h) {  // Qt 每次显示窗口都会按 transientParent 重设，所以每次都看
       SetWindowLongPtrW(o, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(h));

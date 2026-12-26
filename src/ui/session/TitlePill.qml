@@ -47,7 +47,7 @@ Window {
         OdStatus {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.room >= implicitWidth + pill.wide + row.spacing && (root.reconnecting || root.linkKind !== "")
-            onGlass: true
+            onTitle: true
             still: true  // 贴在画面上的小窗一直重画，会和视频抢显卡
             kind: root.reconnecting ? "warn" : root.linkKind
             text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "relay" ? qsTr("中继")

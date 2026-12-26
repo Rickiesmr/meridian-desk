@@ -1,0 +1,117 @@
+From 459a9f1c6820e01110251659bde4c34b3a89870b Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 00:52:11 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20stale-game=20=E4=BC=9A=E8=AF=9D?=
+ =?UTF-8?q?=E4=B8=AD=E9=87=8D=E5=BC=80=E6=B5=81=E6=97=B6=E6=8C=89=E5=AF=B9?=
+ =?UTF-8?q?=E6=96=B9=E6=AD=A4=E5=88=BB=E7=9A=84=E7=8A=B6=E6=80=81=E9=80=89?=
+ =?UTF-8?q?=20launch=20=E8=BF=98=E6=98=AF=20resume?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+NvComputer::currentGameId 只在连接时读一次。对方重启后第一次连接读到 0，调画质重开流时又发 launch，对方回 400
+“An app is already running on this host”。开成后更新它；被拒时重新问一次再决定。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ app/backend/nvhttp.cpp    | 31 +++++++++++++++++++++++++++++++
+ app/backend/nvhttp.h      | 12 ++++++++++++
+ app/streaming/session.cpp | 17 +++++++++--------
+ 3 files changed, 52 insertions(+), 8 deletions(-)
+
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+index a93ad99b..9bf7b0b8 100644
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -251,6 +251,37 @@ NvHTTP::startApp(QString verb,
+     rtspSessionUrl = getXmlString(response, "sessionUrl0");
+ }
+ 
++// meridiandesk: 会话中重开流（调画质、断线重连）用的是同一个 NvComputer，不会再刷新 currentGameId。对方重启后第一次连接
++// 记的是 0，重开时还发 launch，对方回 400“An app is already running on this host”；对方的推流进程中途重启过则相反，resume 回 503
++void
++NvHTTP::meridiandeskStartApp(int &game,
++                             bool isGfe,
++                             int appId,
++                             PSTREAM_CONFIGURATION streamConfig,
++                             bool sops,
++                             bool localAudio,
++                             int gamepadMask,
++                             bool persistGameControllersOnDisconnect,
++                             QString& rtspSessionUrl)
++{
++    try {
++        startApp(game != 0 ? "resume" : "launch", isGfe, appId, streamConfig, sops, localAudio,
++                 gamepadMask, persistGameControllersOnDisconnect, rtspSessionUrl);
++    } catch (const GfeHttpResponseException&) {
++        const int now = getCurrentGame(getServerInfo(NVLL_ERROR));
++        if ((now != 0) == (game != 0)) {
++            throw; // 没记错，是真的开不了
++        }
++        qInfo() << "meridiandesk: host game was" << game << "now" << now << "- retrying";
++        if (now != 0) {
++            m_MeridianDeskGrant.clear(); // launch 时对方先核对放行码再看开没开着，已经用掉了；resume 先看开没开着，没用到
++        }
++        startApp(now != 0 ? "resume" : "launch", isGfe, appId, streamConfig, sops, localAudio,
++                 gamepadMask, persistGameControllersOnDisconnect, rtspSessionUrl);
++    }
++    game = appId;
++}
++
+ void
+ NvHTTP::quitApp()
+ {
+diff --git a/app/backend/nvhttp.h b/app/backend/nvhttp.h
+index 3e2ce59e..beac6002 100644
+--- a/app/backend/nvhttp.h
++++ b/app/backend/nvhttp.h
+@@ -172,6 +172,18 @@ public:
+              bool persistGameControllersOnDisconnect,
+              QString& rtspSessionUrl);
+ 
++    // meridiandesk: 开流。game 是记着的“对方正开着哪个”：没开就 launch，开着就 resume；记错了重新问一次再开，开成后更新它
++    void
++    meridiandeskStartApp(int &game,
++                         bool isGfe,
++                         int appId,
++                         PSTREAM_CONFIGURATION streamConfig,
++                         bool sops,
++                         bool localAudio,
++                         int gamepadMask,
++                         bool persistGameControllersOnDisconnect,
++                         QString& rtspSessionUrl);
++
+     QVector<NvApp>
+     getAppList();
+ 
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index 90861fad..b7497f90 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -1637,14 +1637,15 @@ bool Session::startConnectionAsync()
+ 
+     try {
+         NvHTTP http(m_Computer);
+-        http.startApp(m_Computer->currentGameId != 0 ? "resume" : "launch",
+-                      m_Computer->isNvidiaServerSoftware,
+-                      m_App.id, &m_StreamConfig,
+-                      enableGameOptimizations,
+-                      m_Preferences->playAudioOnHost,
+-                      m_InputHandler->getAttachedGamepadMask(),
+-                      !m_Preferences->multiController,
+-                      rtspSessionUrl);
++        // meridiandesk: launch 还是 resume 由它定，记错了会重新问
++        http.meridiandeskStartApp(m_Computer->currentGameId,
++                                  m_Computer->isNvidiaServerSoftware,
++                                  m_App.id, &m_StreamConfig,
++                                  enableGameOptimizations,
++                                  m_Preferences->playAudioOnHost,
++                                  m_InputHandler->getAttachedGamepadMask(),
++                                  !m_Preferences->multiController,
++                                  rtspSessionUrl);
+     } catch (const GfeHttpResponseException& e) {
+         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
+         return false;
+-- 
+2.52.0.windows.1
+

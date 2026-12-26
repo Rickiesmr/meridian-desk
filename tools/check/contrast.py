@@ -16,7 +16,8 @@ from _common import run  # noqa: E402
 TOKENS = "docs/system/design-system/tokens.json"
 # (文字令牌, 底色令牌)；底色 None 表示用该模式的 card
 PAIRS = [("text1", None), ("text2", None), ("text3", None), ("green", None), ("orange", None), ("red", None),
-         ("onAccent", "accent")]
+         ("onAccent", "accent"), ("streamTitleText", "streamTitle"), ("streamTitleGreen", "streamTitle"),
+         ("streamTitleOrange", "streamTitle")]
 AA = 4.5
 
 

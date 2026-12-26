@@ -608,6 +608,33 @@
       "gate_before": {}
     },
     {
+      "id": "v0153",
+      "title": "0.1.53：调画质报错、白色标题栏",
+      "gate": "",
+      "files": [
+        "specs/001-一体化远控/bugfix.md"
+      ],
+      "inline": [
+        {
+          "title": "原因和验证",
+          "path": "specs/001-一体化远控/bugfix.md",
+          "section": "2026-12-27",
+          "placeholder": "",
+          "open": true
+        }
+      ],
+      "note": "修“An app is already running on this host”；远程窗口标题栏改白底。",
+      "checks": [
+        "被控电脑重启后连一次、再调画质，不再报错",
+        "标题栏是白底，文字看得清"
+      ],
+      "available": true,
+      "locked_reason": "",
+      "passed_at": "",
+      "fingerprint": "",
+      "gate_before": {}
+    },
+    {
       "id": "code",
       "title": "代码与实测证据",
       "gate": "",

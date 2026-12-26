@@ -1,11 +1,11 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-26 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
+> 最后更新：2026-12-27 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
 
 ## 1. 项目是什么
-Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.33 及以前叫 `onedesk`，见 specs/004、ADR 0003）把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目源码级合并成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，供家人朋友使用。当前需求 001 在 devflow 第 5 步，已发布到 0.1.51（Win；Mac 是 0.1.50）。需求 002 的需求、原型和安装设计已通过核验。真机验收仍在进行。
+Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.33 及以前叫 `onedesk`，见 specs/004、ADR 0003）把 Tailscale（组网）、Sunshine（被控端推流）、Moonlight（控制端）三个开源项目源码级合并成一个 Win + Mac 桌面软件，每台电脑既能控制也能被控，供家人朋友使用。当前需求 001 在 devflow 第 5 步，已发布到 0.1.52（Win、Mac）。需求 002 的需求、原型和安装设计已通过核验。真机验收仍在进行。
 
 ## 2. 技术栈与运行
 - 技术栈已确认（2026-12-08 系统层卡口）（`docs/adr/0001-技术栈.md`）：单仓多组件，`upstream/` 放三个上游分叉（git 子模块），`src/` 放自写代码，各用原生工具链从源码构建、打成一个安装包。
@@ -44,7 +44,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 详见 `specs/001-一体化远控/design.md`。三个进程：组网服务 `meridiandesk-svc`（Go，SYSTEM / root，内嵌 tailscaled，授权、会话、本机数据的唯一主人）；推流进程 `meridiandesk-host`（Sunshine 分叉，每次开流调 `hostctl.AuthorizeStream`）；主界面 `meridiandesk`（moonlight-qt 分叉，关窗后以“后台模式”常驻画提示条、允许弹窗）。控制流程：主界面 `ipc.Connect`（报推流证书指纹）→ 本机组网服务 `peer.RequestControl` → 对方按 WhoIs 认人、走准入状态机 → 先让后台模式显示提示条 → 发一次性放行码 → 串流窗口带放行码开流，会话期间认（证书指纹，组网地址）；`RequestControl` 流贯穿会话，结束时发 `Ended`。
 
 ## 5. 当前进度
-- **0.1.52（两个平台的包已打好核对，等用户发布）**：R-046 控制中心——`src/app/session/streamwindow.*`（把 Qt 小窗贴在串流的 SDL 原生窗口标题栏上，Mac 部分在 `streamwindow_mac.mm`）、`src/ui/session/{TitlePill,ControlMenu,MenuRow,MenuCard}.qml`，全屏时才用 `StreamToolbar`；R-047 文件传输窗口——`src/app/files/`（`filestore` 读写磁盘、`filebackend` 本机 / 远端、`filepane` 一栏、`transferqueue` 传输列表）、`src/app/agent/fileserver.*`（被控端以登录用户身份干活）、`src/svc/node/filecall.go`（把关和转发，方法 `DoFile`）、`src/ui/session/FileTransferWindow.qml`。设计取舍在 design.md 3b 末尾，实测和审查在 evidence.md 0.1.52 一节。**Mac 上编过了**，`streamwindow_mac_test.py`、`filestore_test.py`、`control_center_ui_test.py`（Mac 上要设 `QTDIR`）全过。**下一步**：用户发布（命令在 release.md）。
+- **0.1.52（用户 12-27 已发布）**：R-046 控制中心——`src/app/session/streamwindow.*`（把 Qt 小窗贴在串流的 SDL 原生窗口标题栏上，Mac 部分在 `streamwindow_mac.mm`）、`src/ui/session/{TitlePill,ControlMenu,MenuRow,MenuCard}.qml`，全屏时才用 `StreamToolbar`；R-047 文件传输窗口——`src/app/files/`（`filestore` 读写磁盘、`filebackend` 本机 / 远端、`filepane` 一栏、`transferqueue` 传输列表）、`src/app/agent/fileserver.*`（被控端以登录用户身份干活）、`src/svc/node/filecall.go`（把关和转发，方法 `DoFile`）、`src/ui/session/FileTransferWindow.qml`。设计取舍在 design.md 3b 末尾，实测和审查在 evidence.md 0.1.52 一节。**Mac 上编过了**，`streamwindow_mac_test.py`、`filestore_test.py`、`control_center_ui_test.py`（Mac 上要设 `QTDIR`）全过。
 - 本机测试（不出现窗口、不动鼠标）：`tools/dev/{streamwindow_test,filestore_test,files_e2e,session_scale_test}.py`（公用 `app_objects.py`）、`control_center_ui_test.py`（QML）、`control_center_smoke.py`（真主界面走一遍）、`tray_quit_smoke.py`，都要先编好主界面。
 - **0.1.50（用户 12-24 已发布）**：R-044 会话里调被控电脑的显示缩放、R-045 远程画面更流畅。需求在 spec.md；做法、规则、放弃的方案、已知不好的在 `specs/001-一体化远控/evidence/smooth-scale-1222/plan.md`；根因在 bugfix.md；实测在 evidence.md 的 0.1.50 一节；发布计划在 release.md。
   - 自动码率：规则 `src/app/session/ratecontrol.*`（纯 C++，单测 `tools/dev/ratecontrol_test.py`），接线 `ratelink.*`，收包计数和 0x5506 消息在 moonlight 补丁 0023，被控端在 sunshine 0015、0019。改规则时整套重跑，几条规则互相影响。
@@ -168,7 +168,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-26：0.1.52（没发布）——R-046 控制中心进远程窗口标题栏；R-047 文件传输窗口代替发送浮窗和工具条文件面板；两位独立评审查出 21 条，全部修了。
+- 2026-12-27：0.1.53 代码（没打包）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。
+- 2026-12-26：0.1.52（用户 12-27 已发布）——R-046 控制中心进远程窗口标题栏；R-047 文件传输窗口代替发送浮窗和工具条文件面板；两位独立评审查出 21 条，全部修了。
 - 2026-12-25：0.1.51（只有 Windows，用户 12-25 已发布）——托盘右键「退出」「重启」改用 `QCoreApplication::exit(0)`：Qt 6 的 `quit()` 会被不许关的提示条窗口悄悄取消。复现 `tools/dev/tray_quit_smoke.py`（看不见的桌面上点真菜单）。
 - 2026-12-24：0.1.50（用户 12-24 已发布；真机上还没改过一次缩放）——R-044 远程时调被控电脑的显示缩放；R-045 更流畅：自动码率（sunshine 0015、moonlight 0023）、匀速显示（moonlight 0024、sunshine 0024）、局域网优先（tailscale 0005）、Mac 每帧编完就发和截屏改进（sunshine 0019～0022）、远程时暂停隔空投送；会话中显示器面板不再是空的（sunshine 0023）；连接不再每次重测编码器（sunshine 0017）；`package_mac.sh` 自己用固定证书签名。
 - 2026-12-14：0.1.49（用户 12-14 已发布，清单和哈希核对过；真机按键没试）——R-043 系统快捷键跟着鼠标走：moonlight 补丁 0022 syskeys（`app/streaming/input/syskeys.h` 判断和换键，单测 `tools/dev/syskeys_test.py`）；鼠标在画面上且窗口有焦点时接管键盘，工具条悬停经 `SessionModel.setToolbarHovered` 通知；Mac 上我们的 SDL 不支持键盘接管，补丁里用 CGSSetGlobalHotKeyOperatingMode 自己关全局快捷键；Win 控 Mac 的 Alt+Tab→Command+Tab、Win+Tab→Control+↑，Mac 控 Win 的 Command+Tab→Alt+Tab。
@@ -177,4 +178,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-14：0.1.46（已发布 v0.1.46：核验台 0.1.46 阶段通过，用户在终端运行 publish.py；清单哈希和本地包一致）——Mac 控制端一律发 Command（moonlight 0020）；远程默认普通窗口；连接提速：不弹远程桌面鼠标提示、开流不等提示淡出（moonlight 0021，约 3.5 秒），被控端开机后第一次连接不再重测编码器（sunshine 0012，3～6 秒）；登录等待页摆出登录链接、浏览器打不开时红字；本机开着代理 TUN（Clash Verge 等 fake-ip）时组网不用 198.18 假地址、走 DERP 兜底 DNS（tailscale 0004）。0.1.3～0.1.45 补建核验台阶段（specs/001 iterations-1210-1214.md）。
 - 2026-12-14：0.1.45（Win、Mac 包已打好核对，用户已发布 v0.1.43～v0.1.45）——含 R-042 退出组网登录和 0.1.44 的全部改动。Win：三个 exe 0.1.45、OneDesk Release 签名，界面和组网服务里都有 R-042；Mac：0.1.45、最低 14.4、本地证书签名、无 Homebrew 依赖、dmg 已放 Mac 桌面。0.1.44 没单独发布。
 - 2026-12-14：R-042 退出组网登录：本机设置新增「组网账号」一节（账号、组网地址、退出登录先确认）；组网服务实现 ipc.Logout（危险操作，调 tailscaled Logout 作废节点密钥并删账号，重启不会登回去），成功后主界面回登录向导。假组网实测通过，随 0.1.45 打包。
-- 2026-12-14：0.1.44（Win、Mac 包已打好核对，未发布）——Mac Command+Q / 程序坞「退出」连后台模式一起退出（后台模式用 exit(0)，Qt 6 的 quit 会被不许关的提示条窗口取消）；登录等待页 20 秒还没拿到登录页时红字写明可能原因。0.1.43 已发布（用户运行 publish.py）。同事 Mac（26.6）登录卡在“正在准备登录页…”，等日志。

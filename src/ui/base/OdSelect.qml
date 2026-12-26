@@ -41,7 +41,7 @@ Rectangle {
         id: shown
         anchors.verticalCenter: parent.verticalCenter
         x: Theme.space2
-        text: root.options.length ? root.options[root.index].text : ""
+        text: root.options[root.index]?.text ?? ""  // 选项换掉的一瞬间，选中的那项可能还没跟上
         width: Math.min(implicitWidth, root.width - arrow.width - Theme.space2 * 3)
         elide: Text.ElideMiddle  // 被拉窄时（文件传输窗口的路径）头尾都要看得见
         color: root.onGlass ? Theme.streamText : Theme.text1

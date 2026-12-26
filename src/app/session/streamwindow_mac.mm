@@ -60,7 +60,7 @@ namespace meridiandesk::app {
       [o.parentWindow removeChildWindow:o];
       [w addChildWindow:o ordered:NSWindowAbove];
       o.level = w.level;  // Qt 的工具窗口层级更高，不放下来会盖在别的程序上面
-      w.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];  // 状态文字固定是白的
+      w.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];  // 标题栏固定浅色，状态文字的颜色据此固定（同 Windows）
     }
     m_host = window;
     const CGFloat bar = titleHeight(w);
