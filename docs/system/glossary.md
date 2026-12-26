@@ -26,10 +26,9 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 远程协助剪贴板识别 | `InviteWatcher.enabledPref`（`share/clipboardInvite`） | 本机设置开关，默认开：复制到别人发来的邀请链接时，主界面顶上提示一键接受 | 剪贴板检测 | R-029 |
 | 代理软件的虚拟网卡 | `Account.proxy_tun`、`guard.ProxyTun`、`ProxyTunNotice` | Clash Verge（mihomo）、sing-box、v2rayN 等开 TUN 模式时建的网卡，会把远程连接送进代理；设备页提醒绕开 | TUN、虚拟网卡模式 | R-030 |
 | 复制绕开设置 | `ProxyTunNotice.bypass` | 一段让组网地址（100.64.0.0/10）和 Meridian Desk 直连的代理软件设置，用户自己粘进代理软件 | 一键修复 | R-030 |
-| 发送浮窗 | `FileDropPad`、`SendTile`、`PadFoldButton`（收起）、`FileDropTab`（收起后的小方块）、`FileSender`、ipc `SendFileChunk` | 被控时屏幕右侧的小卡片，把文件拖进去就发给正在控制的人；可以收成右边的小方块，点它展开 | 文件传输窗 | R-031 |
-| 被控时拖拽文件显示发送浮窗 | `host/dropSendPad`（`AssistSettings`） | 本机设置开关，默认开 | — | R-031 |
-| 收到文件 | `FileReceiver`、`FileToast`、peer `PushFileChunk`、`ConnectUpdate.file_chunk` | 控制端会话中自动存进「下载」，串流画面右下角提示 | 下载 | R-031 |
-| 文件传输 | `FileShelf`、`FileShelfPanel`（控制端）、`FileFetcher`、`SharedFileList`（被控端）；ipc `OfferFiles`、`DownloadFile`，peer `OfferFiles`、`RequestFile`，`ConnectUpdate.file_wanted`、`HostEvent.file_offers` | 串流工具条上的面板：控制端拖进来或 Ctrl+V 放上文件，被控端发送浮窗里列出、点了下载才发；会话结束两边清空 | 共享文件夹、网盘、上传 | R-035 |
+| 收到文件 | `FileReceiver`、`FileToast`、peer `PushFileChunk`、`ConnectUpdate.file_chunk` | 旧版本（0.1.51 及以前）的被控电脑发来的文件，控制端会话中自动存进「下载」，串流画面右下角提示 | 下载 | R-031 |
+| 文件传输（窗口） | `FileTransferWindow`、`FilePaneView`（一栏）、`FileTransfer`、`FilePane`、`FileStore`（读写）、`FileServer`（被控端后台模式）；peer 和 ipc `DoFile`（`FileCall` / `FileReply`） | 控制端单独的窗口：左边本机、右边对方，互相传文件和文件夹；0.1.52 起代替发送浮窗和工具条面板 | 共享文件夹、网盘、上传 | R-047 |
+| 传输列表 | `TransferQueue`、`TransferList`、`TransferRow` | 文件传输窗口下半截：每项的进度、暂停、继续、取消 | 任务队列、下载管理 | R-047 |
 | 公网直连 | `direct` 包（`src/svc/direct/`）、`node/direct.go`；ipc `SetDirect`、`Shares.direct`、`ConnectRequest.direct_code`；peer `ControlRequest.pin` | 不经 Tailscale，控制端经被控端的公网 IPv6 地址直接连它；被控端在分享管理页打开，凭连接码和 PIN 连 | IPv6 模式、外网直连、P2P | R-036 |
 | 连接码 | `direct.Code`（`MD1-` 开头） | 公网直连时被控端给出的一串字：里面是它的公网 IPv6 地址、端口和证书指纹，控制端靠它找到并认出那台电脑 | 邀请码、ID、地址 | R-036 |
 | 登录等待页 | `LoginWaiting`、`WizardModel.loginDeadline` | 点了登录、浏览器里还没授权完时向导里的卡片 | — | R-032 |
@@ -54,7 +53,8 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 后台模式 | `Agent` | 主界面关窗后常驻菜单栏 / 托盘的部分，负责提示条、允许弹窗、通知、剪贴板写入 | 托盘程序、守护 | design.md 3b |
 | 托盘图标 | `TrayIcon`（`src/app/agent/trayicon.*`） | 后台模式在 Windows 任务栏通知区域放的 Meridian Desk 图标：单击打开主界面，右键菜单「打开 Meridian Desk」「重启」「退出」（2026-12-11 加重启和退出）；可在系统设置里收进隐藏的图标 | 系统托盘程序、状态栏图标 | R-033 |
 | 被控提示条 | `Banner` | 被控时后台模式显示的窗口，显示后才放行推流；2026-12-12 起看不见（1 像素透明，用户不要蓝色胶囊条），原来是屏幕顶部写谁在控制、带“断开”的胶囊条 | 水印、通知 | R-012、D-15 |
-| 串流工具条 | `StreamToolbar`（`src/ui/session/`） | 控制别的电脑时浮在屏幕顶部中间的小条：连的是哪台、直连还是中继、剪贴板同步中，能调画质、切显示器、断开（R-007） | 控制栏、菜单栏 | R-007、design.md 3b |
+| 控制中心 | `TitlePill`（标题栏按钮）、`ControlMenu`（菜单）、`StreamWindow`（C++，贴着串流窗口走） | 远程窗口标题栏上的按钮和它弹出的菜单：切屏幕、画质、显示器、文件传输、最小化、全屏、断开 | 工具箱、设置 | R-046 |
+| 串流工具条 | `StreamToolbar`、`StreamBar`（`src/ui/session/`） | 只在全屏时有：屏幕顶部中间的小条，写连的是哪台、直连还是中继，放着控制中心、最小化、退出全屏、断开（R-007、R-046） | 控制栏、菜单栏 | R-007、design.md 3b |
 | 工具条把手 | `StreamToolbar` 收起状态（`src/ui/session/`） | 串流工具条平时收到屏幕顶上，只露一颗深色小胶囊；鼠标移上去整条滑下来，移开一会儿收回（2026-12-11 用户反馈） | 顶部热区 | R-007 |
 | 窗口 / 全屏、最小化 | `SessionModel.toggleWindowed`、`minimizeStream`；moonlight `Session::requestWindowAction` | 串流时不断开就回到本机：把串流画面缩成普通窗口或收进任务栏，再点一次回来 | 缩放 | R-007 |
 | 收起侧栏 | `SidebarToggle`（`src/ui/shell/`） | 侧栏最底下的按钮：一键收成只剩图标、再点张开；默认张开，记在本机 | 折叠菜单 | 2026-12-11 用户反馈 |

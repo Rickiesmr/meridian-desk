@@ -1,16 +1,11 @@
-// 串流工具条（design.md 3b StreamToolbar；R-007、D-13，K-04；原型串流窗口顶栏）：浮在屏幕顶部中间的置顶小窗（SDL 串流窗口里
-// 没有 Qt 控件和读屏），条本身在 StreamBar，面板在小窗里往下展开。用户 2026-12-11：平时收到顶上只露一颗把手，鼠标移上去
-// 整条滑下来、移开一会儿收回（开流后先露 3 秒；有面板、重连、提示时不收）；面板展开后点到别处（小窗失去激活）就收回。
-// 文件传输面板（R-035）例外：只有点「收起」、再点一次工具条按钮或按 Esc 才收。用户 2026-12-14 晚（Mac 控制 Mac 试 0.1.47）
-// 定的：点远程画面、去访达或资源管理器复制文件、鼠标移开都不收，回来能直接粘贴或拖进去（推翻了 12-11“点别处就收”）。
-// 拖着文件经过工具条（收着时就是顶上的把手）会自动展开它，松手后拿回激活，方便接着按 Ctrl+V / Command+V。
-// 画质、显示器面板开着小窗却没拿到激活时（系统不让抢前台），没有“失去激活”可等，改成鼠标离开工具条一会儿就收。
-// 按住条的空白处能左右拖（用户 2026-12-12，Win 和 Mac 都要）：只左右不上下，免得盖住画面中间；位置记在本机，下次连接还在那里。
+// 全屏时的串流工具条（design.md 3b StreamToolbar；R-007、R-046）：全屏没有标题栏，「控制中心」按钮没地方放，所以屏幕顶上
+// 留一颗把手，鼠标移上去整条滑下来：连的是哪台、控制中心、最小化、退出全屏、断开。窗口模式下不出现（TitlePill 在标题栏上）。
+// 平时收着只露把手；进全屏后先露 3 秒；菜单开着、正在重连时不收（用户 2026-12-11）。
+// 按住条的空白处能左右拖（用户 2026-12-12）：只左右不上下，免得盖住画面中间；位置记在本机，下次还在那里。
 import QtCore
 import QtQuick
 import QtQuick.Window
 import meridiandesk.theme
-import "../base"
 
 Window {
     id: root
@@ -23,37 +18,16 @@ Window {
     property int latencyMs
     /// 正在重连（K-09）：状态写“正在重连”，工具条不收
     property bool reconnecting
-    /// 那台电脑的显示器：[{ index, name, primary, width, height, scaleSteps }]；只有一块、也不能改显示缩放时不显示菜单
-    property var displays: []
-    /// 正在推的显示器编号
-    property int currentDisplay
-    /// 正在等对方改完显示缩放（R-044）
-    property bool scaleBusy
-    /// 这次连接的画质：{ width, height, fps, bitrateKbps }
-    property var quality: ({})
-    /// 现在实际用的码率（千比特每秒，R-045）；0 = 被控端不支持自动码率
-    property int liveBitrateKbps
-    /// 串流窗口现在是普通窗口（SessionModel.windowed）
-    property bool windowed
-    /// FileShelf（SessionModel.shelf）：文件传输面板放上去的文件
-    property var shelf
-    /// 用连接码连的（R-036）：不能传文件，没有“文件传输”
-    property bool direct
-    /// 点了“按新画质重新连接”
-    signal qualityRequested(int width, int height, int fps, int bitrateKbps)
-    /// 在显示器菜单里选了另一块
-    signal displaySwitchRequested(int index)
-    /// 给第 index 块显示器选了一档显示缩放，step 是它 scaleSteps 里的那一项
-    signal displayScaleRequested(int index, var step)
-    /// 点了“窗口 / 全屏”
+    /// 控制中心的菜单开着：工具条不收
+    property bool menuOpen
+    /// 点了“控制中心”：菜单右边对齐到 right，上边在 top（屏幕逻辑坐标）
+    signal menuRequested(real right, real top)
+    /// 点了“退出全屏”
     signal windowToggleRequested()
     /// 点了“最小化”
     signal minimizeRequested()
     /// 点了“断开”
     signal disconnectRequested()
-
-    /// 在工具条下方短暂显示一句话（ToolbarNotice）
-    function showNotice(text) { notice.show(text) }
 
     /// 左右拖过的距离（离屏幕正中，像素）；超出屏幕的部分在 slide 里截掉，换到小一点的屏幕也不会跑出去
     property real offsetX: 0
@@ -61,13 +35,10 @@ Window {
 
     Settings { category: "streamToolbar"; property alias offsetX: root.offsetX }  /// 拖过的位置记在本机
 
-    /// 鼠标在工具条（含展开的面板）上：这时 Alt+Tab、Win 键留给本机，回到远程画面上才发给被控电脑（R-043）
-    readonly property bool pointerOver: hover.hovered
-    /// 展开着的面板：""、"quality"、"display"、"files"
-    property string panel: ""
-    readonly property var current: displays.find(d => d.index === currentDisplay) || ({})
+    /// 鼠标在工具条上：这时 Alt+Tab、Win 键留给本机，回到远程画面上才发给被控电脑（R-043）
+    readonly property bool pointerOver: visible && hover.hovered
     /// 整条该露出来
-    readonly property bool shown: panel !== "" || panels.visible || reconnecting || notice.showing || hover.hovered || linger.running || peek.running
+    readonly property bool shown: menuOpen || reconnecting || hover.hovered || linger.running || peek.running
     /// 露出的程度：0 只剩把手，1 整条在屏幕上；动画里小窗保持大尺寸，收完才缩成把手大小
     property real reveal: shown ? 1 : 0
     Behavior on reveal {
@@ -76,34 +47,19 @@ Window {
     }
 
     title: qsTr("%1 的串流工具条").arg(deviceName)
-    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-    transientParent: null  // 不挂在主窗口下：挂着时主窗口激活也算它激活（QWindow::isActive），点回主窗口面板收不回
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+    transientParent: null
+    property bool _q_macAlwaysShowToolWindow: true  /// Mac：主界面不在前台时工具窗口默认会藏起来
     color: "transparent"
-    width: reveal > 0 ? Math.max(bar.width, panels.visible ? Theme.sizeInspector : 0) : Theme.sizeSidebar
-    height: reveal > 0 ? column.implicitHeight + Theme.space2 : Theme.space3
+    width: reveal > 0 ? bar.width : Theme.sizeSidebar
+    height: reveal > 0 ? bar.height + Theme.space2 * 2 : Theme.space3
     x: Screen.virtualX + (Screen.width - width) / 2 + slide
     y: Screen.virtualY
-    onVisibleChanged: { panel = ""; if (visible) peek.restart() }
-    // 面板一打开就拿激活（读屏、键盘打开时窗口本来没激活），点到串流画面或别的窗口时 active 变 false，面板收回
-    onPanelChanged: if (panel !== "") { requestActivate(); away.restart() }  // 画质、显示器：激活被拒、鼠标又不在上面时也收得回
-    onActiveChanged: if (!active && panel !== "files") panel = ""
+    onVisibleChanged: if (visible) peek.restart()
 
     HoverHandler {
         id: hover
-        onHoveredChanged: if (!hovered) { linger.restart(); away.restart() }
-    }
-    DropArea {  // 拖着文件经过工具条：展开文件传输面板，松手就放上去（R-035）
-        anchors.fill: parent
-        enabled: !root.direct
-        onEntered: d => {
-            root.panel = "files"
-            d.accepted = d.hasUrls
-        }
-        onDropped: d => {
-            root.shelf.add(d.urls)
-            d.acceptProposedAction()
-            root.requestActivate()  // 拖放时系统不让它激活：松手后拿回来，接着按粘贴键就进面板
-        }
+        onHoveredChanged: if (!hovered) linger.restart()
     }
 
     ToolbarHandle {  // 收起时屏幕顶上的把手
@@ -111,76 +67,29 @@ Window {
         opacity: 1 - root.reveal
     }
 
-    Column {
-        id: column
-        width: parent.width
-        y: Theme.space2 - (1 - root.reveal) * (bar.height + Theme.space3)
+    StreamBar {
+        id: bar
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Theme.space2 - (1 - root.reveal) * (height + Theme.space3)
         opacity: root.reveal
-        spacing: Theme.space2
-
-        StreamBar {
-            id: bar
-            anchors.horizontalCenter: parent.horizontalCenter
-            deviceName: root.deviceName
-            linkKind: root.linkKind
-            latencyMs: root.latencyMs
-            reconnecting: root.reconnecting
-            revealed: root.reveal > 0
-            displayName: root.displays.length > 1 || (root.current.scaleSteps || []).length > 1 ? (root.current.name || qsTr("显示器")) : ""
-            windowed: root.windowed
-            onQualityClicked: root.panel = root.panel === "quality" ? "" : "quality"
-            onDisplayClicked: root.panel = root.panel === "display" ? "" : "display"
-            fileCount: root.shelf ? root.shelf.files.length : 0
-            files: !root.direct
-            onFilesClicked: root.panel = root.panel === "files" ? "" : "files"
-            onWindowClicked: root.windowToggleRequested()
-            onMinimizeClicked: {
-                root.panel = ""
-                root.minimizeRequested()
-            }
-            onDisconnectClicked: root.disconnectRequested()
-            // 先截到屏幕内再加：一直往外拖时 offsetX 不会越攒越大，往回拖立刻就动
-            onDragged: dx => root.offsetX = root.slide + dx
-        }
-
-        ToolbarPanels {
-            id: panels
-            anchors.horizontalCenter: parent.horizontalCenter
-            want: root.panel
-            quality: root.quality
-            liveBitrateKbps: root.liveBitrateKbps
-            displays: root.displays
-            currentDisplay: root.currentDisplay
-            scaleBusy: root.scaleBusy
-            shelf: root.shelf
-            onQualityApplied: (w, h, fps, kbps) => {
-                root.panel = ""
-                root.qualityRequested(w, h, fps, kbps)
-            }
-            onDisplayPicked: index => {
-                root.panel = ""
-                root.displaySwitchRequested(index)
-            }
-            onScalePicked: step => root.displayScaleRequested(root.currentDisplay, step)  // 面板不收：要看着新的一档打上勾
-            onCloseRequested: root.panel = ""
-        }
-
-        ToolbarNotice {
-            id: notice
-            anchors.horizontalCenter: parent.horizontalCenter
-        }
+        deviceName: root.deviceName
+        linkKind: root.linkKind
+        latencyMs: root.latencyMs
+        reconnecting: root.reconnecting
+        revealed: root.reveal > 0
+        onMenuClicked: right => root.menuRequested(root.x + bar.x + right, root.y + bar.y + bar.height + Theme.space2)
+        onWindowClicked: root.windowToggleRequested()
+        onMinimizeClicked: root.minimizeRequested()
+        onDisconnectClicked: root.disconnectRequested()
+        // 先截到屏幕内再加：一直往外拖时 offsetX 不会越攒越大，往回拖立刻就动
+        onDragged: dx => root.offsetX = root.slide + dx
     }
 
     Timer {  // 鼠标移开后再留一会儿，免得擦边就收
         id: linger
         interval: Theme.durationSlow
     }
-    Timer {  // 没激活时鼠标（或拖着的文件）离开工具条：一会儿后还不在上面就收面板
-        id: away
-        interval: Theme.durationSlow * 2
-        onTriggered: if (root.panel !== "" && root.panel !== "files" && !root.active && !hover.hovered) root.panel = ""
-    }
-    Timer {  // 开流后先露 3 秒
+    Timer {  // 刚进全屏先露 3 秒
         id: peek
         interval: Theme.durationSlow * 4
     }

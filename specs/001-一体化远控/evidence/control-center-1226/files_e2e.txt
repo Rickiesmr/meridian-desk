@@ -1,0 +1,68 @@
+ok   78 until([&] { return t.local()->count() > 0 && t.remote()->count() > 0; }, 10000)
+ok   79 t.remote()->places().size() == t.remote()->count() + 1
+ok   80 !t.remote()->canUp()
+ok   82 open(t.local(), dir + "/local")
+ok   83 open(t.remote(), dir + "/remote")
+ok   85 until([&] { return t.remote()->count() == 5; }, 5000)
+ok   87 until([&] { return !t.remote()->error().isEmpty(); }, 5000)
+ok   88 t.remote()->path() == dir + "/remote"
+ok   89 open(t.remote(), dir + "/remote/收")
+ok   93 t.local()->selectedCount() == 3
+ok   97 t.local()->selectedCount() == 0
+ok   98 q->count() == 3 && q->unfinished() == 3
+ok   99 until([&] { return q->unfinished() == 0; }, 60000)
+     发送用了 3188 毫秒
+ok   102 cell(q, i, TransferQueue::State) == "done"
+ok   102 cell(q, i, TransferQueue::State) == "done"
+ok   102 cell(q, i, TransferQueue::State) == "done"
+ok   104 until([&] { return t.remote()->count() == 3; }, 5000)
+ok   115 until([&] { return t.remote()->count() == 4; }, 5000)
+ok   116 resets == 0 && name(0) == "0 排最前" && name(3) == last && t.remote()->anchorRow() == 3 && t.remote()->selectedCount() == 1
+ok   119 name(t.remote()->anchorRow()) == last
+ok   122 until([&] { return t.remote()->count() == 3; }, 5000)
+ok   123 name(2) == last && resets == 2
+ok   128 until([&] { return !t.remote()->loading(); }, 5000) && t.remote()->path() == dir + "/remote/收/资料"
+ok   130 until([&] { return t.remote()->path() == dir + "/remote/收"; }, 5000)
+ok   134 open(t.local(), dir + "/back")
+ok   137 until([&] { return q->unfinished() == 0; }, 60000)
+ok   138 q->count() == 6
+ok   140 q->count() == 0
+ok   143 open(t.local(), dir + "/local")
+ok   144 open(t.remote(), dir + "/remote/停")
+ok   147 until([&] { return progress(q, 0) > 0.05; }, 10000)
+ok   152 at < 1 && progress(q, 0) == at
+ok   153 cell(q, 0, TransferQueue::State) == "paused" && q->unfinished() == 1
+ok   155 until([&] { return q->unfinished() == 0; }, 60000)
+ok   156 cell(q, 0, TransferQueue::State) == "done"
+ok   160 open(t.remote(), dir + "/remote/断")
+ok   163 until([&] { return progress(q, 0) > 0.05; }, 10000)
+ok   165 until([&] { return !cell(q, 0, TransferQueue::StateText).isEmpty() && q->unfinished() > 0; }, 1000)
+     断网时写着：连不上对方，正在重试
+ok   169 until([&] { return q->unfinished() == 0; }, 60000)
+ok   170 cell(q, 0, TransferQueue::State) == "done" && cell(q, 1, TransferQueue::State) == "done"
+ok   174 open(t.remote(), dir + "/remote/消")
+ok   177 until([&] { return progress(q, 0) > 0.05; }, 10000)
+ok   179 q->count() == 0
+ok   181 QDir(dir + "/remote/消").entryList(QDir::Files | QDir::Hidden).isEmpty()
+ok   185 until([&] { return progress(q, 0) > 0.05; }, 10000)
+ok   191 until([&] { return QDir(dir + "/remote/消").entryList(QDir::Files | QDir::Hidden).isEmpty(); }, 30000)
+ok   196 until([&] { return progress(q, 0) > 0.05; }, 10000)
+ok   201 until([&] { return cell(q, 0, TransferQueue::State) == "failed"; }, 10000)
+     源文件被改时写着：文件在传的时候被改了：改完再点「重试」
+ok   204 QDir(dir + "/remote/消").entryList(QDir::Files | QDir::Hidden).isEmpty()
+ok   206 until([&] { return cell(q, 0, TransferQueue::State) == "done"; }, 30000)
+ok   209 open(t.remote(), dir + "/remote/完")
+ok   212 until([&] { return progress(q, 1) > 0.05; }, 10000)
+ok   215 q->count() == 0 && t.remote()->count() == 0
+ok   216 until([&] { return QDir(dir + "/remote/完").entryList(QDir::Files | QDir::Hidden).isEmpty(); }, 10000)
+PASS 0
+ok   控制端那一半全过
+ok   发送的 306 项逐个一致（含空文件夹）
+ok   接收的逐个一致
+ok   暂停再继续的一致
+ok   中途断网的一致，没有半截和多出来的
+ok   取消的不留；源文件改过后重试传的是新的
+ok   会话断开后不留半截
+ok   修改日期保留
+ok   后台模式的日志里没有文件名
+PASS

@@ -45,6 +45,9 @@ const (
 	MeridianDesk_OfferFiles_FullMethodName        = "/meridiandesk.ipc.v1.MeridianDesk/OfferFiles"
 	MeridianDesk_DownloadFile_FullMethodName      = "/meridiandesk.ipc.v1.MeridianDesk/DownloadFile"
 	MeridianDesk_FetchFile_FullMethodName         = "/meridiandesk.ipc.v1.MeridianDesk/FetchFile"
+	MeridianDesk_DoFile_FullMethodName            = "/meridiandesk.ipc.v1.MeridianDesk/DoFile"
+	MeridianDesk_ServeFileCalls_FullMethodName    = "/meridiandesk.ipc.v1.MeridianDesk/ServeFileCalls"
+	MeridianDesk_AnswerFileCall_FullMethodName    = "/meridiandesk.ipc.v1.MeridianDesk/AnswerFileCall"
 	MeridianDesk_RemoteRestart_FullMethodName     = "/meridiandesk.ipc.v1.MeridianDesk/RemoteRestart"
 	MeridianDesk_RenameDevice_FullMethodName      = "/meridiandesk.ipc.v1.MeridianDesk/RenameDevice"
 	MeridianDesk_FallbackPlan_FullMethodName      = "/meridiandesk.ipc.v1.MeridianDesk/FallbackPlan"
@@ -124,6 +127,16 @@ type MeridianDeskClient interface {
 	// 被控端的后台模式收到 HostEvent.file_wanted 后按块推过来，块照 R-031 经 Connect 流的 file_chunk 到主界面。
 	// 只收自己发起、已放行的那次会话；不在对方清单里回 FILE_GONE，对方版本太旧回 VERSION_TOO_OLD。
 	FetchFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*Result, error)
+	// DoFile 控制端主界面的文件传输窗口（R-047）在被控端上做一次文件操作：列文件夹、新建文件夹、读一段、写一段。
+	// 只收自己发起、已放行的那次会话；原样转给被控端，做完才返回。可以同时有好几次在路上（大文件靠这个跑满线路）。
+	// 错误码 NOT_IN_SESSION、DIRECT_ONE_WAY、HOST_LOCKED、UNAVAILABLE、VERSION_TOO_OLD（detail 是 0.1.52），以及文件本身的 PATH_GONE 等。
+	DoFile(ctx context.Context, in *FileCall, opts ...grpc.CallOption) (*FileReply, error)
+	// ServeFileCalls 被控端的后台模式来领控制端要做的文件操作（R-047），做完用 AnswerFileCall 回。
+	// 由后台模式做、不由组网服务做：组网服务是系统身份，什么文件都碰得到；后台模式只有电脑前这个用户自己的权限。
+	// 只收当前控制台会话里的后台模式。走单独的流，不走 WatchHost：那条是广播，缓冲满了会把后台模式踢掉。
+	ServeFileCalls(ctx context.Context, in *Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FileCall], error)
+	// AnswerFileCall 后台模式回一次文件操作的结果（R-047）。来源校验同 ServeFileCalls；没人在等的编号忽略。
+	AnswerFileCall(ctx context.Context, in *FileReply, opts ...grpc.CallOption) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -385,6 +398,45 @@ func (c *meridianDeskClient) FetchFile(ctx context.Context, in *FileRequest, opt
 	return out, nil
 }
 
+func (c *meridianDeskClient) DoFile(ctx context.Context, in *FileCall, opts ...grpc.CallOption) (*FileReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FileReply)
+	err := c.cc.Invoke(ctx, MeridianDesk_DoFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *meridianDeskClient) ServeFileCalls(ctx context.Context, in *Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FileCall], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &MeridianDesk_ServiceDesc.Streams[4], MeridianDesk_ServeFileCalls_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[Empty, FileCall]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MeridianDesk_ServeFileCallsClient = grpc.ServerStreamingClient[FileCall]
+
+func (c *meridianDeskClient) AnswerFileCall(ctx context.Context, in *FileReply, opts ...grpc.CallOption) (*Result, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Result)
+	err := c.cc.Invoke(ctx, MeridianDesk_AnswerFileCall_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *meridianDeskClient) RemoteRestart(ctx context.Context, in *DeviceRef, opts ...grpc.CallOption) (*Result, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Result)
@@ -417,7 +469,7 @@ func (c *meridianDeskClient) FallbackPlan(ctx context.Context, in *DeviceRef, op
 
 func (c *meridianDeskClient) WatchHost(ctx context.Context, in *Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[HostEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &MeridianDesk_ServiceDesc.Streams[4], MeridianDesk_WatchHost_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &MeridianDesk_ServiceDesc.Streams[5], MeridianDesk_WatchHost_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -633,6 +685,16 @@ type MeridianDeskServer interface {
 	// 被控端的后台模式收到 HostEvent.file_wanted 后按块推过来，块照 R-031 经 Connect 流的 file_chunk 到主界面。
 	// 只收自己发起、已放行的那次会话；不在对方清单里回 FILE_GONE，对方版本太旧回 VERSION_TOO_OLD。
 	FetchFile(context.Context, *FileRequest) (*Result, error)
+	// DoFile 控制端主界面的文件传输窗口（R-047）在被控端上做一次文件操作：列文件夹、新建文件夹、读一段、写一段。
+	// 只收自己发起、已放行的那次会话；原样转给被控端，做完才返回。可以同时有好几次在路上（大文件靠这个跑满线路）。
+	// 错误码 NOT_IN_SESSION、DIRECT_ONE_WAY、HOST_LOCKED、UNAVAILABLE、VERSION_TOO_OLD（detail 是 0.1.52），以及文件本身的 PATH_GONE 等。
+	DoFile(context.Context, *FileCall) (*FileReply, error)
+	// ServeFileCalls 被控端的后台模式来领控制端要做的文件操作（R-047），做完用 AnswerFileCall 回。
+	// 由后台模式做、不由组网服务做：组网服务是系统身份，什么文件都碰得到；后台模式只有电脑前这个用户自己的权限。
+	// 只收当前控制台会话里的后台模式。走单独的流，不走 WatchHost：那条是广播，缓冲满了会把后台模式踢掉。
+	ServeFileCalls(*Empty, grpc.ServerStreamingServer[FileCall]) error
+	// AnswerFileCall 后台模式回一次文件操作的结果（R-047）。来源校验同 ServeFileCalls；没人在等的编号忽略。
+	AnswerFileCall(context.Context, *FileReply) (*Result, error)
 	// RemoteRestart 远程重启对方推流服务（R-009）。
 	RemoteRestart(context.Context, *DeviceRef) (*Result, error)
 	// RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -738,6 +800,15 @@ func (UnimplementedMeridianDeskServer) DownloadFile(*FileRequest, grpc.ServerStr
 }
 func (UnimplementedMeridianDeskServer) FetchFile(context.Context, *FileRequest) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method FetchFile not implemented")
+}
+func (UnimplementedMeridianDeskServer) DoFile(context.Context, *FileCall) (*FileReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method DoFile not implemented")
+}
+func (UnimplementedMeridianDeskServer) ServeFileCalls(*Empty, grpc.ServerStreamingServer[FileCall]) error {
+	return status.Error(codes.Unimplemented, "method ServeFileCalls not implemented")
+}
+func (UnimplementedMeridianDeskServer) AnswerFileCall(context.Context, *FileReply) (*Result, error) {
+	return nil, status.Error(codes.Unimplemented, "method AnswerFileCall not implemented")
 }
 func (UnimplementedMeridianDeskServer) RemoteRestart(context.Context, *DeviceRef) (*Result, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoteRestart not implemented")
@@ -1088,6 +1159,53 @@ func _MeridianDesk_FetchFile_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MeridianDeskServer).FetchFile(ctx, req.(*FileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MeridianDesk_DoFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileCall)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeridianDeskServer).DoFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeridianDesk_DoFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeridianDeskServer).DoFile(ctx, req.(*FileCall))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MeridianDesk_ServeFileCalls_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(Empty)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(MeridianDeskServer).ServeFileCalls(m, &grpc.GenericServerStream[Empty, FileCall]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type MeridianDesk_ServeFileCallsServer = grpc.ServerStreamingServer[FileCall]
+
+func _MeridianDesk_AnswerFileCall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileReply)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MeridianDeskServer).AnswerFileCall(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MeridianDesk_AnswerFileCall_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MeridianDeskServer).AnswerFileCall(ctx, req.(*FileReply))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1469,6 +1587,14 @@ var MeridianDesk_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _MeridianDesk_FetchFile_Handler,
 		},
 		{
+			MethodName: "DoFile",
+			Handler:    _MeridianDesk_DoFile_Handler,
+		},
+		{
+			MethodName: "AnswerFileCall",
+			Handler:    _MeridianDesk_AnswerFileCall_Handler,
+		},
+		{
 			MethodName: "RemoteRestart",
 			Handler:    _MeridianDesk_RemoteRestart_Handler,
 		},
@@ -1556,6 +1682,11 @@ var MeridianDesk_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "DownloadFile",
 			Handler:       _MeridianDesk_DownloadFile_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "ServeFileCalls",
+			Handler:       _MeridianDesk_ServeFileCalls_Handler,
 			ServerStreams: true,
 		},
 		{

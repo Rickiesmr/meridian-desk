@@ -38,12 +38,16 @@ HEADERS += \
     $$MERIDIANDESK_ROOT/src/app/session/sessionmodel.h \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.h \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.h \
-    $$MERIDIANDESK_ROOT/src/app/session/fileshelf.h \
+    $$MERIDIANDESK_ROOT/src/app/session/streamwindow.h \
+    $$MERIDIANDESK_ROOT/src/app/files/filestore.h \
+    $$MERIDIANDESK_ROOT/src/app/files/filebackend.h \
+    $$MERIDIANDESK_ROOT/src/app/files/filepane.h \
+    $$MERIDIANDESK_ROOT/src/app/files/transferqueue.h \
+    $$MERIDIANDESK_ROOT/src/app/files/filetransfer.h \
     $$MERIDIANDESK_ROOT/src/app/session/ratecontrol.h \
     $$MERIDIANDESK_ROOT/src/app/session/ratelink.h \
     $$MERIDIANDESK_ROOT/src/app/agent/agentmodel.h \
-    $$MERIDIANDESK_ROOT/src/app/agent/filesender.h \
-    $$MERIDIANDESK_ROOT/src/app/agent/filefetcher.h \
+    $$MERIDIANDESK_ROOT/src/app/agent/fileserver.h \
     $$MERIDIANDESK_ROOT/src/app/agent/trayicon.h \
     $$MERIDIANDESK_ROOT/src/app/host/hostmodel.h \
     $$MERIDIANDESK_ROOT/src/app/host/aboutmodel.h \
@@ -60,12 +64,16 @@ SOURCES += \
     $$MERIDIANDESK_ROOT/src/app/session/sessionmodel.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.cpp \
-    $$MERIDIANDESK_ROOT/src/app/session/fileshelf.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/streamwindow.cpp \
+    $$MERIDIANDESK_ROOT/src/app/files/filestore.cpp \
+    $$MERIDIANDESK_ROOT/src/app/files/filebackend.cpp \
+    $$MERIDIANDESK_ROOT/src/app/files/filepane.cpp \
+    $$MERIDIANDESK_ROOT/src/app/files/transferqueue.cpp \
+    $$MERIDIANDESK_ROOT/src/app/files/filetransfer.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/ratecontrol.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/ratelink.cpp \
     $$MERIDIANDESK_ROOT/src/app/agent/agentmodel.cpp \
-    $$MERIDIANDESK_ROOT/src/app/agent/filesender.cpp \
-    $$MERIDIANDESK_ROOT/src/app/agent/filefetcher.cpp \
+    $$MERIDIANDESK_ROOT/src/app/agent/fileserver.cpp \
     $$MERIDIANDESK_ROOT/src/app/agent/trayicon.cpp \
     $$MERIDIANDESK_ROOT/src/app/host/hostmodel.cpp \
     $$MERIDIANDESK_ROOT/src/app/host/aboutmodel.cpp \
@@ -76,13 +84,17 @@ SOURCES += \
 
 # 提示条不进推流画面（src/app/host/captureguard.h）
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/host/captureguard_mac.mm
+# 「控制中心」贴在串流窗口标题栏上（src/app/session/streamwindow.h）
+macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/session/streamwindow_mac.mm
 # Mac 上主界面进程坞里出现、后台模式不出现（src/app/agent/macapp.h）
 macx: HEADERS += $$MERIDIANDESK_ROOT/src/app/agent/macapp.h
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/agent/macapp.mm
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/agent/trayicon_mac.mm
 macx: LIBS += -framework AppKit
 win32 {
-    LIBS += -luser32 -ldwmapi -ladvapi32 -lshell32
+    # ipc.proto 生成的一个 .cpp 里模板太多，超过目标文件默认的节数上限（C1128）
+    QMAKE_CXXFLAGS += /bigobj
+    LIBS += -luser32 -lcomctl32 -ldwmapi -ladvapi32 -lshell32
     RC_FILE = $$MERIDIANDESK_ROOT/packaging/win/meridian.rc
 }
 

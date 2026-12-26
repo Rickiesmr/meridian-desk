@@ -69,6 +69,16 @@ service MeridianDesk {
   // 被控端的后台模式收到 HostEvent.file_wanted 后按块推过来，块照 R-031 经 Connect 流的 file_chunk 到主界面。
   // 只收自己发起、已放行的那次会话；不在对方清单里回 FILE_GONE，对方版本太旧回 VERSION_TOO_OLD。
   rpc FetchFile(FileRequest) returns (Result);
+  // DoFile 控制端主界面的文件传输窗口（R-047）在被控端上做一次文件操作：列文件夹、新建文件夹、读一段、写一段。
+  // 只收自己发起、已放行的那次会话；原样转给被控端，做完才返回。可以同时有好几次在路上（大文件靠这个跑满线路）。
+  // 错误码 NOT_IN_SESSION、DIRECT_ONE_WAY、HOST_LOCKED、UNAVAILABLE、VERSION_TOO_OLD（detail 是 0.1.52），以及文件本身的 PATH_GONE 等。
+  rpc DoFile(FileCall) returns (FileReply);
+  // ServeFileCalls 被控端的后台模式来领控制端要做的文件操作（R-047），做完用 AnswerFileCall 回。
+  // 由后台模式做、不由组网服务做：组网服务是系统身份，什么文件都碰得到；后台模式只有电脑前这个用户自己的权限。
+  // 只收当前控制台会话里的后台模式。走单独的流，不走 WatchHost：那条是广播，缓冲满了会把后台模式踢掉。
+  rpc ServeFileCalls(Empty) returns (stream FileCall);
+  // AnswerFileCall 后台模式回一次文件操作的结果（R-047）。来源校验同 ServeFileCalls；没人在等的编号忽略。
+  rpc AnswerFileCall(FileReply) returns (Result);
   // RemoteRestart 远程重启对方推流服务（R-009）。
   rpc RemoteRestart(DeviceRef) returns (Result);
   // RenameDevice 改电脑名并同步到组网的机器名（R-027）：本机直接改，“我的电脑”里的别的电脑转给它的 peer.Rename。
@@ -457,6 +467,132 @@ message DownloadEvent {
     // 下载结束：成功时 code 为空，失败带错误码；没收完的文件后台模式删掉。
     Result ended = 2;
   }
+}
+
+// 文件传输窗口的一次操作（R-047）。一次一种；编号相同的写操作重复送达只算一次，断线后可以照原样再发。
+// 路径是被控端的绝对路径，用 "/" 分隔；空字符串在 list 里表示“此电脑”，在 write_begin 里表示「下载」文件夹。
+message FileCall {
+  // 这次操作的编号，回复照填。主界面发时可以不填，由组网服务另编。
+  string call_id = 1;
+  // 属于哪次会话（ConnectUpdate.request_id）。交给后台模式时是提示条上那次。
+  string request_id = 2;
+  // 一次只做一件事。
+  oneof op {
+    // 列一个文件夹。
+    FileList list = 3;
+    // 新建文件夹。
+    FileMakeDir make_dir = 4;
+    // 读文件的一段。
+    FileRead read = 5;
+    // 开始写一个文件。
+    FileWriteBegin write_begin = 6;
+    // 写一段。
+    FileWrite write = 7;
+    // 写完了：核对大小，改成正式文件名。
+    FileWriteEnd write_end = 8;
+    // 不写了：删掉半截文件。
+    FileAbort abort = 9;
+    // 会话结束：删掉全部半截文件。只由被控端组网服务发给自己的后台模式，别处来的不认。
+    bool session_ended = 10;
+  }
+}
+
+// 列一个文件夹（R-047）。
+message FileList {
+  // 哪个文件夹；空 = “此电脑”（常用文件夹和磁盘）。
+  string path = 1;
+}
+
+// 新建文件夹（R-047）。已经有同名文件夹算成功。
+message FileMakeDir {
+  // 建在哪个文件夹里。
+  string parent = 1;
+  // 名字，可以带 "/" 分隔的几层，中间没有的一起建。
+  string name = 2;
+}
+
+// 读文件的一段（R-047）。
+message FileRead {
+  // 哪个文件。
+  string path = 1;
+  // 从第几个字节读。
+  uint64 offset = 2;
+  // 最多读多少，≤ 1 MB。
+  uint32 length = 3;
+}
+
+// 开始写一个文件（R-047）。先写成旁边的 .mdpart，写完才改成正式名字，中途断了不留半截的正式文件。
+message FileWriteBegin {
+  // 这个文件的传输编号（控制端生成），之后的 write、write_end、abort 用它。
+  string transfer_id = 1;
+  // 放进哪个文件夹；空 = 「下载」。
+  string dir = 2;
+  // 相对 dir 的路径，传文件夹时带里面的层级（"照片/2026/a.jpg"）；每一层由写的那边清洗，不许 ".."。
+  string name = 3;
+  // 总字节数。
+  uint64 size = 4;
+}
+
+// 写一段（R-047）。几段可以同时在路上、先后到达不论。
+message FileWrite {
+  // 哪次传输。
+  string transfer_id = 1;
+  // 这一段的起点。
+  uint64 offset = 2;
+  // 内容，≤ 1 MB。
+  bytes data = 3;
+}
+
+// 写完了（R-047）。
+message FileWriteEnd {
+  // 哪次传输。
+  string transfer_id = 1;
+  // 原文件的修改时间（Unix 毫秒），写到新文件上；0 = 不改。
+  int64 modified_ms = 2;
+}
+
+// 不写了（R-047）。
+message FileAbort {
+  // 哪次传输。
+  string transfer_id = 1;
+}
+
+// 文件夹里的一项（R-047）。
+message FileEntry {
+  // 名字；“此电脑”里是显示名（“桌面”“Data (D:)”）。
+  string name = 1;
+  // 绝对路径。
+  string path = 2;
+  // 是哪一种：dir 文件夹、file 文件、drive 磁盘、desktop / documents / downloads / pictures / home 常用文件夹。
+  string kind = 3;
+  // 字节数，文件才有。
+  uint64 size = 4;
+  // 修改时间（Unix 毫秒）；0 = 没有。
+  int64 modified_ms = 5;
+}
+
+// 一次操作的结果（R-047）。
+message FileReply {
+  // FileCall.call_id。
+  string call_id = 1;
+  // 错误码（errors.md），成功为空。
+  string code = 2;
+  // 错误文字里的占位内容。
+  string detail = 3;
+  // list：文件夹里的东西，不含隐藏和系统文件，最多 5000 项。
+  repeated FileEntry entries = 4;
+  // list：上一层的路径；已经在最上层时是空的（回“此电脑”）。
+  string parent = 5;
+  // list：东西太多，只列了前面的。
+  bool truncated = 6;
+  // read：读到的内容；比要的短表示到头了。
+  bytes data = 7;
+  // read：文件此刻的总字节数。控制端发现和开始时不一样，说明传的时候被改了。
+  uint64 size = 8;
+  // read：文件此刻的修改时间（Unix 毫秒）。
+  int64 modified_ms = 9;
+  // write_end、make_dir：最后落在哪（重名时文件会改成“名字 (1)”）。
+  string path = 10;
 }
 
 // FallbackPlan 的回复：兜底远程桌面怎么连（R-010）。

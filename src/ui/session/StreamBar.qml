@@ -1,7 +1,5 @@
-// 串流工具条的那一条（design.md 3b StreamToolbar；R-007、D-13，K-04）：连的是哪台、直连还是中继、剪贴板同步中，
-// 按钮：画质、显示器（多块，或能改显示缩放时）、文件传输（R-035，放了文件时带个数）、窗口 / 全屏和最小化（用户 2026-12-11：远程时要能回到本机，
-// 不用断开）、断开。
-// 只画和发信号，展开面板、自动收起、左右拖动的位置在 StreamToolbar。
+// 全屏工具条的那一条（design.md 3b StreamToolbar；R-007、R-046）：连的是哪台、直连还是中继，按钮：控制中心、最小化、
+// 退出全屏、断开。只画和发信号，自动收起、左右拖动的位置在 StreamToolbar；画质、显示器、文件传输都在控制中心里。
 import QtQuick
 import meridiandesk.theme
 import "../base"
@@ -17,23 +15,11 @@ Rectangle {
     property int latencyMs
     /// 正在重连（K-09）
     property bool reconnecting
-    /// 显示器按钮上的名字；空 = 不显示按钮（只有一块、也不能改显示缩放）
-    property string displayName
-    /// 串流窗口现在是普通窗口：按钮写“全屏”
-    property bool windowed
-    /// 文件传输面板里放了几个文件：按钮上带个数
-    property int fileCount
     /// 整条露在屏幕上（StreamToolbar 收起时为 false）：看不见时状态圆点不动，免得这个置顶小窗整个会话都在重画
     property bool revealed: true
-    /// 显示“文件传输”按钮（公网直连的会话不能传文件，R-036）
-    property bool files: true
-    /// 点了“画质”
-    signal qualityClicked()
-    /// 点了显示器按钮
-    signal displayClicked()
-    /// 点了“文件传输”
-    signal filesClicked()
-    /// 点了“窗口 / 全屏”
+    /// 点了“控制中心”；right 是按钮右边在条里的横坐标
+    signal menuClicked(real right)
+    /// 点了“退出全屏”
     signal windowClicked()
     /// 点了“最小化”
     signal minimizeClicked()
@@ -86,41 +72,12 @@ Rectangle {
             text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "relay" ? qsTr("中继")
                   : root.latencyMs > 0 ? qsTr("直连 %1 毫秒").arg(root.latencyMs) : qsTr("直连")
         }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("剪贴板同步中")
-            color: Theme.streamText
-            opacity: 0.75
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontFootnote
-        }
         OdButton {
+            id: menuButton
             kind: "hud"
             small: true
-            text: qsTr("画质")
-            onClicked: root.qualityClicked()
-        }
-        OdButton {
-            visible: root.displayName !== ""
-            kind: "hud"
-            small: true
-            text: root.displayName
-            onClicked: root.displayClicked()
-        }
-        OdButton {
-            kind: "hud"
-            small: true
-            visible: root.files
-            text: root.fileCount > 0 ? qsTr("文件传输 %1").arg(root.fileCount) : qsTr("文件传输")
-            Accessible.description: qsTr("放文件给对方下载：拖进来或按 Ctrl/Command+V")
-            onClicked: root.filesClicked()
-        }
-        OdButton {
-            kind: "hud"
-            small: true
-            text: root.windowed ? qsTr("全屏") : qsTr("窗口")
-            Accessible.description: root.windowed ? qsTr("串流画面铺满屏幕") : qsTr("串流画面缩成窗口，能同时用本机")
-            onClicked: root.windowClicked()
+            text: qsTr("控制中心")
+            onClicked: root.menuClicked(row.x + menuButton.x + menuButton.width)
         }
         OdButton {
             kind: "hud"
@@ -128,6 +85,13 @@ Rectangle {
             text: qsTr("最小化")
             Accessible.description: qsTr("收起串流画面回到本机桌面，连接不断")
             onClicked: root.minimizeClicked()
+        }
+        OdButton {
+            kind: "hud"
+            small: true
+            text: qsTr("退出全屏")
+            Accessible.description: qsTr("串流画面缩成窗口，能同时用本机")
+            onClicked: root.windowClicked()
         }
         OdButton {
             text: qsTr("断开")

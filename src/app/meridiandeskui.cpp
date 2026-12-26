@@ -27,8 +27,7 @@
 #include "host/aboutmodel.h"
 #include "host/hostmodel.h"
 #include "session/sessionmodel.h"
-#include "agent/filefetcher.h"
-#include "agent/filesender.h"
+#include "session/streamwindow.h"
 #include "agent/trayicon.h"
 #include "share/clipboardwatch.h"
 #include "share/sharemodel.h"
@@ -56,8 +55,11 @@ namespace meridiandesk::ui {
     qmlRegisterType<app::WizardModel>("meridiandesk.app", 1, 0, "WizardModel");
     qmlRegisterType<app::ShareModel>("meridiandesk.app", 1, 0, "ShareModel");
     qmlRegisterType<app::ClipboardWatch>("meridiandesk.app", 1, 0, "ClipboardWatch");
-    qmlRegisterType<app::FileSender>("meridiandesk.app", 1, 0, "FileSender");
-    qmlRegisterType<app::FileFetcher>("meridiandesk.app", 1, 0, "FileFetcher");
+    qmlRegisterType<app::StreamWindow>("meridiandesk.app", 1, 0, "StreamWindow");
+    // 文件传输窗口的几样东西都挂在 SessionModel.transfer 下面，QML 不自己建
+    qmlRegisterUncreatableType<app::FileTransfer>("meridiandesk.app", 1, 0, "FileTransfer", QStringLiteral("用 SessionModel.transfer"));
+    qmlRegisterUncreatableType<app::FilePane>("meridiandesk.app", 1, 0, "FilePane", QStringLiteral("用 SessionModel.transfer"));
+    qmlRegisterUncreatableType<app::TransferQueue>("meridiandesk.app", 1, 0, "TransferQueue", QStringLiteral("用 SessionModel.transfer"));
 #ifdef MERIDIANDESK_VNC
     // 内置 VNC 查看器只在 Win 版里有（meridiandesk.pri）；Mac 版不会走到 builtin_vnc
     qmlRegisterType<app::VncSession>("meridiandesk.vnc", 1, 0, "VncSession");
@@ -126,8 +128,8 @@ namespace meridiandesk::ui {
 
   int runAgent(QGuiApplication &app) {
     // 后台模式不串流，不需要 moonlight 为串流给整个进程定的单线程渲染（main.cpp 的 QSG_RENDER_LOOP=basic）：单线程时
-    // 提示条、发送浮窗、通知、每块屏幕的防窥画面（满屏代码一直在动）轮流在主线程画、每画一个都等一次垂直同步，
-    // 窗口一多发送浮窗就跟不上鼠标（2026-12-12 用户：“win 使用这个卡卡的”）。改回 Qt 默认的多线程渲染，每个窗口自己一个渲染线程；
+    // 提示条、通知、每块屏幕的防窥画面（满屏代码一直在动）轮流在主线程画、每画一个都等一次垂直同步，
+    // 窗口一多就跟不上鼠标（2026-12-12 用户：“win 使用这个卡卡的”）。改回 Qt 默认的多线程渲染，每个窗口自己一个渲染线程；
     // Mac 上同一个改动实测掉帧从每 3 秒 8～11 帧降到 1～4 帧（moonlight 补丁 0014）。第一个窗口建出来前改才生效。
     qunsetenv("QSG_RENDER_LOOP");
     app.setWindowIcon(QIcon(QStringLiteral(":/meridiandesk/meridian.svg")));
@@ -152,7 +154,7 @@ namespace meridiandesk::ui {
     registerTypes();
     app.setQuitOnLastWindowClosed(false);  // 提示条收起时窗口全隐藏，进程要继续等下一次会话
     QQmlApplicationEngine engine;
-    // 发送浮窗的展开动画按它开关（FileDropPad.qml）；后台模式原来没设，日志里每次报 ReferenceError
+    // 通知、弹窗的动画按它开关；后台模式原来没设，日志里每次报 ReferenceError
     engine.rootContext()->setContextProperty("reducedMotion", systemReducedMotion());
     engine.load(QUrl("qrc:/meridiandesk/host/AgentRoot.qml"));
     if (engine.rootObjects().isEmpty()) {
@@ -161,8 +163,6 @@ namespace meridiandesk::ui {
     if (auto *banner = qobject_cast<QWindow *>(engine.rootObjects().first())) {
       app::excludeFromCapture(banner);  // 显示前就设好，第一帧起就不进推流画面（T-R012-3）
       // 通知窗口（NoticeStack）也不进推流画面：被分享人控制时不该看到主人别的电脑掉线、配对这类提醒（K-10）；允许弹窗同理。
-      // 例外是发送浮窗（FileDropPad）：控制者要能在远程画面里自己点「下载」拿走文件传输面板上的文件，
-      // 被控电脑前没人时文件才传得过去（用户 2026-12-11 截图问“等对方下载什么时候”，同意按推荐改）。
       // 防窥画面（R-037）：系统接受了“采集时跳过”才让它显示（captureExcluded），不然控制的人只会看到满屏代码。
       // 以后新插的屏幕会多出防窥窗口，屏幕变化时再补一遍。
       auto guardCovers = [banner] {
@@ -175,7 +175,7 @@ namespace meridiandesk::ui {
             if (!on) return;
             qInfo() << "meridiandesk: 防窥画面盖上" << w->screen()->name() << app::captureState(w);
             if (auto *q = qobject_cast<QQuickWindow *>(w); q && !qEnvironmentVariableIsEmpty("MERIDIANDESK_GRAB_PAD")) {
-              // 开发验证用（同发送浮窗）：用 Qt 自己截这张防窥画面，不截屏幕
+              // 开发验证用：用 Qt 自己截这张防窥画面，不截屏幕
               QTimer::singleShot(1500, q, [q] {
                 q->grabWindow().scaled(q->width() / 2, q->height() / 2, Qt::KeepAspectRatio, Qt::SmoothTransformation)
                     .save(QDir(qEnvironmentVariable("MERIDIANDESK_GRAB_PAD")).filePath(QStringLiteral("cover-%1x%2.png").arg(q->width()).arg(q->height())));
@@ -191,33 +191,16 @@ namespace meridiandesk::ui {
       for (auto *w : banner->findChildren<QWindow *>()) {
         if (w->objectName() == QStringLiteral("privacyCover")) {
           continue;  // 上面处理过
-        } else if (w->objectName() != QStringLiteral("fileDropPad")) {
-          app::excludeFromCapture(w);
-        } else if (auto *pad = qobject_cast<QQuickWindow *>(w); pad && !qEnvironmentVariableIsEmpty("MERIDIANDESK_GRAB_PAD")) {
-          // 开发验证用（2026-12-11 收起发送浮窗）：发送浮窗是透明顶层窗口，外部 PrintWindow 截出来是黑的、按屏幕截又会截到别的窗口，
-          // 设了这个目录就用 Qt 自己的 grabWindow 只截这张卡片，按尺寸存一张（展开、收起各一张）。平时不设，不截。
-          const QString dir = qEnvironmentVariable("MERIDIANDESK_GRAB_PAD");
-          QObject::connect(pad, &QQuickWindow::frameSwapped, pad, [pad, dir] {
-            if (pad->property("odGrabPending").toBool()) return;
-            pad->setProperty("odGrabPending", true);
-            QTimer::singleShot(600, pad, [pad, dir] {
-              if (pad->isVisible()) {
-                // 文件名带窗口位置：验展开、收起时位置对不对（2026-12-12 小方块挪动、展开不跳）
-                pad->grabWindow().save(QDir(dir).filePath(QStringLiteral("pad-%1x%2-at-%3,%4.png")
-                    .arg(pad->width()).arg(pad->height()).arg(pad->x()).arg(pad->y())));
-              }
-              QTimer::singleShot(600, pad, [pad] { pad->setProperty("odGrabPending", false); });
-            });
-          });
         }
+        app::excludeFromCapture(w);
       }
     }
     app::TrayIcon tray;  // R-033：通知区域图标跟着后台模式，进程在它就在
 #ifdef Q_OS_MACOS
     listenForQuitAll(&engine);  // 主窗口 Command+Q 时一起退出，自己被 Command+Q 也退出
     // Mac 上 App 已在跑（就是这个后台模式）时，用户再点 App 图标，系统不会再开一个进程，只把这个叫到前台（macapp.h）。
-    // 叫到前台时鼠标不在自己的哪个窗口上、也没有窗口拿到焦点，就是用户要打开主界面。点发送浮窗、通知也会把后台模式叫到
-    // 前台，它们不接焦点，原来只看焦点会每点一次就弹主界面（2026-12-12 用户：“点击蓝色的文件传输图标老是弹出远程控制界面”）；
+    // 叫到前台时鼠标不在自己的哪个窗口上、也没有窗口拿到焦点，就是用户要打开主界面。点通知也会把后台模式叫到
+    // 前台，它不接焦点，原来只看焦点会每点一次就弹主界面（2026-12-12 用户：“点击蓝色的文件传输图标老是弹出远程控制界面”）；
     // 远程控制时的点击也一样，被控端的鼠标就在点的地方。点下去那一刻就查，不等。
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app, [](Qt::ApplicationState state) {
       if (state != Qt::ApplicationActive || app::TrayIcon::dialogOpen()) return;

@@ -104,6 +104,12 @@ plist "$P" LSMinimumSystemVersion string "$MIN_OS"
 # （src/app/agent/macapp.h；2026-12-12 用户装 0.1.20 后反馈“关闭后无法退出”“打不开了”）
 plist "$P" LSUIElement bool true
 plist "$P" NSLocalNetworkUsageDescription string "用来连接同一网络里你的其他电脑"
+# 文件传输窗口（R-047）读这几处时系统会问一次，写明是谁要看：被控的 Mac 上弹出来时，远程的人在画面里也能点
+plist "$P" NSDesktopFolderUsageDescription string "文件传输：让正在远程控制这台 Mac 的人查看和传送桌面上的文件"
+plist "$P" NSDocumentsFolderUsageDescription string "文件传输：让正在远程控制这台 Mac 的人查看和传送「文稿」里的文件"
+plist "$P" NSDownloadsFolderUsageDescription string "文件传输：把传来的文件存进「下载」，也可以从那里发送"
+plist "$P" NSRemovableVolumesUsageDescription string "文件传输：查看和传送移动硬盘、U 盘里的文件"
+plist "$P" NSNetworkVolumesUsageDescription string "文件传输：查看和传送网络磁盘里的文件"
 plist "$P" LSApplicationCategoryType string "public.app-category.productivity"
 # 图标：程序坞、访达、系统设置的授权列表都用包里的 .icns，不是程序运行时设的窗口图标（2026-12-12 用户：“图标也不是蓝色那个”，
 # 当时还是 moonlight 自带的）。从 src/ui/meridian.svg 生成：按 Mac 图标网格放在 1024 画布中间 824 见方、四周留透明边，

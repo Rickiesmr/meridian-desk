@@ -180,6 +180,7 @@ type Node struct {
 	displays   []*hostctlpb.Display               // 推流进程回报的显示器（hostctl.ReportDisplays）
 	switches   map[string]bool                    // 已执行的切换显示器编号：重复送达只切一次（peer.SwitchDisplayRequest）
 	scales     map[string]*scaleAsk               // 改显示缩放，按这次改动的编号（node/displayscale.go）；点一下才一条，不用清
+	files      fileCalls                          // 本机被控时控制端要做的文件操作（R-047，node/filecall.go）
 	ended      endedLog                           // 被控端：最近结束的会话的原因，控制端断网后来接回时告诉它（R-018）
 	clipFrom   admission.RequestID                // 被控端：clipSeq 属于哪次会话
 	clipSeq    uint64                             // 被控端：收到的控制端剪贴板最大序号，乱序的旧内容丢掉
@@ -426,11 +427,12 @@ func serve(ctx context.Context, m map[*grpc.Server]stdnet.Listener) error {
 }
 
 // dialPeer 连另一台电脑的设备间协议。传输是组网（WireGuard 已加密），所以 gRPC 本身不加 TLS（peer.proto 开头）。
-func (n *Node) dialPeer(addr string) (*grpc.ClientConn, error) {
+// more 是这条连接另外要的选项。
+func (n *Node) dialPeer(addr string, more ...grpc.DialOption) (*grpc.ClientConn, error) {
 	if conn, ok, err := n.directDial(addr); ok { // 用连接码连的那台（R-036）：经公网 TLS
 		return conn, err
 	}
-	return grpc.NewClient("passthrough:///"+addr, append(peerDialOptions(),
+	return grpc.NewClient("passthrough:///"+addr, append(append(peerDialOptions(), more...),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		// 只在有流开着时发心跳：会话的 RequestControl 流靠它及时发现断网（R-018）
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: timing.PeerKeepalive, Timeout: timing.PeerKeepaliveTimeout}),

@@ -73,6 +73,8 @@ QtObject {
     readonly property color streamBar: dark ? "#D11E1E20" : "#D11E1E20"
     readonly property color streamButton: dark ? "#24FFFFFF" : "#24FFFFFF"
     readonly property color streamStop: dark ? "#D12C22" : "#D12C22"
+    readonly property color streamMenu: dark ? "#F7262629" : "#F7262629"
+    readonly property color streamRed: dark ? "#FF6961" : "#FF6961"
     readonly property color streamText: dark ? "#FFFFFF" : "#FFFFFF"
     readonly property color streamGreen: dark ? "#30D158" : "#30D158"
     readonly property color streamOrange: dark ? "#FF9F0A" : "#FF9F0A"
@@ -166,6 +168,10 @@ QtObject {
     readonly property int sizeAvatar: 32
     readonly property int sizeCheckbox: 15
     readonly property int sizeWaitbar: 4
+    readonly property int sizeFileDate: 116
+    readonly property int sizeFileType: 78
+    readonly property int sizeFileSize: 68
+    readonly property int sizeFileCheck: 32
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakCompact: 760

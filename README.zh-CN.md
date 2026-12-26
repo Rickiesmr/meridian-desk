@@ -58,7 +58,7 @@ Meridian Desk 把三样东西从源码编进一个软件，只登录一次。
 - 低延迟串流，画质跟随被控电脑的屏幕分辨率
 - 切换被控电脑的多个显示器
 - 剪贴板双向同步，图片也行
-- 串流工具条上传文件；被控端有发送浮窗，可以把文件发回给控制端
+- 远程窗口标题栏上有「控制中心」；「文件传输」窗口左边本机、右边对方，两个方向传文件和文件夹
 - Windows 和 Mac 互控时对调 Ctrl 和 Command，复制粘贴照常用；控制 Mac 时 Caps Lock 切换 Mac 的输入法
 - 串流工具条可以沿屏幕顶边左右拖，位置会记住
 
@@ -112,7 +112,7 @@ Meridian Desk 把三样东西从源码编进一个软件，只登录一次。
 
 - **`meridiandesk-svc`**：组网服务。Windows 上是系统服务（SYSTEM），Mac 上是 LaunchDaemon（root）。内嵌 `tailscaled`，在组网上跑设备间协议，决定谁能连进来。
 - **`meridiandesk-host`**：推流进程，Sunshine 的分叉。自己的软件之间不再用 PIN 配对，每次开流都向组网服务要授权。
-- **`meridiandesk`**：主界面，moonlight-qt 的分叉，界面用 QML 重写。关掉窗口后以后台模式常驻，负责弹出允许询问和发送浮窗。
+- **`meridiandesk`**：主界面，moonlight-qt 的分叉，界面用 QML 重写。关掉窗口后以后台模式常驻，负责弹出允许询问、替控制端读写文件。
 - 接口契约在 `src/protocol/`：`peer.proto`（设备之间）、`ipc.proto`（主界面 ↔ 组网服务）、`hostctl.proto`（推流进程 ↔ 组网服务）。
 
 设计文档：[`specs/001-一体化远控/design.md`](specs/001-一体化远控/design.md)；架构决策：[`docs/adr/`](docs/adr/)。

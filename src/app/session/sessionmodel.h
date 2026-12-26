@@ -16,7 +16,7 @@
 #include "../ipc/ipcclient.h"
 #include "clipboardsync.h"
 #include "filereceiver.h"
-#include "fileshelf.h"
+#include "../files/filetransfer.h"
 #include "ratelink.h"
 #include "streaming/session.h"
 
@@ -69,9 +69,9 @@ namespace meridiandesk::app {
     Q_PROPERTY(bool windowed READ windowed NOTIFY changed)
     /// 点了“最小化”还没回来（读的时刻为准，不跟着任务栏点回来变；串流窗口的切换动画用）
     Q_PROPERTY(bool minimized READ minimized NOTIFY changed)
-    /// 串流工具条“文件传输”面板放上去的文件（FileShelf，R-035）；会话结束清空
-    Q_PROPERTY(QObject *shelf READ shelf CONSTANT)
-    /// 这次是用连接码连的（公网直连，R-036）：不能传文件，工具条不显示“文件传输”
+    /// 文件传输窗口（R-047）：两边的面板和传输列表；会话结束清空
+    Q_PROPERTY(FileTransfer *transfer READ transfer CONSTANT)
+    /// 这次是用连接码连的（公网直连，R-036）：不能传文件，控制中心里没有“文件传输”
     Q_PROPERTY(bool direct READ direct NOTIFY changed)
 
   public:
@@ -135,6 +135,8 @@ namespace meridiandesk::app {
 
     Phase phase() const { return m_phase; }
     QString deviceName() const { return m_deviceName; }
+    /// 串流窗口（重新）出现在屏幕上，或进出了全屏：用户从任务栏点回来、按 moonlight 自己的快捷键切全屏，这里都不知道，以看到的为准
+    Q_INVOKABLE void streamSeen(bool fullscreen);
     bool windowed() const { return m_windowed; }
     bool minimized() const { return m_minimized; }
     int secondsLeft() const { return m_secondsLeft; }
@@ -157,8 +159,8 @@ namespace meridiandesk::app {
     int secondsDown() const { return m_secondsDown; }
     bool dropped() const { return m_dropped; }
     bool endedAfterStream() const { return m_endedAfterStream; }
-    /// 见 shelf 属性
-    QObject *shelf() { return &m_shelf; }
+    /// 见 transfer 属性
+    FileTransfer *transfer() { return &m_transfer; }
     bool direct() const { return m_direct; }
     /// 开发用替身画面是否打开（见 fakeStream 属性）
     bool fakeStream() const;
@@ -221,7 +223,7 @@ namespace meridiandesk::app {
     NvApp m_app;
     bool m_relaunching = false;  // 调画质：这次 Session 结束后按新画质再开，不是断开
     bool m_windowed = true;  // 串流窗口现在是普通窗口；每次开流从窗口开始（2026-12-14 用户定），工具条“全屏”切换（toggleWindowed）
-    bool m_minimized = false;  // 点了“最小化”还没回来（用户从任务栏点回来时这里不知道，下一下“全屏 / 窗口”只当回到画面）
+    bool m_minimized = false;  // 点了“最小化”还没回来（回来时由 streamSeen 清掉）
     bool m_streamUp = false;  // 串流窗口此刻有画面（moonlight connectionStarted 之后、sessionFinished 之前）
     bool m_reconnecting = false;
     int m_secondsDown = 0;
@@ -245,9 +247,9 @@ namespace meridiandesk::app {
     QVariantMap m_savedQuality;  // 开流前的画质默认值；调过画质的话会话结束时恢复
     bool m_saveDefaults = false;  // 会话中在本机设置改了默认值：会话结束恢复后存盘
     ClipboardSync m_clip;
-    FileReceiver m_files;  // 会话中被控端拖来的文件，存进「下载」（R-031）
+    FileReceiver m_files;  // 会话中 0.1.51 及以前的被控端从发送浮窗拖来的文件，存进「下载」（R-031）；新版没有那个浮窗了
     RateLink m_rate;  // 按线路自动调码率（R-045）
-    FileShelf m_shelf;  // 会话中放进工具条“文件传输”面板的文件，被控端点了下载才发（R-035）
+    FileTransfer m_transfer;  // 文件传输窗口（R-047）
   };
 
   /// 本机推流客户端证书（moonlight 的 IdentityManager，每个系统用户一张）的 SHA-256 指纹，小写十六进制；

@@ -39,15 +39,9 @@
         <file>host/SettingRow.qml</file>
         <file>host/AllowPrompt.qml</file>
         <file>host/AssistSettings.qml</file>
-        <file>host/FileDropPad.qml</file>
-        <file>host/PadProgress.qml</file>
-        <file>host/FileDropTab.qml</file>
-        <file>host/PadFoldButton.qml</file>
-        <file>host/SendTile.qml</file>
         <file>host/PrivacyCover.qml</file>
         <file>host/CodeRain.qml</file>
         <file>host/gocode.js</file>
-        <file>host/SharedFileList.qml</file>
         <file>base/OdCheckbox.qml</file>
         <file>base/OdGroupCard.qml</file>
         <file>base/OdSectionTitle.qml</file>
@@ -67,18 +61,25 @@
         <file>base/OdSelect.qml</file>
         <file>session/SessionLayer.qml</file>
         <file>session/StreamToolbar.qml</file>
+        <file>session/TitlePill.qml</file>
+        <file>session/ControlMenu.qml</file>
+        <file>session/MenuRow.qml</file>
+        <file>session/MenuCard.qml</file>
+        <file>session/PathBar.qml</file>
+        <file>session/FileTransferWindow.qml</file>
+        <file>session/FilePaneView.qml</file>
+        <file>session/FileHeader.qml</file>
+        <file>session/FileRow.qml</file>
+        <file>session/FileToolButton.qml</file>
+        <file>session/TransferList.qml</file>
+        <file>session/TransferRow.qml</file>
         <file>session/StreamBar.qml</file>
         <file>session/ToolbarHandle.qml</file>
         <file>session/FileToast.qml</file>
         <file>session/ToolbarNotice.qml</file>
         <file>session/DisplayMenu.qml</file>
         <file>session/ScalePicker.qml</file>
-        <file>session/ToolbarPanels.qml</file>
         <file>session/WindowMorph.qml</file>
-        <file>session/FileShelfPanel.qml</file>
-        <file>session/ShelfRow.qml</file>
-        <file>session/ShelfReceived.qml</file>
-        <file>session/ShelfPeerRow.qml</file>
         <file>session/StreamLoading.qml</file>
         <file>session/QualityPanel.qml</file>
         <file>session/FakeStreamWindow.qml</file>

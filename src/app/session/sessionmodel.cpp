@@ -113,14 +113,25 @@ namespace meridiandesk::app {
 
   SessionModel::SessionModel(QObject *parent):
       QObject(parent) {
+    // 串流时主窗口是藏起来的，远程画面又不是 Qt 的窗口：这时关掉文件传输窗口，Qt 会当成“最后一个窗口关了”让整个程序退出。
+    // 会话结束后晚一点才放开：主窗口重新显示、几个小窗收起，先后不一定
+    connect(this, &SessionModel::changed, this, [this] {
+      if (m_phase == Streaming) {
+        QGuiApplication::setQuitOnLastWindowClosed(false);
+      } else if (!QGuiApplication::quitOnLastWindowClosed()) {
+        QTimer::singleShot(500, this, [this] {
+          if (m_phase != Streaming) {
+            QGuiApplication::setQuitOnLastWindowClosed(true);
+          }
+        });
+      }
+    });
     connect(&m_rate, &RateLink::changed, this, &SessionModel::liveBitrateChanged);
     connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
-    connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path, const QString &transferId) {
-      m_shelf.noteReceived(path, transferId);
+    connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path, const QString &) {
       emit fileReceived(name, QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString());
     });
-    connect(&m_files, &FileReceiver::failed, this, [this](const QString &name, const QString &transferId) {
-      m_shelf.noteFailed(transferId);
+    connect(&m_files, &FileReceiver::failed, this, [this](const QString &name, const QString &) {
       emit notice(tr("「%1」没能存进「下载」：看看磁盘空间").arg(name));
     });
     m_downTick = new QTimer(this);
@@ -316,16 +327,9 @@ namespace meridiandesk::app {
     } else if (u.hasFileChunk()) {
       if (m_phase == Streaming) {  // 组网服务只在会话中交来；串流窗口已经关了（正在收尾）就不收
         m_files.accept(u.fileChunk());
-        m_shelf.noteChunk(u.fileChunk());  // 面板上“从对方拿文件”的下载进度
-      }
-    } else if (u.hasFileWanted()) {
-      if (m_phase == Streaming) {  // 被控端点了下载（R-035）
-        m_shelf.serve(u.fileWanted());
       }
     } else if (u.hasDisplays()) {
       followDisplays(displayMaps(u.displays().displays()));  // 只换数据：尺寸变了画面自己跟着变，不用重开流
-    } else if (u.hasPeerOffers()) {
-      m_shelf.setPeerOffers(u.peerOffers());  // 被控端上复制的文件（R-035 反方向）
     } else if (u.hasReconnecting()) {
       if (m_phase != Streaming) {
         return;
@@ -372,7 +376,7 @@ namespace meridiandesk::app {
       m_streamUp = true;
       m_clip.setRequestId(m_requestId);
       m_clip.pushCurrent();
-      m_shelf.setRequestId(m_requestId);
+      m_transfer.setRequestId(m_requestId);
       emit changed();
       return;
     }
@@ -396,7 +400,7 @@ namespace meridiandesk::app {
         self->m_phase = Streaming;
         self->m_clip.setRequestId(self->m_requestId);
         self->m_clip.pushCurrent();  // 连接前复制的文字也带过去
-        self->m_shelf.setRequestId(self->m_requestId);
+        self->m_transfer.setRequestId(self->m_requestId);
         self->startSession();
       });
     });
@@ -554,6 +558,14 @@ namespace meridiandesk::app {
     emit changed();
   }
 
+  void SessionModel::streamSeen(bool fullscreen) {
+    m_minimized = false;
+    if (m_windowed == fullscreen) {
+      m_windowed = !fullscreen;
+      emit changed();
+    }
+  }
+
   void SessionModel::setToolbarHovered(bool hovered) {
     if (!m_session.isNull()) {
       m_session->setToolbarHovered(hovered);
@@ -703,7 +715,7 @@ namespace meridiandesk::app {
     m_minimized = false;
     m_clip.setRequestId({});
     m_files.abortAll();  // 没收完的不留半截（R-031）
-    m_shelf.setRequestId({});  // 文件传输面板清空（R-035；被控端由组网服务清空）
+    m_transfer.setRequestId({});  // 传到一半的停掉；被控端的半截由它自己删（R-047）
     m_relaunching = false;
     m_streamUp = false;
     stopReconnect();

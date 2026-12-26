@@ -51,6 +51,7 @@ const (
 	Peer_PushFileChunk_FullMethodName   = "/meridiandesk.peer.v1.Peer/PushFileChunk"
 	Peer_OfferFiles_FullMethodName      = "/meridiandesk.peer.v1.Peer/OfferFiles"
 	Peer_RequestFile_FullMethodName     = "/meridiandesk.peer.v1.Peer/RequestFile"
+	Peer_DoFile_FullMethodName          = "/meridiandesk.peer.v1.Peer/DoFile"
 )
 
 // PeerClient is the client API for Peer service.
@@ -102,6 +103,11 @@ type PeerClient interface {
 	// RequestFile 被控端要控制端放上来的一个文件（R-035）。接收方只认自己正在控制的那台，转给发起这次会话的主界面，
 	// 主界面用 PushFileChunk 按块发回（transfer_id 用请求里的）；清单里已经没有这个编号回 FILE_GONE。
 	RequestFile(ctx context.Context, in *FileRequest, opts ...grpc.CallOption) (*Ack, error)
+	// DoFile 控制端在被控端上做一次文件操作（R-047 文件传输窗口）。只接受当前会话的控制端（按 WhoIs 节点和会话编号），公网直连不行。
+	// 由被控端屏幕前那个用户的后台模式去做，只有他自己的权限；锁屏、没人登录时回 HOST_LOCKED：控制端看得到锁屏画面，
+	// 不等于输过密码，不能绕过去读文件。
+	// 消息和 ipc.proto 的 FileCall、FileReply 编号完全一样，组网服务按字节转（node/filecall_test.go 核对两边没走样）。
+	DoFile(ctx context.Context, in *FileCall, opts ...grpc.CallOption) (*FileReply, error)
 }
 
 type peerClient struct {
@@ -280,6 +286,16 @@ func (c *peerClient) RequestFile(ctx context.Context, in *FileRequest, opts ...g
 	return out, nil
 }
 
+func (c *peerClient) DoFile(ctx context.Context, in *FileCall, opts ...grpc.CallOption) (*FileReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FileReply)
+	err := c.cc.Invoke(ctx, Peer_DoFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PeerServer is the server API for Peer service.
 // All implementations must embed UnimplementedPeerServer
 // for forward compatibility.
@@ -329,6 +345,11 @@ type PeerServer interface {
 	// RequestFile 被控端要控制端放上来的一个文件（R-035）。接收方只认自己正在控制的那台，转给发起这次会话的主界面，
 	// 主界面用 PushFileChunk 按块发回（transfer_id 用请求里的）；清单里已经没有这个编号回 FILE_GONE。
 	RequestFile(context.Context, *FileRequest) (*Ack, error)
+	// DoFile 控制端在被控端上做一次文件操作（R-047 文件传输窗口）。只接受当前会话的控制端（按 WhoIs 节点和会话编号），公网直连不行。
+	// 由被控端屏幕前那个用户的后台模式去做，只有他自己的权限；锁屏、没人登录时回 HOST_LOCKED：控制端看得到锁屏画面，
+	// 不等于输过密码，不能绕过去读文件。
+	// 消息和 ipc.proto 的 FileCall、FileReply 编号完全一样，组网服务按字节转（node/filecall_test.go 核对两边没走样）。
+	DoFile(context.Context, *FileCall) (*FileReply, error)
 	mustEmbedUnimplementedPeerServer()
 }
 
@@ -383,6 +404,9 @@ func (UnimplementedPeerServer) OfferFiles(context.Context, *FileOffers) (*Ack, e
 }
 func (UnimplementedPeerServer) RequestFile(context.Context, *FileRequest) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method RequestFile not implemented")
+}
+func (UnimplementedPeerServer) DoFile(context.Context, *FileCall) (*FileReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method DoFile not implemented")
 }
 func (UnimplementedPeerServer) mustEmbedUnimplementedPeerServer() {}
 func (UnimplementedPeerServer) testEmbeddedByValue()              {}
@@ -661,6 +685,24 @@ func _Peer_RequestFile_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Peer_DoFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileCall)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeerServer).DoFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Peer_DoFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeerServer).DoFile(ctx, req.(*FileCall))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Peer_ServiceDesc is the grpc.ServiceDesc for Peer service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -719,6 +761,10 @@ var Peer_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RequestFile",
 			Handler:    _Peer_RequestFile_Handler,
+		},
+		{
+			MethodName: "DoFile",
+			Handler:    _Peer_DoFile_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

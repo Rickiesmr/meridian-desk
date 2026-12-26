@@ -1,10 +1,12 @@
-// 控制端串流的那一层（R-005、R-007，K-04）：放行后把 moonlight 的 StreamSegue 推上页面栈出画面；串流中显示串流工具条，
-// 把它的调画质、切显示器、改显示缩放、断开交给 SessionModel；会话里的提示（切到了哪块、缩放改成了多少、剪贴板截断）显示在工具条下方。
-// 断网重连（K-09）时盖上 ReconnectOverlay，重连没成、会话结束时它说明原因。被控端拖来的文件存好后右下角提示（FileToast，R-031）。
+// 控制端串流的那一层（R-005、R-007，K-04）：放行后把 moonlight 的 StreamSegue 推上页面栈出画面；窗口模式下标题栏上有「控制中心」按钮
+// （TitlePill，R-046），全屏时改成屏幕顶上的工具条（StreamToolbar），两个都打开同一张菜单（ControlMenu）；文件传输是单独的窗口
+// （FileTransferWindow，R-047）。会话里的提示（切到了哪块、缩放改成了多少、剪贴板截断）浮在画面顶上。
+// 断网重连（K-09）时盖上 ReconnectOverlay，重连没成、会话结束时它说明原因。旧版被控端拖来的文件存好后右下角提示（FileToast，R-031）。
 // 开发时（SessionModel.fakeStream）用替身画面代替 moonlight 的串流窗口。由设备页放一个，不显示任何东西。
 // 串流窗口切全屏、窗口、最小化时播 WindowMorph 过渡（从哪到哪在 morph() 里算）。
 import QtQuick
 import meridiandesk.app
+import meridiandesk.theme
 
 Item {
     id: layer
@@ -21,7 +23,7 @@ Item {
     /// 串流窗口要切全屏 / 窗口（0）或最小化（1）：此刻 SessionModel.windowed、minimized 还是切换前的样子
     function morph(action) {
         if (reducedMotion) return
-        const s = toolbar.screen
+        const s = pill.screen
         const screen = Qt.rect(s.virtualX, s.virtualY, s.width, s.height)
         const guess = Qt.rect(screen.x + screen.width * 0.1, screen.y + screen.height * 0.1, screen.width * 0.8, screen.height * 0.8)
         const dock = Qt.rect(screen.x + screen.width / 2 - 80, screen.y + screen.height - 48, 160, 40)
@@ -46,7 +48,7 @@ Item {
             layer.stack.push("qrc:/gui/StreamSegue.qml", { "session": SessionModel.takeSession(), "appName": appName })
         }
         function onNotice(text) {
-            toolbar.showNotice(text)
+            noticeBubble.show(text)
         }
         function onFileReceived(name, folderUrl) {
             fileToast.show(name, folderUrl)
@@ -56,28 +58,82 @@ Item {
         }
     }
 
+    /// 还没传完的文件数
+    readonly property int transfers: SessionModel.transfer.queue.unfinished
+
+    onStreamingChanged: if (!streaming) { menu.close(); files.visible = false }
+
+    /// 鼠标在控制中心的几个小窗上时，Alt+Tab、Win 键这类系统快捷键留给本机（R-043）
+    readonly property bool pointerOver: pill.pointerOver || toolbar.pointerOver || menu.pointerOver
+    onPointerOverChanged: SessionModel.setToolbarHovered(pointerOver)
+
+    function toggleMenu(right, top, screen) {
+        if (menu.visible) menu.close()
+        else menu.openAt(right, top, screen)
+    }
+
+    StreamWindow {
+        id: streamWindow
+        active: layer.streaming
+        overlay: pill
+        standIn: SessionModel.fakeStream ? fake : null
+        /// 在屏幕上时是不是全屏；不在时不算数
+        readonly property string seen: !present ? "" : fullscreen ? "full" : "window"
+        onSeenChanged: if (seen !== "") SessionModel.streamSeen(seen === "full")
+    }
+
+    TitlePill {
+        id: pill
+        visible: layer.streaming && streamWindow.present && !streamWindow.fullscreen
+        barHeight: streamWindow.barHeight
+        room: streamWindow.room
+        linkKind: SessionModel.linkKind
+        latencyMs: SessionModel.latencyMs
+        reconnecting: SessionModel.reconnecting
+        open: menu.visible
+        transfers: layer.transfers
+        onClicked: layer.toggleMenu(pill.x + pill.width, pill.y + pill.height + Theme.space2, pill.screen)
+    }
+
     StreamToolbar {
         id: toolbar
-        visible: layer.streaming
+        visible: layer.streaming && streamWindow.fullscreen
+        screen: pill.screen
         deviceName: SessionModel.deviceName
         linkKind: SessionModel.linkKind
         latencyMs: SessionModel.latencyMs
         reconnecting: SessionModel.reconnecting
-        displays: SessionModel.displays
-        currentDisplay: SessionModel.currentDisplay
-        scaleBusy: SessionModel.scaleBusy
-        quality: SessionModel.quality
-        liveBitrateKbps: SessionModel.liveBitrateKbps
-        windowed: SessionModel.windowed
-        shelf: SessionModel.shelf
-        direct: SessionModel.direct
-        onQualityRequested: (w, h, fps, kbps) => SessionModel.changeQuality(w, h, fps, kbps)
-        onDisplaySwitchRequested: index => SessionModel.switchDisplay(index)
-        onDisplayScaleRequested: (index, step) => SessionModel.setDisplayScale(index, step)
+        menuOpen: menu.visible
+        onMenuRequested: (right, top) => layer.toggleMenu(right, top, toolbar.screen)
         onWindowToggleRequested: SessionModel.toggleWindowed()
         onMinimizeRequested: SessionModel.minimizeStream()
-        onDisconnectRequested: SessionModel.disconnect()
-        onPointerOverChanged: SessionModel.setToolbarHovered(pointerOver)  // R-043：在工具条上时系统快捷键留给本机
+        onDisconnectRequested: {
+            if (layer.transfers > 0) menu.askStop(toolbar.x + toolbar.width, toolbar.y + toolbar.height, toolbar.screen)
+            else SessionModel.disconnect()
+        }
+    }
+
+    ControlMenu {
+        id: menu
+        session: SessionModel
+        transfers: layer.transfers
+        onFilesRequested: {
+            // 全屏的串流画面会盖住别的窗口（Mac 上还自成一个空间）：先退回窗口，两个窗口能并排看
+            if (streamWindow.fullscreen) SessionModel.toggleWindowed()
+            files.open(streamWindow.frame, pill.screen)
+        }
+    }
+
+    ToolbarNotice {
+        id: noticeBubble
+        frame: streamWindow.frame
+        barHeight: streamWindow.barHeight
+    }
+
+    FileTransferWindow {
+        id: files
+        transfer: SessionModel.transfer
+        deviceName: SessionModel.deviceName
     }
 
     FileToast {
@@ -99,6 +155,7 @@ Item {
     }
 
     FakeStreamWindow {
+        id: fake
         visible: layer.streaming && SessionModel.fakeStream
         deviceName: SessionModel.deviceName
         displayName: layer.current.name || ""

@@ -79,6 +79,16 @@ namespace meridiandesk::app {
       {"NO_DISPLAY", QT_TRANSLATE_NOOP("codes", "那台电脑没有这块显示器了，可能刚拔掉：重新打开显示器菜单再选")},
       {"SCALE_UNSUPPORTED", QT_TRANSLATE_NOOP("codes", "那块屏幕现在没有这一档缩放：重新打开显示器面板再选")},
       {"SCALE_FAILED", QT_TRANSLATE_NOOP("codes", "没能改缩放：对方的系统没有接受")},
+      // 文件传输窗口（R-047）
+      {"HOST_LOCKED", QT_TRANSLATE_NOOP("codes", "对方锁屏了，或者还没登录：解锁后再传文件")},
+      {"PATH_GONE", QT_TRANSLATE_NOOP("codes", "找不到这个文件或文件夹，可能被移走、删掉了：刷新一下再看")},
+      {"NO_ACCESS", QT_TRANSLATE_NOOP("codes", "没有权限打开，或者正被别的程序占着")},
+      {"DISK_FULL", QT_TRANSLATE_NOOP("codes", "磁盘空间不够：清理一下，或换个文件夹")},
+      {"BAD_NAME", QT_TRANSLATE_NOOP("codes", "这个名字不能用")},
+      {"NAME_TAKEN", QT_TRANSLATE_NOOP("codes", "已经有同名的文件，换个名字")},
+      {"TRANSFER_LOST", QT_TRANSLATE_NOOP("codes", "传到一半对方的程序重启了：点「重试」从头再传")},
+      {"NETWORK_PATH", QT_TRANSLATE_NOOP("codes", "不能直接传网络位置里的文件：先复制到这台电脑上再传")},
+      {"SOURCE_CHANGED", QT_TRANSLATE_NOOP("codes", "文件在传的时候被改了：改完再点「重试」")},
       // 公网直连（R-036）
       {"CODE_INVALID", QT_TRANSLATE_NOOP("codes", "连接码不对：请让对方重新复制一次")},
       {"DIRECT_PIN_WRONG", QT_TRANSLATE_NOOP("codes", "PIN 不对，请向对方再确认一遍")},

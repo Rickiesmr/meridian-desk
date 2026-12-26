@@ -1,40 +1,54 @@
-// 串流工具条下方短暂显示的一句话（design.md 3b StreamToolbar；R-007、R-044）：切到了哪块显示器、缩放改成了多少、剪贴板只同步了
-// 前 1 MB。从 StreamToolbar 拆出来：那边加了「显示缩放」后超过 200 行。
+// 串流时短暂显示的一句话（R-007、R-044）：切到了哪块显示器、缩放改成了多少、剪贴板只同步了前 1 MB。
+// 自己一个小窗，浮在串流画面顶上正中、标题栏下面；不接焦点、不挡远程操作太久，几秒后自己消失。
 import QtQuick
+import QtQuick.Window
 import meridiandesk.theme
 
-Rectangle {
+Window {
     id: root
 
-    /// 正在显示一句话：这时工具条不收
-    readonly property bool showing: timer.running
+    /// 串流窗口在屏幕上的位置（StreamWindow.frame）；宽为 0 时放屏幕顶上
+    property rect frame
+    /// 串流窗口标题栏的高度，全屏时为 0
+    property int barHeight
 
     /// 显示一句话，几秒后自己消失；上一句还在就直接换掉
     function show(text) {
         label.text = text
+        visible = true
         timer.restart()
     }
 
-    visible: showing && label.text !== ""
+    transientParent: null
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput
+    property bool _q_macAlwaysShowToolWindow: true  /// Mac：主界面不在前台时工具窗口默认会藏起来
+    title: qsTr("提示")
+    color: "transparent"
     width: label.implicitWidth + Theme.space4 * 2
     height: label.implicitHeight + Theme.space2 * 2
-    radius: Theme.radiusPill
-    color: Theme.streamBar
-    border.width: 1
-    border.color: Theme.streamButton
+    x: frame.width > 0 ? frame.x + (frame.width - width) / 2 : Screen.virtualX + (Screen.width - width) / 2
+    y: (frame.width > 0 ? frame.y : Screen.virtualY) + barHeight + Theme.space10
 
-    Text {
-        id: label
-        anchors.centerIn: parent
-        color: Theme.streamText
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontFootnote
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: text
+    Rectangle {
+        anchors.fill: parent
+        radius: height / 2
+        color: Theme.streamMenu
+        border.width: 1
+        border.color: Theme.streamButton
+        Text {
+            id: label
+            anchors.centerIn: parent
+            color: Theme.streamText
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontFootnote
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
     }
 
     Timer {
         id: timer
         interval: Theme.durationSlow * 4
+        onTriggered: root.visible = false
     }
 }

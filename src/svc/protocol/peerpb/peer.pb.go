@@ -2079,6 +2079,826 @@ func (x *FileRequest) GetHostFile() bool {
 	return false
 }
 
+// 文件传输窗口的一次操作（R-047）。一次一种；编号相同的写操作重复送达只算一次，断线后可以照原样再发。
+// 路径是被控端的绝对路径，用 "/" 分隔；空字符串在 list 里表示“此电脑”，在 write_begin 里表示「下载」文件夹。
+type FileCall struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 这次操作的编号，回复照填。由控制端组网服务编。
+	CallId string `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	// 属于哪次会话（RequestControl 的 request_id），不是当前会话的回 NOT_IN_SESSION。
+	RequestId string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// 一次只做一件事。
+	//
+	// Types that are valid to be assigned to Op:
+	//
+	//	*FileCall_List
+	//	*FileCall_MakeDir
+	//	*FileCall_Read
+	//	*FileCall_WriteBegin
+	//	*FileCall_Write
+	//	*FileCall_WriteEnd
+	//	*FileCall_Abort
+	//	*FileCall_SessionEnded
+	Op            isFileCall_Op `protobuf_oneof:"op"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileCall) Reset() {
+	*x = FileCall{}
+	mi := &file_peer_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileCall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileCall) ProtoMessage() {}
+
+func (x *FileCall) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileCall.ProtoReflect.Descriptor instead.
+func (*FileCall) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *FileCall) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *FileCall) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *FileCall) GetOp() isFileCall_Op {
+	if x != nil {
+		return x.Op
+	}
+	return nil
+}
+
+func (x *FileCall) GetList() *FileList {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_List); ok {
+			return x.List
+		}
+	}
+	return nil
+}
+
+func (x *FileCall) GetMakeDir() *FileMakeDir {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_MakeDir); ok {
+			return x.MakeDir
+		}
+	}
+	return nil
+}
+
+func (x *FileCall) GetRead() *FileRead {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_Read); ok {
+			return x.Read
+		}
+	}
+	return nil
+}
+
+func (x *FileCall) GetWriteBegin() *FileWriteBegin {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_WriteBegin); ok {
+			return x.WriteBegin
+		}
+	}
+	return nil
+}
+
+func (x *FileCall) GetWrite() *FileWrite {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_Write); ok {
+			return x.Write
+		}
+	}
+	return nil
+}
+
+func (x *FileCall) GetWriteEnd() *FileWriteEnd {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_WriteEnd); ok {
+			return x.WriteEnd
+		}
+	}
+	return nil
+}
+
+func (x *FileCall) GetAbort() *FileAbort {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_Abort); ok {
+			return x.Abort
+		}
+	}
+	return nil
+}
+
+func (x *FileCall) GetSessionEnded() bool {
+	if x != nil {
+		if x, ok := x.Op.(*FileCall_SessionEnded); ok {
+			return x.SessionEnded
+		}
+	}
+	return false
+}
+
+type isFileCall_Op interface {
+	isFileCall_Op()
+}
+
+type FileCall_List struct {
+	// 列一个文件夹。
+	List *FileList `protobuf:"bytes,3,opt,name=list,proto3,oneof"`
+}
+
+type FileCall_MakeDir struct {
+	// 新建文件夹。
+	MakeDir *FileMakeDir `protobuf:"bytes,4,opt,name=make_dir,json=makeDir,proto3,oneof"`
+}
+
+type FileCall_Read struct {
+	// 读文件的一段。
+	Read *FileRead `protobuf:"bytes,5,opt,name=read,proto3,oneof"`
+}
+
+type FileCall_WriteBegin struct {
+	// 开始写一个文件。
+	WriteBegin *FileWriteBegin `protobuf:"bytes,6,opt,name=write_begin,json=writeBegin,proto3,oneof"`
+}
+
+type FileCall_Write struct {
+	// 写一段。
+	Write *FileWrite `protobuf:"bytes,7,opt,name=write,proto3,oneof"`
+}
+
+type FileCall_WriteEnd struct {
+	// 写完了：核对大小，改成正式文件名。
+	WriteEnd *FileWriteEnd `protobuf:"bytes,8,opt,name=write_end,json=writeEnd,proto3,oneof"`
+}
+
+type FileCall_Abort struct {
+	// 不写了：删掉半截文件。
+	Abort *FileAbort `protobuf:"bytes,9,opt,name=abort,proto3,oneof"`
+}
+
+type FileCall_SessionEnded struct {
+	// 会话结束：删掉全部半截文件。只由被控端组网服务发给自己的后台模式，别处来的不认。
+	SessionEnded bool `protobuf:"varint,10,opt,name=session_ended,json=sessionEnded,proto3,oneof"`
+}
+
+func (*FileCall_List) isFileCall_Op() {}
+
+func (*FileCall_MakeDir) isFileCall_Op() {}
+
+func (*FileCall_Read) isFileCall_Op() {}
+
+func (*FileCall_WriteBegin) isFileCall_Op() {}
+
+func (*FileCall_Write) isFileCall_Op() {}
+
+func (*FileCall_WriteEnd) isFileCall_Op() {}
+
+func (*FileCall_Abort) isFileCall_Op() {}
+
+func (*FileCall_SessionEnded) isFileCall_Op() {}
+
+// 列一个文件夹（R-047）。
+type FileList struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 哪个文件夹；空 = “此电脑”（常用文件夹和磁盘）。
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileList) Reset() {
+	*x = FileList{}
+	mi := &file_peer_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileList) ProtoMessage() {}
+
+func (x *FileList) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileList.ProtoReflect.Descriptor instead.
+func (*FileList) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *FileList) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// 新建文件夹（R-047）。已经有同名文件夹算成功。
+type FileMakeDir struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 建在哪个文件夹里。
+	Parent string `protobuf:"bytes,1,opt,name=parent,proto3" json:"parent,omitempty"`
+	// 名字，可以带 "/" 分隔的几层，中间没有的一起建。
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileMakeDir) Reset() {
+	*x = FileMakeDir{}
+	mi := &file_peer_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileMakeDir) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileMakeDir) ProtoMessage() {}
+
+func (x *FileMakeDir) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileMakeDir.ProtoReflect.Descriptor instead.
+func (*FileMakeDir) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *FileMakeDir) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
+func (x *FileMakeDir) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// 读文件的一段（R-047）。
+type FileRead struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 哪个文件。
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// 从第几个字节读。
+	Offset uint64 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	// 最多读多少，≤ 1 MB。
+	Length        uint32 `protobuf:"varint,3,opt,name=length,proto3" json:"length,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileRead) Reset() {
+	*x = FileRead{}
+	mi := &file_peer_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileRead) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileRead) ProtoMessage() {}
+
+func (x *FileRead) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileRead.ProtoReflect.Descriptor instead.
+func (*FileRead) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *FileRead) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileRead) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileRead) GetLength() uint32 {
+	if x != nil {
+		return x.Length
+	}
+	return 0
+}
+
+// 开始写一个文件（R-047）。先写成旁边的 .mdpart，写完才改成正式名字，中途断了不留半截的正式文件。
+type FileWriteBegin struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 这个文件的传输编号（控制端生成），之后的 write、write_end、abort 用它。
+	TransferId string `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	// 放进哪个文件夹；空 = 「下载」。
+	Dir string `protobuf:"bytes,2,opt,name=dir,proto3" json:"dir,omitempty"`
+	// 相对 dir 的路径，传文件夹时带里面的层级（"照片/2026/a.jpg"）；每一层由写的那边清洗，不许 ".."。
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// 总字节数。
+	Size          uint64 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileWriteBegin) Reset() {
+	*x = FileWriteBegin{}
+	mi := &file_peer_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileWriteBegin) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileWriteBegin) ProtoMessage() {}
+
+func (x *FileWriteBegin) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileWriteBegin.ProtoReflect.Descriptor instead.
+func (*FileWriteBegin) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FileWriteBegin) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileWriteBegin) GetDir() string {
+	if x != nil {
+		return x.Dir
+	}
+	return ""
+}
+
+func (x *FileWriteBegin) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileWriteBegin) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+// 写一段（R-047）。几段可以同时在路上、先后到达不论。
+type FileWrite struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 哪次传输。
+	TransferId string `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	// 这一段的起点。
+	Offset uint64 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	// 内容，≤ 1 MB。
+	Data          []byte `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileWrite) Reset() {
+	*x = FileWrite{}
+	mi := &file_peer_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileWrite) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileWrite) ProtoMessage() {}
+
+func (x *FileWrite) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileWrite.ProtoReflect.Descriptor instead.
+func (*FileWrite) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *FileWrite) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileWrite) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *FileWrite) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// 写完了（R-047）。
+type FileWriteEnd struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 哪次传输。
+	TransferId string `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	// 原文件的修改时间（Unix 毫秒），写到新文件上；0 = 不改。
+	ModifiedMs    int64 `protobuf:"varint,2,opt,name=modified_ms,json=modifiedMs,proto3" json:"modified_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileWriteEnd) Reset() {
+	*x = FileWriteEnd{}
+	mi := &file_peer_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileWriteEnd) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileWriteEnd) ProtoMessage() {}
+
+func (x *FileWriteEnd) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileWriteEnd.ProtoReflect.Descriptor instead.
+func (*FileWriteEnd) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *FileWriteEnd) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *FileWriteEnd) GetModifiedMs() int64 {
+	if x != nil {
+		return x.ModifiedMs
+	}
+	return 0
+}
+
+// 不写了（R-047）。
+type FileAbort struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 哪次传输。
+	TransferId    string `protobuf:"bytes,1,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileAbort) Reset() {
+	*x = FileAbort{}
+	mi := &file_peer_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileAbort) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileAbort) ProtoMessage() {}
+
+func (x *FileAbort) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileAbort.ProtoReflect.Descriptor instead.
+func (*FileAbort) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *FileAbort) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+// 文件夹里的一项（R-047）。
+type FileEntry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 名字；“此电脑”里是显示名（“桌面”“Data (D:)”）。
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// 绝对路径。
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// 是哪一种：dir 文件夹、file 文件、drive 磁盘、desktop / documents / downloads / pictures / home 常用文件夹。
+	Kind string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	// 字节数，文件才有。
+	Size uint64 `protobuf:"varint,4,opt,name=size,proto3" json:"size,omitempty"`
+	// 修改时间（Unix 毫秒）；0 = 没有。
+	ModifiedMs    int64 `protobuf:"varint,5,opt,name=modified_ms,json=modifiedMs,proto3" json:"modified_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileEntry) Reset() {
+	*x = FileEntry{}
+	mi := &file_peer_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileEntry) ProtoMessage() {}
+
+func (x *FileEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
+func (*FileEntry) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *FileEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileEntry) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileEntry) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *FileEntry) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileEntry) GetModifiedMs() int64 {
+	if x != nil {
+		return x.ModifiedMs
+	}
+	return 0
+}
+
+// 一次操作的结果（R-047）。
+type FileReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// FileCall.call_id。
+	CallId string `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	// 错误码（errors.md），成功为空。
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	// 错误文字里的占位内容。
+	Detail string `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	// list：文件夹里的东西，不含隐藏和系统文件，最多 5000 项。
+	Entries []*FileEntry `protobuf:"bytes,4,rep,name=entries,proto3" json:"entries,omitempty"`
+	// list：上一层的路径；已经在最上层时是空的（回“此电脑”）。
+	Parent string `protobuf:"bytes,5,opt,name=parent,proto3" json:"parent,omitempty"`
+	// list：东西太多，只列了前面的。
+	Truncated bool `protobuf:"varint,6,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// read：读到的内容；比要的短表示到头了。
+	Data []byte `protobuf:"bytes,7,opt,name=data,proto3" json:"data,omitempty"`
+	// read：文件此刻的总字节数。控制端发现和开始时不一样，说明传的时候被改了。
+	Size uint64 `protobuf:"varint,8,opt,name=size,proto3" json:"size,omitempty"`
+	// read：文件此刻的修改时间（Unix 毫秒）。
+	ModifiedMs int64 `protobuf:"varint,9,opt,name=modified_ms,json=modifiedMs,proto3" json:"modified_ms,omitempty"`
+	// write_end、make_dir：最后落在哪（重名时文件会改成“名字 (1)”）。
+	Path          string `protobuf:"bytes,10,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileReply) Reset() {
+	*x = FileReply{}
+	mi := &file_peer_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileReply) ProtoMessage() {}
+
+func (x *FileReply) ProtoReflect() protoreflect.Message {
+	mi := &file_peer_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileReply.ProtoReflect.Descriptor instead.
+func (*FileReply) Descriptor() ([]byte, []int) {
+	return file_peer_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *FileReply) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *FileReply) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *FileReply) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *FileReply) GetEntries() []*FileEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *FileReply) GetParent() string {
+	if x != nil {
+		return x.Parent
+	}
+	return ""
+}
+
+func (x *FileReply) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *FileReply) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *FileReply) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *FileReply) GetModifiedMs() int64 {
+	if x != nil {
+		return x.ModifiedMs
+	}
+	return 0
+}
+
+func (x *FileReply) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
 // 通用确认。
 type Ack struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2090,7 +2910,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_peer_proto_msgTypes[28]
+	mi := &file_peer_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2102,7 +2922,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_peer_proto_msgTypes[28]
+	mi := &file_peer_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2115,7 +2935,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_peer_proto_rawDescGZIP(), []int{28}
+	return file_peer_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Ack) GetCode() string {
@@ -2269,7 +3089,70 @@ const file_peer_proto_rawDesc = "" +
 	"\boffer_id\x18\x01 \x01(\tR\aofferId\x12\x1f\n" +
 	"\vtransfer_id\x18\x02 \x01(\tR\n" +
 	"transferId\x12\x1b\n" +
-	"\thost_file\x18\x03 \x01(\bR\bhostFile\"\x19\n" +
+	"\thost_file\x18\x03 \x01(\bR\bhostFile\"\x99\x04\n" +
+	"\bFileCall\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x124\n" +
+	"\x04list\x18\x03 \x01(\v2\x1e.meridiandesk.peer.v1.FileListH\x00R\x04list\x12>\n" +
+	"\bmake_dir\x18\x04 \x01(\v2!.meridiandesk.peer.v1.FileMakeDirH\x00R\amakeDir\x124\n" +
+	"\x04read\x18\x05 \x01(\v2\x1e.meridiandesk.peer.v1.FileReadH\x00R\x04read\x12G\n" +
+	"\vwrite_begin\x18\x06 \x01(\v2$.meridiandesk.peer.v1.FileWriteBeginH\x00R\n" +
+	"writeBegin\x127\n" +
+	"\x05write\x18\a \x01(\v2\x1f.meridiandesk.peer.v1.FileWriteH\x00R\x05write\x12A\n" +
+	"\twrite_end\x18\b \x01(\v2\".meridiandesk.peer.v1.FileWriteEndH\x00R\bwriteEnd\x127\n" +
+	"\x05abort\x18\t \x01(\v2\x1f.meridiandesk.peer.v1.FileAbortH\x00R\x05abort\x12%\n" +
+	"\rsession_ended\x18\n" +
+	" \x01(\bH\x00R\fsessionEndedB\x04\n" +
+	"\x02op\"\x1e\n" +
+	"\bFileList\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"9\n" +
+	"\vFileMakeDir\x12\x16\n" +
+	"\x06parent\x18\x01 \x01(\tR\x06parent\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"N\n" +
+	"\bFileRead\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x16\n" +
+	"\x06length\x18\x03 \x01(\rR\x06length\"k\n" +
+	"\x0eFileWriteBegin\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x10\n" +
+	"\x03dir\x18\x02 \x01(\tR\x03dir\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12\x12\n" +
+	"\x04size\x18\x04 \x01(\x04R\x04size\"X\n" +
+	"\tFileWrite\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"P\n" +
+	"\fFileWriteEnd\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\x12\x1f\n" +
+	"\vmodified_ms\x18\x02 \x01(\x03R\n" +
+	"modifiedMs\",\n" +
+	"\tFileAbort\x12\x1f\n" +
+	"\vtransfer_id\x18\x01 \x01(\tR\n" +
+	"transferId\"|\n" +
+	"\tFileEntry\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04size\x18\x04 \x01(\x04R\x04size\x12\x1f\n" +
+	"\vmodified_ms\x18\x05 \x01(\x03R\n" +
+	"modifiedMs\"\x9e\x02\n" +
+	"\tFileReply\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\x129\n" +
+	"\aentries\x18\x04 \x03(\v2\x1f.meridiandesk.peer.v1.FileEntryR\aentries\x12\x16\n" +
+	"\x06parent\x18\x05 \x01(\tR\x06parent\x12\x1c\n" +
+	"\ttruncated\x18\x06 \x01(\bR\ttruncated\x12\x12\n" +
+	"\x04data\x18\a \x01(\fR\x04data\x12\x12\n" +
+	"\x04size\x18\b \x01(\x04R\x04size\x12\x1f\n" +
+	"\vmodified_ms\x18\t \x01(\x03R\n" +
+	"modifiedMs\x12\x12\n" +
+	"\x04path\x18\n" +
+	" \x01(\tR\x04path\"\x19\n" +
 	"\x03Ack\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code*\x8f\x01\n" +
 	"\tHostState\x12\x1a\n" +
@@ -2285,7 +3168,8 @@ const file_peer_proto_rawDesc = "" +
 	"\x13FALLBACK_KIND_MSTSC\x10\x03\x12\"\n" +
 	"\x1eFALLBACK_KIND_NEED_WINDOWS_APP\x10\x04\x12\x1d\n" +
 	"\x19FALLBACK_KIND_UNSUPPORTED\x10\x05\x12\x15\n" +
-	"\x11FALLBACK_KIND_OFF\x10\x062\xf8\t\n" +
+	"\x11FALLBACK_KIND_OFF\x10\x062\xc3\n" +
+	"\n" +
 	"\x04Peer\x12M\n" +
 	"\x05Hello\x12\".meridiandesk.peer.v1.HelloRequest\x1a .meridiandesk.peer.v1.HelloReply\x12Q\n" +
 	"\tGetStatus\x12&.meridiandesk.peer.v1.GetStatusRequest\x1a\x1c.meridiandesk.peer.v1.Status\x12U\n" +
@@ -2303,7 +3187,8 @@ const file_peer_proto_rawDesc = "" +
 	"\rPushFileChunk\x12\x1f.meridiandesk.peer.v1.FileChunk\x1a\x19.meridiandesk.peer.v1.Ack\x12I\n" +
 	"\n" +
 	"OfferFiles\x12 .meridiandesk.peer.v1.FileOffers\x1a\x19.meridiandesk.peer.v1.Ack\x12K\n" +
-	"\vRequestFile\x12!.meridiandesk.peer.v1.FileRequest\x1a\x19.meridiandesk.peer.v1.AckB\"Z meridiandesk/svc/protocol/peerpbb\x06proto3"
+	"\vRequestFile\x12!.meridiandesk.peer.v1.FileRequest\x1a\x19.meridiandesk.peer.v1.Ack\x12I\n" +
+	"\x06DoFile\x12\x1e.meridiandesk.peer.v1.FileCall\x1a\x1f.meridiandesk.peer.v1.FileReplyB\"Z meridiandesk/svc/protocol/peerpbb\x06proto3"
 
 var (
 	file_peer_proto_rawDescOnce sync.Once
@@ -2318,7 +3203,7 @@ func file_peer_proto_rawDescGZIP() []byte {
 }
 
 var file_peer_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_peer_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_peer_proto_goTypes = []any{
 	(HostState)(0),                 // 0: meridiandesk.peer.v1.HostState
 	(FallbackKind)(0),              // 1: meridiandesk.peer.v1.FallbackKind
@@ -2350,7 +3235,17 @@ var file_peer_proto_goTypes = []any{
 	(*FileOffer)(nil),              // 27: meridiandesk.peer.v1.FileOffer
 	(*FileOffers)(nil),             // 28: meridiandesk.peer.v1.FileOffers
 	(*FileRequest)(nil),            // 29: meridiandesk.peer.v1.FileRequest
-	(*Ack)(nil),                    // 30: meridiandesk.peer.v1.Ack
+	(*FileCall)(nil),               // 30: meridiandesk.peer.v1.FileCall
+	(*FileList)(nil),               // 31: meridiandesk.peer.v1.FileList
+	(*FileMakeDir)(nil),            // 32: meridiandesk.peer.v1.FileMakeDir
+	(*FileRead)(nil),               // 33: meridiandesk.peer.v1.FileRead
+	(*FileWriteBegin)(nil),         // 34: meridiandesk.peer.v1.FileWriteBegin
+	(*FileWrite)(nil),              // 35: meridiandesk.peer.v1.FileWrite
+	(*FileWriteEnd)(nil),           // 36: meridiandesk.peer.v1.FileWriteEnd
+	(*FileAbort)(nil),              // 37: meridiandesk.peer.v1.FileAbort
+	(*FileEntry)(nil),              // 38: meridiandesk.peer.v1.FileEntry
+	(*FileReply)(nil),              // 39: meridiandesk.peer.v1.FileReply
+	(*Ack)(nil),                    // 40: meridiandesk.peer.v1.Ack
 }
 var file_peer_proto_depIdxs = []int32{
 	2,  // 0: meridiandesk.peer.v1.HelloRequest.protocol_version:type_name -> meridiandesk.peer.v1.ProtocolVersion
@@ -2371,41 +3266,51 @@ var file_peer_proto_depIdxs = []int32{
 	1,  // 15: meridiandesk.peer.v1.FallbackPlanReply.kind:type_name -> meridiandesk.peer.v1.FallbackKind
 	8,  // 16: meridiandesk.peer.v1.SetDisplayScaleRequest.scale:type_name -> meridiandesk.peer.v1.DisplayScale
 	27, // 17: meridiandesk.peer.v1.FileOffers.offers:type_name -> meridiandesk.peer.v1.FileOffer
-	3,  // 18: meridiandesk.peer.v1.Peer.Hello:input_type -> meridiandesk.peer.v1.HelloRequest
-	5,  // 19: meridiandesk.peer.v1.Peer.GetStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
-	5,  // 20: meridiandesk.peer.v1.Peer.WatchStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
-	10, // 21: meridiandesk.peer.v1.Peer.RequestControl:input_type -> meridiandesk.peer.v1.ControlRequest
-	17, // 22: meridiandesk.peer.v1.Peer.CancelRequest:input_type -> meridiandesk.peer.v1.CancelRequestMessage
-	18, // 23: meridiandesk.peer.v1.Peer.EndSession:input_type -> meridiandesk.peer.v1.EndSessionRequest
-	19, // 24: meridiandesk.peer.v1.Peer.RemoteRestart:input_type -> meridiandesk.peer.v1.RemoteRestartRequest
-	20, // 25: meridiandesk.peer.v1.Peer.Rename:input_type -> meridiandesk.peer.v1.RenameRequest
-	21, // 26: meridiandesk.peer.v1.Peer.FallbackPlan:input_type -> meridiandesk.peer.v1.FallbackPlanRequest
-	23, // 27: meridiandesk.peer.v1.Peer.SwitchDisplay:input_type -> meridiandesk.peer.v1.SwitchDisplayRequest
-	24, // 28: meridiandesk.peer.v1.Peer.SetDisplayScale:input_type -> meridiandesk.peer.v1.SetDisplayScaleRequest
-	25, // 29: meridiandesk.peer.v1.Peer.PushClipboard:input_type -> meridiandesk.peer.v1.ClipboardText
-	26, // 30: meridiandesk.peer.v1.Peer.PushFileChunk:input_type -> meridiandesk.peer.v1.FileChunk
-	28, // 31: meridiandesk.peer.v1.Peer.OfferFiles:input_type -> meridiandesk.peer.v1.FileOffers
-	29, // 32: meridiandesk.peer.v1.Peer.RequestFile:input_type -> meridiandesk.peer.v1.FileRequest
-	4,  // 33: meridiandesk.peer.v1.Peer.Hello:output_type -> meridiandesk.peer.v1.HelloReply
-	6,  // 34: meridiandesk.peer.v1.Peer.GetStatus:output_type -> meridiandesk.peer.v1.Status
-	6,  // 35: meridiandesk.peer.v1.Peer.WatchStatus:output_type -> meridiandesk.peer.v1.Status
-	11, // 36: meridiandesk.peer.v1.Peer.RequestControl:output_type -> meridiandesk.peer.v1.ControlUpdate
-	30, // 37: meridiandesk.peer.v1.Peer.CancelRequest:output_type -> meridiandesk.peer.v1.Ack
-	30, // 38: meridiandesk.peer.v1.Peer.EndSession:output_type -> meridiandesk.peer.v1.Ack
-	30, // 39: meridiandesk.peer.v1.Peer.RemoteRestart:output_type -> meridiandesk.peer.v1.Ack
-	30, // 40: meridiandesk.peer.v1.Peer.Rename:output_type -> meridiandesk.peer.v1.Ack
-	22, // 41: meridiandesk.peer.v1.Peer.FallbackPlan:output_type -> meridiandesk.peer.v1.FallbackPlanReply
-	30, // 42: meridiandesk.peer.v1.Peer.SwitchDisplay:output_type -> meridiandesk.peer.v1.Ack
-	30, // 43: meridiandesk.peer.v1.Peer.SetDisplayScale:output_type -> meridiandesk.peer.v1.Ack
-	30, // 44: meridiandesk.peer.v1.Peer.PushClipboard:output_type -> meridiandesk.peer.v1.Ack
-	30, // 45: meridiandesk.peer.v1.Peer.PushFileChunk:output_type -> meridiandesk.peer.v1.Ack
-	30, // 46: meridiandesk.peer.v1.Peer.OfferFiles:output_type -> meridiandesk.peer.v1.Ack
-	30, // 47: meridiandesk.peer.v1.Peer.RequestFile:output_type -> meridiandesk.peer.v1.Ack
-	33, // [33:48] is the sub-list for method output_type
-	18, // [18:33] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	31, // 18: meridiandesk.peer.v1.FileCall.list:type_name -> meridiandesk.peer.v1.FileList
+	32, // 19: meridiandesk.peer.v1.FileCall.make_dir:type_name -> meridiandesk.peer.v1.FileMakeDir
+	33, // 20: meridiandesk.peer.v1.FileCall.read:type_name -> meridiandesk.peer.v1.FileRead
+	34, // 21: meridiandesk.peer.v1.FileCall.write_begin:type_name -> meridiandesk.peer.v1.FileWriteBegin
+	35, // 22: meridiandesk.peer.v1.FileCall.write:type_name -> meridiandesk.peer.v1.FileWrite
+	36, // 23: meridiandesk.peer.v1.FileCall.write_end:type_name -> meridiandesk.peer.v1.FileWriteEnd
+	37, // 24: meridiandesk.peer.v1.FileCall.abort:type_name -> meridiandesk.peer.v1.FileAbort
+	38, // 25: meridiandesk.peer.v1.FileReply.entries:type_name -> meridiandesk.peer.v1.FileEntry
+	3,  // 26: meridiandesk.peer.v1.Peer.Hello:input_type -> meridiandesk.peer.v1.HelloRequest
+	5,  // 27: meridiandesk.peer.v1.Peer.GetStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
+	5,  // 28: meridiandesk.peer.v1.Peer.WatchStatus:input_type -> meridiandesk.peer.v1.GetStatusRequest
+	10, // 29: meridiandesk.peer.v1.Peer.RequestControl:input_type -> meridiandesk.peer.v1.ControlRequest
+	17, // 30: meridiandesk.peer.v1.Peer.CancelRequest:input_type -> meridiandesk.peer.v1.CancelRequestMessage
+	18, // 31: meridiandesk.peer.v1.Peer.EndSession:input_type -> meridiandesk.peer.v1.EndSessionRequest
+	19, // 32: meridiandesk.peer.v1.Peer.RemoteRestart:input_type -> meridiandesk.peer.v1.RemoteRestartRequest
+	20, // 33: meridiandesk.peer.v1.Peer.Rename:input_type -> meridiandesk.peer.v1.RenameRequest
+	21, // 34: meridiandesk.peer.v1.Peer.FallbackPlan:input_type -> meridiandesk.peer.v1.FallbackPlanRequest
+	23, // 35: meridiandesk.peer.v1.Peer.SwitchDisplay:input_type -> meridiandesk.peer.v1.SwitchDisplayRequest
+	24, // 36: meridiandesk.peer.v1.Peer.SetDisplayScale:input_type -> meridiandesk.peer.v1.SetDisplayScaleRequest
+	25, // 37: meridiandesk.peer.v1.Peer.PushClipboard:input_type -> meridiandesk.peer.v1.ClipboardText
+	26, // 38: meridiandesk.peer.v1.Peer.PushFileChunk:input_type -> meridiandesk.peer.v1.FileChunk
+	28, // 39: meridiandesk.peer.v1.Peer.OfferFiles:input_type -> meridiandesk.peer.v1.FileOffers
+	29, // 40: meridiandesk.peer.v1.Peer.RequestFile:input_type -> meridiandesk.peer.v1.FileRequest
+	30, // 41: meridiandesk.peer.v1.Peer.DoFile:input_type -> meridiandesk.peer.v1.FileCall
+	4,  // 42: meridiandesk.peer.v1.Peer.Hello:output_type -> meridiandesk.peer.v1.HelloReply
+	6,  // 43: meridiandesk.peer.v1.Peer.GetStatus:output_type -> meridiandesk.peer.v1.Status
+	6,  // 44: meridiandesk.peer.v1.Peer.WatchStatus:output_type -> meridiandesk.peer.v1.Status
+	11, // 45: meridiandesk.peer.v1.Peer.RequestControl:output_type -> meridiandesk.peer.v1.ControlUpdate
+	40, // 46: meridiandesk.peer.v1.Peer.CancelRequest:output_type -> meridiandesk.peer.v1.Ack
+	40, // 47: meridiandesk.peer.v1.Peer.EndSession:output_type -> meridiandesk.peer.v1.Ack
+	40, // 48: meridiandesk.peer.v1.Peer.RemoteRestart:output_type -> meridiandesk.peer.v1.Ack
+	40, // 49: meridiandesk.peer.v1.Peer.Rename:output_type -> meridiandesk.peer.v1.Ack
+	22, // 50: meridiandesk.peer.v1.Peer.FallbackPlan:output_type -> meridiandesk.peer.v1.FallbackPlanReply
+	40, // 51: meridiandesk.peer.v1.Peer.SwitchDisplay:output_type -> meridiandesk.peer.v1.Ack
+	40, // 52: meridiandesk.peer.v1.Peer.SetDisplayScale:output_type -> meridiandesk.peer.v1.Ack
+	40, // 53: meridiandesk.peer.v1.Peer.PushClipboard:output_type -> meridiandesk.peer.v1.Ack
+	40, // 54: meridiandesk.peer.v1.Peer.PushFileChunk:output_type -> meridiandesk.peer.v1.Ack
+	40, // 55: meridiandesk.peer.v1.Peer.OfferFiles:output_type -> meridiandesk.peer.v1.Ack
+	40, // 56: meridiandesk.peer.v1.Peer.RequestFile:output_type -> meridiandesk.peer.v1.Ack
+	39, // 57: meridiandesk.peer.v1.Peer.DoFile:output_type -> meridiandesk.peer.v1.FileReply
+	42, // [42:58] is the sub-list for method output_type
+	26, // [26:42] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_peer_proto_init() }
@@ -2421,13 +3326,23 @@ func file_peer_proto_init() {
 		(*ControlUpdate_Resumed)(nil),
 		(*ControlUpdate_Displays)(nil),
 	}
+	file_peer_proto_msgTypes[28].OneofWrappers = []any{
+		(*FileCall_List)(nil),
+		(*FileCall_MakeDir)(nil),
+		(*FileCall_Read)(nil),
+		(*FileCall_WriteBegin)(nil),
+		(*FileCall_Write)(nil),
+		(*FileCall_WriteEnd)(nil),
+		(*FileCall_Abort)(nil),
+		(*FileCall_SessionEnded)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_peer_proto_rawDesc), len(file_peer_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   29,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

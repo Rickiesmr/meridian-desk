@@ -96,6 +96,7 @@ func (n *Node) apply(e admission.Effect) {
 		n.banner = nil
 		n.hostSubs.send(&ipcpb.HostEvent{Event: &ipcpb.HostEvent_HideBannerReason{HideBannerReason: string(e.ID)}})
 		n.endShelfLocked(string(e.ID)) // 会话结束，控制端放上来的文件清空、没下完的停掉（R-035）
+		n.endFilesLocked(string(e.ID))
 	case admission.Kick:
 		n.cmdSubs.send(&hostctlpb.HostCommand{Command: &hostctlpb.HostCommand_KickClientCertSha256{KickClientCertSha256: string(e.FP)}})
 	case admission.SwitchDisplay:

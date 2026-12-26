@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"google.golang.org/grpc"
+
 	"meridiandesk/svc/admission"
 	"meridiandesk/svc/protocol/hostctlpb"
 	"meridiandesk/svc/protocol/ipcpb"
@@ -40,6 +42,8 @@ type outgoing struct {
 	// peerOffers 是被控端放上的文件编号（R-035 反方向，被控端上复制的文件）：FetchFile 只能要这里面的
 	peerOffers map[string]bool
 	peerList   chan *ipcpb.FileOffers // 被控端放上的清单，Connect 流转给主界面；只留最新一份（缓冲 1，满了先扔旧的）
+	files      *grpc.ClientConn       // 文件传输窗口用的连接（R-047，node/filecall.go），第一次操作时拨，会话结束时关
+	filesOver  bool                   // 会话结束了，不再建文件连接
 }
 
 // ---- 显示器 ----

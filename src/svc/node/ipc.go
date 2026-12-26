@@ -182,6 +182,7 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 func (n *Node) dropOutgoing(rid string, o *outgoing) {
 	n.mu.Lock()
 	delete(n.outgoing, rid)
+	o.closeFiles()
 	n.mu.Unlock()
 	n.sessionsChanged()
 	close(o.done)

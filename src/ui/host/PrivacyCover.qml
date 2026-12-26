@@ -8,7 +8,7 @@
 //     “meridiandesk-hide:” 开头的窗口（Sunshine 补丁 mac-sck-capture），所以下面的 title 不能改。
 //     推流进程退回旧截屏方式时（日志 falling back to AVCaptureScreenInput）控制的人会看到代码，要关掉防窥；
 //   - 不挡操作：鼠标键盘穿过去（WindowTransparentForInput），不抢焦点。
-// Mac 上盖不住菜单栏和程序坞（窗口层级在它们下面，抬上去会把要给电脑前的人看的发送浮窗、通知也压住），屏幕主体盖住。
+// Mac 上盖不住菜单栏和程序坞（窗口层级在它们下面，抬上去会把要给电脑前的人看的允许弹窗、通知也压住），屏幕主体盖住。
 import QtQuick
 import QtQuick.Window
 import meridiandesk.theme

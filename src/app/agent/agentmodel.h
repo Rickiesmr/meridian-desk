@@ -7,9 +7,8 @@
 // R-019）都交给 NoticeStack 在屏幕右上角弹卡片；有新版本（K-12，R-014）也是。“去更新”“去输入 PIN”拉起主窗口停在本机设置。
 // 允许弹窗（K-06，R-006）：HostEvent.ask_queue 是等电脑前的人回答的请求，队首显示在 AllowPrompt 里，点允许 / 拒绝调 AnswerRequest。
 // 倒计时由组网服务掌握（60 秒到了它自己回“无人响应”并推新的队列），这里只按收到时的 seconds_left 往下数给人看。
-// 文件传输反方向（R-035 补充）：会话中在本机复制的文件（控制者在远程画面里选中按 Ctrl+C）放上 m_shelf，清单交给控制端的面板，
-// 控制端点了下载（HostEvent.file_wanted）由 m_shelf 按块推过去。不靠发送浮窗：它和提示条一样不进推流画面
-// （captureguard.h），控制者在远程画面里看不到它、拖不上去（2026-12-11 用户：“被控制端无法将资料放到文件传输上面”）。
+// 文件传输窗口（R-047）：控制端要列、读、写的文件由 FileServer 在自己的线程里做，这里只负责第一次动文件时弹一条通知，
+// 让电脑前的人知道；0.1.51 及以前的发送浮窗（R-031、R-035）没有了。
 #pragma once
 
 #include <QObject>
@@ -18,14 +17,14 @@
 
 #include "../ipc/ipcclient.h"
 #include "../session/clipboardsync.h"
-#include "../session/fileshelf.h"
+#include "fileserver.h"
 
 namespace meridiandesk::app {
 
   /// 给 QML 后台模式用：当前要不要显示提示条、显示什么。
   class AgentModel: public QObject {
     Q_OBJECT
-    /// 当前被控会话的请求编号（发送浮窗按它发，R-031）；没被控时为空
+    /// 当前被控会话的请求编号（防窥画面按它认是不是新的一次）；没被控时为空
     Q_PROPERTY(QString requestId READ requestId NOTIFY changed)
     /// 要显示提示条（本机正被控制或在重连宽限里）
     Q_PROPERTY(bool bannerVisible READ bannerVisible NOTIFY changed)
@@ -37,10 +36,6 @@ namespace meridiandesk::app {
     Q_PROPERTY(QString since READ since NOTIFY changed)
     /// 对方掉线、正在重连（60 秒宽限）
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
-    /// 控制端放进串流工具条“文件传输”面板的文件（R-035）：[{ id, name, sizeText }]；会话结束清空
-    Q_PROPERTY(QVariantList offers READ offers NOTIFY changed)
-    /// 会话中在本机复制、给控制端下载的文件（R-035 反方向；FileShelf 的 files、message），发送浮窗列出
-    Q_PROPERTY(meridiandesk::app::FileShelf *shelf READ shelf CONSTANT)
     /// 有等回答的允许请求（显示允许弹窗）
     Q_PROPERTY(bool askVisible READ askVisible NOTIFY askChanged)
     /// 队首请求者显示名
@@ -80,10 +75,6 @@ namespace meridiandesk::app {
     QString fromDevice() const { return m_fromDevice; }
     QString since() const { return m_since; }
     bool reconnecting() const { return m_reconnecting; }
-    /// 见 offers 属性
-    QVariantList offers() const;
-    /// 见 shelf 属性
-    FileShelf *shelf() { return &m_shelf; }
     bool askVisible() const { return !m_asks.isEmpty(); }
     QString askWho() const { return m_asks.isEmpty() ? QString() : m_asks.first().who(); }
     QString askLogin() const { return m_asks.isEmpty() ? QString() : m_asks.first().whoLogin(); }
@@ -100,7 +91,7 @@ namespace meridiandesk::app {
     void askChanged();
     /// 收到一条要回报的 show_banner：提示条要再画一帧，画好后调 bannerShown（提示条可能本来就显示着，不会有显示变化）
     void drawRequested();
-    /// 要弹一条通知。kind：offline / key_expiry / update / pin；link 是卡片上按钮打开的网址（只有快过期时有：Tailscale 后台），可为空。
+    /// 要弹一条通知。kind：offline / key_expiry / update / pin / files；link 是卡片上按钮打开的网址（只有快过期时有：Tailscale 后台），可为空。
     /// update、pin 的按钮由 NoticeStack 接到 openSettings
     void noticeArrived(const QString &kind, const QString &title, const QString &text, const QString &link);
 
@@ -111,8 +102,6 @@ namespace meridiandesk::app {
     void onEvent(const pb::HostEvent &e);
     /// 收起提示条
     void hide();
-    /// 本机剪贴板变了：会话中复制的是本机文件就放上 m_shelf（R-035 反方向）
-    void onClipboard();
 
     QString m_requestId;
     QString m_who;
@@ -124,8 +113,10 @@ namespace meridiandesk::app {
     QSet<QString> m_reported;  // 已回报的“请求编号/显示编号”
     std::unique_ptr<QGrpcServerStream> m_stream;
     ClipboardSync m_clip;  // 会话（提示条显示着）期间同步剪贴板
-    QList<pb::FileOffer> m_offers;  // 控制端放上来的文件（HostEvent.file_offers），整份替换
-    FileShelf m_shelf;  // 本机复制、给控制端下载的文件（R-035 反方向）
+    /// 控制端用了文件传输、还没提示过就提示（一次会话一次）
+    void noticeFiles();
+    QString m_filesUsed;  // 用了文件传输、还没提示的会话
+    FileServer m_fileServer;  // 替控制端动文件（R-047）
   };
 
 }  // namespace meridiandesk::app

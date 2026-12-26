@@ -76,6 +76,11 @@ service Peer {
   // RequestFile 被控端要控制端放上来的一个文件（R-035）。接收方只认自己正在控制的那台，转给发起这次会话的主界面，
   // 主界面用 PushFileChunk 按块发回（transfer_id 用请求里的）；清单里已经没有这个编号回 FILE_GONE。
   rpc RequestFile(FileRequest) returns (Ack);
+  // DoFile 控制端在被控端上做一次文件操作（R-047 文件传输窗口）。只接受当前会话的控制端（按 WhoIs 节点和会话编号），公网直连不行。
+  // 由被控端屏幕前那个用户的后台模式去做，只有他自己的权限；锁屏、没人登录时回 HOST_LOCKED：控制端看得到锁屏画面，
+  // 不等于输过密码，不能绕过去读文件。
+  // 消息和 ipc.proto 的 FileCall、FileReply 编号完全一样，组网服务按字节转（node/filecall_test.go 核对两边没走样）。
+  rpc DoFile(FileCall) returns (FileReply);
 }
 
 // 协议版本。
@@ -415,6 +420,132 @@ message FileRequest {
   // 要的是被控端放上的文件（R-035 反方向）：控制端发给被控端，被控端后台模式按块经 SendFileChunk 推过来（同 R-031），
   // transfer_id 由控制端生成。
   bool host_file = 3;
+}
+
+// 文件传输窗口的一次操作（R-047）。一次一种；编号相同的写操作重复送达只算一次，断线后可以照原样再发。
+// 路径是被控端的绝对路径，用 "/" 分隔；空字符串在 list 里表示“此电脑”，在 write_begin 里表示「下载」文件夹。
+message FileCall {
+  // 这次操作的编号，回复照填。由控制端组网服务编。
+  string call_id = 1;
+  // 属于哪次会话（RequestControl 的 request_id），不是当前会话的回 NOT_IN_SESSION。
+  string request_id = 2;
+  // 一次只做一件事。
+  oneof op {
+    // 列一个文件夹。
+    FileList list = 3;
+    // 新建文件夹。
+    FileMakeDir make_dir = 4;
+    // 读文件的一段。
+    FileRead read = 5;
+    // 开始写一个文件。
+    FileWriteBegin write_begin = 6;
+    // 写一段。
+    FileWrite write = 7;
+    // 写完了：核对大小，改成正式文件名。
+    FileWriteEnd write_end = 8;
+    // 不写了：删掉半截文件。
+    FileAbort abort = 9;
+    // 会话结束：删掉全部半截文件。只由被控端组网服务发给自己的后台模式，别处来的不认。
+    bool session_ended = 10;
+  }
+}
+
+// 列一个文件夹（R-047）。
+message FileList {
+  // 哪个文件夹；空 = “此电脑”（常用文件夹和磁盘）。
+  string path = 1;
+}
+
+// 新建文件夹（R-047）。已经有同名文件夹算成功。
+message FileMakeDir {
+  // 建在哪个文件夹里。
+  string parent = 1;
+  // 名字，可以带 "/" 分隔的几层，中间没有的一起建。
+  string name = 2;
+}
+
+// 读文件的一段（R-047）。
+message FileRead {
+  // 哪个文件。
+  string path = 1;
+  // 从第几个字节读。
+  uint64 offset = 2;
+  // 最多读多少，≤ 1 MB。
+  uint32 length = 3;
+}
+
+// 开始写一个文件（R-047）。先写成旁边的 .mdpart，写完才改成正式名字，中途断了不留半截的正式文件。
+message FileWriteBegin {
+  // 这个文件的传输编号（控制端生成），之后的 write、write_end、abort 用它。
+  string transfer_id = 1;
+  // 放进哪个文件夹；空 = 「下载」。
+  string dir = 2;
+  // 相对 dir 的路径，传文件夹时带里面的层级（"照片/2026/a.jpg"）；每一层由写的那边清洗，不许 ".."。
+  string name = 3;
+  // 总字节数。
+  uint64 size = 4;
+}
+
+// 写一段（R-047）。几段可以同时在路上、先后到达不论。
+message FileWrite {
+  // 哪次传输。
+  string transfer_id = 1;
+  // 这一段的起点。
+  uint64 offset = 2;
+  // 内容，≤ 1 MB。
+  bytes data = 3;
+}
+
+// 写完了（R-047）。
+message FileWriteEnd {
+  // 哪次传输。
+  string transfer_id = 1;
+  // 原文件的修改时间（Unix 毫秒），写到新文件上；0 = 不改。
+  int64 modified_ms = 2;
+}
+
+// 不写了（R-047）。
+message FileAbort {
+  // 哪次传输。
+  string transfer_id = 1;
+}
+
+// 文件夹里的一项（R-047）。
+message FileEntry {
+  // 名字；“此电脑”里是显示名（“桌面”“Data (D:)”）。
+  string name = 1;
+  // 绝对路径。
+  string path = 2;
+  // 是哪一种：dir 文件夹、file 文件、drive 磁盘、desktop / documents / downloads / pictures / home 常用文件夹。
+  string kind = 3;
+  // 字节数，文件才有。
+  uint64 size = 4;
+  // 修改时间（Unix 毫秒）；0 = 没有。
+  int64 modified_ms = 5;
+}
+
+// 一次操作的结果（R-047）。
+message FileReply {
+  // FileCall.call_id。
+  string call_id = 1;
+  // 错误码（errors.md），成功为空。
+  string code = 2;
+  // 错误文字里的占位内容。
+  string detail = 3;
+  // list：文件夹里的东西，不含隐藏和系统文件，最多 5000 项。
+  repeated FileEntry entries = 4;
+  // list：上一层的路径；已经在最上层时是空的（回“此电脑”）。
+  string parent = 5;
+  // list：东西太多，只列了前面的。
+  bool truncated = 6;
+  // read：读到的内容；比要的短表示到头了。
+  bytes data = 7;
+  // read：文件此刻的总字节数。控制端发现和开始时不一样，说明传的时候被改了。
+  uint64 size = 8;
+  // read：文件此刻的修改时间（Unix 毫秒）。
+  int64 modified_ms = 9;
+  // write_end、make_dir：最后落在哪（重名时文件会改成“名字 (1)”）。
+  string path = 10;
 }
 
 // 通用确认。
