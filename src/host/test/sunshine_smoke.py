@@ -93,6 +93,7 @@ def main() -> int:
         (run / "apps.json").write_text(json.dumps({"env": {}, "apps": [{"name": "Desktop", "image-path": "desktop.png"}]}))
         senv = dict(os.environ, MERIDIANDESK_HOSTCTL="http://" + hostctl,
                     PATH=str(MSYS / "ucrt64" / "bin") + os.pathsep + os.environ["PATH"])
+        started = time.monotonic()
         sun = subprocess.Popen([str(SUN), str(conf)], env=senv, cwd=str(SUN.parent),  # 着色器等资源按工作目录找
                                stdout=open(work / "sun-stdout.txt", "w", encoding="utf-8", errors="replace"),
                                stderr=subprocess.STDOUT)
@@ -108,6 +109,10 @@ def main() -> int:
             except OSError:
                 return False
         wait(https_up, 60, "Sunshine HTTPS 端口打开")
+        ready = time.monotonic() - started
+        # 端口开之前别的电脑连过来只会超时（bugfix.md 2026-12-28）。没装虚拟手柄驱动时原来要多等 23 秒（补丁 no-broker-wait）
+        assert ready < 15, f"从启动到能连用了 {ready:.1f} 秒"
+        print(f"  从启动到能连：{ready:.1f} 秒")
         pem = ssl.get_server_certificate(("127.0.0.1", HTTPS_PORT))
         der = lambda p: ssl.PEM_cert_to_DER_cert(p)  # noqa: E731
         assert der(pem) == der(ident["cert_pem"]), "HTTPS 出示的证书不是组网服务下发的那张"

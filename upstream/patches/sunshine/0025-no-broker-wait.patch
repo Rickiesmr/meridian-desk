@@ -1,0 +1,131 @@
+From db30715773f19238da0b71d53932af63eea4f3e9 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 22:18:08 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20no-broker-wait=20=E6=B2=A1?=
+ =?UTF-8?q?=E8=A3=85=E8=99=9A=E6=8B=9F=E6=89=8B=E6=9F=84=E9=A9=B1=E5=8A=A8?=
+ =?UTF-8?q?=E6=97=B6=E4=B8=8D=E5=8E=BB=E7=AD=89=E5=AE=83=EF=BC=8C=E6=8E=A8?=
+ =?UTF-8?q?=E6=B5=81=E7=AB=AF=E5=8F=A3=E6=97=A9=2023=20=E7=A7=92=E6=89=93?=
+ =?UTF-8?q?=E5=BC=80?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+libvirtualhid 对着不存在的命名管道重试 7.8 秒才说没有许可，启动时连问三次。这段时间别的电脑连过来只会超时。
+先看驱动的服务装没装，没装就直接当没有许可。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/main.cpp                      |  5 ++++-
+ src/platform/virtualhid_input.cpp | 28 ++++++++++++++++++++++++++++
+ src/platform/virtualhid_input.h   |  7 +++++++
+ src/platform/windows/input.cpp    |  4 ++--
+ 4 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/src/main.cpp b/src/main.cpp
+index dfcd3438..56eb84bf 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -31,6 +31,9 @@
+ #endif
+ 
+ // local includes
++#ifdef _WIN32
++  #include "platform/virtualhid_input.h"  // meridiandesk: no-broker-wait
++#endif
+ #ifdef MERIDIANDESK_HOST
+   #include "meridiandesk_host.h"  // meridiandesk: hostctl 客户端（主仓库 src/host/）
+   #include "platform/common.h"
+@@ -293,7 +296,7 @@ int main(int argc, char *argv[]) {
+   }
+ 
+ #ifdef _WIN32
+-  config::select_all_gamepad_drivers_if_licensed(lvh::get_license_status().license.licensed());
++  config::select_all_gamepad_drivers_if_licensed(platf::virtualhid::licensed());
+ #endif
+ 
+   // Adding guard here first as it also performs recovery after crash,
+diff --git a/src/platform/virtualhid_input.cpp b/src/platform/virtualhid_input.cpp
+index 362f50af..769cbe95 100644
+--- a/src/platform/virtualhid_input.cpp
++++ b/src/platform/virtualhid_input.cpp
+@@ -23,9 +23,37 @@
+ #include "src/logging.h"
+ #include "virtualhid_input.h"
+ 
++#ifdef _WIN32
++  #include <Windows.h>
++#endif
++
+ using namespace std::literals;
+ 
+ namespace platf::virtualhid {
++  bool licensed() {
++#ifdef _WIN32
++    // meridiandesk: no-broker-wait. 没装虚拟手柄驱动（我们不带它）时，libvirtualhid 会对着不存在的命名管道重试 5000 毫秒
++    // （500 次 Sleep(10)，实际 7.8 秒）才说没有许可。启动时连问三次，推流端口晚 23 秒才开。服务没装就不用问；
++    // 每次重新查，用户中途装上驱动照样认
++    bool installed = false;
++    if (const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT)) {
++      if (const SC_HANDLE service = OpenServiceW(manager, L"libvirtualhid_broker", SERVICE_QUERY_STATUS)) {
++        installed = true;
++        CloseServiceHandle(service);
++      } else {
++        installed = GetLastError() != ERROR_SERVICE_DOES_NOT_EXIST;  // 别的原因打不开：照旧去问
++      }
++      CloseServiceHandle(manager);
++    } else {
++      installed = true;
++    }
++    if (!installed) {
++      return false;
++    }
++#endif
++    return lvh::get_license_status().license.licensed();
++  }
++
+   /**
+    * @brief Runtime state for one virtual gamepad.
+    */
+diff --git a/src/platform/virtualhid_input.h b/src/platform/virtualhid_input.h
+index d6302b25..69cce704 100644
+--- a/src/platform/virtualhid_input.h
++++ b/src/platform/virtualhid_input.h
+@@ -20,6 +20,13 @@
+ 
+ namespace platf::virtualhid {
+ 
++  /**
++   * @brief meridiandesk: no-broker-wait. Check for a valid Virtual HID Driver license without waiting for a broker that is not installed.
++   *
++   * @return True when the installed driver has a valid license.
++   */
++  bool licensed();
++
+   /**
+    * @brief Runtime and virtual devices owned by one platform input context.
+    */
+diff --git a/src/platform/windows/input.cpp b/src/platform/windows/input.cpp
+index 5eac499e..4e606fcd 100644
+--- a/src/platform/windows/input.cpp
++++ b/src/platform/windows/input.cpp
+@@ -539,7 +539,7 @@ namespace platf {
+     }
+ 
+     const auto &capabilities = raw.virtualhid.runtime->capabilities();
+-    const auto licensed = !capabilities.requires_installed_driver || lvh::get_license_status().license.licensed();
++    const auto licensed = !capabilities.requires_installed_driver || virtualhid::licensed();
+     return virtualhid::should_use_gamepad_runtime(capabilities, config::input.gamepad_driver, licensed);
+   }
+ 
+@@ -1293,7 +1293,7 @@ namespace platf {
+     }
+ 
+     const auto &capabilities = raw->virtualhid.runtime->capabilities();
+-    const auto licensed = !capabilities.requires_installed_driver || lvh::get_license_status().license.licensed();
++    const auto licensed = !capabilities.requires_installed_driver || virtualhid::licensed();
+     if (const auto use_virtualhid = virtualhid::should_use_gamepad_runtime(capabilities, config::input.gamepad_driver, licensed); !use_virtualhid && config::input.gamepad_driver != config::GAMEPAD_DRIVER_VIRTUALHID) {
+       gps = vigembus_supported_gamepads(raw->vigem != nullptr);
+       return gps;
+-- 
+2.52.0.windows.1
+

@@ -8,6 +8,7 @@
 // 组网服务说到对方的连接通了就不带放行码重开流；“正在重连”什么时候结束、60 秒放弃都由组网服务定（reconnect.go）。
 #pragma once
 
+#include <atomic>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -40,6 +41,8 @@ namespace meridiandesk::app {
     Q_PROPERTY(QVariantList displays READ displays NOTIFY displaysChanged)
     /// 正在等对方改完显示缩放（R-044）：这时各档不能点
     Q_PROPERTY(bool scaleBusy READ scaleBusy NOTIFY changed)
+    /// 已放行，但对方的推流服务还没起来（刚开机、刚更新），正在等它（hostinfo.h）
+    Q_PROPERTY(bool hostStarting READ hostStarting NOTIFY changed)
     /// 正在推的显示器编号（Display.index）
     Q_PROPERTY(int currentDisplay READ currentDisplay NOTIFY changed)
     /// 这次连接的画质：{ width, height, fps, bitrateKbps }
@@ -142,6 +145,7 @@ namespace meridiandesk::app {
     int secondsLeft() const { return m_secondsLeft; }
     int queuePosition() const { return m_queuePosition; }
     QString message() const { return m_message; }
+    bool hostStarting() const { return m_hostStarting; }
     QVariantList displays() const { return m_displays; }
     int currentDisplay() const { return m_display; }
     bool scaleBusy() const { return m_scaleBusy; }
@@ -216,6 +220,8 @@ namespace meridiandesk::app {
     int m_secondsLeft = 0;
     int m_queuePosition = 0;
     QString m_message;
+    bool m_hostStarting = false;
+    std::shared_ptr<std::atomic_bool> m_stopPreparing;  // 后台握手的停止开关；只在 Preparing 时有
     std::unique_ptr<QGrpcServerStream> m_stream;
     QPointer<Session> m_session;  // 正在跑的 moonlight Session（对象归 QML）；结束后置空
     QPointer<Session> m_last;  // 最近一个 Session，可能已结束、等 QML 回收：NvComputer 要等它销毁再释放

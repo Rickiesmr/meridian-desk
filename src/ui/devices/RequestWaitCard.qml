@@ -8,7 +8,8 @@ Rectangle {
 
     /// 连的是哪台电脑
     property string deviceName
-    /// 进度：asking 已发请求、waiting 等对方允许、preparing 已放行正在打开画面、failed 失败（看 message）、
+    /// 进度：asking 已发请求、waiting 等对方允许、preparing 已放行正在打开画面、
+    /// starting 已放行但对方的推流服务还没起来，在等、failed 失败（看 message）、
     /// ended 看过画面后会话结束了（对方断开、被收回，看 message；不是“没能连上”）
     property string outcome
     /// 等对方允许：剩余秒数
@@ -46,6 +47,7 @@ Rectangle {
             text: root.outcome === "ended" ? qsTr("和 %1 的连接已结束").arg(root.deviceName)
                 : root.outcome === "failed" ? qsTr("没能连上 %1").arg(root.deviceName)
                 : root.outcome === "preparing" ? qsTr("正在打开 %1 的画面…").arg(root.deviceName)
+                : root.outcome === "starting" ? qsTr("正在等 %1 准备好…").arg(root.deviceName)
                 : qsTr("正在连接 %1").arg(root.deviceName)
         }
         Text {
@@ -59,7 +61,8 @@ Rectangle {
                     ? (root.queuePosition > 0
                         ? qsTr("等待对方允许…还剩 %1 秒，前面还有 %2 个请求").arg(root.secondsLeft).arg(root.queuePosition)
                         : qsTr("等待对方允许…还剩 %1 秒").arg(root.secondsLeft))
-                : root.outcome === "preparing" ? qsTr("对方已允许") : qsTr("正在发送请求…")
+                : root.outcome === "preparing" ? qsTr("对方已允许")
+                : root.outcome === "starting" ? qsTr("它可能刚开机或刚更新，准备好会自动打开画面") : qsTr("正在发送请求…")
         }
     }
 
@@ -71,7 +74,7 @@ Rectangle {
         spacing: Theme.space2
 
         OdButton {
-            visible: root.outcome === "asking" || root.outcome === "waiting"
+            visible: root.outcome === "asking" || root.outcome === "waiting" || root.outcome === "starting"
             text: qsTr("取消请求")
             onClicked: root.cancelRequested()
         }

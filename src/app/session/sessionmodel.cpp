@@ -2,6 +2,7 @@
 #include "sessionmodel.h"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 
 #include <QCoreApplication>
@@ -18,6 +19,7 @@
 #include <QVersionNumber>
 
 #include "../devices/devicesmodel.h"
+#include "hostinfo.h"
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
 #include "backend/nvhttp.h"
@@ -63,7 +65,8 @@ namespace meridiandesk::app {
     /// 在后台线程里和推流进程握手（moonlight 的网络请求是同步的，它自己加电脑时也在线程池里做）。
     /// 先走 HTTP 拿 HTTPS 端口，再走 HTTPS：钉住组网服务给的服务端证书、带本机客户端证书，推流进程按
     /// （证书指纹，组网地址）问组网服务放不放行——放行后这一对一律放行，所以这里不用放行码（machine.go authorize）。
-    Prepared prepare(const pb::Grant &g) {
+    /// 对方推流进程还没起来时等它（hostinfo.h）：stop 变成 true 不再等，开始等时调 onWaiting。
+    Prepared prepare(const pb::Grant &g, const std::atomic_bool &stop, const std::function<void()> &onWaiting) {
       Prepared out;
       QString host;
       quint16 port = 0;
@@ -74,7 +77,7 @@ namespace meridiandesk::app {
       }
       try {
         NvHTTP http(NvAddress(host, port), 0, cert, true);
-        QString info = http.getServerInfo(NvHTTP::NVLL_VERBOSE);
+        QString info = waitServerInfo(http, stop, onWaiting);
         http.setHttpsPort(NvHTTP::getXmlString(info, "HttpsPort").toUShort());
         info = http.getServerInfo(NvHTTP::NVLL_VERBOSE);
         auto computer = std::make_unique<NvComputer>(http, info);
@@ -126,6 +129,20 @@ namespace meridiandesk::app {
         });
       }
     });
+    // 不在“正在打开画面”了（取消、会话结束、退出程序）就让后台别再等对方：退出时 Qt 要等线程池里的活做完
+    const auto stopWaiting = [this] {
+      if (m_stopPreparing) {
+        *m_stopPreparing = true;
+        m_stopPreparing.reset();
+      }
+      m_hostStarting = false;
+    };
+    connect(this, &SessionModel::changed, this, [this, stopWaiting] {
+      if (m_phase != Preparing) {
+        stopWaiting();
+      }
+    });
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, stopWaiting);
     connect(&m_rate, &RateLink::changed, this, &SessionModel::liveBitrateChanged);
     connect(&m_clip, &ClipboardSync::truncated, this, [this] { emit notice(codeText("TOO_LARGE")); });
     connect(&m_files, &FileReceiver::received, this, [this](const QString &name, const QString &path, const QString &) {
@@ -381,12 +398,22 @@ namespace meridiandesk::app {
       return;
     }
     m_phase = Preparing;
+    m_hostStarting = false;
+    const auto stop = std::make_shared<std::atomic_bool>(false);
+    m_stopPreparing = stop;
     emit changed();
     QPointer<SessionModel> self(this);
-    QThreadPool::globalInstance()->start([self, g] {
-      Prepared p = prepare(g);
-      QMetaObject::invokeMethod(QCoreApplication::instance(), [self, p] {
-        if (!self || self->m_phase != Preparing) {
+    QThreadPool::globalInstance()->start([self, g, stop] {
+      Prepared p = prepare(g, *stop, [self, stop] {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, stop] {
+          if (self && !*stop) {
+            self->m_hostStarting = true;
+            emit self->changed();
+          }
+        });
+      });
+      QMetaObject::invokeMethod(QCoreApplication::instance(), [self, p, stop] {
+        if (!self || *stop) {  // 看 stop 不看步骤：取消后马上又连一次，步骤又是 Preparing，但这份结果是上一次的
           delete p.computer;  // 期间取消了或会话已结束
           return;
         }
@@ -751,6 +778,10 @@ namespace meridiandesk::app {
     ref.setRequestId(m_requestId);
     if (m_phase == Streaming || m_phase == Preparing) {  // 已放行就是结束会话，没放行才是撤回请求
       whenDone(ipc().Disconnect(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
+      if (m_phase == Preparing) {
+        m_phase = Idle;  // 自己不等了，不用再报“对方结束了会话”；握手失败时调用方紧接着 fail
+        emit changed();
+      }
     } else {
       whenDone(ipc().Cancel(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
     }

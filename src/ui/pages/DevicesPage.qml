@@ -182,7 +182,7 @@ Item {
         visible: SessionModel.phase !== SessionModel.Idle && SessionModel.phase !== SessionModel.Streaming && !SessionModel.dropped
         deviceName: SessionModel.deviceName
         outcome: SessionModel.phase === SessionModel.Waiting ? "waiting"
-               : SessionModel.phase === SessionModel.Preparing ? "preparing"
+               : SessionModel.phase === SessionModel.Preparing ? (SessionModel.hostStarting ? "starting" : "preparing")
                : SessionModel.phase === SessionModel.Failed ? (SessionModel.endedAfterStream ? "ended" : "failed") : "asking"
         secondsLeft: SessionModel.secondsLeft
         queuePosition: SessionModel.queuePosition

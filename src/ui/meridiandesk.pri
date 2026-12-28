@@ -62,6 +62,7 @@ SOURCES += \
     $$MERIDIANDESK_ROOT/src/app/ipc/ipcclient.cpp \
     $$MERIDIANDESK_ROOT/src/app/devices/devicesmodel.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/sessionmodel.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/hostinfo.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/streamwindow.cpp \

@@ -635,6 +635,32 @@
       "gate_before": {}
     },
     {
+      "id": "v0154",
+      "title": "0.1.54：首次连接超时",
+      "gate": "",
+      "files": [
+        "specs/001-一体化远控/bugfix.md"
+      ],
+      "inline": [
+        {
+          "title": "原因和验证",
+          "path": "specs/001-一体化远控/bugfix.md",
+          "section": "2026-12-28",
+          "placeholder": "",
+          "open": true
+        }
+      ],
+      "note": "对方刚开机或刚更新时，第一次连接不再报连不上。",
+      "checks": [
+        "被控电脑重启后一上线就连，不报错，自动出画面"
+      ],
+      "available": true,
+      "locked_reason": "",
+      "passed_at": "",
+      "fingerprint": "",
+      "gate_before": {}
+    },
+    {
       "id": "code",
       "title": "代码与实测证据",
       "gate": "",
