@@ -3,6 +3,8 @@
 import QtQuick
 import QtTest
 import "session"
+import "devices"
+import meridiandesk.theme
 
 Item {
     id: host
@@ -271,6 +273,98 @@ Item {
             keyClick(Qt.Key_Escape)
             verify(!menu.visible)
         }
+        // 用户 2026-12-29：展开的卡片要看得出是哪一行的——和那一行上边对齐（放不下就往上挪），尖角正对着它
+        function panelOf(item) {
+            if (item.pointerY !== undefined) return item
+            for (const c of item.children) { const hit = panelOf(c); if (hit) return hit }
+            return null
+        }
+        function rowOf(text) { let i = shown(text); while (i.more === undefined) i = i.parent; return i }
+        function test_panel_lines_up_with_its_row_data() {
+            return [
+                { tag: "一块屏", displays: [display(1, winSteps(9, 2))] },
+                { tag: "两块屏", displays: [display(1, winSteps(5, 2)), display(2, winSteps(5, 1))] },
+                { tag: "Mac 12 档", displays: [display(1, macSteps(3))] },
+            ]
+        }
+        function test_panel_lines_up_with_its_row(d) {
+            open(d.displays)
+            const size = [menu.x, menu.y, menu.width]
+            for (const [text, name] of [["画质", "quality"], ["显示器", "display"]]) {
+                mouseClick(shown(text))
+                compare(menu.panel, name)
+                const card = panelOf(menu.contentItem), row = rowOf(text)
+                const top = row.mapToItem(menu.contentItem, 0, 0).y
+                verify(card.y <= top + 0.5 && card.y >= menu.margin, text + " 卡片顶 " + card.y + " 行顶 " + top)
+                verify(card.y + card.height <= menu.height - menu.margin + 0.5, "卡片伸出窗口")
+                fuzzyCompare(card.y + card.pointerY, top + row.height / 2, 0.5)  // 尖角对着这一行的中间
+                verify(card.pointerY < card.height - card.radius, "尖角跑到卡片外面")
+                shot(menu, "panel-" + d.displays.length + "-" + name)
+            }
+            compare([menu.x, menu.y, menu.width], size)
+        }
+        // 开着一张时指着另一行就换过去；换过去后顺手点一下不能又收掉，再点一下才收
+        function test_hover_switches_panel() {
+            open([display(1, winSteps(5, 2))])
+            mouseMove(shown("显示器"))
+            wait(400)
+            compare(menu.panel, "")  // 没展开时只指着不展开
+            mouseMove(shown("画质"))
+            mouseClick(shown("画质"))
+            mouseMove(shown("显示器"))
+            compare(menu.panel, "quality")  // 路过不换
+            tryCompare(menu, "panel", "display")
+            mouseClick(shown("显示器"))
+            compare(menu.panel, "display")
+            mouseClick(shown("显示器"))
+            compare(menu.panel, "")
+        }
+
+        // ---- 取消连接、断开连接（用户 2026-12-29） ----
+
+        Component { id: actionsMaker; InspectorActions { width: 320; device: ({ canConnect: true, online: true, canRestart: true }) } }
+        SignalSpy { id: asked; signalName: "connectRequested" }
+        SignalSpy { id: canceled; signalName: "cancelRequested" }
+        function test_connect_becomes_cancel_then_disconnect() {
+            const a = createTemporaryObject(actionsMaker, host)
+            asked.target = canceled.target = a
+            asked.clear(); canceled.clear()
+            mouseClick(shown("连接", a))
+            compare(asked.count, 1)
+            a.connecting = true
+            mouseClick(a, 20, a.height / 2)  // 双击的第二下
+            compare([asked.count, canceled.count], [1, 0])
+            wait(Theme.durationFast * 2 + 50)
+            mouseClick(shown("取消连接", a))
+            compare(canceled.count, 1)
+            a.connected = true
+            mouseClick(shown("断开连接", a))
+            compare([asked.count, canceled.count], [1, 2])
+            a.connecting = a.connected = false
+            verify(shown("连接", a))
+        }
+        Component { id: cardMaker; RequestWaitCard { width: 380; deviceName: "公司主机" } }
+        function test_every_step_can_be_cancelled_data() {
+            return ["asking", "waiting", "preparing", "starting"].map(s => ({ tag: s }))
+        }
+        function test_every_step_can_be_cancelled(d) {
+            const card = createTemporaryObject(cardMaker, host, { outcome: d.tag })
+            canceled.target = card
+            canceled.clear()
+            mouseClick(shown("取消连接", card))
+            compare(canceled.count, 1)
+        }
+        Component { id: leaveMaker; LoadingCancel {} }
+        function test_loading_page_cancel() {
+            const c = createTemporaryObject(leaveMaker, host)
+            canceled.target = c
+            canceled.clear()
+            mouseClick(shown("取消连接", c))
+            verify(shown("正在取消…", c))
+            c.leave()
+            compare(canceled.count, 1)
+        }
+
         Component { id: otherMaker; Window { width: 50; height: 50; visible: false } }
         // 刚弹出时激活跳一下不算点了别处；之后别的窗口拿到激活（点了远程画面、别的程序）就收
         function test_closes_when_something_else_is_clicked() {
@@ -444,6 +538,11 @@ Item {
             const pill = createTemporaryObject(pillMaker, host)
             verify(shown("直连 7 毫秒", pill.contentItem) && shown("控制中心", pill.contentItem))
             shot(pill, "pill")
+            for (const bar of [23, 30, 31, 36]) {  // 上下要留出空（用户 2026-12-29：“太贴了”）；最大化时标题栏矮，至少不顶满
+                pill.barHeight = bar
+                verify(bar - pill.height >= (bar >= 30 ? 5 : 1), "标题栏 " + bar + " 按钮 " + pill.height)
+            }
+            pill.barHeight = 30
             for (const room of [600, 150, 90, 40]) {
                 pill.room = room
                 tryVerify(() => pill.width <= Math.max(room, 45), 1000, "超过能用的 " + room)

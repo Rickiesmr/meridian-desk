@@ -1,0 +1,223 @@
+From 6c2a0665ccafba92cddd6ea54b4846944d8975eb Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 00:41:30 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20cancel-start=20=E7=94=BB?=
+ =?UTF-8?q?=E9=9D=A2=E5=87=BA=E6=9D=A5=E5=89=8D=E7=82=B9=E5=8F=96=E6=B6=88?=
+ =?UTF-8?q?=EF=BC=8C=E5=BC=80=E6=B5=81=E8=AF=B7=E6=B1=82=E5=92=8C=20RTSP?=
+ =?UTF-8?q?=20=E6=8F=A1=E6=89=8B=E9=A9=AC=E4=B8=8A=E5=81=9C=EF=BC=8C?=
+ =?UTF-8?q?=E4=B8=8D=E6=8A=A5=E9=94=99?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+launch 请求最多等 120 秒、RTSP 握手等回应 15 秒，这期间 interrupt() 不管用。
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ app/backend/nvhttp.cpp                    | 10 +++++++
+ app/backend/nvhttp.h                      |  6 +++++
+ app/streaming/session.cpp                 | 18 ++++++++++++-
+ app/streaming/session.h                   |  3 +++
+ moonlight-common-c/meridiandesk_rtsp.c    | 32 +++++++++++++++++++++++
+ moonlight-common-c/moonlight-common-c.pro |  4 +--
+ 6 files changed, 70 insertions(+), 3 deletions(-)
+ create mode 100644 moonlight-common-c/meridiandesk_rtsp.c
+
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+index 9bf7b0b8..800d5ebf 100644
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -561,6 +561,16 @@ NvHTTP::openConnection(QUrl baseUrl,
+     if (timeoutMs) {
+         QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
+     }
++    // meridiandesk: cancel-start. 用户点了取消就不再等，下面按没做完的请求中止
++    QTimer cancelPoll;
++    if (m_MeridianDeskCancelled) {
++        connect(&cancelPoll, &QTimer::timeout, &loop, [this, &loop] {
++            if (*m_MeridianDeskCancelled) {
++                loop.quit();
++            }
++        });
++        cancelPoll.start(100);
++    }
+     if (logLevel >= NvLogLevel::NVLL_VERBOSE) {
+         qInfo() << "Executing request:" << url.toString();
+     }
+diff --git a/app/backend/nvhttp.h b/app/backend/nvhttp.h
+index beac6002..33b20545 100644
+--- a/app/backend/nvhttp.h
++++ b/app/backend/nvhttp.h
+@@ -6,6 +6,8 @@
+ 
+ #include <Limelight.h>
+ 
++#include <atomic> // meridiandesk: cancel-start
++
+ #include <QUrl>
+ #include <QNetworkAccessManager>
+ #include <QNetworkReply>
+@@ -172,6 +174,9 @@ public:
+              bool persistGameControllersOnDisconnect,
+              QString& rtspSessionUrl);
+ 
++    // meridiandesk: cancel-start. 等请求时看着这个开关（launch 最多等 120 秒，用户取消时不能干等）；要活得比这个对象久
++    void meridiandeskCancelOn(const std::atomic_bool* flag) { m_MeridianDeskCancelled = flag; }
++
+     // meridiandesk: 开流。game 是记着的“对方正开着哪个”：没开就 launch，开着就 resume；记错了重新问一次再开，开成后更新它
+     void
+     meridiandeskStartApp(int &game,
+@@ -211,5 +216,6 @@ private:
+     QNetworkAccessManager* m_Nam;
+     QSslCertificate m_ServerCert;
+     bool m_UseTrueUid;
++    const std::atomic_bool* m_MeridianDeskCancelled = nullptr; // meridiandesk: cancel-start. 变成 true 就不再等手头的请求
+     QString m_MeridianDeskGrant; // meridiandesk: 开流时带上的一次性放行码（NvComputer::meridiandeskGrant）
+ };
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index b7497f90..aebc87a0 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -79,6 +79,11 @@ void Session::clStageStarting(int stage)
+ 
+ void Session::clStageFailed(int stage, int errorCode)
+ {
++    // meridiandesk: cancel-start. 用户自己取消的：不测端口、不报错
++    if (s_ActiveSession->m_MeridianDeskCancelled) {
++        return;
++    }
++
+     // Perform the port test now, while we're on the async connection thread and not blocking the UI.
+     unsigned int portFlags = LiGetPortFlagsFromStage(stage);
+     s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
+@@ -1637,6 +1642,7 @@ bool Session::startConnectionAsync()
+ 
+     try {
+         NvHTTP http(m_Computer);
++        http.meridiandeskCancelOn(&m_MeridianDeskCancelled); // meridiandesk: cancel-start
+         // meridiandesk: launch 还是 resume 由它定，记错了会重新问
+         http.meridiandeskStartApp(m_Computer->currentGameId,
+                                   m_Computer->isNvidiaServerSoftware,
+@@ -1650,7 +1656,9 @@ bool Session::startConnectionAsync()
+         emit displayLaunchError(tr("Host returned error: %1").arg(e.toQString()));
+         return false;
+     } catch (const QtNetworkReplyException& e) {
+-        emit displayLaunchError(e.toQString());
++        if (!m_MeridianDeskCancelled) { // meridiandesk: cancel-start. 用户自己取消的不报错
++            emit displayLaunchError(e.toQString());
++        }
+         return false;
+     }
+ 
+@@ -1730,6 +1738,11 @@ bool Session::startConnectionAsync()
+                                                                          false);
+     }
+ 
++    // meridiandesk: cancel-start. LiStartConnection() 一开头会清掉打断标记，在它之前取消的要在这里拦住
++    if (m_MeridianDeskCancelled) {
++        return false;
++    }
++
+     int err = LiStartConnection(&hostInfo, &m_StreamConfig, &k_ConnCallbacks,
+                                 &m_VideoCallbacks, &m_AudioCallbacks,
+                                 NULL, 0, NULL, 0);
+@@ -1794,6 +1807,8 @@ void Session::start()
+ 
+ void Session::interrupt()
+ {
++    m_MeridianDeskCancelled = true; // meridiandesk: cancel-start
++
+     // Stop any connection in progress
+     LiInterruptConnection();
+ 
+@@ -1808,6 +1823,7 @@ void Session::exec()
+ {
+     // If the connection failed, clean up and abort the connection.
+     if (!m_AsyncConnectionSuccess) {
++        SDL_FlushEvent(SDL_QUIT); // meridiandesk: cancel-start. interrupt() 塞的退出事件没人取，留着会让下一次串流一开就关
+         delete m_InputHandler;
+         m_InputHandler = nullptr;
+         SDL_QuitSubSystem(SDL_INIT_VIDEO);
+diff --git a/app/streaming/session.h b/app/streaming/session.h
+index 913408b3..fab14fec 100644
+--- a/app/streaming/session.h
++++ b/app/streaming/session.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <atomic> // meridiandesk: cancel-start
++
+ #include <QSemaphore>
+ #include <QQuickWindow>
+ 
+@@ -275,6 +277,7 @@ private:
+     bool m_ShouldExit;
+ 
+     bool m_AsyncConnectionSuccess;
++    std::atomic_bool m_MeridianDeskCancelled {false}; // meridiandesk: cancel-start. interrupt() 过了
+     int m_PortTestResults;
+ 
+     int m_ActiveVideoFormat;
+diff --git a/moonlight-common-c/meridiandesk_rtsp.c b/moonlight-common-c/meridiandesk_rtsp.c
+new file mode 100644
+index 00000000..e5daaad6
+--- /dev/null
++++ b/moonlight-common-c/meridiandesk_rtsp.c
+@@ -0,0 +1,32 @@
++// meridiandesk: cancel-start。用户点了「取消连接」（LiInterruptConnection）时，RTSP 握手马上停。
++// 上游 RtspConnection.c 只在两次重试之间看打断标记，等回应一等就是 15 秒、连接一等 10 秒，这期间取消不了，
++// 上一个会话没收完也不能开下一个。同 meridiandesk_control.c，把上游文件整个 include 进来换掉它等的两处，不改子模块。
++#include "Limelight-internal.h"
++
++// 等得久的按 100 毫秒一段段等，段与段之间看打断标记；打断了按超时算
++static int mdPollSockets(struct pollfd* fds, int count, int timeoutMs) {
++    for (;;) {
++        int part = timeoutMs > 100 ? 100 : timeoutMs;
++        int err = pollSockets(fds, count, part);
++        timeoutMs -= part;
++        if (err != 0 || timeoutMs <= 0 || ConnectionInterrupted) {
++            return err;
++        }
++    }
++}
++
++// 上游一次连到底，中间停不下来：拆成每次最多 2 秒，总时长不变。2 秒够跨洋线路握手，断了重连也只是重发 SYN
++static SOCKET mdConnectTcpSocket(struct sockaddr_storage* addr, SOCKADDR_LEN len, unsigned short port, int timeoutSec) {
++    for (;;) {
++        int part = timeoutSec > 2 ? 2 : timeoutSec;
++        SOCKET s = connectTcpSocket(addr, len, port, part);
++        timeoutSec -= part;
++        if (s != INVALID_SOCKET || LastSocketError() != ETIMEDOUT || timeoutSec <= 0 || ConnectionInterrupted) {
++            return s;
++        }
++    }
++}
++
++#define pollSockets mdPollSockets
++#define connectTcpSocket mdConnectTcpSocket
++#include "RtspConnection.c"
+diff --git a/moonlight-common-c/moonlight-common-c.pro b/moonlight-common-c/moonlight-common-c.pro
+index a50a99cf..bf4636ed 100644
+--- a/moonlight-common-c/moonlight-common-c.pro
++++ b/moonlight-common-c/moonlight-common-c.pro
+@@ -40,7 +40,7 @@ unix:!macx {
+ 
+ COMMON_C_DIR = $$PWD/moonlight-common-c
+ ENET_DIR = $$COMMON_C_DIR/enet
+-# meridiandesk: video-ticks。ControlStream.c 和 RtpVideoQueue.c 由 meridiandesk_*.c 整个 include 进去，这里不再单列（R-045）
++# meridiandesk: ControlStream.c、RtpVideoQueue.c（video-ticks）和 RtspConnection.c（cancel-start）由 meridiandesk_*.c 整个 include 进去，这里不再单列（R-045）
+ SOURCES += \
+     $$ENET_DIR/callbacks.c \
+     $$ENET_DIR/compress.c \
+@@ -68,7 +68,7 @@ SOURCES += \
+     $$COMMON_C_DIR/src/PlatformSockets.c \
+     $$COMMON_C_DIR/src/RtpAudioQueue.c \
+     $$PWD/meridiandesk_rtpvideo.c \
+-    $$COMMON_C_DIR/src/RtspConnection.c \
++    $$PWD/meridiandesk_rtsp.c \
+     $$COMMON_C_DIR/src/RtspParser.c \
+     $$COMMON_C_DIR/src/SdpGenerator.c \
+     $$COMMON_C_DIR/src/SimpleStun.c \
+-- 
+2.52.0.windows.1
+

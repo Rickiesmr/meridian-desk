@@ -128,7 +128,7 @@ namespace meridiandesk::app {
     /// 本机设置改画质默认值：存盘，下次连接起生效。会话中改的不动这次连接，会话结束时再存
     Q_INVOKABLE void setDefaultQuality(int width, int height, int fps, int bitrateKbps);
 
-    /// 等待中取消请求，或串流中断开；都会让组网服务结束这次请求。
+    /// 连接到哪一步都能取消，界面马上回到没有连接；串流窗口已开时用 disconnect（它先停画面再收尾）。
     Q_INVOKABLE void cancel();
 
     /// 看完失败原因，回到没有连接
@@ -192,6 +192,8 @@ namespace meridiandesk::app {
   private:
     /// 串流中才把窗口动作交给 moonlight（或替身画面）；返回 false 表示现在没有串流窗口可动
     bool windowAction(int action);
+    /// 还没放行就不等了：撤回请求，界面马上回到没有连接
+    void withdraw();
     /// 处理 Connect 流里的一条更新
     void onUpdate(const pb::ConnectUpdate &u);
     /// 换上一份显示器清单；和现在的一样就什么也不做（重连接回后对方会补发一次）

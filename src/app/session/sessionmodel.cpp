@@ -772,20 +772,53 @@ namespace meridiandesk::app {
   }
 
   void SessionModel::cancel() {
+    if (m_phase == Asking || m_phase == Waiting) {
+      withdraw();
+      return;
+    }
     if (m_requestId.isEmpty()) {
       return;
     }
     pb::RequestRef ref;
     ref.setRequestId(m_requestId);
-    if (m_phase == Streaming || m_phase == Preparing) {  // 已放行就是结束会话，没放行才是撤回请求
-      whenDone(ipc().Disconnect(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
-      if (m_phase == Preparing) {
-        m_phase = Idle;  // 自己不等了，不用再报“对方结束了会话”；握手失败时调用方紧接着 fail
-        emit changed();
-      }
-    } else {
-      whenDone(ipc().Cancel(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
+    whenDone(ipc().Disconnect(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});  // 已放行：结束会话
+    if (m_phase == Preparing) {
+      m_phase = Idle;  // 自己不等了，不用再报“对方结束了会话”；握手失败时调用方紧接着 fail
+      emit changed();
     }
+  }
+
+  void SessionModel::withdraw() {
+    // 界面马上回到没有连接：对方卡住、连不上时等不到回音（用户 2026-12-29）。流不能一扔了之：光断流对方不撤请求
+    // （peer.go RequestControl），允许弹窗会一直挂着，放行了还会占着会话。留它在后台，一知道请求编号就撤回，等组网服务自己关
+    auto *stream = m_stream.release();
+    stream->setParent(this);
+    QObject::disconnect(stream, nullptr, this, nullptr);
+    const auto revoke = [this](const QString &id, bool granted) {
+      pb::RequestRef ref;
+      ref.setRequestId(id);
+      whenDone(granted ? ipc().Disconnect(ref) : ipc().Cancel(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
+    };
+    auto revoked = std::make_shared<bool>(!m_requestId.isEmpty());
+    if (*revoked) {
+      revoke(m_requestId, false);
+    }
+    connect(stream, &QGrpcServerStream::messageReceived, this, [stream, revoke, revoked] {
+      const auto u = stream->read<pb::ConnectUpdate>();
+      if (!u || u->requestId().isEmpty()) {
+        return;
+      }
+      if (u->hasGrant()) {
+        revoke(u->requestId(), true);  // 撤回和对方点允许撞上了
+      } else if (u->hasWaitingSecondsLeft() && !*revoked) {
+        revoke(u->requestId(), false);
+      }
+      *revoked = true;
+    });
+    connect(stream, &QGrpcServerStream::finished, stream, &QObject::deleteLater);
+    m_requestId.clear();
+    m_phase = Idle;
+    emit changed();
   }
 
   void SessionModel::dismiss() {

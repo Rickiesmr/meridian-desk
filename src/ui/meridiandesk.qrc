@@ -83,6 +83,8 @@
         <file>session/FileToast.qml</file>
         <file>session/ToolbarNotice.qml</file>
         <file>session/DisplayMenu.qml</file>
+        <file>session/LoadingCancel.qml</file>
+        <file>session/MenuPanel.qml</file>
         <file>session/ScalePicker.qml</file>
         <file>session/WindowMorph.qml</file>
         <file>session/StreamLoading.qml</file>

@@ -22,6 +22,8 @@ OdSurface {
     /// 点了，或按了回车、空格
     signal clicked()
 
+    /// 鼠标指着
+    readonly property bool hovered: area.containsMouse
     readonly property bool lit: area.containsMouse || activeFocus || open
 
     width: parent ? parent.width : 0

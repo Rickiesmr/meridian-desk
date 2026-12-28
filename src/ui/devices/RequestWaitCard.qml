@@ -18,7 +18,7 @@ OdSurface {
     property int queuePosition: 0
     /// 失败原因（errors.md 的界面文字）
     property string message
-    /// 点了“取消请求”
+    /// 点了“取消连接”
     signal cancelRequested()
     /// 看完失败原因，点了“好”
     signal dismissRequested()
@@ -70,8 +70,8 @@ OdSurface {
         spacing: Theme.space2
 
         OdButton {
-            visible: root.outcome === "asking" || root.outcome === "waiting" || root.outcome === "starting"
-            text: qsTr("取消请求")
+            visible: root.outcome !== "failed" && root.outcome !== "ended"  // 哪一步都能取消，对方卡住时不用干等
+            text: qsTr("取消连接")
             onClicked: root.cancelRequested()
         }
         OdButton {

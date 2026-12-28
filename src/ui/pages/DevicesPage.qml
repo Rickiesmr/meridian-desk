@@ -12,7 +12,7 @@ Item {
 
     /// 本页的设备列表（Shell 从这里读本机名字给侧栏）
     readonly property alias model: devices
-    /// 正在连的那台设备（没有连接或已失败时为空），检查器的“连接”转圈
+    /// 正在连的那台设备（没有连接或已失败时为空），检查器的“连接”换成“取消连接 / 断开连接”
     readonly property string connectingId: SessionModel.phase === SessionModel.Idle || SessionModel.phase === SessionModel.Failed
                                            ? "" : connectingDevice
     /// 最近一次点了连接的设备
@@ -163,6 +163,7 @@ Item {
         device: devices.revision >= 0 ? devices.device(page.currentId) : ({})
         acting: devices.acting === page.currentId && page.currentId !== "" ? devices.actingWhat : ""
         connecting: page.connectingId === page.currentId && page.currentId !== ""
+        connected: connecting && SessionModel.phase === SessionModel.Streaming
         note: page.note.text
         noteError: page.note.error
         quality: SessionModel.defaultQuality
@@ -170,6 +171,7 @@ Item {
             page.connectingDevice = device.id
             SessionModel.connectTo(device.id, device.name, device)
         }
+        onCancelRequested: SessionModel.phase === SessionModel.Streaming ? SessionModel.disconnect() : SessionModel.cancel()
         onRecheckRequested: devices.recheck(device.id)
         onRestartRequested: devices.remoteRestart(device.id)
         onRenameRequested: name => devices.rename(device.id, name)

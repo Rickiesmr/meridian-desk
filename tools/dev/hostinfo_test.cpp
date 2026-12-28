@@ -159,6 +159,46 @@ int main(int argc, char **argv) {
   QCoreApplication::processEvents();
   CHECK(m.phase() == SessionModel::Idle && m.message().isEmpty());
 
+  std::cout << "== 对方卡住没回音时取消：界面马上回到没有连接；请求编号后来才到，到了就撤回；撞上放行就结束会话" << std::endl;
+  const auto update = [](const char *id, bool grant) {
+    pb::ConnectUpdate w;
+    w.setRequestId(QString::fromUtf8(id));
+    if (grant) {
+      w.setGrant(pb::Grant());
+    } else {
+      w.setWaitingSecondsLeft(30);
+    }
+    return w;
+  };
+  service->calls.clear();
+  m.connectTo("d1", "PC", {});
+  CHECK(m.phase() == SessionModel::Asking);
+  m.cancel();
+  CHECK(m.phase() == SessionModel::Idle && service->calls.isEmpty());
+  service->push(update("r2", false));
+  CHECK(service->calls == QStringList({"Cancel"}) && m.phase() == SessionModel::Idle);
+  service->push(update("r2", false));
+  CHECK(service->calls == QStringList({"Cancel"}));
+  service->push(update("r2", true));
+  CHECK(service->calls == QStringList({"Cancel", "Disconnect"}) && m.phase() == SessionModel::Idle);
+
+  std::cout << "== 等对方点允许时取消，马上再连一次：上一次的迟到消息不影响这一次" << std::endl;
+  service->calls.clear();
+  m.connectTo("d1", "PC", {});
+  service->push(update("r3", false));
+  CHECK(m.phase() == SessionModel::Waiting);
+  m.cancel();
+  CHECK(m.phase() == SessionModel::Idle && service->calls == QStringList({"Cancel"}));
+  const QPointer<QGrpcOperationContext> old = service->stream;
+  m.connectTo("d1", "PC", {});
+  const QPointer<QGrpcOperationContext> now = service->stream;
+  CHECK(old && now && old != now);
+  service->stream = old;
+  service->push(update("r3", true));
+  CHECK(m.phase() == SessionModel::Asking && service->calls == QStringList({"Cancel", "Disconnect"}));
+  service->stream = now;
+  m.cancel();
+
   std::cout << (failures ? "FAILED " : "PASS ") << failures << std::endl;
   return failures ? 1 : 0;
 }

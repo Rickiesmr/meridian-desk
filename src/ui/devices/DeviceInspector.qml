@@ -15,6 +15,8 @@ Rectangle {
     property string acting
     /// 正在连这台
     property bool connecting: false
+    /// 已经连上这台
+    property bool connected: false
     /// 按钮上面的一句结果（重新检测、远程重启、兜底远程桌面），没有时为空
     property string note
     /// note 是不是出错（红字）
@@ -23,6 +25,8 @@ Rectangle {
     property var quality: ({})
     /// 点了“连接 / 请求控制”
     signal connectRequested()
+    /// 点了“取消连接 / 断开连接”
+    signal cancelRequested()
     /// 点了“重新检测”（K-02）
     signal recheckRequested()
     /// 点了“远程重启服务”（K-07）
@@ -178,7 +182,9 @@ Rectangle {
         device: root.has ? root.device : ({})
         acting: root.acting
         connecting: root.connecting
+        connected: root.connected
         onConnectRequested: root.connectRequested()
+        onCancelRequested: root.cancelRequested()
         onRecheckRequested: root.recheckRequested()
         onRestartRequested: root.restartRequested()
         onFallbackRequested: root.fallbackRequested()

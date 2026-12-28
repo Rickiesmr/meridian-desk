@@ -168,6 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-29：0.1.55 代码（没打包）——连接到哪一步都能取消（`SessionModel::withdraw`、moonlight 补丁 0026 `cancel-start`，测试 `tools/dev/cancelstart_test.py`）；标题栏按钮留空；控制中心展开的卡片和所属那一行对齐（`MenuPanel.qml`）；界面整体提亮。Mac 上还没编过。
 - 2026-12-28：0.1.54（用户 12-28 已发布，只有 Windows）——界面换成立体质感：三种高低 `OdGroove` / `OdSurface` / 浮层，立体图 `src/ui/art/*.png` 由 `tools/art/render.py`（Blender 5.3）渲染，规则在 design-system.md「立体素材」；截全部页面用 `tools/dev/ui_shots.py`。软件图标重做，改图标见 design-system.md「软件图标」（`tools/art/make_icon.py`）。Mac 上还没编过。12-29 用户嫌偏暗，整体提亮，进 0.1.55（没打包）。
 - 2026-12-28：0.1.54——首次连接超时：推流进程启动 26 秒降到 3 秒（sunshine 补丁 0025），控制端等对方起来（`src/app/session/hostinfo.*`，测试 `tools/dev/hostinfo_test.py`）。
 - 2026-12-27：0.1.53（用户 12-27 已发布）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。
@@ -177,4 +178,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-14：0.1.49（用户 12-14 已发布，清单和哈希核对过；真机按键没试）——R-043 系统快捷键跟着鼠标走：moonlight 补丁 0022 syskeys（`app/streaming/input/syskeys.h` 判断和换键，单测 `tools/dev/syskeys_test.py`）；鼠标在画面上且窗口有焦点时接管键盘，工具条悬停经 `SessionModel.setToolbarHovered` 通知；Mac 上我们的 SDL 不支持键盘接管，补丁里用 CGSSetGlobalHotKeyOperatingMode 自己关全局快捷键；Win 控 Mac 的 Alt+Tab→Command+Tab、Win+Tab→Control+↑，Mac 控 Win 的 Command+Tab→Alt+Tab。
 - 2026-12-14：已发布 v0.1.48（清单和文件哈希已核对）——文件传输面板只有点「收起」/再点按钮/Esc 才收，点远程画面、去别处复制文件、鼠标移开不收（用户试 0.1.47 后定的，推翻 12-11“点别处就收”）；画质面板照旧点别处就收。
 - 2026-12-14：0.1.47（已发布 v0.1.47：用户在对话里要求直接发，自己运行 publish.py；清单哈希和本地包一致；核验台 v0147 阶段未点通过）——文件传输面板没拿到激活时鼠标离开工具条约 1.5 秒就收、拖文件松手后拿激活（复现脚本 tools/dev/toolbar_away_repro.py）；Sunshine 0013 idr-tracker：Mac 被控“没按要求出关键帧”是晚出一帧的误报（M1 实测编码器每次都按时出），改按帧号核对、真漏了主机自己再要；0014 quiet-encoder-logs：NVENC 探测不再注销没登记的异步事件、DRM 警告每次截屏一次、MAC 地址每个一次。Mac 被控卡顿主因（VideoToolbox 不支持作废参考帧，丢包后等完整关键帧）未改，要控制端日志。截图里卡在“正在准备登录页”的那台 Mac 还是 0.1.45 或更早。
-- 2026-12-14：0.1.46（已发布 v0.1.46：核验台 0.1.46 阶段通过，用户在终端运行 publish.py；清单哈希和本地包一致）——Mac 控制端一律发 Command（moonlight 0020）；远程默认普通窗口；连接提速：不弹远程桌面鼠标提示、开流不等提示淡出（moonlight 0021，约 3.5 秒），被控端开机后第一次连接不再重测编码器（sunshine 0012，3～6 秒）；登录等待页摆出登录链接、浏览器打不开时红字；本机开着代理 TUN（Clash Verge 等 fake-ip）时组网不用 198.18 假地址、走 DERP 兜底 DNS（tailscale 0004）。0.1.3～0.1.45 补建核验台阶段（specs/001 iterations-1210-1214.md）。

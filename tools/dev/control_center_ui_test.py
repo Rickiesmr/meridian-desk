@@ -25,7 +25,7 @@ def assemble(work: Path) -> None:
     theme.mkdir(parents=True)
     shutil.copy(ROOT / "src/ui/Theme.qml", theme)
     (theme / "qmldir").write_text("module meridiandesk.theme\nsingleton Theme 1.0 Theme.qml\n", encoding="utf-8")
-    for module in ("base", "session", "art"):
+    for module in ("base", "session", "devices", "art"):
         shutil.copytree(ROOT / "src/ui" / module, work / module)
     fonts = work / "fonts"  # offscreen 不读系统字体，没有字体时文字宽度全是假的，“有没有被切掉”就白测了
     fonts.mkdir()

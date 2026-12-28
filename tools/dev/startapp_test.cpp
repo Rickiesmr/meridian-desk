@@ -6,6 +6,7 @@
 
 #include <QAtomicInt>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QSettings>
 #include <QSslCertificate>
 #include <QSslConfiguration>
@@ -13,6 +14,7 @@
 #include <QSslServer>
 #include <QSslSocket>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include "backend/identitymanager.h"
 #include "backend/nvcomputer.h"
@@ -33,6 +35,7 @@ namespace {
   class Host: public QSslServer {
   public:
     int game = 0;  ///< 正开着哪个，0 = 没开
+    bool stuck = false;  ///< 卡住了：收下请求，一直不答
     bool broken = false;  ///< 打不开编码器：开流一律 503
     QStringList asked;  ///< 收到的请求（只记动作）
     QString last;  ///< 最后一次开流请求的整行
@@ -48,6 +51,9 @@ namespace {
         connect(s, &QTcpSocket::readyRead, s, [this, s] {
           const QByteArray line = s->readLine();
           s->readAll();
+          if (stuck) {
+            return;
+          }
           const QByteArray body = answer(QString::fromUtf8(line));
           s->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
           s->disconnectFromHost();
@@ -90,10 +96,11 @@ namespace {
   };
 
   /// 按记着的 game 开一次流，返回对方的错误码，成了是 0
-  int start(Host &host, NvComputer &pc) {
+  int start(Host &host, NvComputer &pc, const std::atomic_bool *cancelled = nullptr) {
     STREAM_CONFIGURATION config {};
     QString url;
     NvHTTP http(&pc);
+    http.meridiandeskCancelOn(cancelled);
     try {
       http.meridiandeskStartApp(pc.currentGameId, false, 7, &config, true, false, 0, false, url);
     } catch (const GfeHttpResponseException &e) {
@@ -146,6 +153,16 @@ int main(int argc, char **argv) {
   host.broken = true;
   pc.currentGameId = 7;
   CHECK(start(host, pc) == 503 && host.asked == QStringList({"resume", "serverinfo"}));
+
+  // 对方卡住：launch 本来要等满 120 秒，用户点了取消马上就停（用户 2026-12-29，补丁 cancel-start）
+  host.reset(0);
+  host.stuck = true;
+  pc.currentGameId = 0;
+  std::atomic_bool cancelled = false;
+  QTimer::singleShot(1000, &app, [&] { cancelled = true; });
+  QElapsedTimer t;
+  t.start();
+  CHECK(start(host, pc, &cancelled) == -1 && t.elapsed() < 3000 && pc.currentGameId == 0);
 
   std::cout << (failures ? "FAILED " : "PASS ") << failures << std::endl;
   return failures ? 1 : 0;

@@ -187,14 +187,10 @@ Rectangle {
             }
         }
     }
-    Text {
+    LoadingCancel {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.space8
         anchors.horizontalCenter: parent.horizontalCenter
-        text: qsTr("按 Ctrl+Alt+Shift+Q 可以随时断开")
-        color: Theme.streamText
-        opacity: 0.45
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontCaption
+        onCancelRequested: SessionModel.disconnect()
     }
 }

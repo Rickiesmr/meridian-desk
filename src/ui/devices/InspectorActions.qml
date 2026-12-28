@@ -1,6 +1,6 @@
 // 检查器底部的按钮（原型 .cta 和“更多操作”菜单）：主按钮占满左边，右边是次要按钮和“···”。
 // 本机：“打开本机设置”。推流服务异常的自己的电脑：“远程重启服务”（R-009）+“兜底远程桌面”（R-010）。
-// 其他：“连接”（分享来的写“请求控制”，R-006），中继时多一个“查看原因”；“···”里是“重新检测”（R-008），
+// 其他：“连接”（分享来的写“请求控制”，R-006），连接中变成“取消连接”、连上后变成“断开连接”（用户 2026-12-29：“要做个断链功能，不然遇到卡机就一直在正在连接中”），中继时多一个“查看原因”；“···”里是“重新检测”（R-008），
 // 自己的电脑还有“远程重启服务”“用兜底远程桌面连接”（只有电脑主人能用，R-006 第 6 条）。
 import QtQuick
 import QtQuick.Controls
@@ -14,13 +14,17 @@ Row {
     property var device: ({})
     /// 正在进行的操作：recheck / restart / fallback
     property string acting
-    /// 正在连接（主按钮转圈）
+    /// 正在连这台，或已经连上：主按钮换成取消、断开
     property bool connecting: false
+    /// 已经连上
+    property bool connected: false
     /// “查看原因”展开着（中继的处理步骤）
     property bool whyShown: false
 
     /// 点了“连接 / 请求控制”
     signal connectRequested()
+    /// 点了“取消连接 / 断开连接”
+    signal cancelRequested()
     /// 菜单里点了“重新检测”
     signal recheckRequested()
     /// 点了“远程重启服务”
@@ -31,6 +35,9 @@ Row {
     signal settingsRequested()
 
     readonly property bool self: !!device.isSelf
+    onConnectingChanged: if (connecting) guard.restart()
+    /// 刚点完“连接”的一小会儿不认取消：双击的第二下会落在换过字的按钮上
+    Timer { id: guard; interval: Theme.durationFast * 2 }
     readonly property bool broken: !!device.hostAbnormal && !!device.canRestart
     readonly property var menuItems: [
         device.online ? { key: "recheck", text: qsTr("重新检测"), hint: qsTr("重新 ping 一次，看能不能改成直连") } : null,
@@ -43,12 +50,13 @@ Row {
     OdButton {
         id: main
         width: root.width - (second.visible ? second.width + root.spacing : 0) - (more.visible ? more.width + root.spacing : 0)
-        kind: "primary"
-        text: root.self ? qsTr("打开本机设置") : root.broken ? qsTr("远程重启软件")
+        kind: root.connecting ? "normal" : "primary"
+        text: root.connecting ? (root.connected ? qsTr("断开连接") : qsTr("取消连接"))
+            : root.self ? qsTr("打开本机设置") : root.broken ? qsTr("远程重启软件")
             : root.device.group === "shared" ? qsTr("请求控制") : qsTr("连接")
-        enabled: root.self || root.broken || !!root.device.canConnect
-        loading: root.broken ? root.acting === "restart" : root.connecting
-        onClicked: root.self ? root.settingsRequested() : root.broken ? root.restartRequested() : root.connectRequested()
+        enabled: root.connecting || root.self || root.broken || !!root.device.canConnect
+        loading: root.connecting ? guard.running : root.broken && root.acting === "restart"
+        onClicked: root.connecting ? root.cancelRequested() : root.self ? root.settingsRequested() : root.broken ? root.restartRequested() : root.connectRequested()
     }
 
     OdButton {

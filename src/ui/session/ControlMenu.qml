@@ -45,6 +45,16 @@ Window {
     /// 全屏工具条上直接点了“断开”、还有文件没传完：打开菜单，停在“仍要断开”那一问上
     function askStop(right, top, area) { openAt(right, top, area); stop.sure = true }
     function close() { visible = false }
+    /// 点了带箭头的一行：开着就收，没开就开；刚因为指着它自动换过来的，这一点不算收
+    function toggle(name) {
+        panel = panel === name && !dwell.switched ? "" : name
+        dwell.switched = false
+    }
+    /// 已经展开一张时，指着另一行就换成那一行的（停一下才换：斜着移进卡片会路过别的行）
+    function aim(name, on) {
+        if (on && panel !== "" && name !== panel) { dwell.name = name; dwell.restart() }
+        else if (on || dwell.name === name) dwell.stop()  // 进新行可能先于离开旧行：离开的不是要换的那行就不管
+    }
 
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
@@ -62,6 +72,14 @@ Window {
     }
     MouseArea { anchors.fill: parent; onPressed: root.close() }  // 小窗里没画东西的地方，看着就是菜单外面
     Shortcut { sequence: "Esc"; onActivated: root.panel !== "" ? root.panel = "" : root.close() }
+    Timer {
+        id: dwell
+        /// 停够了换成哪一张
+        property string name
+        /// 现在这张是指着换过来的
+        property bool switched
+        interval: Theme.durationFast; onTriggered: { root.panel = name; switched = true }
+    }
     Timer { id: settling; interval: Theme.durationSlow }
     Timer {  // 系统没给激活时等不到“失去激活”，改成鼠标离开一会儿就收
         id: away
@@ -77,41 +95,19 @@ Window {
         duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve
     }
 
-    MenuCard {
+    MenuPanel {
         id: side
-        x: root.margin
-        y: root.margin
-        width: Theme.sizeInspector
-        height: (root.panel === "display" ? display.implicitHeight : quality.implicitHeight) + Theme.space4 * 2
+        /// 展开的那一行：卡片的上边和它对齐，尖角指着它；下面放不下时往上挪，到菜单底边为止，窗口不用变大
+        readonly property Item row: root.panel === "display" ? displayRow : qualityRow
+        readonly property real rowTop: main.y + list.y + row.y
+        x: root.margin; y: Math.max(root.margin, Math.min(rowTop, main.y + main.height - height))
+        pointerY: rowTop + row.height / 2 - y
         visible: root.panel !== ""
-
-        QualityPanel {
-            id: quality
-            visible: root.panel === "quality"
-            anchors.fill: parent
-            anchors.margins: Theme.space4
-            quality: root.session ? root.session.quality : ({})
-            liveBitrateKbps: root.session ? root.session.liveBitrateKbps : 0
-            nativeRes: root.current.width > 0 ? root.current.width + "x" + root.current.height : ""
-            onApplied: (w, h, fps, kbps) => {
-                root.close()
-                root.session.changeQuality(w, h, fps, kbps)
-            }
-        }
-        DisplayMenu {
-            id: display
-            visible: root.panel === "display"
-            anchors.fill: parent
-            anchors.margins: Theme.space4
-            displays: root.displays
-            currentDisplay: root.session ? root.session.currentDisplay : 0
-            scaleBusy: root.session ? root.session.scaleBusy : false
-            onPicked: index => {
-                root.close()
-                root.session.switchDisplay(index)
-            }
-            onScalePicked: step => root.session.setDisplayScale(root.current.index, step)  // 不收：要看着新的一档打上勾
-        }
+        panel: root.panel
+        session: root.session
+        displays: root.displays
+        current: root.current
+        onCloseRequested: root.close()
     }
 
     MenuCard {
@@ -143,20 +139,24 @@ Window {
                 onClicked: { root.close(); root.session.switchDisplay(root.nextIndex) }
             }
             MenuRow {
+                id: qualityRow
                 icon: "quality"
                 text: qsTr("画质")
                 more: true
                 open: root.panel === "quality"
-                onClicked: root.panel = open ? "" : "quality"
+                onClicked: root.toggle("quality")
+                onHoveredChanged: root.aim("quality", hovered)
             }
             MenuRow {
+                id: displayRow
                 visible: root.displays.length > 1 || (root.current.scaleSteps || []).length > 1
                 icon: "display"
                 text: qsTr("显示器")
                 note: root.displays.length > 1 ? root.current.name || "" : ""
                 more: true
                 open: root.panel === "display"
-                onClicked: root.panel = open ? "" : "display"
+                onClicked: root.toggle("display")
+                onHoveredChanged: root.aim("display", hovered)
             }
             MenuRow {
                 visible: !!root.session && !root.session.direct

@@ -8,7 +8,7 @@ import "icons.js" as Icons
 OdSurface {
     id: root
 
-    /// 按钮文字，用动词写清点了会怎样（“连接”“取消请求”）
+    /// 按钮文字，用动词写清点了会怎样（“连接”“取消连接”）
     property string text
     /// 样式：primary 主按钮（蓝底白字，一屏最多一个）、normal 普通、danger 危险；
     /// hud、stop 只用在串流工具条的深色玻璃上（原型 .rbar .btn 半透明白、.btn.stop 红底）

@@ -45,8 +45,10 @@ Window {
         id: slot
         /// 槽和键之间的缝
         readonly property int gap: Theme.space1 / 2
+        /// 上下各留多少：贴着标题栏的上下边就挤（用户 2026-12-29：“这里太贴了，不够好看”）
+        readonly property int air: Theme.space1
         width: status.space + pill.width + gap * 2
-        height: Math.max(Theme.space5, Math.min(root.barHeight - Theme.space1, Theme.sizeControlHeight))
+        height: Math.min(root.barHeight - 2, Math.max(Theme.space5, Math.min(root.barHeight - air * 2, Theme.space6)))
         radius: height / 2
         // 不透明的颜色：标题栏固定是白的（2026-12-27 用户定），深色模式也一样
         topColor: Theme.streamGrooveTop
@@ -56,10 +58,10 @@ Window {
         OdStatus {
             id: status
             /// 占多宽，收掉时是 0
-            readonly property real space: visible ? implicitWidth + Theme.space1 : 0
+            readonly property real space: visible ? implicitWidth + Theme.space2 : 0
             x: Theme.space1
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.room >= implicitWidth + pill.wide + Theme.space2 && (root.reconnecting || root.linkKind !== "")
+            visible: root.room >= implicitWidth + pill.wide + Theme.space3 && (root.reconnecting || root.linkKind !== "")
             onTitle: true
             still: true  // 贴在画面上的小窗一直重画，会和视频抢显卡
             kind: root.reconnecting ? "warn" : root.linkKind
