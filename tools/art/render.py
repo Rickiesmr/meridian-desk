@@ -296,6 +296,60 @@ def gem():
     camera((0, -9, 0), (0, 0, 0), ortho=2.3)
 
 
+def fade(name, a, b, rough=0.28, coat=1.0, axis=(0.45, 0.55), glow=0.0):
+    """两种颜色斜着过渡的釉面：左上 a，右下 b。"""
+    m = material(name, a, rough, coat=coat)
+    nt = m.node_tree
+    co, sep = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeSeparateXYZ")
+    mix, ramp = nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeValToRGB")
+    nt.links.new(co.outputs["Generated"], sep.inputs[0])
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    dot.inputs[1].default_value = (axis[0], -axis[1], 0)
+    nt.links.new(co.outputs["Generated"], dot.inputs[0])
+    mix.operation = "ADD"
+    mix.inputs[1].default_value = axis[1]
+    nt.links.new(dot.outputs["Value"], mix.inputs[0])
+    nt.links.new(mix.outputs[0], ramp.inputs[0])
+    ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = rgb(a), rgb(b)
+    p = nt.nodes["Principled BSDF"].inputs
+    nt.links.new(ramp.outputs[0], p["Base Color"])
+    if glow:
+        nt.links.new(ramp.outputs[0], p["Emission Color"])
+        p["Emission Strength"].default_value = glow
+    return m
+
+
+def logo():
+    """软件图标：珐琅底板上嵌一颗玻璃地球，白瓷的圈和一道子午线立在上面，一颗亮珠停在线上（就是“正在连的那台电脑”）。"""
+    reset(1024, 1024, 384)
+    slab(2.0, 2.0, 0.3, 0.56, fade("enamel", "#38B6FF", "#2A10C8", 0.4, coat=0.5, glow=0.3), (0, 0, -0.15), bevel=0.07, power=2.5)
+    globe = ball(0.66, fade("globe", "#1E7BFF", "#070C6B", 0.12, glow=0.22), (0, 0, 0))
+    globe.scale.z = 0.62
+    white = material("ceramic", "#FFFFFF", 0.22, coat=1, glow=0.22)
+    ring(0.66, 0.076, white, (0, 0, 0), (0, 0, 0.05))
+    # 子午线贴着球面走：过球心的大圆，绕竖轴转开、再往右倾
+    n, tilt, turn = 96, math.radians(24), math.radians(24)
+    cu = bpy.data.curves.new("meridian", "CURVE")
+    cu.dimensions, cu.bevel_depth, cu.bevel_resolution, cu.use_fill_caps = "3D", 0.064, 12, True
+    sp = cu.splines.new("POLY")
+    sp.points.add(n)
+
+    def on(t):
+        x, y, z = -0.66 * math.cos(t) * math.sin(turn), 0.66 * math.sin(t), 0.66 * math.cos(t) * math.cos(turn)
+        return x * math.cos(tilt) + y * math.sin(tilt), -x * math.sin(tilt) + y * math.cos(tilt), z * 0.62 + 0.05  # 两头收进圈的正中，看着是从圈上长出来的
+    for i in range(n + 1):
+        sp.points[i].co = (*on(math.pi * (i / n - 0.5)), 1)
+    o = bpy.data.objects.new("meridian", cu)
+    bpy.context.collection.objects.link(o)
+    cu.materials.append(white)
+    ball(0.13, material("star", "#F2FBFF", 0.1, coat=1, glow=2.2), (0.33, 0.17, 0.40))
+    bpy.data.worlds["w"].node_tree.nodes["Background"].inputs[1].default_value = 0.4  # 影棚光压低：釉面把白光全反上来，蓝会发灰
+    for loc, size, power, color in (((-2.0, 2.6, 3.6), 1.5, 190, "#FFFFFF"), ((3.4, -3.0, 1.4), 2.5, 60, "#8FA8FF"), ((0, 4, 1.0), 3, 50, "#DDF0FF")):
+        light(loc, size, power, color).data.shape = "DISK"  # 圆灯：方灯映在球上像贴了块纸
+    camera((0, 0, 9), (0, 0, 0), ortho=2.0)
+
+
 def glyph(path: str, mat):
     """把 16×16 的线条图标导进来，变成立在块面上的白色圆条。"""
     svg = Path(tempfile.mkdtemp()) / "g.svg"
@@ -342,7 +396,7 @@ def lines() -> dict:
 
 LINES = lines()
 JOBS = {k: ("device", lambda k=k: device(k)) for k in ("desktop", "laptop", "mini", "imac")}
-JOBS |= {"rings": ("ring", rings), "gem": ("gem", gem)}
+JOBS |= {"rings": ("ring", rings), "gem": ("gem", gem), "logo": ("logo", logo)}
 JOBS |= {f"icon-{n}": ("icon", lambda n=n: icon(n)) for n in ICONS}
 
 

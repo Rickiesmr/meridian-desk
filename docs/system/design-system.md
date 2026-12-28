@@ -48,6 +48,17 @@ flowchart LR
 - **浮在远程画面上的小窗不放循环动画**：一直重画会和视频抢显卡。
 - 改完界面用 `tools/dev/ui_shots.py` 截全部页面的浅色、深色对着看。
 
+## 软件图标（2026-12-28 重做）
+
+造型不变：一颗地球、一道子午线、一颗亮珠（正在连的那台电脑）。换成真的立体：珐琅底板、玻璃地球、白瓷的圈和线。
+
+| 尺寸 | 来源 | 为什么 |
+|---|---|---|
+| 40 像素起 | `tools/art/render.py` 的 `logo`（Blender） | 看得出材质 |
+| 32 像素以下 | `src/ui/meridian.svg`：圈放大、线加粗，没有反光 | 大图缩这么小线会糊掉 |
+
+改图标：渲染 `logo` 后跑 `tools/art/make_icon.py`，它写好 `packaging/win/meridian.ico`、`packaging/mac/meridian.icns`、`src/ui/art/logo.png`，三个都进仓库。
+
 ## 动效
 
 “动效丰富”落在回应操作的地方，不做无意义的自动动画。时长和曲线见 tokens.json 的 `motion`。

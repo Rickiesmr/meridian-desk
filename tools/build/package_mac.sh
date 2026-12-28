@@ -112,19 +112,8 @@ plist "$P" NSRemovableVolumesUsageDescription string "文件传输：查看和�
 plist "$P" NSNetworkVolumesUsageDescription string "文件传输：查看和传送网络磁盘里的文件"
 plist "$P" LSApplicationCategoryType string "public.app-category.productivity"
 # 图标：程序坞、访达、系统设置的授权列表都用包里的 .icns，不是程序运行时设的窗口图标（2026-12-12 用户：“图标也不是蓝色那个”，
-# 当时还是 moonlight 自带的）。从 src/ui/meridian.svg 生成：按 Mac 图标网格放在 1024 画布中间 824 见方、四周留透明边，
-# 各尺寸用 rsvg-convert 画（brew install librsvg），iconutil 打成 .icns。推流程序 Meridian Desk Host 用同一个。
-command -v rsvg-convert >/dev/null || { echo "缺 rsvg-convert：brew install librsvg"; exit 1; }
-ICONSET="$B/Meridian.iconset"
-rm -rf "$ICONSET"; mkdir -p "$ICONSET"
-{ echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate(100 100) scale(20.6)">'
-  sed -e '1d' -e '$d' "$ROOT/src/ui/meridian.svg"
-  echo '</g></svg>'; } > "$B/meridian-mac.svg"
-for s in 16 32 128 256 512; do
-  rsvg-convert -w $s -h $s "$B/meridian-mac.svg" -o "$ICONSET/icon_${s}x${s}.png"
-  rsvg-convert -w $((s * 2)) -h $((s * 2)) "$B/meridian-mac.svg" -o "$ICONSET/icon_${s}x${s}@2x.png"
-done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/meridian.icns"
+# 当时还是 moonlight 自带的）。由 tools/art/make_icon.py 事先打好放在仓库里。推流程序 Meridian Desk Host 用同一个。
+cp "$ROOT/packaging/mac/meridian.icns" "$APP/Contents/Resources/meridian.icns"
 rm -f "$APP/Contents/Resources/moonlight.icns"
 plist "$P" CFBundleIconFile string "meridian.icns"
 macdeployqt "$APP" -qmldir="$ROOT/src/ui" -qmldir="$ROOT/upstream/moonlight-qt/app/gui" -no-codesign

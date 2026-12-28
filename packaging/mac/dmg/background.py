@@ -13,7 +13,7 @@ W, H = 660, 420           # 窗口内容区，单位是点（1x 像素）
 ICON_CENTER = (330, 196)  # 安装包图标中心，同 settings.py icon_locations
 INK = (29, 29, 31)        # 正文：系统深色文字
 MUTED = (110, 110, 115)   # 小字：系统次要文字
-BRAND = (47, 125, 255)    # 标志渐变的中间色（src/ui/meridian.svg）
+BRAND = (47, 125, 255)    # 标志的主色
 
 
 def font(size, weight):

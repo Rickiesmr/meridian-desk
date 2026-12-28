@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
+#include <QPixmap>
 #include <QLockFile>
 #include <QOperatingSystemVersion>
 #include <QQmlContext>
@@ -122,6 +123,17 @@ namespace meridiandesk::ui {
     if (!QFile::copy(old, cur)) qWarning() << "meridiandesk: 旧设置没抄过来" << old;
   }
 
+  // 窗口图标：32 像素以下用线条加粗的矢量版，再大用 Blender 渲染的大图（tools/art/make_icon.py 打 .ico 也是这么分）
+  static QIcon appIcon() {
+    QIcon icon;
+    const QIcon vector(QStringLiteral(":/meridiandesk/meridian.svg"));
+    for (int px : {16, 20, 24, 32}) {
+      icon.addPixmap(vector.pixmap(QSize(px, px), 1.0));
+    }
+    icon.addPixmap(QPixmap(QStringLiteral(":/meridiandesk/art/logo.png")));
+    return icon;
+  }
+
   bool isAgentMode(const QStringList &args) {
     return args.contains("--agent");
   }
@@ -132,7 +144,7 @@ namespace meridiandesk::ui {
     // 窗口一多就跟不上鼠标（2026-12-12 用户：“win 使用这个卡卡的”）。改回 Qt 默认的多线程渲染，每个窗口自己一个渲染线程；
     // Mac 上同一个改动实测掉帧从每 3 秒 8～11 帧降到 1～4 帧（moonlight 补丁 0014）。第一个窗口建出来前改才生效。
     qunsetenv("QSG_RENDER_LOOP");
-    app.setWindowIcon(QIcon(QStringLiteral(":/meridiandesk/meridian.svg")));
+    app.setWindowIcon(appIcon());
     // 每个用户会话只留一个后台模式：Win 刚登录时组网服务先拉一个（赶提示条 3 秒补出，D-16），系统的登录自启随后再拉一个，
     // 两个都订阅就会画两条提示条。锁文件在用户自己的临时目录里，进程退出（含崩溃）后锁自动失效。
     QLockFile single(QDir::temp().filePath("meridiandesk-agent.lock"));
@@ -260,7 +272,7 @@ namespace meridiandesk::ui {
   }  // namespace
 
   void prepareMainWindow(QQmlApplicationEngine &engine) {
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/meridiandesk/meridian.svg")));
+    QGuiApplication::setWindowIcon(appIcon());
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Meridian Desk"));
 #ifdef Q_OS_WIN
     startInstalledService();

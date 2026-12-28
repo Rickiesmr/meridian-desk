@@ -43,13 +43,12 @@ OdSurface {
         width: parent.width - Theme.space4 * 2
         spacing: Theme.space3
 
-        Image {
+        OdArt {
             id: logo
             width: Theme.sizeIconBox - Theme.space1
             height: width
             anchors.verticalCenter: parent.verticalCenter
-            source: "qrc:/meridiandesk/meridian.svg"
-            sourceSize: Qt.size(width * 2, height * 2)
+            name: "logo"
         }
         Column {
             width: row.width - logo.width - buttons.width - row.spacing * 2

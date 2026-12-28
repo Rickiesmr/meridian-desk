@@ -22,11 +22,10 @@ Rectangle {
         x: Theme.space5 + 2
         y: Theme.space8 - 2
         spacing: Theme.space2 + 2
-        Image {
+        OdArt {
             width: Theme.sizeLogo
             height: width
-            sourceSize: Qt.size(width * 2, height * 2)
-            source: "qrc:/meridiandesk/meridian.svg"
+            name: "logo"
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

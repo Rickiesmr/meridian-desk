@@ -60,9 +60,9 @@ Rectangle {
                 offset.y: Theme.space1
                 blur: Theme.space3
             }
-            Image {
+            OdArt {
                 anchors.fill: parent
-                source: "qrc:/meridiandesk/meridian.svg"
+                name: "logo"
                 sourceSize.width: width
                 sourceSize.height: height
             }

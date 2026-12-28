@@ -59,13 +59,12 @@ Item {
             width: Theme.sizeWizardHero * 1.25
             height: width
         }
-        Image {
+        OdArt {
             id: logo
             anchors.centerIn: parent
             width: Theme.sizeWizardHero * 0.44
             height: width
-            sourceSize: Qt.size(width * 2, height * 2)
-            source: "qrc:/meridiandesk/meridian.svg"
+            name: "logo"
         }
     }
 
@@ -152,11 +151,10 @@ Item {
                 scale: 1 + hero.phase * 0.45
                 opacity: 0.5 * (1 - hero.phase)
             }
-            Image {
+            OdArt {
                 anchors.fill: parent
                 visible: hero.step === 1
-                sourceSize: Qt.size(width * 2, height * 2)
-                source: "qrc:/meridiandesk/meridian.svg"
+                name: "logo"
             }
             OdArt {
                 anchors.centerIn: parent

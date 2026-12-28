@@ -32,11 +32,11 @@ OdSurface {
         width: parent.width - x * 2
         spacing: Theme.space2 + 2
 
-        Image {
+        OdArt {
             id: logo
             width: Theme.sizeNoticeLogo
             height: width
-            source: "qrc:/meridiandesk/meridian.svg"
+            name: "logo"
         }
 
         Column {

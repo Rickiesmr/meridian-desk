@@ -127,6 +127,7 @@
         <file>art/icon-wireless.png</file>
         <file>art/imac.png</file>
         <file>art/laptop.png</file>
+        <file>art/logo.png</file>
         <file>art/mini.png</file>
         <file>art/rings.png</file>
     </qresource>
