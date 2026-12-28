@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Window
 import meridiandesk.theme
+import "../base"
 
 Window {
     id: root
@@ -29,12 +30,10 @@ Window {
     x: frame.width > 0 ? frame.x + (frame.width - width) / 2 : Screen.virtualX + (Screen.width - width) / 2
     y: (frame.width > 0 ? frame.y : Screen.virtualY) + barHeight + Theme.space10
 
-    Rectangle {
+    OdSurface {
         anchors.fill: parent
         radius: height / 2
-        color: Theme.streamMenu
-        border.width: 1
-        border.color: Theme.streamButton
+        glass: true
         Text {
             id: label
             anchors.centerIn: parent

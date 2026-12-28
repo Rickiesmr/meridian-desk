@@ -2,7 +2,7 @@
 import QtQuick
 import meridiandesk.theme
 
-Rectangle {
+OdGroove {
     id: root
 
     /// 框里的字
@@ -15,7 +15,6 @@ Rectangle {
     implicitHeight: Theme.sizeControlHeight
     implicitWidth: Theme.sizeSidebar
     radius: Theme.radiusControl
-    color: Theme.field
     border.width: input.activeFocus ? Theme.space1 / 2 : 0
     border.color: Theme.focus
 

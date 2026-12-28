@@ -4,7 +4,6 @@
 import QtQuick
 import meridiandesk.theme
 import "../base"
-import "../base/icons.js" as Icons
 
 Column {
     id: box
@@ -18,22 +17,13 @@ Column {
         width: parent.width
         height: entry.implicitHeight + Theme.space3 + Theme.space2
 
-        Rectangle {
+        OdArt {
             id: tileBox
+            name: "icon-phone"
             width: Theme.sizeTileIcon
             height: width
-            radius: Theme.radiusControl - 1
-            color: Theme.tileGreen
             anchors.left: parent.left
             anchors.top: entry.top
-            OdIcon {
-                anchors.centerIn: parent
-                width: Theme.sizeNavIcon
-                height: width
-                strokeWidth: 1.5
-                color: Theme.textOnAccent
-                path: Icons.phone
-            }
         }
 
         Column {

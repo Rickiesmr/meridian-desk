@@ -9,7 +9,6 @@ import QtQuick
 import meridiandesk.theme
 import meridiandesk.app
 import "../base"
-import "../base/icons.js" as Icons
 import "../host"
 import "../session"
 
@@ -72,8 +71,7 @@ Rectangle {
             OdGroupCard {
                 SettingRow {
                     width: parent.width
-                    icon: Icons.allow
-                    tile: Theme.tileBlue
+                    icon: "devices"
                     title: qsTr("允许被控")
                     detail: !page.host.allowControl ? qsTr("关着：别人看得到这台电脑，但连不了。")
                           : page.host.hostProblem !== "" ? qsTr("状态：") + page.host.hostProblem
@@ -92,8 +90,7 @@ Rectangle {
                 }
                 SettingRow {
                     width: parent.width
-                    icon: Icons.moon
-                    tile: Theme.tilePurple
+                    icon: "moon"
                     title: qsTr("防止电脑休眠（强烈推荐开启）")
                     detail: qsTr("电脑一休眠就连不上了。开着「允许被控」时，接着电源的电脑不自动休眠，空闲多久都能连上；笔记本用电池时照常休眠省电，合上盖子后不保证能连。")
                     checked: page.host.noSleepOnPower
@@ -103,8 +100,7 @@ Rectangle {
                 SettingRow {
                     width: parent.width
                     visible: Qt.platform.os === "osx"
-                    icon: Icons.wireless
-                    tile: Theme.tileGreen
+                    icon: "wireless"
                     title: qsTr("远程时暂停隔空投送")
                     detail: qsTr("用 Wi-Fi 远程控制或被控时，画面不会因为隔空投送隔一会儿顿一下。这段时间隔空投送、接力和隔空播放用不了，断开后自动恢复。")
                     checked: page.host.pauseAirdrop
@@ -137,8 +133,7 @@ Rectangle {
             OdGroupCard {
                 SettingRow {
                     width: parent.width
-                    icon: Icons.fallback
-                    tile: Theme.tileGray
+                    icon: "fallback"
                     title: qsTr("允许用兜底远程桌面连这台电脑")
                     detail: !page.host.fallbackSupported ? qsTr("不支持：系统没有远程桌面服务")
                           : qsTr("推流用不了时，你自己的其他电脑还能用系统远程桌面连进来。只放行你自己的电脑，分享来的人连不了。")

@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Shapes
 import meridiandesk.theme
+import "../base"
 
 Column {
     id: root
@@ -27,7 +28,7 @@ Column {
             id: rep
             model: [{ value: root.latencyMs, label: qsTr("毫秒延迟") }, { value: root.fps, label: qsTr("帧每秒") },
                     { value: root.mbps, label: qsTr("兆比特每秒") }]
-            delegate: Rectangle {
+            delegate: OdSurface {
                 id: card
                 /// 这张卡：{ value, label }
                 required property var modelData
@@ -35,10 +36,6 @@ Column {
                 property real shown: 0
                 width: (cards.width - cards.spacing * 2) / 3
                 height: number.implicitHeight + caption.implicitHeight + Theme.space5
-                radius: Theme.radiusGroup
-                color: Theme.card
-                border.width: 1
-                border.color: Theme.hairline
                 Accessible.role: Accessible.StaticText
                 Accessible.name: (modelData.value || "—") + " " + modelData.label
                 // 数字递增（motion.numbers）：值变了从当前显示的数接着数

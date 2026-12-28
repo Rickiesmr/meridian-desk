@@ -7,7 +7,7 @@ import meridiandesk.theme
 import meridiandesk.app
 import "../base"
 
-Rectangle {
+OdSurface {
     id: root
 
     /// 账号和登录进度（loginUrl、loginDeadline、reopen、copyLink、cancelLogin）
@@ -28,10 +28,6 @@ Rectangle {
 
     width: parent ? parent.width : 0
     height: col.implicitHeight + Theme.space4 * 2
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
 
     // 倒计时每秒刷一次；看不见时不跑
     Timer {

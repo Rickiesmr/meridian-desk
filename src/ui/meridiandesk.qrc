@@ -4,6 +4,11 @@
         <file>meridian.svg</file>
         <file>Theme.qml</file>
         <file>base/OdButton.qml</file>
+        <file>base/OdSurface.qml</file>
+        <file>base/OdGroove.qml</file>
+        <file>base/OdArt.qml</file>
+        <file>session/MenuHeader.qml</file>
+        <file>session/MenuRule.qml</file>
         <file>base/OdStatus.qml</file>
         <file>base/OdSwitch.qml</file>
         <file>base/OdCallout.qml</file>
@@ -93,11 +98,36 @@
         <file>shell/SidebarToggle.qml</file>
         <file>base/OdIcon.qml</file>
         <file>base/icons.js</file>
-        <file>devices/art.js</file>
         <file>devices/DeviceList.qml</file>
         <file>devices/DeviceHero.qml</file>
         <file>devices/LinkStats.qml</file>
         <file>devices/InspectorActions.qml</file>
         <file>devices/DeviceNotes.qml</file>
+        <file>art/desktop.png</file>
+        <file>art/gem.png</file>
+        <file>art/icon-alert.png</file>
+        <file>art/icon-check.png</file>
+        <file>art/icon-devices.png</file>
+        <file>art/icon-display.png</file>
+        <file>art/icon-download.png</file>
+        <file>art/icon-fallback.png</file>
+        <file>art/icon-fullscreen.png</file>
+        <file>art/icon-link.png</file>
+        <file>art/icon-minimize.png</file>
+        <file>art/icon-moon.png</file>
+        <file>art/icon-nextDisplay.png</file>
+        <file>art/icon-phone.png</file>
+        <file>art/icon-power.png</file>
+        <file>art/icon-privacy.png</file>
+        <file>art/icon-quality.png</file>
+        <file>art/icon-restore.png</file>
+        <file>art/icon-settings.png</file>
+        <file>art/icon-shares.png</file>
+        <file>art/icon-transfer.png</file>
+        <file>art/icon-wireless.png</file>
+        <file>art/imac.png</file>
+        <file>art/laptop.png</file>
+        <file>art/mini.png</file>
+        <file>art/rings.png</file>
     </qresource>
 </RCC>

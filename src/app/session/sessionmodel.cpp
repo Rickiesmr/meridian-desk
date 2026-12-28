@@ -250,6 +250,7 @@ namespace meridiandesk::app {
     m_endedAfterStream = false;
     m_direct = direct;
     m_deviceName = deviceName;
+    m_formFactor = device.value("formFactor").toString();
     m_hostIsMac = device.value("os").toString() == QStringLiteral("mac");
     // Windows 被控端 0.1.41 起认开流请求里的 meridiandesk_cursor=local，不把指针画进画面（Sunshine 补丁 0010 host-local-cursor）。
     // 更旧的照旧画，这边再显示本机指针就是两个；版本不明（连接码直连、没报版本）按旧的算

@@ -17,7 +17,10 @@ TOKENS = "docs/system/design-system/tokens.json"
 # (文字令牌, 底色令牌)；底色 None 表示用该模式的 card
 PAIRS = [("text1", None), ("text2", None), ("text3", None), ("green", None), ("orange", None), ("red", None),
          ("onAccent", "accent"), ("streamTitleText", "streamTitle"), ("streamTitleGreen", "streamTitle"),
-         ("streamTitleOrange", "streamTitle")]
+         ("streamTitleOrange", "streamTitle"),
+         # 字压在渐变上时查最不利的一头：白字查亮的，彩字查暗的
+         ("onAccent", "accentTop"), ("onAccent", "stopTop"), ("streamText", "glassTop"), ("streamRed", "glassBottom"),  # 红字只有菜单最后一行「断开」
+         ("streamTitleGreen", "streamGrooveBottom"), ("streamTitleOrange", "streamGrooveBottom")]
 AA = 4.5
 
 

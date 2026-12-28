@@ -4,7 +4,7 @@ import QtQuick
 import meridiandesk.theme
 import "../base"
 
-Rectangle {
+OdSurface {
     id: root
 
     /// 连的是哪台电脑
@@ -32,9 +32,7 @@ Rectangle {
     width: implicitWidth
     height: Theme.sizeControlHeight + Theme.space2 * 2
     radius: Theme.radiusWindow
-    color: Theme.streamBar
-    border.width: 1
-    border.color: Theme.streamButton
+    glass: true
 
     MouseArea {  // 垫在按钮下面：只有空白处和文字能拖，按钮照常点
         anchors.fill: parent

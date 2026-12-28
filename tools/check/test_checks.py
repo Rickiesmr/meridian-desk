@@ -97,7 +97,8 @@ class CheckDemos(unittest.TestCase):
         ok = {"color": {"light": {"card": "#FFFFFF", "text1": "#1D1D1F", "text2": "rgba(60,60,67,0.82)", "text3": "rgba(60,60,67,0.72)",
                                   "green": "#1A7F37", "orange": "#9F5300", "red": "#D12C22", "accent": "#0066D6", "onAccent": "#FFFFFF",
                                   "streamTitle": "#FFFFFF", "streamTitleText": "#1D1D1F", "streamTitleGreen": "#1A7F37",
-                                  "streamTitleOrange": "#9F5300"}}}
+                                  "streamTitleOrange": "#9F5300", "accentTop": "#1A70E0", "stopTop": "#D93A30",
+                                  "glassTop": "#383D4B", "glassBottom": "#191C25", "streamText": "#FFFFFF", "streamRed": "#FF8A80", "streamGrooveBottom": "#F0F3F8"}}}
         self.t.write(contrast.TOKENS, json.dumps(ok))
         self.assertClean(contrast)
         ok["color"]["light"]["green"] = "#34C759"  # 苹果原色绿做小字只有约 2.2:1

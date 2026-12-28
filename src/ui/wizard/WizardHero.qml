@@ -53,10 +53,16 @@ Item {
                 opacity: 0.4 * (1 - t)
             }
         }
+        OdArt {  // 标志外面的子午环（Blender 渲染），和检查器大图是同一件东西
+            name: "rings"
+            anchors.centerIn: parent
+            width: Theme.sizeWizardHero * 1.25
+            height: width
+        }
         Image {
             id: logo
             anchors.centerIn: parent
-            width: Theme.sizeWizardHero * 0.62
+            width: Theme.sizeWizardHero * 0.44
             height: width
             sourceSize: Qt.size(width * 2, height * 2)
             source: "qrc:/meridiandesk/meridian.svg"
@@ -108,7 +114,7 @@ Item {
             }
         }
         Repeater {  // 两边的电脑
-            model: [Icons.laptop, Icons.imac]
+            model: ["laptop", "imac"]
             delegate: Rectangle {
                 /// 这一项的内容（Repeater 给的）
                 required property string modelData
@@ -122,12 +128,10 @@ Item {
                 color: Theme.card
                 border.width: 1
                 border.color: hero.linked ? Theme.green : Theme.hairline
-                OdIcon {
+                OdArt {
                     anchors.centerIn: parent
-                    width: Theme.sizeIconGlyph
-                    viewSize: Theme.sizeIconGlyph
-                    path: parent.modelData
-                    color: Theme.text2
+                    name: parent.modelData
+                    width: Theme.sizeThumb
                 }
             }
         }
@@ -154,14 +158,12 @@ Item {
                 sourceSize: Qt.size(width * 2, height * 2)
                 source: "qrc:/meridiandesk/meridian.svg"
             }
-            OdIcon {
+            OdArt {
                 anchors.centerIn: parent
                 visible: hero.step === 2
-                width: Theme.sizeIconGlyph * 1.4
-                viewSize: Theme.sizeIconGlyph
-                path: Icons.desktop
-                color: Theme.accent
-                strokeWidth: 1.6
+                name: "desktop"
+                width: hero.centerSize * 0.95
+                height: width / 1.5  // 出图是 3:2
             }
         }
     }

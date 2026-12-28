@@ -3,7 +3,7 @@
 import QtQuick
 import meridiandesk.theme
 
-Rectangle {
+OdGroove {
     id: root
 
     /// 各段：[{ value: "all", text: "全部" }, …]
@@ -19,7 +19,6 @@ Rectangle {
     implicitHeight: Theme.sizeControlHeight
     implicitWidth: row.implicitWidth + Theme.space1
     radius: Theme.radiusControl
-    color: Theme.field
     border.width: activeFocus ? Theme.space1 / 2 : 0
     border.color: Theme.focus
     activeFocusOnTab: true
@@ -27,14 +26,17 @@ Rectangle {
     Keys.onLeftPressed: if (index > 0) root.activated(options[index - 1].value)
     Keys.onRightPressed: if (index < options.length - 1) root.activated(options[index + 1].value)
 
-    Rectangle {
+    OdSurface {
         id: knob
+        lift: 2
+        topColor: Theme.keyTop
+        bottomColor: Theme.keyBottom
+        edgeColor: Theme.keyEdge
         width: root.segWidth
         height: root.height - Theme.space1
         x: Theme.space1 / 2 + root.index * root.segWidth
         y: Theme.space1 / 2
         radius: Theme.radiusControl - Theme.space1 / 2
-        color: Theme.segKnob
         Behavior on x { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic } }
     }
 

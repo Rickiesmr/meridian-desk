@@ -5,7 +5,7 @@ import QtQuick
 import meridiandesk.theme
 import "../base"
 
-Rectangle {
+OdSurface {
     id: root
 
     /// 本机名字
@@ -21,10 +21,6 @@ Rectangle {
 
     width: parent ? parent.width : 0
     height: head.height + 1 + bodyRow.height
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
 
     Item {
         id: head

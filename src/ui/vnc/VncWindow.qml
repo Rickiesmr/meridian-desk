@@ -54,15 +54,11 @@ Window {
     }
 
     // 登录卡片：没连、连接中、失败、断开时显示
-    Rectangle {
+    OdSurface {
         visible: session.state !== "connected"
         anchors.centerIn: parent
         width: Theme.sizeInspector
         height: column.implicitHeight + Theme.space6 * 2
-        radius: Theme.radiusGroup
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.hairline
 
         Column {
             id: column

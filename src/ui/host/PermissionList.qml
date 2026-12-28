@@ -3,7 +3,6 @@
 import QtQuick
 import meridiandesk.theme
 import "../base"
-import "../base/icons.js" as Icons
 
 Column {
     id: root
@@ -32,22 +31,13 @@ Column {
             width: root.width
             height: Theme.sizeRowHeight
 
-            Rectangle {  // 图标块：授权了绿勾，没授权橙色感叹号（原型 .li .ic）
+            OdArt {  // 图标块：授权了绿勾，没授权橙色感叹号（原型 .li .ic）
                 id: tile
+                name: row.modelData.granted ? "icon-check" : "icon-alert"
                 width: Theme.sizeTileIcon
                 height: width
-                radius: Theme.radiusControl - 1
-                color: row.modelData.granted ? Theme.tileGreen : Theme.tileOrange
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                OdIcon {
-                    anchors.centerIn: parent
-                    width: Theme.sizeNavIcon
-                    height: width
-                    strokeWidth: 1.8
-                    color: Theme.textOnAccent
-                    path: row.modelData.granted ? Icons.check : Icons.alert
-                }
             }
 
             Column {

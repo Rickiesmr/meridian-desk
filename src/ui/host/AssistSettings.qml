@@ -5,7 +5,6 @@ import QtQuick
 import QtCore
 import meridiandesk.theme
 import "../base"
-import "../base/icons.js" as Icons
 
 Column {
     id: root
@@ -27,8 +26,7 @@ Column {
         width: parent.width
         SettingRow {
             width: parent.width
-            icon: Icons.link
-            tile: Theme.tileBlue
+            icon: "link"
             title: qsTr("远程协助剪贴板识别")
             detail: qsTr("开启后，复制了别人发来的邀请链接，Meridian Desk 会提示一键接受，接受后就能控制对方分享的电脑。")
             checked: root.invites ? root.invites.enabledPref : false
@@ -37,8 +35,7 @@ Column {
         }
         SettingRow {
             width: parent.width
-            icon: Icons.desktop
-            tile: Theme.tilePurple
+            icon: "privacy"
             title: qsTr("防窥模式")
             // Mac 0.1.43 起也支持（推流改用 ScreenCaptureKit 截屏时跳过防窥窗口，Sunshine 补丁 mac-sck-capture）
             detail: qsTr("开启后，被控时这台电脑的屏幕盖上一层满屏代码的「AI 操作中」画面，电脑前的人看不到对方在做什么；控制的人看到和操作的仍是真实桌面。从下一次被控开始生效。")

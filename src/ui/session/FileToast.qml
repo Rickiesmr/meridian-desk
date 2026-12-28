@@ -33,14 +33,11 @@ Window {
 
     Timer { id: hideLater; interval: Theme.durationSlow * 10; onTriggered: root.visible = false }
 
-    Rectangle {
+    OdSurface {
         id: card
         width: parent.width
         height: Math.max(row.implicitHeight, open.implicitHeight) + Theme.space3 * 2
-        radius: Theme.radiusGroup
-        color: Theme.streamBar
-        border.width: 1
-        border.color: Theme.streamButton
+        glass: true
 
         Column {
             id: row

@@ -3,7 +3,7 @@
 import QtQuick
 import meridiandesk.theme
 
-Rectangle {
+OdGroove {
     id: root
 
     /// 显示的文字（errors.md「状态标签」的界面文字）
@@ -33,7 +33,11 @@ Rectangle {
     implicitHeight: label.implicitHeight + Theme.space1 + Theme.space1 / 2
     implicitWidth: label.implicitWidth + Theme.sizeStatusDot + Theme.space2 * 2 + Theme.space1 / 2
     radius: Theme.radiusPill
-    color: onAccent ? Theme.selectionChip : onGlass ? Theme.streamButton : onTitle ? Theme.streamTitleChip : Theme.statusBg
+    glass: onGlass
+    // 标题栏上整条都是一道槽（TitlePill 画），自己不再画底
+    topColor: onTitle ? "transparent" : onAccent ? Theme.selectionChip : onGlass ? Theme.glassGrooveTop : Theme.grooveTop
+    bottomColor: onTitle ? "transparent" : onAccent ? Theme.selectionChip : onGlass ? Theme.glassGrooveBottom : Theme.grooveBottom
+    lipColor: onTitle || onAccent ? "transparent" : onGlass ? Theme.streamButton : Theme.sheen
 
     Rectangle {
         id: dot

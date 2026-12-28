@@ -5,7 +5,7 @@
 import QtQuick
 import QtQuick.Effects
 import meridiandesk.theme
-import "../base/icons.js" as Icons
+import "../base"
 
 Rectangle {
     id: root
@@ -53,19 +53,18 @@ Rectangle {
             id: brandIcon
             width: Theme.sizeIconBox - Theme.space1
             height: width
-            Image {  // 底下一圈蓝色柔光阴影，像放在桌上的 App 图标
+            RectangularShadow {  // 底下一圈蓝色柔光，像放在桌上的 App 图标
+                anchors.fill: parent
+                radius: Theme.radiusButton
+                color: Theme.accentShadow
+                offset.y: Theme.space1
+                blur: Theme.space3
+            }
+            Image {
                 anchors.fill: parent
                 source: "qrc:/meridiandesk/meridian.svg"
                 sourceSize.width: width
                 sourceSize.height: height
-                layer.enabled: true
-                layer.effect: MultiEffect {
-                    shadowEnabled: true
-                    shadowColor: Theme.glow
-                    shadowVerticalOffset: Theme.space1
-                    shadowBlur: 0.8
-                    blurMax: Theme.space4
-                }
             }
         }
         Column {
@@ -97,25 +96,14 @@ Rectangle {
         height: items.height
 
         // 选中项的浮起卡片：在几项之间弹性滑过去（design-system motion.select 的同一条 spring），左侧指示条先缩后伸
-        Rectangle {
+        OdSurface {
             id: selected
+            lift: 2
             readonly property Item at: root.current === "settings" ? settingsItem : root.current === "shares" ? sharesItem : devicesItem
             width: parent.width
             y: at.y
             height: at.height
             radius: Theme.radiusButton
-            color: Theme.card
-            border.width: 1
-            border.color: Theme.hairline
-            layer.enabled: true
-            layer.effect: MultiEffect {
-                shadowEnabled: true
-                shadowColor: Theme.artShadow
-                shadowOpacity: 0.35
-                shadowVerticalOffset: Theme.space1 / 2
-                shadowBlur: 0.5
-                blurMax: Theme.space3
-            }
             onAtChanged: if (!reducedMotion) pulse.restart()
             Behavior on y {
                 NumberAnimation { duration: reducedMotion ? 0 : Theme.durationSelect; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
@@ -144,9 +132,8 @@ Rectangle {
             NavItem {
                 id: devicesItem
                 width: parent.width
-                tile: Theme.tileBlue
                 text: qsTr("设备")
-                icon: Icons.navDevices
+                icon: "devices"
                 compact: root.compact
                 current: root.current === "devices"
                 onClicked: root.navigated("devices")
@@ -154,9 +141,8 @@ Rectangle {
             NavItem {
                 id: sharesItem
                 width: parent.width
-                tile: Theme.tileGreen
                 text: qsTr("分享管理")
-                icon: Icons.navShares
+                icon: "shares"
                 compact: root.compact
                 current: root.current === "shares"
                 onClicked: root.navigated("shares")
@@ -164,9 +150,8 @@ Rectangle {
             NavItem {
                 id: settingsItem
                 width: parent.width
-                tile: Theme.tileGray
                 text: qsTr("本机设置")
-                icon: Icons.navSettings
+                icon: "settings"
                 badge: (root.host && root.host.loaded && root.host.allowControl
                         ? root.host.permissions.filter(p => !p.granted).length : 0) + (root.updateAvailable ? 1 : 0)
                 compact: root.compact

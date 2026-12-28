@@ -1,12 +1,10 @@
 // 由 tools/gen_theme.py 从 docs/system/design-system/tokens.json 生成，不手改（docs/standards/frontend.md）。
-// 颜色默认跟随系统深浅色；字号是像素（tokens.json 按 macOS 的 pt 写，Qt 在两边都按逻辑像素画，视觉一致）。
 pragma Singleton
 import QtQuick
 
 QtObject {
     /// 系统当前是深色模式
     readonly property bool dark: Qt.styleHints.colorScheme === Qt.ColorScheme.Dark
-
     // 颜色（只表示状态：绿直连、橙中继、红异常、蓝选中和主按钮）
     readonly property color window: dark ? "#B21E1E20" : "#B8FFFFFF"
     readonly property color sidebar: dark ? "#8C28282C" : "#9EECECF0"
@@ -16,7 +14,6 @@ QtObject {
     readonly property color hairline: dark ? "#1AFFFFFF" : "#1A000000"
     readonly property color field: dark ? "#3D767680" : "#1F767680"
     readonly property color track: dark ? "#5C787880" : "#3D787880"
-    readonly property color segKnob: dark ? "#E6636366" : "#FFFFFF"
     readonly property color text1: dark ? "#F5F5F7" : "#1D1D1F"
     readonly property color text2: dark ? "#B2EBEBF5" : "#D13C3C43"
     readonly property color text3: dark ? "#8FEBEBF5" : "#B83C3C43"
@@ -33,9 +30,6 @@ QtObject {
     readonly property color windowSolid: dark ? "#1E1E20" : "#F5F5F7"
     readonly property color selectionSub: dark ? "#D1FFFFFF" : "#D1FFFFFF"
     readonly property color selectionChip: dark ? "#38FFFFFF" : "#38FFFFFF"
-    readonly property color iconTop: dark ? "#3A3A3E" : "#F7F7F9"
-    readonly property color iconBottom: dark ? "#2A2A2E" : "#E9E9EE"
-    readonly property color button: dark ? "#1AFFFFFF" : "#FFFFFF"
     readonly property color accentShadow: dark ? "#590A84FF" : "#520066D6"
     readonly property color glow: dark ? "#8C0A84FF" : "#73007AFF"
     readonly property color glowRelay: dark ? "#73FF9F0A" : "#73FF9F0A"
@@ -46,33 +40,13 @@ QtObject {
     readonly property color tintOrange: dark ? "#1FFF9F0A" : "#1AFF9500"
     readonly property color tintRed: dark ? "#1AFF6961" : "#14FF3B30"
     readonly property color tintGreen: dark ? "#1F30D158" : "#1A34C759"
-    readonly property color hud: dark ? "#DB2C2C30" : "#D1F6F6F8"
     readonly property color link: dark ? "#4DA3FF" : "#0066D6"
-    readonly property color logoTop: dark ? "#3B8CFF" : "#3B8CFF"
-    readonly property color logoBottom: dark ? "#7A5CFF" : "#7A5CFF"
     readonly property color navIcon: dark ? "#0A84FF" : "#0066D6"
-    readonly property color artBezel: dark ? "#1D1D1F" : "#1D1D1F"
-    readonly property color artAluTop: dark ? "#F2F2F4" : "#F2F2F4"
-    readonly property color artAluBottom: dark ? "#C9C9CF" : "#C9C9CF"
-    readonly property color artScreen1: dark ? "#4C86FF" : "#4C86FF"
-    readonly property color artScreen2: dark ? "#9B6BFF" : "#9B6BFF"
-    readonly property color artScreen3: dark ? "#FF8AC2" : "#FF8AC2"
-    readonly property color artPane: dark ? "#D9FFFFFF" : "#D9FFFFFF"
-    readonly property color artPaneDim: dark ? "#B2FFFFFF" : "#B2FFFFFF"
-    readonly property color artIMac: dark ? "#E9E3F5" : "#E9E3F5"
-    readonly property color artHinge: dark ? "#A5A5AB" : "#A5A5AB"
-    readonly property color artMiniBase: dark ? "#B9B9C0" : "#B9B9C0"
-    readonly property color artLed: dark ? "#7D7D84" : "#7D7D84"
-    readonly property color artShadow: dark ? "#47000000" : "#47000000"
     readonly property color tileBlue: dark ? "#0A84FF" : "#0A84FF"
     readonly property color tileGreen: dark ? "#34C759" : "#34C759"
     readonly property color tileOrange: dark ? "#FF9500" : "#FF9500"
-    readonly property color tileGray: dark ? "#8E8E93" : "#8E8E93"
     readonly property color tilePurple: dark ? "#AF52DE" : "#AF52DE"
-    readonly property color streamBar: dark ? "#D11E1E20" : "#D11E1E20"
     readonly property color streamButton: dark ? "#24FFFFFF" : "#24FFFFFF"
-    readonly property color streamStop: dark ? "#D12C22" : "#D12C22"
-    readonly property color streamMenu: dark ? "#F7262629" : "#F7262629"
     readonly property color streamRed: dark ? "#FF6961" : "#FF6961"
     readonly property color streamText: dark ? "#FFFFFF" : "#FFFFFF"
     readonly property color streamGreen: dark ? "#30D158" : "#30D158"
@@ -81,7 +55,6 @@ QtObject {
     readonly property color streamTitleText: dark ? "#1D1D1F" : "#1D1D1F"
     readonly property color streamTitleGreen: dark ? "#1A7F37" : "#1A7F37"
     readonly property color streamTitleOrange: dark ? "#9F5300" : "#9F5300"
-    readonly property color streamTitleChip: dark ? "#1A767680" : "#1A767680"
     readonly property color streamScrim: dark ? "#73000000" : "#73000000"
     readonly property color streamSpinTrack: dark ? "#40FFFFFF" : "#40FFFFFF"
     readonly property color streamCanvas: dark ? "#000000" : "#000000"
@@ -95,10 +68,34 @@ QtObject {
     readonly property color coverFunc: dark ? "#D2A8FF" : "#D2A8FF"
     readonly property color coverComment: dark ? "#6E7681" : "#6E7681"
     readonly property color coverNumber: dark ? "#79C0FF" : "#79C0FF"
+    readonly property color surfaceTop: dark ? "#303238" : "#FFFFFF"
+    readonly property color surfaceBottom: dark ? "#26272C" : "#F7F8FB"
+    readonly property color sheen: dark ? "#21FFFFFF" : "#FFFFFF"
+    readonly property color shade: dark ? "#66000000" : "#21182448"
+    readonly property color shadeFloat: dark ? "#99000000" : "#420E1838"
+    readonly property color keyTop: dark ? "#50535C" : "#FFFFFF"
+    readonly property color keyBottom: dark ? "#3C3E46" : "#EDF0F5"
+    readonly property color keyEdge: dark ? "#73000000" : "#2E182448"
+    readonly property color grooveTop: dark ? "#75000000" : "#2E182448"
+    readonly property color grooveBottom: dark ? "#3D000000" : "#12182448"
+    readonly property color accentTop: dark ? "#1A70E0" : "#1A70E0"
+    readonly property color accentBottom: dark ? "#0052B8" : "#0052B8"
+    readonly property color accentEdge: dark ? "#003F92" : "#003F92"
+    readonly property color stopTop: dark ? "#D93A30" : "#D93A30"
+    readonly property color stopBottom: dark ? "#B3231A" : "#B3231A"
+    readonly property color stopEdge: dark ? "#8A1610" : "#8A1610"
+    readonly property color glassTop: dark ? "#FB383D4B" : "#FB383D4B"
+    readonly property color glassBottom: dark ? "#FB191C25" : "#FB191C25"
+    readonly property color glassSheen: dark ? "#57FFFFFF" : "#57FFFFFF"
+    readonly property color glassKeyTop: dark ? "#33FFFFFF" : "#33FFFFFF"
+    readonly property color glassKeyBottom: dark ? "#17FFFFFF" : "#17FFFFFF"
+    readonly property color glassGrooveTop: dark ? "#75000000" : "#75000000"
+    readonly property color glassGrooveBottom: dark ? "#42000000" : "#42000000"
+    readonly property color streamGrooveTop: dark ? "#D5DBE6" : "#D5DBE6"
+    readonly property color streamGrooveBottom: dark ? "#F0F3F8" : "#F0F3F8"
 
     // 字体：Mac 用系统字体（SF + 苹方），Windows 用微软雅黑 UI（中英文都覆盖）。
-    // Mac 上不能写空字符串：2026-12-12 用户 Mac 上数字被拉得很宽、不整齐（“2 7 ·2 ·1”），在同一套 Qt 上实测
-    // font.family 为 "" 时 Qt 落到一种数字很宽的后备字体；取应用默认字体（.AppleSystemUIFont）就正常
+    // Mac 上不能写空字符串（2026-12-12 实测）：Qt 会落到一种数字很宽的后备字体，数字间距不齐；取应用默认字体就正常
     readonly property string fontFamily: Qt.platform.os === "osx" ? Qt.application.font.family : "Microsoft YaHei UI"
     // 等宽：提交哈希、组网地址这类要逐字核对的（原型 .mono：SF Mono / Consolas）
     readonly property string fontMono: Qt.platform.os === "osx" ? "Menlo" : "Consolas"
@@ -132,7 +129,7 @@ QtObject {
     readonly property int radiusNotice: 16
     readonly property int sizeControlHeight: 28
     readonly property int sizeButtonHeight: 34
-    readonly property int sizeRowHeight: 58
+    readonly property int sizeRowHeight: 62
     readonly property int sizeSidebar: 220
     readonly property int sizeInspector: 360
     readonly property int sizeWindowMinWidth: 760
@@ -140,10 +137,10 @@ QtObject {
     readonly property int sizeWindowWidth: 1180
     readonly property int sizeWindowHeight: 720
     readonly property int sizeNavIcon: 16
-    readonly property int sizeIconBox: 38
+    readonly property int sizeIconBox: 44
     readonly property int sizeIconGlyph: 26
     readonly property int sizeHero: 172
-    readonly property int sizeHeroDevice: 214
+    readonly property int sizeHeroDevice: 252
     readonly property int sizePath: 74
     readonly property int sizeSpark: 40
     readonly property int sizeSearch: 180
@@ -158,7 +155,7 @@ QtObject {
     readonly property int sizeWizardNode: 46
     readonly property int sizeLogo: 40
     readonly property int sizeStepDot: 22
-    readonly property int sizeTileIcon: 28
+    readonly property int sizeTileIcon: 32
     readonly property int sizeSegmented: 208
     readonly property int sizeReconnectBox: 380
     readonly property int sizeSpinner: 34
@@ -175,9 +172,12 @@ QtObject {
     readonly property int sizeFileType: 78
     readonly property int sizeFileSize: 68
     readonly property int sizeFileCheck: 32
+    readonly property int sizeMenu: 272
+    readonly property int sizeMenuHeader: 104
+    readonly property int sizeHeroRings: 196
+    readonly property int sizeThumb: 54
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
-    readonly property int breakCompact: 760
     readonly property int breakMedium: 980
     readonly property int breakWide: 1100
 

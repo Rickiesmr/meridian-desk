@@ -42,14 +42,12 @@ Window {
         onTriggered: prompt.left -= 1
     }
 
-    Rectangle {
+    OdSurface {
         id: card
         anchors.fill: parent
         implicitHeight: body.implicitHeight + Theme.space4 + Theme.space3
         radius: Theme.radiusNotice
-        color: Theme.hud
-        border.width: 1
-        border.color: Theme.hairline
+        lift: 3
         Accessible.role: Accessible.AlertMessage
         Accessible.name: title.text + "。" + detail.text
 

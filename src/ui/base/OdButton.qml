@@ -1,12 +1,11 @@
-// 设计系统基础组件：按钮（原型 .btn：高 34、圆角 10；主按钮强调色底、上半部一层高光、带同色阴影；普通按钮白底细边）。
-// loading 时文字换成“请稍候…”、不可点；按下时缩到 0.96；一组里选中的那个打勾（checked）。
+// 设计系统基础组件：按钮（原型 .btn：高 34、圆角 10；每颗都是立体的键（OdSurface）：受光的上沿、压暗的下沿，主按钮带同色影子）。
+// loading 时文字换成“请稍候…”、不可点；按下时缩到 0.96、影子没了；一组里选中的那个打勾（checked）。
 // 只依赖 Theme 和同目录的图标（docs/standards/frontend.md）。
 import QtQuick
-import QtQuick.Effects
 import meridiandesk.theme
 import "icons.js" as Icons
 
-Rectangle {
+OdSurface {
     id: root
 
     /// 按钮文字，用动词写清点了会怎样（“连接”“取消请求”）
@@ -31,9 +30,16 @@ Rectangle {
     implicitHeight: small ? Theme.sizeControlHeight : Theme.sizeButtonHeight
     implicitWidth: label.implicitWidth + tick.space + (small ? Theme.space3 : Theme.space4) * 2
     radius: small ? Theme.radiusControl : Theme.radiusButton
-    color: primary ? Theme.accent : kind === "hud" ? (checked ? Theme.streamSpinTrack : Theme.streamButton) : kind === "stop" ? Theme.streamStop : Theme.button
-    border.width: activeFocus ? Theme.space1 / 2 + 1 : (primary || onGlass ? 0 : 1)
-    border.color: activeFocus ? Theme.focus : Theme.hairline
+    readonly property bool stop: kind === "stop"
+    readonly property bool pressed: mouse.pressed
+    lift: enabled && !pressed ? 2 : 0  // 按下去就贴住底面
+    topColor: primary ? Theme.accentTop : stop ? Theme.stopTop : onGlass ? (checked ? Theme.streamSpinTrack : Theme.glassKeyTop) : Theme.keyTop
+    bottomColor: primary ? Theme.accentBottom : stop ? Theme.stopBottom : onGlass ? (checked ? Theme.glassKeyTop : Theme.glassKeyBottom) : Theme.keyBottom
+    edgeColor: primary ? Theme.accentEdge : stop ? Theme.stopEdge : onGlass ? Theme.streamButton : Theme.keyEdge
+    sheenColor: primary || stop ? Theme.glassSheen : onGlass ? Theme.glassSheen : Theme.sheen
+    shadeColor: primary ? Theme.accentShadow : onGlass ? "transparent" : Theme.shade
+    border.width: activeFocus ? Theme.space1 / 2 + 1 : 1
+    border.color: activeFocus ? Theme.focus : edgeColor
     opacity: enabled ? 1 : 0.4
     scale: mouse.pressed ? 0.96 : 1
     activeFocusOnTab: true
@@ -46,24 +52,11 @@ Rectangle {
 
     Behavior on scale { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve } }
 
-    // 主按钮的同色阴影（原型 box-shadow 0 6px 16px accentShadow）
-    layer.enabled: primary && enabled
-    layer.effect: MultiEffect {
-        shadowEnabled: true
-        shadowColor: Theme.accentShadow
-        shadowVerticalOffset: Theme.space1 + Theme.space1 / 2
-        shadowBlur: 0.8
-        blurMax: Theme.space4
-    }
-
-    Rectangle {  // 主按钮上半部的高光
-        visible: root.primary
+    Rectangle {  // 指着时亮一档、按下时暗一档
         anchors.fill: parent
         radius: root.radius
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.selectionChip }
-            GradientStop { position: 0.55; color: "transparent" }
-        }
+        visible: mouse.containsMouse || root.pressed
+        color: root.pressed ? Theme.grooveTop : Theme.streamButton
     }
 
     OdIcon {  // 勾用图标画，不写进文字：雅黑没有“✓”，和中文排在一起时能不能换到别的字体因机器而异
@@ -94,6 +87,7 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
+        hoverEnabled: true
         enabled: root.enabled && !root.loading
         cursorShape: Qt.PointingHandCursor
         onClicked: root.clicked()

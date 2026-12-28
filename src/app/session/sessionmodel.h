@@ -30,6 +30,8 @@ namespace meridiandesk::app {
     Q_PROPERTY(Phase phase READ phase NOTIFY changed)
     /// 连的是哪台电脑（显示名）
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY changed)
+    /// 它长什么样：desktop / laptop / mini / imac；用连接码连的不知道，为空
+    Q_PROPERTY(QString formFactor READ formFactor NOTIFY changed)
     /// 等对方允许：剩余秒数
     Q_PROPERTY(int secondsLeft READ secondsLeft NOTIFY changed)
     /// 等对方允许：前面还有几个请求在排队
@@ -138,6 +140,7 @@ namespace meridiandesk::app {
 
     Phase phase() const { return m_phase; }
     QString deviceName() const { return m_deviceName; }
+    QString formFactor() const { return m_formFactor; }
     /// 串流窗口（重新）出现在屏幕上，或进出了全屏：用户从任务栏点回来、按 moonlight 自己的快捷键切全屏，这里都不知道，以看到的为准
     Q_INVOKABLE void streamSeen(bool fullscreen);
     bool windowed() const { return m_windowed; }
@@ -216,6 +219,7 @@ namespace meridiandesk::app {
 
     Phase m_phase = Idle;
     QString m_deviceName;
+    QString m_formFactor;
     QString m_requestId;
     int m_secondsLeft = 0;
     int m_queuePosition = 0;

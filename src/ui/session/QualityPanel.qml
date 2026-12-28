@@ -73,6 +73,7 @@ Column {
         title: qsTr("码率最高 %1 兆比特每秒").arg(root.mbps)
         OdSlider {
             id: bitrate
+            onGlass: true
             label: qsTr("码率")
             from: 5
             to: 150

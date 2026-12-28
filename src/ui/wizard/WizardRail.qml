@@ -3,6 +3,7 @@
 // 当前步的圆点轻轻放大。系统关了动画（reducedMotion）时直接跳到位。
 import QtQuick
 import meridiandesk.theme
+import "../base"
 
 Rectangle {
     id: rail
@@ -47,12 +48,11 @@ Rectangle {
         anchors.rightMargin: Theme.space3
         height: rail.pitch * rail.names.length
 
-        Rectangle {  // 选中底色：滑到当前步
+        OdSurface {  // 当前步是浮起来的一块，滑过去
             width: parent.width
             height: Theme.sizeButtonHeight
             y: rail.step * rail.pitch
             radius: Theme.radiusButton
-            color: Theme.sidebarSelection
             Behavior on y {
                 NumberAnimation {
                     duration: reducedMotion ? 0 : Theme.durationSelect

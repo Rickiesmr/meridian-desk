@@ -2,11 +2,10 @@
 // incoming —— 别人发来的邀请：“去接受”（浏览器打开链接）和“忽略”；
 // own —— 自己刚点过「邀请别人控制」后复制的链接：只说“已复制，发给对方即可”，几秒后自己收起。
 import QtQuick
-import QtQuick.Effects
 import meridiandesk.theme
 import "../base"
 
-Rectangle {
+OdSurface {
     id: root
 
     /// "" 不显示、"incoming" 收到邀请、"own" 自己的链接已复制
@@ -23,21 +22,9 @@ Rectangle {
     x: (parent.width - width) / 2
     y: shown ? Theme.space3 : -height - Theme.space3
     visible: y > -height - Theme.space3
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
+    lift: 3
     Behavior on y {
         NumberAnimation { duration: reducedMotion ? 0 : Theme.durationSelect; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
-    }
-    layer.enabled: true
-    layer.effect: MultiEffect {
-        shadowEnabled: true
-        shadowColor: Theme.artShadow
-        shadowOpacity: 0.5
-        shadowVerticalOffset: Theme.space1
-        shadowBlur: 0.8
-        blurMax: Theme.space4
     }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: title.text

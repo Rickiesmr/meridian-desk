@@ -3,6 +3,7 @@
 // ListView 的高亮总在行下面，行自己又要画卡片白底，放在同一层蓝底会被盖住。
 import QtQuick
 import meridiandesk.theme
+import "../base"
 
 Item {
     id: root
@@ -41,14 +42,18 @@ Item {
         highlight: Item {
             z: 2
             visible: back.currentIndex >= 0
-            Rectangle {
+            OdSurface {
+                topColor: Theme.accentTop
+                bottomColor: Theme.accentBottom
+                edgeColor: Theme.accentEdge
+                sheenColor: Theme.glassSheen
+                shadeColor: Theme.accentShadow
                 anchors.fill: parent
                 anchors.leftMargin: Theme.space1
                 anchors.rightMargin: Theme.space1
                 anchors.topMargin: Theme.space1 / 2
                 anchors.bottomMargin: Theme.space1 / 2
                 radius: Theme.radiusRow
-                color: Theme.selection
             }
         }
         delegate: Item {

@@ -280,6 +280,10 @@ namespace meridiandesk::ui {
     auto *motionTimer = new QTimer(&engine);
     QObject::connect(motionTimer, &QTimer::timeout, &engine, updateMotion);
     motionTimer->start(1000);
+    // 开发用（tools/dev/ui_shots.py）：不动系统设置就能看深色界面
+    if (qEnvironmentVariable("MERIDIANDESK_COLOR_SCHEME") == QStringLiteral("dark")) {
+      QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
+    }
     const bool material = materialSupported() && qEnvironmentVariableIsEmpty("MERIDIANDESK_NO_MATERIAL");
     engine.rootContext()->setContextProperty("windowMaterial", material);
     // 后台模式的通知上点“去更新”“去输入 PIN”时，用这个环境变量拉起主窗口、直接停在本机设置（AgentModel::openSettings）。

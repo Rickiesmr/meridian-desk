@@ -3,7 +3,7 @@
 import QtQuick
 import meridiandesk.theme
 
-Rectangle {
+OdGroove {
     id: root
 
     /// 是否打开（由视图模型给）
@@ -16,7 +16,8 @@ Rectangle {
     implicitWidth: Theme.space10
     implicitHeight: Theme.space6
     radius: Theme.radiusPill
-    color: checked ? Theme.switchOn : Theme.track
+    topColor: checked ? Qt.darker(Theme.switchOn, 1.28) : Theme.grooveTop
+    bottomColor: checked ? Theme.switchOn : Theme.grooveBottom
     opacity: enabled ? 1 : 0.5
     border.width: activeFocus ? Theme.space1 / 2 : 0
     border.color: Theme.focus
@@ -29,16 +30,20 @@ Rectangle {
     Accessible.onPressAction: if (enabled) root.toggled(!checked)
     Keys.onSpacePressed: if (enabled) root.toggled(!checked)
 
-    Behavior on color { ColorAnimation { duration: Theme.durationFast } }
+    Behavior on topColor { ColorAnimation { duration: Theme.durationFast } }
+    Behavior on bottomColor { ColorAnimation { duration: Theme.durationFast } }
 
-    Rectangle {
+    OdSurface {
         id: knob
+        lift: 2
+        topColor: Theme.streamText  // 圆钮深浅色都是白的：深色模式下用按键的灰，开着也像关着
+        bottomColor: Theme.dark ? Theme.streamText : Theme.keyBottom
+        edgeColor: Theme.dark ? "transparent" : Theme.keyEdge
         width: root.height - Theme.space1
         height: width
         radius: width / 2
         y: Theme.space1 / 2
         x: root.checked ? root.width - width - Theme.space1 / 2 : Theme.space1 / 2
-        color: Theme.segKnob
         Behavior on x { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.OutCubic } }
     }
 

@@ -74,12 +74,7 @@ Row {
             padding: Theme.space1 + 1
             modal: false
             focus: true
-            background: Rectangle {
-                radius: Theme.radiusButton
-                color: Theme.hud
-                border.width: 1
-                border.color: Theme.hairline
-            }
+            background: OdSurface { lift: 3; radius: Theme.radiusButton }
             contentItem: Column {
                 Repeater {
                     model: root.menuItems

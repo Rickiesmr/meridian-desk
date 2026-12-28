@@ -2,7 +2,6 @@
 // 挤在一起，改放侧栏最底下）。张开时是“‹ 收起侧栏”一行，收起时只剩一颗圆钮、箭头朝右；箭头转向和侧栏宽度一起弹过去。
 // 窗口窄于 Theme.breakMedium 时侧栏本来就只剩图标、张不开，Sidebar 把它藏起来。
 import QtQuick
-import QtQuick.Effects
 import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
@@ -24,27 +23,20 @@ Item {
     Keys.onSpacePressed: root.toggled()
     Keys.onReturnPressed: root.toggled()
 
-    Rectangle {
+    OdSurface {
         id: knob
+        lift: 2
+        topColor: Theme.keyTop
+        bottomColor: Theme.keyBottom
         width: Theme.space5 + Theme.space1
         height: width
         radius: width / 2
-        color: Theme.card
         border.width: root.activeFocus ? Theme.space1 / 2 : 1
-        border.color: root.activeFocus ? Theme.focus : Theme.hairline
+        border.color: root.activeFocus ? Theme.focus : Theme.keyEdge
         scale: pointer.pressed ? 0.9 : pointer.containsMouse ? 1.1 : 1
         Behavior on scale {
             enabled: !reducedMotion
             NumberAnimation { duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
-        }
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: Theme.artShadow
-            shadowOpacity: 0.4
-            shadowVerticalOffset: 1
-            shadowBlur: 0.4
-            blurMax: Theme.space2
         }
 
         Item {  // 箭头路径画在 7×12 的左半边（icons.js），挪到正中，转向时才绕自己的中心转

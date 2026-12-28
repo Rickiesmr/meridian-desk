@@ -1,0 +1,393 @@
+"""用 Blender 渲染界面里的立体素材，存到 src/ui/art/（docs/system/design-system.md「立体素材」）。
+
+四类：电脑（检查器大图、列表小图）、子午环（大图和菜单头后面的玻璃环，来自品牌图标）、釉面图标块（导航、设置、控制中心）、
+玻璃球（「控制中心」按钮上的那颗）。图标的线条取自 src/ui/base/icons.js，不另画一套。
+只在改素材时跑，产物进仓库：编译和打包都不需要 Blender。底是透明的，深浅色界面共用一份。
+
+用法：blender -b --factory-startup -P tools/art/render.py -- [--draft] [--out 文件夹] [名字 ...]
+名字：device ring gem icon，或某一个文件名（如 desktop、icon-quality）；不写就全部。
+"""
+import math
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+import addon_utils
+import bpy
+
+ROOT = Path(__file__).resolve().parents[2]
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+DRAFT = "--draft" in ARGS
+OUT = Path(ARGS[ARGS.index("--out") + 1]).resolve() if "--out" in ARGS else ROOT / "src/ui/art"
+WANT = [a for i, a in enumerate(ARGS) if not a.startswith("--") and (i == 0 or ARGS[i - 1] != "--out")]
+
+# 图标块：文件名 → (icons.js 里的线条, 釉色)。颜色按用途分：蓝 = 画面和设备，绿 = 人和文件，紫 = 显示，灰 = 窗口和系统，红 = 断开，橙 = 网络
+BLUE, GREEN, PURPLE, GRAY, RED, ORANGE = "#0A6CFF", "#12A150", "#7A3FF2", "#5B6475", "#E0352B", "#F07A00"
+ICONS = {
+    "devices": ("navDevices", BLUE), "shares": ("navShares", GREEN), "settings": ("navSettings", GRAY),
+    "moon": ("moon", PURPLE), "link": ("link", BLUE), "download": ("download", GREEN),
+    "privacy": ("privacy", PURPLE), "wireless": ("wireless", ORANGE), "fallback": ("fallback", GRAY),
+    "quality": ("quality", BLUE), "display": ("display", PURPLE), "nextDisplay": ("nextDisplay", PURPLE),
+    "transfer": ("transfer", GREEN), "minimize": ("minimize", GRAY), "fullscreen": ("fullscreen", GRAY),
+    "restore": ("restore", GRAY), "power": ("power", RED), "phone": ("phone", GRAY), "check": ("check", GREEN), "alert": ("alert", ORANGE),
+}
+
+
+def rgb(hex_: str) -> tuple:
+    """#RRGGBB 换成 Blender 用的线性颜色。"""
+    c = [int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1,)
+
+
+def reset(w: int, h: int, samples: int):
+    """空场景：Cycles、透明底、显卡渲染（没有就用处理器）。"""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    addon_utils.enable("cycles")
+    s = bpy.context.scene
+    s.render.engine = "CYCLES"
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("OPTIX", "METAL", "CUDA"):
+        try:
+            prefs.compute_device_type = kind
+            prefs.get_devices()
+        except TypeError:  # 这个平台没有这一种
+            continue
+        for d in prefs.devices:
+            d.use = d.type == kind
+        s.cycles.device = "GPU"
+        break
+    s.cycles.samples = max(24, samples // 8) if DRAFT else samples
+    s.cycles.use_denoising = True
+    s.cycles.max_bounces = 10
+    s.cycles.film_transparent_glass = True
+    s.render.film_transparent = True
+    s.render.resolution_x, s.render.resolution_y = w, h
+    s.render.image_settings.file_format = "PNG"
+    s.render.image_settings.color_mode = "RGBA"
+    s.view_settings.view_transform = "Khronos PBR Neutral"  # 颜色要和界面令牌对得上，不要电影感的压色
+    world = bpy.data.worlds.new("w")
+    s.world = world
+    world.use_nodes = True
+    nt = world.node_tree  # 上亮下暗的影棚：金属和釉面靠它才有明暗过渡，只打灯会发平
+    co, sep, ramp = (nt.nodes.new(f"ShaderNode{n}") for n in ("TexCoord", "SeparateXYZ", "ValToRGB"))
+    nt.links.new(co.outputs["Generated"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], nt.nodes["Background"].inputs[0])
+    for stop, c in zip((ramp.color_ramp.elements[0], ramp.color_ramp.elements[1]), ((0.05, 0.06, 0.08, 1), (0.95, 0.97, 1, 1))):
+        stop.color = c
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = 0.0, 0.85  # 向上的分量，朝下全是 0
+    nt.nodes["Background"].inputs[1].default_value = 0.8
+    return s
+
+
+def material(name: str, color: str, rough=0.3, metal=0.0, coat=0.0, glass=0.0, glow=0.0, alpha=1.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"].inputs
+    b["Base Color"].default_value = rgb(color)
+    b["Roughness"].default_value = rough
+    b["Metallic"].default_value = metal
+    b["Coat Weight"].default_value = coat
+    b["Coat Roughness"].default_value = 0.06
+    b["Transmission Weight"].default_value = glass
+    b["IOR"].default_value = 1.46
+    b["Alpha"].default_value = alpha
+    if glow:
+        b["Emission Color"].default_value = rgb(color)
+        b["Emission Strength"].default_value = glow
+    return m
+
+
+def light(loc, size, power, color="#FFFFFF", target=(0, 0, 0), size_y=None):
+    """一块柔光板，朝着 target。"""
+    d = bpy.data.lights.new("l", "AREA")
+    d.energy, d.color, d.size = power, rgb(color)[:3], size
+    if size_y:
+        d.shape, d.size_y = "RECTANGLE", size_y
+    o = bpy.data.objects.new("l", d)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    aim(o, target)
+    return o
+
+
+def aim(o, target):
+    from mathutils import Vector
+    o.rotation_euler = (Vector(target) - Vector(o.location)).to_track_quat("-Z", "Y").to_euler()
+
+
+def camera(loc, target, ortho=None, lens=70):
+    d = bpy.data.cameras.new("c")
+    if ortho:
+        d.type, d.ortho_scale = "ORTHO", ortho
+    d.lens = lens
+    o = bpy.data.objects.new("c", d)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    aim(o, target)
+    bpy.context.scene.camera = o
+
+
+def slab(w, d, h, r, mat, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.02, power=2.0):
+    """圆角板：在 XY 平面上 w × d、圆角 r、厚 h，棱倒圆。power 大于 2 时圆角是苹果图标那种连续曲率。"""
+    pts, n = [], 24
+    for cx, cy, a0 in ((w / 2 - r, d / 2 - r, 0), (-w / 2 + r, d / 2 - r, 90), (-w / 2 + r, -d / 2 + r, 180), (w / 2 - r, -d / 2 + r, 270)):
+        for i in range(n + 1):
+            a = math.radians(i * 90 / n)
+            x, y = abs(math.cos(a)) ** (2 / power) * r, abs(math.sin(a)) ** (2 / power) * r
+            for _ in range(a0 // 90):
+                x, y = -y, x
+            pts.append((cx + x, cy + y))
+    me = bpy.data.meshes.new("slab")
+    k = len(pts)
+    me.from_pydata([(x, y, -h / 2) for x, y in pts] + [(x, y, h / 2) for x, y in pts], [],
+                   [tuple(range(k))[::-1], tuple(range(k, 2 * k))] + [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)])
+    o = bpy.data.objects.new("slab", me)
+    bpy.context.collection.objects.link(o)
+    o.location, o.rotation_euler = loc, rot
+    me.materials.append(mat)
+    if bevel:
+        b = o.modifiers.new("b", "BEVEL")
+        b.width, b.segments, b.limit_method, b.angle_limit = bevel, 6, "ANGLE", math.radians(40)
+        b.harden_normals = True
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    return o
+
+
+def ring(radius, thick, mat, rot, loc=(0, 0, 0), sx=1.0):
+    """一圈细环；sx 压扁成子午线那样的椭圆。"""
+    bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thick, major_segments=192, minor_segments=24, rotation=rot, location=loc)
+    o = bpy.context.object
+    o.scale = (sx, 1, 1)
+    o.data.materials.append(mat)
+    bpy.ops.object.shade_smooth()
+    return o
+
+
+def ball(radius, mat, loc):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=radius, segments=64, ring_count=32, location=loc)
+    o = bpy.context.object
+    o.data.materials.append(mat)
+    bpy.ops.object.shade_smooth()
+    return o
+
+
+def wallpaper(w: int, h: int):
+    """屏幕里的画面：深蓝夜空里一颗星球的边缘，一道子午线划过去。"""
+    import numpy as np
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = x / w * (w / h), y / h
+    asp = w / h
+    out = np.zeros((h, w, 3), np.float32)
+    a, b, c = np.array([0.02, 0.05, 0.16]), np.array([0.02, 0.20, 0.85]), np.array([0.30, 0.16, 0.85])
+    t = np.clip(u / asp * 0.6 + v * 0.5, 0, 1)[..., None]
+    out += a * (1 - t) + b * t
+    dist = np.hypot(u - asp * 0.42, v + 0.62)
+    planet = np.clip((1.18 - dist) * 60, 0, 1)[..., None]
+    rim = np.exp(-np.abs(dist - 1.18) * 14)[..., None]
+    out = out * (1 - planet) + (np.array([0.015, 0.05, 0.22]) + c * np.clip((dist - 0.75) * 1.3, 0, 1)[..., None]) * planet
+    out += rim * np.array([0.35, 0.75, 1.0]) * 1.1
+    for off, k in ((0.0, 1.0), (0.34, 0.35), (-0.34, 0.35)):  # 经线
+        mer = np.abs((u - asp * 0.42 - off) - 0.55 * (off + 0.35) * np.clip(1 - ((v + 0.62) / 1.18) ** 2, 0, None) ** 0.5)
+        out += (np.exp(-mer * 150) * k)[..., None] * planet * np.array([0.6, 0.85, 1.0])
+    out += (np.exp(-((u - asp * 0.77) ** 2 + (v - 0.74) ** 2) * 9))[..., None] * np.array([0.25, 0.35, 0.9]) * 0.5
+    img = bpy.data.images.new("wall", w, h, float_buffer=True)
+    img.pixels.foreach_set(np.concatenate([np.clip(out, 0, 1.4), np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
+    m = bpy.data.materials.new("screen")
+    m.use_nodes = True
+    nt = m.node_tree
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    co = nt.nodes.new("ShaderNodeTexCoord")
+    nt.links.new(co.outputs["Generated"], tex.inputs["Vector"])
+    p = nt.nodes["Principled BSDF"].inputs
+    p["Base Color"].default_value = (0.005, 0.005, 0.008, 1)
+    p["Specular IOR Level"].default_value = 0  # 不反光：灯板映在屏幕上像贴了几块白纸
+    p["Emission Strength"].default_value = 1.0
+    nt.links.new(tex.outputs[0], p["Emission Color"])
+    return m
+
+
+def screen(w, h, r, loc, tilt):
+    """屏幕：一块贴着壁纸的薄板，立起来、往后仰 tilt 度。"""
+    return slab(w, h, 0.004, r, wallpaper(960, int(960 * h / w)), loc, (math.radians(90 - tilt), 0, 0), bevel=0)
+
+
+def catcher(z=0.0):
+    """只接影子的地面：影子留在透明底里，放在深色浅色上都成立。"""
+    bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, z))
+    bpy.context.object.name = "floor"
+    bpy.context.object.is_shadow_catcher = True
+
+
+def device(kind: str):
+    reset(780, 520, 512)
+    alu = material("alu", "#C6CBD3", 0.32, 1.0)
+    dark = material("dark", "#0A0B0E", 0.22, 0.2, coat=0.6)
+    catcher()
+    if kind == "desktop":
+        slab(3.3, 1.96, 0.09, 0.09, dark, (0, 0, 1.62), (math.radians(90), 0, 0), 0.02)
+        slab(3.32, 1.98, 0.05, 0.10, alu, (0, 0.05, 1.62), (math.radians(90), 0, 0), 0.015)
+        screen(3.18, 1.84, 0.05, (0, -0.048, 1.62), 0)
+        slab(0.5, 1.2, 0.06, 0.05, alu, (0, 0.2, 0.62), (math.radians(82), 0, 0), 0.02)
+        slab(1.25, 0.85, 0.045, 0.14, alu, (0, 0.08, 0.023), bevel=0.018)
+    elif kind == "imac":
+        body = material("body", "#5E93EE", 0.34, 0.6)
+        slab(3.3, 2.32, 0.07, 0.12, body, (0, 0, 1.74), (math.radians(90), 0, 0), 0.02)
+        slab(3.24, 1.84, 0.01, 0.09, material("bezel", "#EEF2F8", 0.35, coat=0.6), (0, -0.036, 1.95), (math.radians(90), 0, 0), 0.004)
+        screen(3.06, 1.68, 0.03, (0, -0.045, 1.95), 0)
+        slab(1.0, 0.95, 0.05, 0.05, body, (0, 0.16, 0.42), (math.radians(80), 0, 0), 0.015)
+        slab(1.15, 0.85, 0.045, 0.06, body, (0, 0.06, 0.023), bevel=0.018)
+    elif kind == "laptop":
+        slab(3.5, 2.35, 0.085, 0.16, alu, (0, -0.55, 0.06), bevel=0.03)
+        slab(2.95, 0.98, 0.012, 0.05, material("keys", "#15171B", 0.55), (0, -0.12, 0.1), bevel=0.004)
+        key = material("key", "#2A2D33", 0.5)
+        for r in range(5):
+            for c in range(13):
+                slab(0.195, 0.155, 0.014, 0.028, key, (-1.32 + c * 0.22, 0.26 - r * 0.187, 0.112), bevel=0.006)
+        slab(1.15, 0.66, 0.006, 0.05, material("pad", "#BFC4CC", 0.35, 0.9), (0, -1.12, 0.104), bevel=0.003)
+        slab(3.5, 2.2, 0.05, 0.13, alu, (0, 0.86, 1.13), (math.radians(76), 0, 0), 0.02)
+        slab(3.42, 2.12, 0.008, 0.10, dark, (0, 0.832, 1.137), (math.radians(76), 0, 0), 0.003)
+        screen(3.28, 1.94, 0.05, (0, 0.822, 1.15), 14)
+    else:  # mini
+        slab(2.1, 2.1, 0.78, 0.46, alu, (0, 0, 0.45), bevel=0.07, power=2.6)
+        slab(1.8, 1.8, 0.08, 0.4, dark, (0, 0, 0.04), bevel=0.02, power=2.6)
+        ball(0.022, material("led", "#EAF6FF", glow=8), (0.78, -1.045, 0.3))
+        for x in (-0.72, -0.44):
+            slab(0.17, 0.062, 0.02, 0.03, dark, (x, -1.047, 0.32), (math.radians(90), 0, 0), 0.004)
+        ring(0.30, 0.018, material("logo", "#8A9099", 0.2, 1.0), (0, 0, 0), (0, 0, 0.842))
+        ring(0.30, 0.018, material("logo2", "#8A9099", 0.2, 1.0), (0, 0, 0.35), (0, 0, 0.842), sx=0.42)
+    c = {"desktop": 1.3, "imac": 1.45, "laptop": 0.98, "mini": 0.5}[kind]
+    light((-3.5, -4, 6), 3, 330, "#FFFFFF", (0, 0, c))
+    light((4.5, -1.5, 4), 1.6, 130, "#E4ECFF", (0, 0, c))
+    light((0, 4.5, 4.5), 4, 260, "#DCE7FF", (0, 0, c))  # 从背后勾边
+    light((0, -5, 1.2), 5, 150 if kind == "mini" else 60, "#FFFFFF", (0, 0, c), 0.5)
+    dist = 7.6 if kind == "mini" else 10.4
+    camera((dist * 0.16, -dist, c + dist * (0.42 if kind == "mini" else 0.3 if kind == "laptop" else 0.13)), (0, 0, c - 0.03), lens=70)
+
+
+def rings():
+    """子午环：品牌图标的圆和经线，做成三圈玻璃环，一颗蓝珠停在环上（白的在浅色界面上像断口）。电脑立在它前面。"""
+    reset(640, 640, 512)
+    glass = material("glass", "#5BA4FF", 0.05, 0.15, coat=1, glass=0.55, glow=0.10, alpha=0.75)
+    thin = material("thin", "#8E7BFF", 0.08, 0.3, coat=1, glass=0.4, glow=0.12, alpha=0.6)
+    up = math.radians(90)
+    ring(1.62, 0.026, glass, (up, 0, 0))
+    ring(1.62, 0.020, thin, (up, 0, math.radians(58)))
+    ring(1.62, 0.014, thin, (up, 0, math.radians(-38)))
+    ring(1.62, 0.014, glass, (math.radians(12), math.radians(8), 0))
+    ball(0.075, material("star", "#2E8BFF", coat=1, glow=1.6), (1.62 * math.cos(math.radians(38)), -0.02, 1.62 * math.sin(math.radians(38))))
+    light((-4, -4, 5), 3, 500)
+    light((4, 2, 3), 3, 500, "#A78BFF")
+    camera((0, -10, 1.7), (0, 0, 0), ortho=3.5)
+
+
+def gem():
+    """「控制中心」按钮上的玻璃球：同一个标志缩到一颗珠子大小，所以线要粗、亮点要大。"""
+    reset(96, 96, 1024)
+    ball(1.0, material("core", "#1B5CFF", 0.08, 0.1, coat=1, glow=0.35), (0, 0, 0))
+    white = material("w", "#FFFFFF", 0.25, coat=1, glow=0.7)
+    ring(1.0, 0.075, white, (math.radians(90), 0, 0))
+    ring(1.0, 0.075, white, (math.radians(90), 0, math.radians(62)))
+    ball(0.2, material("star", "#FFFFFF", glow=3), (0.52, -0.92, 0.25))
+    light((-2.5, -3.5, 4.5), 1.6, 380)
+    light((3, -1, -2.5), 2.5, 160, "#9A7BFF")
+    camera((0, -9, 0), (0, 0, 0), ortho=2.3)
+
+
+def glyph(path: str, mat):
+    """把 16×16 的线条图标导进来，变成立在块面上的白色圆条。"""
+    svg = Path(tempfile.mkdtemp()) / "g.svg"
+    svg.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill="none" stroke="#000" d="{path}"/></svg>', encoding="utf-8")
+    before = set(bpy.data.objects)
+    bpy.ops.import_curve.svg(filepath=str(svg))
+    new = [o for o in bpy.data.objects if o not in before]
+    pts = [p.co for o in new for s in o.data.splines for p in s.bezier_points]
+    xs, ys = [p.x for p in pts], [p.y for p in pts]
+    cx, cy, k = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, 16 / SVG_SPAN * 0.0735  # 16 格铺满块面的七成
+    for o in new:
+        o.data.dimensions, o.data.fill_mode = "3D", "FULL"
+        o.data.bevel_depth, o.data.bevel_resolution, o.data.resolution_u = STROKE / k, 8, 24
+        o.data.materials.clear()
+        o.data.materials.append(mat)
+        o.scale = (k, k, k)
+        o.location = (-cx * k, -cy * k, GLYPH_Z)
+        for s in o.data.splines:
+            if not s.use_cyclic_u:  # 圆头：线条两端各补一颗同样粗的球
+                for p in (s.bezier_points[0].co, s.bezier_points[-1].co):
+                    ball(STROKE, mat, ((p.x - cx) * k, (p.y - cy) * k, GLYPH_Z))
+
+
+SVG_SPAN = 16 * 0.0254 / 90  # 导入后 16 个单位有多长（米）
+STROKE, GLYPH_Z = 0.06, 0.2  # 线条的半径、立在块面多高
+
+
+def icon(name: str):
+    reset(128, 128, 1024)
+    line, color = ICONS[name]
+    slab(1.62, 1.62, 0.34, 0.44, material("enamel", color, 0.32, coat=1), bevel=0.085, power=2.5)
+    glyph(LINES[line], material("glyph", "#FFFFFF", 0.35, coat=0.6, glow=0.25))
+    catcher(-0.17)
+    light((-1.6, 3.2, 4.2), 2.2, 190)
+    light((2.5, -2.5, 3), 3, 45, "#DCE8FF")
+    # 从下方斜着看一点：露出块的下沿，才有厚度
+    camera((0, -2.9, 9), (0, -0.05, 0), ortho=1.98)
+
+
+def lines() -> dict:
+    text = (ROOT / "src/ui/base/icons.js").read_text(encoding="utf-8")
+    return {m[1]: m[2] for m in re.finditer(r'^var (\w+) = "([^"]+)"', text, re.M)}
+
+
+LINES = lines()
+JOBS = {k: ("device", lambda k=k: device(k)) for k in ("desktop", "laptop", "mini", "imac")}
+JOBS |= {"rings": ("ring", rings), "gem": ("gem", gem)}
+JOBS |= {f"icon-{n}": ("icon", lambda n=n: icon(n)) for n in ICONS}
+
+
+def shoot(path: Path):
+    """出图。有地面时拍两遍（没有地面、有地面），把影子往外淡掉再合起来：影子直接铺到图的边上，放进界面就是一个方框。"""
+    import numpy as np
+    s = bpy.context.scene
+
+    def take(p: Path):
+        s.render.filepath = str(p)
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(str(p))
+        a = np.empty(len(img.pixels), np.float32)
+        img.pixels.foreach_get(a)
+        return img, a.reshape(img.size[1], img.size[0], 4)
+
+    floor = bpy.data.objects.get("floor")
+    if not floor:
+        take(path)
+        return
+    tmp = Path(tempfile.mkdtemp())
+    _, both = take(tmp / "b.png")
+    floor.hide_render = True
+    img, only = take(tmp / "o.png")
+    h, w = only.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    ys, xs = np.nonzero(only[..., 3] > 0.5)
+    # 影子的中心在物体脚下；淡出的范围到图边为止
+    cx, cy = (xs.min() + xs.max()) / 2, ys.min() + (ys.max() - ys.min()) * (0.12 if w != h else 0.5)
+    rx, ry = min(cx, w - cx), (min(cy, h - cy) if w == h else max(cy, h * 0.16))
+    d = np.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2)
+    fade = np.clip((1 - d) / 0.55, 0, 1) if w != h else np.clip((1 - np.maximum(np.abs(x - cx) / rx, np.abs(y - cy) / ry)) / 0.2, 0, 1)
+    fade = fade * fade * (3 - 2 * fade)
+    a = only[..., 3]
+    alpha = a + np.clip(both[..., 3] - a, 0, 1) * fade * (0.55 if w == h else 1)  # 图标小，影子重了显脏
+    out = np.dstack([only[..., :3] * (a / np.maximum(alpha, 1e-4))[..., None], alpha])
+    img.pixels.foreach_set(out.astype(np.float32).ravel())
+    img.filepath_raw, img.file_format = str(path), "PNG"
+    img.save()
+
+
+OUT.mkdir(parents=True, exist_ok=True)
+for name, (group, build) in JOBS.items():
+    if WANT and name not in WANT and group not in WANT:
+        continue
+    build()
+    shoot(OUT / f"{name}.png")
+    print("ART", name, flush=True)

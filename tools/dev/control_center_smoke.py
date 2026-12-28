@@ -165,6 +165,7 @@ class Smoke:
 
         self.click("控制中心", "显示器*")
         self.expect(self.window("控制中心"), "菜单打开，展开显示器")
+        time.sleep(0.3)  # 刚展开就截会早一帧，左边那张卡片还没画上
         self.shot("控制中心", "2-菜单")
         still = not self.gone("控制中心", 2)  # 拿到激活就一直开着，拿不到 1.5 秒后自己收，两种都对
         self.click(*([] if still else ["控制中心"]), "切换下一个屏幕")

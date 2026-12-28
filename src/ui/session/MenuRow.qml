@@ -1,13 +1,13 @@
-// 控制中心菜单里的一行（R-046）：图标、名字，有下一级时右边一个箭头。放在深色玻璃上。
+// 控制中心菜单里的一行（R-046）：立体图标块、名字，有下一级时右边一个箭头。放在深色玻璃上；指着、展开时这一行浮起来一层。
 import QtQuick
 import meridiandesk.theme
 import "../base"
 import "../base/icons.js" as Icons
 
-Rectangle {
+OdSurface {
     id: root
 
-    /// icons.js 里的图标
+    /// 图标块（src/ui/art/icon-名字.png）
     property string icon
     /// 名字
     property string text
@@ -25,9 +25,13 @@ Rectangle {
     readonly property bool lit: area.containsMouse || activeFocus || open
 
     width: parent ? parent.width : 0
-    height: Theme.sizeButtonHeight
-    radius: Theme.radiusControl
-    color: lit ? (stop ? Theme.streamStop : Theme.streamButton) : "transparent"
+    height: Theme.space10
+    radius: Theme.radiusButton
+    lift: 0
+    topColor: !lit ? "transparent" : stop ? Theme.stopTop : Theme.glassKeyTop
+    bottomColor: !lit ? "transparent" : stop ? Theme.stopBottom : Theme.glassKeyBottom
+    edgeColor: !lit ? "transparent" : stop ? Theme.stopEdge : Theme.streamButton
+    sheenColor: lit ? Theme.glassSheen : "transparent"
     activeFocusOnTab: true
     Accessible.role: Accessible.MenuItem
     Accessible.name: note ? text + "，" + note : text
@@ -37,19 +41,19 @@ Rectangle {
     Keys.onDownPressed: nextItemInFocusChain(true).forceActiveFocus()
     Keys.onUpPressed: nextItemInFocusChain(false).forceActiveFocus()
 
-    OdIcon {
+    OdArt {
         id: glyph
-        path: root.icon
-        color: name.color
-        x: Theme.space3
+        name: "icon-" + root.icon
+        x: Theme.space1 + Theme.space1 / 2
         anchors.verticalCenter: parent.verticalCenter
-        width: Theme.sizeNavIcon
+        width: Theme.sizeTileIcon
         height: width
+        scale: area.pressed ? 0.92 : 1
     }
     Text {
         id: name
         anchors.left: glyph.right
-        anchors.leftMargin: Theme.space3
+        anchors.leftMargin: Theme.space2
         anchors.right: tail.left
         anchors.verticalCenter: parent.verticalCenter
         text: root.text
@@ -57,6 +61,7 @@ Rectangle {
         color: root.stop && !root.lit ? Theme.streamRed : Theme.streamText
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontBody
+        font.weight: Theme.weightMedium
     }
     Row {
         id: tail
@@ -83,6 +88,7 @@ Rectangle {
             strokeWidth: 1.6
             color: Theme.streamText
             opacity: 0.65
+            rotation: root.open ? 180 : 0  // 下一级在左边展开
         }
     }
     MouseArea {

@@ -1,4 +1,4 @@
-// 设置页里的一行（原型 .li）：左边 28 像素的彩色图标块，中间标题 + 说明，右边开关（design.md 3b HostSettingsPage）。
+// 设置页里的一行（原型 .li）：左边 32 像素的立体图标块，中间标题 + 说明，右边开关（design.md 3b HostSettingsPage）。
 // 从 HostSettingsPage 拆出来：页面加了兜底远程桌面后超过 200 行。
 import QtQuick
 import meridiandesk.theme
@@ -12,10 +12,8 @@ Item {
     property string detail
     /// 说明的颜色（状态用绿 / 橙）
     property color detailColor: Theme.text2
-    /// 图标路径（base/icons.js）和图标块颜色（Theme.tileBlue 等）；没给图标时不画图标块
+    /// 图标块（src/ui/art/icon-名字.png）；没给就不画
     property string icon
-    /// 图标底块颜色（原型 .ic 的蓝、绿、橙、紫、灰）
-    property color tile: Theme.tileBlue
     /// 开关是否打开
     property bool checked
     /// 用户拨了开关
@@ -23,23 +21,14 @@ Item {
 
     implicitHeight: Math.max(texts.implicitHeight, sw.implicitHeight, Theme.sizeTileIcon) + Theme.space3 + Theme.space2
 
-    Rectangle {
+    OdArt {
         id: tileBox
         visible: settingRow.icon !== ""
+        name: visible ? "icon-" + settingRow.icon : ""
         width: visible ? Theme.sizeTileIcon : 0
         height: Theme.sizeTileIcon
-        radius: Theme.radiusControl - 1
-        color: settingRow.tile
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        OdIcon {
-            anchors.centerIn: parent
-            width: Theme.sizeNavIcon
-            height: width
-            strokeWidth: 1.5
-            color: Theme.textOnAccent
-            path: settingRow.icon
-        }
     }
 
     Column {

@@ -4,7 +4,7 @@ import QtQuick
 import meridiandesk.theme
 import "../base"
 
-Rectangle {
+OdSurface {
     id: root
 
     /// 本机名
@@ -22,10 +22,6 @@ Rectangle {
                                   : host.permissionsOk ? qsTr("可被控") : qsTr("缺少权限")
 
     implicitHeight: body.implicitHeight + Theme.space3 * 2
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
 
     Column {
         id: body

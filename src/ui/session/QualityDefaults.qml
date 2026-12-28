@@ -29,13 +29,9 @@ Column {
     }
 
     // 照原型设置页：一张分组卡片三行，名字在左、控件在右（分辨率、帧率是下拉，码率是滑块）
-    Rectangle {
+    OdSurface {
         width: parent.width
         height: rows.implicitHeight
-        radius: Theme.radiusGroup
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.hairline
 
         Column {
             id: rows

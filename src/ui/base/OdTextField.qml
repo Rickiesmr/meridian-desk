@@ -2,7 +2,7 @@
 import QtQuick
 import meridiandesk.theme
 
-Rectangle {
+OdGroove {
     id: root
 
     /// 框里的字
@@ -25,7 +25,6 @@ Rectangle {
     implicitHeight: Theme.sizeControlHeight
     implicitWidth: Theme.sizeSidebar
     radius: Theme.radiusControl
-    color: Theme.field
     border.width: input.activeFocus || root.invalid ? Theme.space1 / 2 : 0
     border.color: root.invalid ? Theme.red : Theme.focus
     // Qt 在 Windows 上不把密码框自己的名字、说明交给读屏（K-08b 实测 UI Automation 里都为空），外框做成带名字的组，进框时读屏先念组名

@@ -2,8 +2,9 @@
 // 左边Meridian Desk的小图标，标题、正文，可选一个按钮（打开网址），右上角 × 关掉。由 NoticeStack 放在屏幕右上角。
 import QtQuick
 import meridiandesk.theme
+import "../base"
 
-Rectangle {
+OdSurface {
     id: card
 
     /// 标题（如“办公室电脑 离线了”）
@@ -20,9 +21,7 @@ Rectangle {
     width: Theme.sizeNotice
     height: row.implicitHeight + Theme.space3 * 2
     radius: Theme.radiusNotice
-    color: Theme.hud
-    border.width: 1
-    border.color: Theme.hairline
+    lift: 3
     Accessible.role: Accessible.AlertMessage
     Accessible.name: card.title + "。" + card.text
 

@@ -3,16 +3,12 @@
 import QtQuick
 import meridiandesk.theme
 
-Rectangle {
+OdSurface {
     /// 卡片里的行，从上往下排
     default property alias rows: inner.data
 
     width: parent.width
     height: inner.implicitHeight + Theme.space1
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
     Column {
         id: inner
         x: Theme.space3 + 2

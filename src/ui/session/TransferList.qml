@@ -33,15 +33,11 @@ Item {
         }
     }
 
-    Rectangle {
+    OdSurface {
         anchors.top: head.bottom
         anchors.topMargin: Theme.space2
         anchors.bottom: parent.bottom
         width: parent.width
-        radius: Theme.radiusGroup
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.hairline
 
         ListView {
             id: list

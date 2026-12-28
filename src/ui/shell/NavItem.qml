@@ -1,5 +1,5 @@
-// 侧栏的一个导航项（原型 .nav button；用户 2026-12-11 要侧栏“有层次感、有动态效果”）：彩色圆角图标块（同本机设置页的
-// 图标块，蓝 / 绿 / 灰，块上半有一层高光）+ 名字。悬停时图标块微微放大、底色淡入，按下时缩一下；选中项名字加粗。
+// 侧栏的一个导航项（原型 .nav button；用户 2026-12-11 要侧栏“有层次感、有动态效果”）：立体图标块（Blender 渲染，和本机设置页
+// 同一套，蓝 / 绿 / 灰）+ 名字。悬停时图标块微微放大、底色淡入，按下时缩一下；选中项名字加粗。
 // 选中的浮起卡片由 Sidebar 画（在几项之间滑动），这里只管内容。打开窗口时各项按 order 依次从左边滑入一次。
 import QtQuick
 import meridiandesk.theme
@@ -10,10 +10,8 @@ Item {
 
     /// 导航项名字
     property string text
-    /// 图标路径（base/icons.js）
+    /// 图标块（src/ui/art/icon-名字.png）
     property string icon
-    /// 图标块颜色（Theme.tileBlue 等）
-    property color tile: Theme.tileBlue
     /// 侧栏收起时只显示图标
     property bool compact: false
     /// 当前页（选中卡片停在这一项）
@@ -49,35 +47,18 @@ Item {
         opacity: reducedMotion ? 1 : 0
         transform: Translate { id: slide; x: reducedMotion ? 0 : -Theme.space3 }
 
-        Rectangle {
+        OdArt {
             id: tileBox
-            width: Theme.sizeIconGlyph
+            name: "icon-" + root.icon
+            width: Theme.sizeTileIcon
             height: width
-            radius: Theme.radiusControl - 1
-            color: root.tile
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            anchors.leftMargin: root.compact ? (root.width - width) / 2 : Theme.space2
+            anchors.leftMargin: root.compact ? (root.width - width) / 2 : Theme.space2 - Theme.space1 / 2
             scale: pointer.pressed ? 0.9 : pointer.containsMouse ? 1.08 : 1
             Behavior on scale {
                 enabled: !reducedMotion
                 NumberAnimation { duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve }
-            }
-            Rectangle {  // 上半的高光，图标块像一颗有厚度的糖
-                anchors.fill: parent
-                radius: parent.radius
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Theme.selectionChip }
-                    GradientStop { position: 0.55; color: "transparent" }
-                }
-            }
-            OdIcon {
-                anchors.centerIn: parent
-                path: root.icon
-                color: Theme.textOnAccent
-                strokeWidth: 1.5
-                width: Theme.sizeNavIcon
-                height: Theme.sizeNavIcon
             }
         }
 

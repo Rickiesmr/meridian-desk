@@ -1,11 +1,9 @@
 // 控制中心（R-046）：标题栏「控制中心」或全屏工具条点开的菜单。右边一列是各项，点带箭头的在左边展开一张卡片
 // （画质、显示器）。只放真的能用的：对方只有一块屏幕时没有“切换下一个屏幕”，用连接码连的没有“文件传输”。
-// 点菜单外面、按 Esc 就收起。小窗自己一直是展开后的大小，露出来的只有两张卡片：开关下一级时不用挪窗口，不会闪。
+// 2026-12-28 起头上画着正在控制的那台电脑（MenuHeader），各行分三组：画面和文件、窗口、断开。点菜单外面、按 Esc 就收起。小窗自己一直是展开后的大小，露出来的只有两张卡片：开关下一级时不用挪窗口，不会闪。
 import QtQuick
 import QtQuick.Window
 import meridiandesk.theme
-import "../base"
-import "../base/icons.js" as Icons
 
 Window {
     id: root
@@ -27,15 +25,19 @@ Window {
         return displays.length > 1 ? displays[(i + 1) % displays.length].index : 0
     }
 
+    /// 小窗四周留给影子的宽度；窗口位置要把它让出去，菜单本身才对得齐按钮
+    readonly property int margin: Theme.space6
+
     /// 在屏幕上这个点的左下方展开：right 是菜单右边，top 是上边（逻辑坐标）
     function openAt(right, top, area) {
         root.screen = area
-        x = Math.max(area.virtualX, Math.min(right, area.virtualX + area.width) - width)
-        y = Math.max(area.virtualY, Math.min(top, area.virtualY + area.height - height))
+        x = Math.max(area.virtualX - margin, Math.min(right, area.virtualX + area.width) - width + margin)
+        y = Math.max(area.virtualY, Math.min(top, area.virtualY + area.height - height + margin * 2)) - margin
         panel = ""
         stop.sure = false
         visible = true
         raise()
+        if (!reducedMotion) unfold.restart()
         requestActivate()
         settling.restart()
         away.restart()
@@ -49,8 +51,8 @@ Window {
     property bool _q_macAlwaysShowToolWindow: true  /// Mac：主界面不在前台时工具窗口默认会藏起来
     title: qsTr("控制中心")
     color: "transparent"
-    width: main.width + side.width + Theme.space2
-    height: Math.max(main.height, side.height)
+    width: main.width + side.width + Theme.space2 + margin * 2
+    height: Math.max(main.height, side.height) + margin * 2
     // 刚弹出时激活会来回跳一下（实测给了又收，1 毫秒内），当成“点了别处”的话菜单一闪就没了；真没拿到激活的由 away 收
     onActiveChanged: if (!active && !settling.running) close()
 
@@ -67,8 +69,18 @@ Window {
         onTriggered: if (!root.active && !hover.hovered) root.close()
     }
 
+    NumberAnimation {  // 从按钮下面长出来
+        id: unfold
+        target: main
+        property: "scale"
+        from: 0.94; to: 1
+        duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve
+    }
+
     MenuCard {
         id: side
+        x: root.margin
+        y: root.margin
         width: Theme.sizeInspector
         height: (root.panel === "display" ? display.implicitHeight : quality.implicitHeight) + Theme.space4 * 2
         visible: root.panel !== ""
@@ -104,8 +116,10 @@ Window {
 
     MenuCard {
         id: main
-        anchors.right: parent.right
-        width: Theme.sizeSidebar + Theme.space5
+        x: side.x + side.width + Theme.space2
+        y: root.margin
+        transformOrigin: Item.TopRight
+        width: Theme.sizeMenu
         height: list.implicitHeight + Theme.space2 * 2
 
         Column {
@@ -114,37 +128,22 @@ Window {
             y: Theme.space2
             width: parent.width - Theme.space2 * 2
 
-            Column {
-                leftPadding: Theme.space3
-                rightPadding: Theme.space3
-                topPadding: Theme.space1
-                bottomPadding: Theme.space2
-                spacing: Theme.space1 / 2
-                Text {
-                    width: list.width - Theme.space3 * 2
-                    text: root.session ? root.session.deviceName : ""
-                    elide: Text.ElideRight
-                    color: Theme.streamText
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontBody
-                    font.weight: Theme.weightSemibold
-                }
-                Text {
-                    text: qsTr("剪贴板同步中")
-                    color: Theme.streamText
-                    opacity: 0.65
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontCaption
-                }
+            MenuHeader {
+                width: parent.width
+                deviceName: root.session ? root.session.deviceName : ""
+                formFactor: root.session ? root.session.formFactor : ""
+                linkKind: root.session ? root.session.linkKind : ""
+                latencyMs: root.session ? root.session.latencyMs : 0
             }
+            Item { width: 1; height: Theme.space2 }
             MenuRow {
                 visible: root.displays.length > 1
-                icon: Icons.nextDisplay
+                icon: "nextDisplay"
                 text: qsTr("切换下一个屏幕")
                 onClicked: { root.close(); root.session.switchDisplay(root.nextIndex) }
             }
             MenuRow {
-                icon: Icons.quality
+                icon: "quality"
                 text: qsTr("画质")
                 more: true
                 open: root.panel === "quality"
@@ -152,7 +151,7 @@ Window {
             }
             MenuRow {
                 visible: root.displays.length > 1 || (root.current.scaleSteps || []).length > 1
-                icon: Icons.display
+                icon: "display"
                 text: qsTr("显示器")
                 note: root.displays.length > 1 ? root.current.name || "" : ""
                 more: true
@@ -161,27 +160,29 @@ Window {
             }
             MenuRow {
                 visible: !!root.session && !root.session.direct
-                icon: Icons.transfer
+                icon: "transfer"
                 text: qsTr("文件传输")
                 note: root.transfers > 0 ? qsTr("%1 个在传").arg(root.transfers) : ""
                 onClicked: { root.close(); root.filesRequested() }
             }
+            MenuRule {}
             MenuRow {
-                icon: Icons.minimize
+                icon: "minimize"
                 text: qsTr("最小化")
                 onClicked: { root.close(); root.session.minimizeStream() }
             }
             MenuRow {
                 readonly property bool windowed: root.session ? root.session.windowed : true
-                icon: windowed ? Icons.fullscreen : Icons.restore
+                icon: windowed ? "fullscreen" : "restore"
                 text: windowed ? qsTr("全屏") : qsTr("退出全屏")
                 onClicked: { root.close(); root.session.toggleWindowed() }
             }
+            MenuRule {}
             MenuRow {
                 id: stop
                 /// 已经提醒过还有文件在传
                 property bool sure
-                icon: Icons.power
+                icon: "power"
                 stop: true
                 text: sure ? qsTr("还有 %1 个没传完，仍要断开").arg(root.transfers) : qsTr("断开")
                 onClicked: {

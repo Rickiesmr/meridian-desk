@@ -3,7 +3,7 @@ import QtQuick
 import meridiandesk.theme
 import "../base"
 
-Rectangle {
+OdSurface {
     id: root
 
     /// 连的是哪台电脑
@@ -24,10 +24,6 @@ Rectangle {
     signal dismissRequested()
 
     implicitHeight: content.implicitHeight + Theme.space4 * 2
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
 
     Column {
         id: content

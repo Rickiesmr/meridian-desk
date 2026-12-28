@@ -4,7 +4,6 @@
 import QtQuick
 import meridiandesk.theme
 import "../base"
-import "../base/icons.js" as Icons
 
 Item {
     id: card
@@ -14,22 +13,13 @@ Item {
 
     implicitHeight: Math.max(texts.implicitHeight, Theme.sizeTileIcon) + Theme.space3 + Theme.space2
 
-    Rectangle {
+    OdArt {
         id: tileBox
+        name: "icon-download"
         width: Theme.sizeTileIcon
         height: width
-        radius: Theme.radiusControl - 1
-        color: Theme.tileBlue
         anchors.left: parent.left
         anchors.top: texts.top
-        OdIcon {
-            anchors.centerIn: parent
-            width: Theme.sizeNavIcon
-            height: width
-            strokeWidth: 1.8
-            color: Theme.textOnAccent
-            path: Icons.download
-        }
     }
 
     Column {

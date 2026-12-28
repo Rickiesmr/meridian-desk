@@ -2,6 +2,7 @@
 // 软件生成不了邀请链接），所以把那一下浏览器操作写成三步，一行排开，编号就是先后顺序。
 import QtQuick
 import meridiandesk.theme
+import "../base"
 
 Row {
     id: root
@@ -17,7 +18,7 @@ Row {
 
     Repeater {
         model: root.steps
-        Rectangle {
+        OdSurface {
             /// 第几步（从 0 起）
             required property int index
             /// 这一步的 { title, detail }
@@ -25,10 +26,6 @@ Row {
             width: (root.width - root.spacing * (root.steps.length - 1)) / root.steps.length
             implicitHeight: col.implicitHeight + Theme.space3 * 2
             height: root.tallest
-            radius: Theme.radiusGroup
-            color: Theme.card
-            border.width: 1
-            border.color: Theme.hairline
             Accessible.role: Accessible.StaticText
             Accessible.name: qsTr("第 %1 步：%2。%3").arg(index + 1).arg(modelData.title).arg(modelData.detail)
 

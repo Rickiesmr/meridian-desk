@@ -2,15 +2,14 @@
 // 告诉人工具条在这里；鼠标移上去整条滑下来。工具条被左右拖过时把手跟着在那个位置（用户 2026-12-12）。
 import QtQuick
 import meridiandesk.theme
+import "../base"
 
-Rectangle {
+OdSurface {
     y: Theme.space1 / 2
     width: Theme.sizeNavIcon * 4
     height: Theme.space2 + 2
     radius: height / 2
-    color: Theme.streamBar
-    border.width: 1
-    border.color: Theme.streamButton
+    glass: true
     Accessible.role: Accessible.Button
     Accessible.name: qsTr("显示串流工具条")
 

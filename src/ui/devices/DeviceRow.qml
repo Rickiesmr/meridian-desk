@@ -1,4 +1,4 @@
-// 设备列表的一行（design.md 3b DeviceRow；原型 .row）：形态图标、名字（本机带“本机”标记）、系统等第二行、状态胶囊、箭头。
+// 设备列表的一行（design.md 3b DeviceRow；原型 .row）：立体缩略图、名字（本机带“本机”标记）、系统等第二行、状态胶囊、箭头。
 // 点行选中、右侧检查器显示详情和“连接”（行上没有连接按钮，原型如此：先看清状态再连）。离线的行图标和名字变淡。
 // 只画内容：分组卡片的白底和选中的蓝底由 DeviceList 的底层画（蓝底在行之间滑动）。
 import QtQuick
@@ -46,7 +46,7 @@ Item {
 
     Rectangle {  // 行间分隔线：从图标右边开始
         visible: !root.first
-        x: Theme.space8 * 2
+        x: Theme.space2 + Theme.sizeThumb + Theme.space2
         width: parent.width - x - Theme.space3
         height: 1
         color: Theme.hairline
@@ -61,36 +61,22 @@ Item {
         border.color: Theme.focus
     }
 
-    Rectangle {
+    OdArt {  // 和检查器大图是同一张渲染，缩到一行高
         id: icon
-        width: Theme.sizeIconBox
-        height: width
-        radius: Theme.radiusButton
+        name: root.formFactor
+        width: Theme.sizeThumb
+        height: width / 1.5
         anchors.left: parent.left
-        anchors.leftMargin: Theme.space3 + Theme.space1 / 2
+        anchors.leftMargin: Theme.space2
         anchors.verticalCenter: parent.verticalCenter
         opacity: root.dim ? 0.45 : 1
-        scale: hover.hovered ? 1.06 : 1
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.iconTop }
-            GradientStop { position: 1; color: Theme.iconBottom }
-        }
+        scale: hover.hovered ? 1.1 : 1
         Behavior on scale { NumberAnimation { duration: Theme.durationFast; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.springCurve } }
-
-        OdIcon {
-            anchors.centerIn: parent
-            width: Theme.sizeIconGlyph
-            height: width
-            viewSize: Theme.sizeIconGlyph
-            strokeWidth: 1.3
-            color: Theme.text1
-            path: Icons[root.formFactor] || Icons.desktop
-        }
     }
 
     Column {
         anchors.left: icon.right
-        anchors.leftMargin: Theme.space3
+        anchors.leftMargin: Theme.space2
         anchors.right: status.left
         anchors.rightMargin: Theme.space3
         anchors.verticalCenter: parent.verticalCenter

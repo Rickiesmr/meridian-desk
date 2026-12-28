@@ -5,17 +5,13 @@ import meridiandesk.theme
 import meridiandesk.app
 import "../base"
 
-Rectangle {
+OdSurface {
     id: card
 
     /// 允许被控和权限
     required property HostModel host
 
     height: allowCol.implicitHeight + Theme.space4 * 2
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
 
     Column {
         id: allowCol

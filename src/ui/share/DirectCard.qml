@@ -6,7 +6,7 @@ import QtQuick
 import meridiandesk.theme
 import "../base"
 
-Rectangle {
+OdSurface {
     id: root
 
     /// ShareModel：direct、directPeople 和开关、换 PIN、复制
@@ -18,10 +18,6 @@ Rectangle {
 
     width: parent ? parent.width : 0
     height: col.implicitHeight + Theme.space4 * 2
-    radius: Theme.radiusGroup
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
 
     component Label: Text {
         color: Theme.text2
