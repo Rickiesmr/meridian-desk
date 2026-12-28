@@ -174,24 +174,24 @@ def ball(radius, mat, loc):
 
 
 def wallpaper(w: int, h: int):
-    """屏幕里的画面：深蓝夜空里一颗星球的边缘，一道子午线划过去。"""
+    """屏幕里的画面：清晨的天，一颗星球的边缘，一道子午线划过去。要亮：第一版是深蓝夜空，用户 2026-12-29：“怎么感觉偏暗”。"""
     import numpy as np
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
     u, v = x / w * (w / h), y / h
     asp = w / h
     out = np.zeros((h, w, 3), np.float32)
-    a, b, c = np.array([0.02, 0.05, 0.16]), np.array([0.02, 0.20, 0.85]), np.array([0.30, 0.16, 0.85])
+    a, b, c = np.array([0.10, 0.42, 1.0]), np.array([0.42, 0.30, 1.0]), np.array([0.62, 0.30, 1.0])
     t = np.clip(u / asp * 0.6 + v * 0.5, 0, 1)[..., None]
     out += a * (1 - t) + b * t
     dist = np.hypot(u - asp * 0.42, v + 0.62)
     planet = np.clip((1.18 - dist) * 60, 0, 1)[..., None]
     rim = np.exp(-np.abs(dist - 1.18) * 14)[..., None]
-    out = out * (1 - planet) + (np.array([0.015, 0.05, 0.22]) + c * np.clip((dist - 0.75) * 1.3, 0, 1)[..., None]) * planet
+    out = out * (1 - planet) + (np.array([0.04, 0.22, 0.90]) + c * np.clip((dist - 0.75) * 1.3, 0, 1)[..., None]) * planet
     out += rim * np.array([0.35, 0.75, 1.0]) * 1.1
     for off, k in ((0.0, 1.0), (0.34, 0.35), (-0.34, 0.35)):  # 经线
         mer = np.abs((u - asp * 0.42 - off) - 0.55 * (off + 0.35) * np.clip(1 - ((v + 0.62) / 1.18) ** 2, 0, None) ** 0.5)
         out += (np.exp(-mer * 150) * k)[..., None] * planet * np.array([0.6, 0.85, 1.0])
-    out += (np.exp(-((u - asp * 0.77) ** 2 + (v - 0.74) ** 2) * 9))[..., None] * np.array([0.25, 0.35, 0.9]) * 0.5
+    out += (np.exp(-((u - asp * 0.77) ** 2 + (v - 0.74) ** 2) * 9))[..., None] * np.array([1.0, 0.45, 0.75]) * 0.6
     img = bpy.data.images.new("wall", w, h, float_buffer=True)
     img.pixels.foreach_set(np.concatenate([np.clip(out, 0, 1.4), np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
     m = bpy.data.materials.new("screen")
@@ -262,7 +262,7 @@ def device(kind: str):
     light((-3.5, -4, 6), 3, 330, "#FFFFFF", (0, 0, c))
     light((4.5, -1.5, 4), 1.6, 130, "#E4ECFF", (0, 0, c))
     light((0, 4.5, 4.5), 4, 260, "#DCE7FF", (0, 0, c))  # 从背后勾边
-    light((0, -5, 1.2), 5, 150 if kind == "mini" else 60, "#FFFFFF", (0, 0, c), 0.5)
+    light((0, -5, 1.2), 5, 480 if kind == "mini" else 90, "#FFFFFF", (0, 0, c), 0.5)
     dist = 7.6 if kind == "mini" else 10.4
     camera((dist * 0.16, -dist, c + dist * (0.42 if kind == "mini" else 0.3 if kind == "laptop" else 0.13)), (0, 0, c - 0.03), lens=70)
 
@@ -286,7 +286,7 @@ def rings():
 def gem():
     """「控制中心」按钮上的玻璃球：同一个标志缩到一颗珠子大小，所以线要粗、亮点要大。"""
     reset(96, 96, 1024)
-    ball(1.0, material("core", "#1B5CFF", 0.08, 0.1, coat=1, glow=0.35), (0, 0, 0))
+    ball(1.0, material("core", "#3E8BFF", 0.08, 0.1, coat=1, glow=0.6), (0, 0, 0))
     white = material("w", "#FFFFFF", 0.25, coat=1, glow=0.7)
     ring(1.0, 0.075, white, (math.radians(90), 0, 0))
     ring(1.0, 0.075, white, (math.radians(90), 0, math.radians(62)))
@@ -323,8 +323,8 @@ def fade(name, a, b, rough=0.28, coat=1.0, axis=(0.45, 0.55), glow=0.0):
 def logo():
     """软件图标：珐琅底板上嵌一颗玻璃地球，白瓷的圈和一道子午线立在上面，一颗亮珠停在线上（就是“正在连的那台电脑”）。"""
     reset(1024, 1024, 384)
-    slab(2.0, 2.0, 0.3, 0.56, fade("enamel", "#38B6FF", "#2A10C8", 0.4, coat=0.5, glow=0.3), (0, 0, -0.15), bevel=0.07, power=2.5)
-    globe = ball(0.66, fade("globe", "#1E7BFF", "#070C6B", 0.12, glow=0.22), (0, 0, 0))
+    slab(2.0, 2.0, 0.3, 0.56, fade("enamel", "#5CCBFF", "#3B2CF0", 0.4, coat=0.5, glow=0.42), (0, 0, -0.15), bevel=0.07, power=2.5)
+    globe = ball(0.66, fade("globe", "#3F98FF", "#1530D8", 0.12, glow=0.38), (0, 0, 0))
     globe.scale.z = 0.62
     white = material("ceramic", "#FFFFFF", 0.22, coat=1, glow=0.22)
     ring(0.66, 0.076, white, (0, 0, 0), (0, 0, 0.05))

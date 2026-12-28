@@ -2,13 +2,13 @@
   <!-- 小尺寸（32 像素以下）的软件图标：和 tools/art/render.py 的 logo 同一个造型，圈放大、线加粗，缩小了才认得出。大尺寸用 art/logo.png -->
   <defs>
     <linearGradient id="surface" x1="0" y1="0" x2="0.9" y2="1">
-      <stop offset="0" stop-color="#58B8FF"/>
-      <stop offset="0.5" stop-color="#2F85F2"/>
-      <stop offset="1" stop-color="#2420D0"/>
+      <stop offset="0" stop-color="#74CCFF"/>
+      <stop offset="0.5" stop-color="#3D90FF"/>
+      <stop offset="1" stop-color="#4338F2"/>
     </linearGradient>
     <linearGradient id="globe" x1="0.2" y1="0" x2="0.75" y2="1">
-      <stop offset="0" stop-color="#2F7BFF"/>
-      <stop offset="1" stop-color="#0A1F96"/>
+      <stop offset="0" stop-color="#3F93FF"/>
+      <stop offset="1" stop-color="#1E3CDC"/>
     </linearGradient>
   </defs>
   <rect width="40" height="40" rx="10.5" fill="url(#surface)"/>

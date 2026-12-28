@@ -1,5 +1,5 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-28 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
+> 最后更新：2026-12-29 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
@@ -168,7 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-28：0.1.54（Windows 包已打好核对，等用户发布；用户定这版不出 Mac）——界面换成立体质感：三种高低 `OdGroove` / `OdSurface` / 浮层，立体图 `src/ui/art/*.png` 由 `tools/art/render.py`（Blender 5.3）渲染，规则在 design-system.md「立体素材」；截全部页面用 `tools/dev/ui_shots.py`。软件图标重做，改图标见 design-system.md「软件图标」（`tools/art/make_icon.py`）。Mac 上还没编过。
+- 2026-12-28：0.1.54（用户 12-28 已发布，只有 Windows）——界面换成立体质感：三种高低 `OdGroove` / `OdSurface` / 浮层，立体图 `src/ui/art/*.png` 由 `tools/art/render.py`（Blender 5.3）渲染，规则在 design-system.md「立体素材」；截全部页面用 `tools/dev/ui_shots.py`。软件图标重做，改图标见 design-system.md「软件图标」（`tools/art/make_icon.py`）。Mac 上还没编过。12-29 用户嫌偏暗，整体提亮，进 0.1.55（没打包）。
 - 2026-12-28：0.1.54——首次连接超时：推流进程启动 26 秒降到 3 秒（sunshine 补丁 0025），控制端等对方起来（`src/app/session/hostinfo.*`，测试 `tools/dev/hostinfo_test.py`）。
 - 2026-12-27：0.1.53（用户 12-27 已发布）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。
 - 2026-12-26：0.1.52（用户 12-27 已发布）——R-046 控制中心进远程窗口标题栏；R-047 文件传输窗口代替发送浮窗和工具条文件面板；两位独立评审查出 21 条，全部修了。
