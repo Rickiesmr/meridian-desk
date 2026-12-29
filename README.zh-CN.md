@@ -18,14 +18,18 @@ Tailscale 负责组网，Sunshine 负责推送屏幕画面，Moonlight 负责查
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat&logo=go&logoColor=white)
 ![C++](https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat&logo=cplusplus&logoColor=white)
 ![Qt](https://img.shields.io/badge/Qt-6.11%20QML-41CD52?style=flat&logo=qt&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.31-blue?style=flat)
+![Version](https://img.shields.io/badge/version-0.1.57-blue?style=flat)
 ![License](https://img.shields.io/badge/license-GPL--3.0-lightgrey?style=flat)
 
 <br>
 
-[概览](#-概览) · [功能](#-功能) · [下载](#-下载) · [工作原理](#-工作原理) · [目录结构](#-目录结构) · [从源码构建](#-从源码构建) · [测试](#-测试) · [进度](#-进度)
+[概览](#-概览) · [截图](#-截图) · [功能](#-功能) · [下载](#-下载) · [工作原理](#-工作原理) · [目录结构](#-目录结构) · [从源码构建](#-从源码构建) · [测试](#-测试) · [进度](#-进度)
 
 [English](./README.md) · **简体中文**
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/devices-dark.png"><img src="./docs/images/devices-light.png" alt="设备列表：每台电脑是直连、中继还是离线" width="860"></picture>
 
 </div>
 
@@ -44,23 +48,43 @@ Meridian Desk 把三样东西从源码编进一个软件，只登录一次。
 
 ---
 
+## 🖼 截图
+
+界面跟随系统的浅色、深色。图里的电脑和文件都是示例。
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="./docs/images/control-center.png" alt="控制中心菜单"><br>**控制中心**：在远程窗口的标题栏上，画质、显示器、显示缩放、文件传输、全屏、断开都在这里</td>
+<td width="50%" valign="top"><img src="./docs/images/file-transfer.png" alt="文件传输窗口"><br>**文件传输**：左边本机、右边对方，能暂停和继续</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/shares-dark.png"><img src="./docs/images/shares-light.png" alt="分享管理页"></picture><br>**分享管理**：邀请别人控制这台电脑，看谁连过</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/settings-dark.png"><img src="./docs/images/settings-light.png" alt="本机设置页"></picture><br>**本机设置**：允许被控、防止休眠、防窥模式、默认画质</td>
+</tr>
+</table>
+
+---
+
 ## ✨ 功能
 
 **连接**
 - 软件里直接登录 Tailscale，浏览器登录期间软件里有自己的等待页
-- 设备列表：在线、直连或中继（带延迟）、离线时显示最后在线时间、版本不兼容时提醒
+- 设备列表：直连、中继（带延迟）或正在建立直连、离线时显示最后在线时间、版本不兼容时提醒
 - 分享管理：把电脑分享给别的账号，看谁连过，随时收回
 - 在软件里改电脑名，同步到 Tailscale
 - 检测到代理软件的虚拟网卡（Clash 的 TUN 模式等）时提醒，并给出绕开的办法
+- Mac 开着全隧道 VPN 时，连接改走 Wi-Fi 或网线，仍然能直连
+- 连接到哪一步都能取消
 - iPhone：用官方 Moonlight 输 PIN 配对
 
 **控制中**
 - 低延迟串流，画质跟随被控电脑的屏幕分辨率
-- 切换被控电脑的多个显示器
+- 切换被控电脑的多个显示器，调它的显示缩放，断开后自动改回去
 - 剪贴板双向同步，图片也行
 - 远程窗口标题栏上有「控制中心」；「文件传输」窗口左边本机、右边对方，两个方向传文件和文件夹
 - Windows 和 Mac 互控时对调 Ctrl 和 Command，复制粘贴照常用；控制 Mac 时 Caps Lock 切换 Mac 的输入法
-- 串流工具条可以沿屏幕顶边左右拖，位置会记住
+- Alt+Tab 等系统快捷键跟着鼠标走：鼠标在远程画面上归对方电脑，移到工具条上归自己的电脑
+- 全屏时的工具条可以沿屏幕顶边左右拖，位置会记住
 
 **被控的电脑上**
 - 「允许被控」开关，关掉后当前的控制立即结束
@@ -184,7 +208,7 @@ python tests/acceptance/run.py  # 只跑验收测试
 
 ## 🗺 进度
 
-版本 **0.1.31**：Windows 和 macOS（Apple 芯片）已经能互相控制，都在真机上测过。
+版本 **0.1.57**：Windows 和 macOS（Apple 芯片）已经能互相控制，都在真机上测过。
 
 - [x] Windows MSI，带自己的安装界面：能装到任意磁盘，覆盖升级后不用重新登录
 - [x] macOS pkg，带屏幕录制和辅助功能授权引导

@@ -18,14 +18,18 @@ Built for families and small teams who want to help each other's computers witho
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat&logo=go&logoColor=white)
 ![C++](https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat&logo=cplusplus&logoColor=white)
 ![Qt](https://img.shields.io/badge/Qt-6.11%20QML-41CD52?style=flat&logo=qt&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.1.31-blue?style=flat)
+![Version](https://img.shields.io/badge/version-0.1.57-blue?style=flat)
 ![License](https://img.shields.io/badge/license-GPL--3.0-lightgrey?style=flat)
 
 <br>
 
-[Overview](#-overview) · [Features](#-features) · [Download](#-download) · [How It Works](#-how-it-works) · [Repository Layout](#-repository-layout) · [Build](#-build-from-source) · [Tests](#-tests) · [Status](#-status)
+[Overview](#-overview) · [Screenshots](#-screenshots) · [Features](#-features) · [Download](#-download) · [How It Works](#-how-it-works) · [Repository Layout](#-repository-layout) · [Build](#-build-from-source) · [Tests](#-tests) · [Status](#-status)
 
 **English** · [简体中文](./README.zh-CN.md)
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/devices-dark.png"><img src="./docs/images/devices-light.png" alt="Device list: your computers, with direct, relayed and offline states" width="860"></picture>
 
 </div>
 
@@ -44,23 +48,43 @@ Meridian Desk ships all three as one app, compiled from source, with one sign-in
 
 ---
 
+## 🖼 Screenshots
+
+The interface is in Chinese and follows the system light or dark mode. Computers and files shown are samples.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="./docs/images/control-center.png" alt="Control Center menu"><br>**Control Center**, in the remote window's title bar: picture quality, displays, display scaling, file transfer, full screen, disconnect</td>
+<td width="50%" valign="top"><img src="./docs/images/file-transfer.png" alt="File transfer window"><br>**File transfer**: this computer on the left, the remote one on the right, with pause and resume</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/shares-dark.png"><img src="./docs/images/shares-light.png" alt="Shares page"></picture><br>**Shares**: invite someone to control this computer, and see who connected</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/settings-dark.png"><img src="./docs/images/settings-light.png" alt="Settings page"></picture><br>**Settings**: allow control, keep awake, privacy mode, default picture quality</td>
+</tr>
+</table>
+
+---
+
 ## ✨ Features
 
 **Connecting**
 - Built-in Tailscale sign-in, with the app's own waiting page while the browser finishes
-- Device list: online, direct or relayed (with latency), offline "last seen", and a warning for incompatible versions
+- Device list: direct, relayed (with latency) or still setting up a direct connection, offline "last seen", and a warning for incompatible versions
 - Shares: share a computer with another account, see who connects, revoke at any time
 - Rename a computer in the app; the name syncs to Tailscale
 - Detects proxy apps' virtual network adapters (Clash TUN mode and others) and explains how to route around them
+- On a Mac with a full-tunnel VPN on, the connection uses Wi-Fi or Ethernet, so it can stay direct
+- Cancel at any step while connecting
 - iPhone: pair the official Moonlight app with a PIN
 
 **While controlling**
 - Low-latency streaming; picture quality follows the remote screen's resolution
-- Switch between the remote computer's displays
+- Switch between the remote computer's displays, and change their scaling; it goes back when you disconnect
 - Clipboard in both directions, images included
-- File transfer from the stream toolbar, plus a drop pad on the remote side to send files back
+- Control Center in the remote window's title bar; a file transfer window with both computers side by side, for files and folders in both directions
+- System shortcuts such as Alt+Tab go to the remote computer while the pointer is on its picture, and to yours when it is on the toolbar
 - Windows ↔ Mac keyboard: Ctrl and Command are swapped so copy and paste work as expected; Caps Lock switches the Mac's input method
-- A toolbar you can drag along the top edge; its position is remembered
+- In full screen, a toolbar you can drag along the top edge; its position is remembered
 
 **On the computer being controlled**
 - An allow-control switch; turning it off ends the current session immediately
@@ -112,7 +136,7 @@ Three processes per computer. The network service is the single owner of permiss
 
 - **`meridiandesk-svc`** runs as a Windows service (SYSTEM) or a macOS LaunchDaemon (root). It embeds `tailscaled`, speaks the device-to-device protocol on the tailnet, and decides who may connect.
 - **`meridiandesk-host`** is the Sunshine fork. It no longer uses PIN pairing between our own apps: each stream asks the network service for permission.
-- **`meridiandesk`** is the Moonlight fork with a new QML interface. When the window closes it keeps running in background mode, which shows the allow prompt and the file drop pad.
+- **`meridiandesk`** is the Moonlight fork with a new QML interface. When the window closes it keeps running in background mode, which shows the allow prompt and reads and writes files for the controlling side.
 - Contracts live in `src/protocol/`: `peer.proto` (device to device), `ipc.proto` (UI ↔ service), `hostctl.proto` (streaming process ↔ service).
 
 Design notes: [`specs/001-一体化远控/design.md`](specs/001-一体化远控/design.md). Architecture decisions: [`docs/adr/`](docs/adr/).
@@ -184,7 +208,7 @@ python tests/acceptance/run.py  # acceptance tests only
 
 ## 🗺 Status
 
-Version **0.1.31**: Windows and macOS (Apple silicon) control each other, tested on real machines.
+Version **0.1.57**: Windows and macOS (Apple silicon) control each other, tested on real machines.
 
 - [x] Windows MSI with its own installer screens: install to any drive, upgrade in place and stay signed in
 - [x] macOS pkg with a guide for the Screen Recording and Accessibility permissions

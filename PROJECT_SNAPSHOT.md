@@ -38,7 +38,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `docs/system/design-system.md` + `docs/system/design-system/`（samples.html 三个苹果系风格样张、styleguide.html 样式页、tokens.json 深浅令牌和动效）。
 - `.devflow/review.json`：核验台阶段计划；`docs/site/index.html`：生成的集合页面（核验台）。
 - `.gitignore`：已忽略 devflow 本机临时文件和 `**/site/vendor/`。
-- git 仓库：main 分支，远程 origin = GitHub 私有仓库 Rickiesmr/meridian-desk；提交作者用 GitHub noreply 邮箱（只在本仓库配置）。`.gitattributes` 统一 LF。
+- git 仓库：main 分支，远程 origin = GitHub 仓库 Rickiesmr/meridian-desk（2026-12-29 查到是公开的，建库起就是；三个上游分叉和发布仓库私有）；提交作者用 GitHub noreply 邮箱（只在本仓库配置）。`.gitattributes` 统一 LF。
 
 ## 4. 架构与数据流
 详见 `specs/001-一体化远控/design.md`。三个进程：组网服务 `meridiandesk-svc`（Go，SYSTEM / root，内嵌 tailscaled，授权、会话、本机数据的唯一主人）；推流进程 `meridiandesk-host`（Sunshine 分叉，每次开流调 `hostctl.AuthorizeStream`）；主界面 `meridiandesk`（moonlight-qt 分叉，关窗后以“后台模式”常驻画提示条、允许弹窗）。控制流程：主界面 `ipc.Connect`（报推流证书指纹）→ 本机组网服务 `peer.RequestControl` → 对方按 WhoIs 认人、走准入状态机 → 先让后台模式显示提示条 → 发一次性放行码 → 串流窗口带放行码开流，会话期间认（证书指纹，组网地址）；`RequestControl` 流贯穿会话，结束时发 `Ended`。
@@ -60,7 +60,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - Windows 工具链已全部装好（2026-12-08）。
 - S5 进行中（2026-12-08）：仓库结构、组网服务骨架（11 个单测全绿）、tailscaled v1.106.4 本机编通、检查脚本和违规演示、test_cmd、CI 文件已完成。
 - 实验 E6 已验证（2026-12-08）：三个组件都能在本机从源码编通——主界面 `build/mlq/app/release/Moonlight.exe`（`tools/build/moonlight.cmd`），推流进程 `build/sunshine/sunshine.exe`（`tools/build/sunshine.sh`，从 PowerShell 启动 MSYS2），组网服务和 tailscaled 在 `build/`。
-- S5 骨架完成（2026-12-08）：代码在 GitHub 私有仓库 Rickiesmr/meridian-desk（main 分支），CI 在 Windows 和 macOS 上全绿，Mac 版组网服务和 tailscaled 已能在 CI 编出。
+- S5 骨架完成（2026-12-08）：代码在 GitHub 仓库 Rickiesmr/meridian-desk（main 分支），CI 在 Windows 和 macOS 上全绿，Mac 版组网服务和 tailscaled 已能在 CI 编出。
 - 第 2 步完成（2026-12-08）：验收测试 54 条（自动）+ 17 条实测用例写进 spec.md 测试计划；无上下文评审 32 条全部采纳；`run.py --expect-red` 全红且干跑无错；`tests_locked=true`。
 - 卡口「原型」2026-12-08 已通过（Q17→D-14 版本号写应用版本，Q18→D-15 提示条顶部居中胶囊）。
 - 第 3 步设计写完（2026-12-08）：design.md、三个 proto、errors.md、数据字典、术语表代码命名、风险登记；无上下文设计评审严重 6 / 一般 13 / 建议 9 全部改进文档。卡口「单向门」2026-12-08 14:11 通过（数据、单向门两阶段；Q19→D-16 刚登录 3 秒补出提示条，Q20→D-17 被非本人控制时禁用跳板）。state.step=4。
@@ -168,7 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-29：0.1.57（Windows 和 Mac 包已打好核对，等用户发布）——Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
+- 2026-12-29：0.1.57（用户 12-29 已发布，Windows 和 Mac，发布页哈希核对过）——首页说明加了截图（`docs/images/`，由 `tools/dev/ui_shots.py`、`control_center_smoke.py` 出图后裁边；文件传输那张用界面测试的示例文件，别用真机的，会露出磁盘名）；主仓库是公开的，提交前查隐私。Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
 - 2026-12-29：0.1.56（用户 12-29 已发布，Windows 和 Mac）——剪贴板两个方向补齐：Mac 会话中每半秒看 `changeCount`（`src/app/session/clipboardsync.*`、`pasteboard_mac.mm`，测试 `tools/dev/clipboard_test.py`、只在 Mac 跑的 `clipboard_mac_test.py`）；会话中连接方式跟着变（`SessionModel::followLink`）；没有直连不到 30 秒写“正在建立直连”（`src/svc/node/linkwatch.go`，日志“到这台电脑的连接方式”）。
 - 2026-12-29：0.1.55（用户 12-29 已发布，只有 Windows）——连接到哪一步都能取消（`SessionModel::withdraw`、moonlight 补丁 0026 `cancel-start`，测试 `tools/dev/cancelstart_test.py`）；标题栏按钮留空；控制中心展开的卡片和所属那一行对齐（`MenuPanel.qml`）；界面整体提亮。
 - 2026-12-28：0.1.54（用户 12-28 已发布，只有 Windows）——界面换成立体质感：三种高低 `OdGroove` / `OdSurface` / 浮层，立体图 `src/ui/art/*.png` 由 `tools/art/render.py`（Blender 5.3）渲染，规则在 design-system.md「立体素材」；截全部页面用 `tools/dev/ui_shots.py`。软件图标重做，改图标见 design-system.md「软件图标」（`tools/art/make_icon.py`）。Mac 上还没编过。12-29 用户嫌偏暗，整体提亮，进 0.1.55。
