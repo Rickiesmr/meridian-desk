@@ -8,7 +8,7 @@ OdGroove {
 
     /// 显示的文字（errors.md「状态标签」的界面文字）
     property string text
-    /// 颜色类别：direct / ok 绿、relay / warn 橙、busy 蓝、error 红、neutral 灰（照原型 kindOf）
+    /// 颜色类别：direct / ok 绿、relay / warn 橙、linking（正在建立直连）不表态的灰字、busy 蓝、error 红、neutral 灰（照原型 kindOf）
     property string kind: "neutral"
     /// 放在强调色底上（选中的行）
     property bool onAccent: false
@@ -21,8 +21,9 @@ OdGroove {
 
     readonly property color tone: onAccent ? Theme.textOnAccent
                                 : onGlass ? (kind === "direct" || kind === "ok" ? Theme.streamGreen
-                                             : kind === "busy" ? Theme.streamText : Theme.streamOrange)
-                                : onTitle ? (kind === "direct" || kind === "ok" ? Theme.streamTitleGreen : Theme.streamTitleOrange)
+                                             : kind === "busy" || kind === "linking" ? Theme.streamText : Theme.streamOrange)
+                                : onTitle ? (kind === "direct" || kind === "ok" ? Theme.streamTitleGreen
+                                             : kind === "linking" ? Theme.streamTitleText : Theme.streamTitleOrange)
                                 : kind === "direct" || kind === "ok" ? Theme.green
                                 : kind === "relay" || kind === "warn" ? Theme.orange
                                 : kind === "busy" ? Theme.accent

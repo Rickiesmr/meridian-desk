@@ -40,7 +40,7 @@ Rectangle {
 
     readonly property bool has: device && device.id !== undefined
     // 能连（没有异常标签）才画数据卡和曲线；路线照原型 pathSvg：被控中也画直连线，其余画虚线写原因
-    readonly property bool live: has && (device.statusKind === "direct" || device.statusKind === "relay")
+    readonly property bool live: has && (device.statusKind === "direct" || device.statusKind === "relay" || device.statusKind === "linking")
     readonly property string pathKind: live || (has && device.statusKind === "busy") ? device.linkKind : "none"
     readonly property var idleWhy: ({ host_abnormal: qsTr("组网在线，推流服务没响应"), not_open: qsTr("组网在线，没开放控制"),
                                       waiting_login: qsTr("组网在线，等人登录"), version_too_old: qsTr("组网在线，版本说不通"),

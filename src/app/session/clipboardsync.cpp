@@ -3,12 +3,15 @@
 
 #include <QBuffer>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QCryptographicHash>
-#include <QImage>
 #include <QDebug>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QImageReader>
 #include <QMimeData>
-#include <QTimer>
+#include <QPointer>
+#include <QThreadPool>
 #include <QUrl>
 #include <algorithm>
 
@@ -17,6 +20,13 @@
 namespace meridiandesk::app {
 
   namespace {
+    constexpr int pollMs = 500;  // 多久看一次计数：R-007 要 2 秒内到对方
+    constexpr int echoMs = 2000;  // 刚对上的内容多久以内不再推
+    constexpr int retryMs = 300;  // 剪贴板被占着时隔多久再试
+    constexpr int maxWrites = 10;
+    constexpr int maxReads = 5;
+    constexpr qint64 maxImageFile = 64 * 1024 * 1024;  // 更大的图片文件不解：解开要占几百 MB 内存，走文件传输
+
     /// 图片的摘要：去掉透明通道再算（系统剪贴板的位图常丢透明通道），两端判断“是不是刚同步过的那张”
     QByteArray imageKey(const QImage &image) {
       const QImage rgb = image.convertToFormat(QImage::Format_RGB32);
@@ -40,107 +50,198 @@ namespace meridiandesk::app {
       }
       return out.size() > limit ? QByteArray() : out;
     }
+
+    /// 是一个图片文件就返回路径，否则空
+    QString imageFile(const QList<QUrl> &urls) {
+      if (urls.size() != 1) {
+        return {};
+      }
+      const QFileInfo info(urls.first().toLocalFile());
+      const bool known = QImageReader::supportedImageFormats().contains(info.suffix().toLower().toLatin1());
+      return known && info.isFile() && info.size() <= maxImageFile ? info.filePath() : QString();
+    }
+
+    /// 在后台线程跑 work，做完回主线程调 done。4K 图片的编码、解码要几百毫秒，串流时主线程还要画画面，不能占
+    template<class Work, class Done>
+    void inBackground(QObject *ctx, Work work, Done done) {
+      QThreadPool::globalInstance()->start([guard = QPointer<QObject>(ctx), work, done] {
+        auto result = work();
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [guard, result, done] {
+          if (guard) {
+            done(result);
+          }
+        });
+      });
+    }
+
+    /// 压好的图片和它的摘要；data 为空是读不出来或压不下去
+    struct Encoded {
+      QByteArray key;
+      QByteArray data;
+    };
   }  // namespace
 
   ClipboardSync::ClipboardSync(QObject *parent):
       QObject(parent) {
     // 只看系统剪贴板（QClipboard::Clipboard）：Linux 的选中区（Selection）不算“复制”
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &ClipboardSync::onChanged);
+    m_poll.setInterval(pollMs);
+    connect(&m_poll, &QTimer::timeout, this, [this] {
+      const int now = m_counter();
+      if (now != m_count) {
+        m_count = now;
+        onChanged();
+      }
+    });
+#ifdef Q_OS_MACOS
+    m_counter = pasteboardChangeCount;
+#endif
+  }
+
+  void ClipboardSync::setChangeCounter(std::function<int()> counter) {
+    m_counter = std::move(counter);
   }
 
   void ClipboardSync::setRequestId(const QString &requestId) {
+    if (requestId == m_requestId) {
+      return;  // 提示条补发（重连）时编号没变：不重来，免得漏掉这中间复制的
+    }
     m_requestId = requestId;
-    if (requestId.isEmpty()) {
-      m_last.clear();
+    ++m_writeJob;
+    ++m_pushJob;
+    m_pendingText.clear();
+    m_pendingImage = {};
+    synced({}, {});
+    if (requestId.isEmpty() || !m_counter) {
+      m_poll.stop();
+    } else {
+      m_count = m_counter();  // 会话开始前复制的不推（控制端另外调 pushCurrent）
+      m_poll.start();
     }
   }
 
+  void ClipboardSync::synced(const QString &text, const QByteArray &image) {
+    m_lastText = text;
+    m_lastImage = image;
+    m_syncedAt.start();
+  }
+
+  bool ClipboardSync::echo(const QString &text, const QByteArray &image) const {
+    return m_syncedAt.isValid() && m_syncedAt.elapsed() < echoMs && text == m_lastText && image == m_lastImage;
+  }
+
   void ClipboardSync::write(const QString &text) {
-    m_last = text;
-    m_pending = text;
-    m_tries = 0;
+    ++m_writeJob;
+    ++m_pushJob;
+    m_pendingText = text;
+    m_pendingImage = {};
+    m_writes = 0;
     tryWrite();
+  }
+
+  void ClipboardSync::writeImage(const QByteArray &data) {
+    const quint64 job = ++m_writeJob;
+    ++m_pushJob;
+    inBackground(this, [data] { return QImage::fromData(data); }, [this, job, bytes = data.size()](const QImage &image) {
+      if (job != m_writeJob) {
+        return;  // 解码期间又来了新的，或本机又复制了
+      }
+      if (image.isNull()) {
+        qInfo() << "meridiandesk: 对方复制的图片解不开，字节数" << bytes;
+        return;
+      }
+      m_pendingText.clear();
+      m_pendingImage = image;
+      m_writes = 0;
+      tryWrite();
+    });
   }
 
   void ClipboardSync::tryWrite() {
     // 剪贴板同一时刻只能被一个程序打开：别的程序（剪贴板历史、远程工具）正占着时，Qt 重试几下就放弃、也不报错，
-    // 对方复制的文字就丢了（2026-12-11 实测本机剪贴板被占了几秒，Qt 日志“Unable to obtain clipboard”）。
+    // 对方复制的内容就丢了（2026-12-11 实测本机剪贴板被占了几秒，Qt 日志“Unable to obtain clipboard”）。
     // 写完读回来核对，不对就隔 300 毫秒再写，最多 10 次（3 秒）；期间又来了新的就只写新的
     QClipboard *clipboard = QGuiApplication::clipboard();
-    clipboard->setText(m_pending);
-    if (clipboard->text() == m_pending) {
-      qInfo() << "meridiandesk: 写入对方复制的文字，字数" << m_pending.size() << "试了" << m_tries + 1 << "次";  // 只记字数
-      m_pending.clear();
+    const bool picture = !m_pendingImage.isNull();
+    synced(m_pendingText, picture ? imageKey(m_pendingImage) : QByteArray());
+    if (picture) {
+      clipboard->setImage(m_pendingImage);
+    } else {
+      clipboard->setText(m_pendingText);
+    }
+    m_syncedAt.start();
+    if (m_counter) {
+      m_count = m_counter();  // 自己写的不算变化
+    }
+    const QMimeData *mime = clipboard->mimeData();
+    const bool ok = picture ? mime && mime->hasImage() && !mime->hasText() : clipboard->text() == m_pendingText;
+    if (!ok && ++m_writes < maxWrites) {
+      QTimer::singleShot(retryMs, this, [this, job = m_writeJob] {
+        if (job == m_writeJob) {
+          tryWrite();
+        }
+      });
       return;
     }
-    if (++m_tries >= 10) {
-      qWarning() << "meridiandesk: 对方复制的文字没写进去（被别的程序占着），字数" << m_pending.size();
-      m_pending.clear();
-      return;
+    if (ok) {  // 只记字数和尺寸
+      qInfo() << "meridiandesk: 写入对方复制的内容，字数" << m_pendingText.size() << "图片" << m_pendingImage.size() << "试了" << m_writes + 1 << "次";
+    } else {
+      qWarning() << "meridiandesk: 对方复制的内容没写进去（被别的程序占着），字数" << m_pendingText.size() << "图片" << m_pendingImage.size();
     }
-    QTimer::singleShot(300, this, [this] {
-      if (!m_pending.isEmpty()) {
-        tryWrite();
-      }
-    });
-  }
-
-  void ClipboardSync::writeImage(const QByteArray &data) {
-    const QImage image = QImage::fromData(data);
-    if (image.isNull()) {
-      qInfo() << "meridiandesk: 对方复制的图片解不开，字节数" << data.size();
-      return;
-    }
-    m_lastImage = imageKey(image);
-    m_last.clear();
-    QGuiApplication::clipboard()->setImage(image);
-    qInfo() << "meridiandesk: 写入对方复制的图片" << image.width() << "x" << image.height();  // 只记尺寸
+    m_pendingText.clear();
+    m_pendingImage = {};
   }
 
   void ClipboardSync::pushCurrent() {
     onChanged();
   }
 
+  void ClipboardSync::readLater() {
+    if (++m_reads > maxReads) {
+      m_reads = 0;
+      return;  // 真的是空的（被清空了）
+    }
+    QTimer::singleShot(retryMs, this, [this, job = m_pushJob] {
+      if (job == m_pushJob) {
+        onChanged();
+      }
+    });
+  }
+
   void ClipboardSync::onChanged() {
-    // 在资源管理器里复制的文件：系统也给一份路径文本，同步过去只会用本机路径盖掉对方的剪贴板，对方用不上。
-    // 控制端复制文件多半是要粘进串流工具条的“文件传输”面板（R-035），更不该动被控端的剪贴板
-    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
-    const QList<QUrl> urls = mime && mime->hasUrls() ? mime->urls() : QList<QUrl>();  // 存一份：urls() 每次返回新列表
+    if (m_requestId.isEmpty()) {
+      return;
+    }
+    const QClipboard *clipboard = QGuiApplication::clipboard();
+    const QMimeData *mime = clipboard->mimeData();
+    if (!mime || mime->formats().isEmpty()) {
+      readLater();
+      return;
+    }
+    m_reads = 0;
+    const QString text = clipboard->text();
+    const QImage image = mime->hasImage() ? clipboard->image() : QImage();
+    // 复制的是文件：系统也给一份路径文本，同步过去只会用本机路径盖掉对方的剪贴板，对方用不上，文件走文件传输。
+    // 例外是单独一个图片文件（资源管理器里的图片、微信聊天里的图片）：用户要的是在对方粘贴出这张图
+    const QList<QUrl> urls = mime->hasUrls() ? mime->urls() : QList<QUrl>();  // 存一份：urls() 每次返回新列表
     if (!urls.isEmpty() && std::all_of(urls.cbegin(), urls.cend(), [](const QUrl &u) { return u.isLocalFile(); })) {
-      return;
-    }
-    const QString text = QGuiApplication::clipboard()->text();
-    // 截图工具截的图：剪贴板里只有图片没有文字（用户 2026-12-11 要能在对方 Ctrl+V 粘出来）。有文字的（表格、网页）仍只同步文字
-    if (text.isEmpty() && mime && mime->hasImage() && !m_requestId.isEmpty()) {
-      const QImage image = QGuiApplication::clipboard()->image();
-      const QByteArray key = image.isNull() ? QByteArray() : imageKey(image);
-      if (key.isEmpty() || key == m_lastImage) {
-        return;
+      const QString file = imageFile(urls);
+      if (!file.isEmpty()) {
+        pushImage(image, file);
       }
-      m_lastImage = key;
-      m_last.clear();
-      const QByteArray data = encodeImage(image);
-      if (data.isEmpty()) {
-        emit truncated();
-        return;
-      }
-      pb::ClipboardText msg;
-      msg.setRequestId(m_requestId);
-      msg.setImage(data);
-      msg.setSeq(++m_seq);
-      whenDone(ipc().PushClipboard(msg), this, [](QGrpcCallReply *reply, const QGrpcStatus &status) {
-        auto r = reply->read<pb::Result>();
-        if (!status.isOk() || !r || !r->code().isEmpty()) {
-          qInfo() << "meridiandesk: 复制的图片没同步过去" << (r ? r->code() : status.message());
-        }
-      });
       return;
     }
-    // 图片、文件等没有文本的复制不同步（U-9 只文本）；刚替对方写进去的、刚推过的不再推
-    if (m_requestId.isEmpty() || text.isEmpty() || text == m_last) {
+    // 有文字的（表格、网页）只同步文字；截图、复制的图片没有文字，有的程序会附一段空白
+    if (!image.isNull() && text.trimmed().isEmpty()) {
+      pushImage(image, {});
       return;
     }
-    m_last = text;
+    if (text.isEmpty() || echo(text, {})) {
+      return;
+    }
+    ++m_pushJob;
+    ++m_writeJob;
+    synced(text, {});
     pb::ClipboardText msg;
     msg.setRequestId(m_requestId);
     msg.setText(text);
@@ -154,6 +255,45 @@ namespace meridiandesk::app {
         qInfo() << "meridiandesk: 复制的文字没同步过去" << (r ? r->code() : status.message());
       }
       // 其他失败（会话刚结束、对方不在）不打扰用户：剪贴板同步是顺带的，失败只是这一次没同步
+    });
+  }
+
+  void ClipboardSync::pushImage(const QImage &image, const QString &file) {
+    const quint64 job = ++m_pushJob;
+    const bool fresh = m_syncedAt.isValid() && m_syncedAt.elapsed() < echoMs;  // 按复制那一刻算，不算压缩花的时间
+    const QByteArray skip = fresh ? m_lastImage : QByteArray();
+    inBackground(this, [image, file, skip] {
+      QImage picture = image;
+      if (picture.isNull() && !file.isEmpty()) {
+        QImageReader reader(file);
+        reader.setAutoTransform(true);  // 手机照片按 EXIF 方向转正
+        picture = reader.read();
+      }
+      if (picture.isNull()) {
+        return Encoded();
+      }
+      const QByteArray key = imageKey(picture);
+      return key == skip ? Encoded {key, {}} : Encoded {key, encodeImage(picture)};
+    }, [this, job, skip](const Encoded &e) {
+      if (job != m_pushJob || m_requestId.isEmpty() || e.key.isEmpty() || e.key == skip) {
+        return;
+      }
+      ++m_writeJob;
+      synced({}, e.key);
+      if (e.data.isEmpty()) {
+        emit truncated();
+        return;
+      }
+      pb::ClipboardText msg;
+      msg.setRequestId(m_requestId);
+      msg.setImage(e.data);
+      msg.setSeq(++m_seq);
+      whenDone(ipc().PushClipboard(msg), this, [](QGrpcCallReply *reply, const QGrpcStatus &status) {
+        auto r = reply->read<pb::Result>();
+        if (!status.isOk() || !r || !r->code().isEmpty()) {
+          qInfo() << "meridiandesk: 复制的图片没同步过去" << (r ? r->code() : status.message());
+        }
+      });
     });
   }
 

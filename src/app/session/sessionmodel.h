@@ -57,8 +57,10 @@ namespace meridiandesk::app {
     /// 不再把 2K、4K 屏压成 1080p 再放大（2026-12-11 用户反馈“画质不清”）。存在本机设置里
     Q_PROPERTY(bool matchDisplay READ matchDisplay WRITE setMatchDisplay NOTIFY changed)
     /// 连接方式：direct / relay（连接时从设备列表拿）和延迟毫秒
-    Q_PROPERTY(QString linkKind READ linkKind NOTIFY changed)
-    Q_PROPERTY(int latencyMs READ latencyMs NOTIFY changed)
+    Q_PROPERTY(QString linkKind READ linkKind NOTIFY linkChanged)
+    Q_PROPERTY(int latencyMs READ latencyMs NOTIFY linkChanged)
+    /// 这次连的是设备列表里的哪台（Device.id）；没连过、用连接码连的是空的
+    Q_PROPERTY(QString deviceId READ deviceId NOTIFY linkChanged)
     /// 正在重连（画面或到对方的连接断了，最多 60 秒）
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
     /// 这次断开已经等了几秒（正在重连时每秒加一）
@@ -96,6 +98,9 @@ namespace meridiandesk::app {
 
     /// 连接一台电脑（推主显示器）。device 是 DevicesModel.device(id)：拿它的显示器列表和连接方式给工具条。已有连接时忽略。
     Q_INVOKABLE void connectTo(const QString &deviceId, const QString &deviceName, const QVariantMap &device = {});
+    /// 设备列表更新时调，device 是正在连的这台（DevicesModel.device(deviceId)）：标题栏、工具条上的连接方式和延迟跟着变。
+    /// 以前只在点连接时取一次，那时走中继、后来直连了也一直写“中继”，要重连才变（bugfix.md 2026-12-29）
+    Q_INVOKABLE void followLink(const QVariantMap &device);
     /// 设备页「用连接码连接」：对方分享管理页上的连接码和 PIN（R-036）。对方的名字等放行时才知道（Grant.host_name）。
     Q_INVOKABLE void connectDirect(const QString &code, const QString &pin);
 
@@ -160,6 +165,7 @@ namespace meridiandesk::app {
     bool matchDisplay() const;
     /// 改“跟随那台电脑的屏幕”，存盘，下次连接起生效
     void setMatchDisplay(bool on);
+    QString deviceId() const { return m_deviceId; }
     QString linkKind() const { return m_linkKind; }
     int latencyMs() const { return m_latencyMs; }
     bool reconnecting() const { return m_reconnecting; }
@@ -175,6 +181,8 @@ namespace meridiandesk::app {
   signals:
     /// 任一属性变了
     void changed();
+    /// 连接方式或延迟变了（followLink），或开始了新的一次连接
+    void linkChanged();
     /// 被控端的显示器清单换了
     void displaysChanged();
     /// 自动码率换了一档，或者串流开始、结束（R-045）
@@ -220,6 +228,7 @@ namespace meridiandesk::app {
     void fail(const QString &message);
 
     Phase m_phase = Idle;
+    QString m_deviceId;
     QString m_deviceName;
     QString m_formFactor;
     QString m_requestId;

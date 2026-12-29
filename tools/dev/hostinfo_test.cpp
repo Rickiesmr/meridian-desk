@@ -199,6 +199,19 @@ int main(int argc, char **argv) {
   service->stream = now;
   m.cancel();
 
+  std::cout << "== 连上时走中继、后来直连了：标题栏上的连接方式跟着变（以前只在点连接时取一次）" << std::endl;
+  m.connectTo("d1", "PC", {{"linkKind", "linking"}, {"latencyMs", 90}});
+  CHECK(m.linkKind() == "linking" && m.deviceId() == "d1");
+  int told = 0;
+  QObject::connect(&m, &SessionModel::linkChanged, &m, [&] { ++told; });
+  m.followLink({{"linkKind", "direct"}, {"latencyMs", 7}});
+  CHECK(m.linkKind() == "direct" && m.latencyMs() == 7 && told == 1);
+  m.followLink({{"linkKind", "direct"}, {"latencyMs", 7}});
+  m.followLink({{"linkKind", "none"}});  // 对方的服务正在重启：画面还在，不闪没
+  m.followLink({});
+  CHECK(m.linkKind() == "direct" && told == 1);
+  m.cancel();
+
   std::cout << (failures ? "FAILED " : "PASS ") << failures << std::endl;
   return failures ? 1 : 0;
 }

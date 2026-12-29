@@ -23,6 +23,7 @@ Column {
         width: root.width
         text: !root.has || root.device.detail.length > 0 ? ""
             : root.device.statusKind === "direct" ? qsTr("点对点直连，不经过任何中转服务器。")
+            : root.device.statusKind === "linking" ? qsTr("两边正在找直连的路，这期间先经中继传，通常不到半分钟。现在就可以连接。")
             : root.device.statusKind === "relay" ? qsTr("现在经%1的中继转发，画面可能卡顿。点「查看原因」逐项排查。")
                                                    .arg(root.device.relayName || qsTr("组网"))
             : ""

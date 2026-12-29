@@ -63,11 +63,12 @@ OdSurface {
         }
         OdStatus {
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.reconnecting || root.linkKind === "direct" || root.linkKind === "relay"
+            visible: root.reconnecting || root.linkKind !== ""
             onGlass: true
             still: !root.revealed
             kind: root.reconnecting ? "warn" : root.linkKind
-            text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "relay" ? qsTr("中继")
+            text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "linking" ? qsTr("正在建立直连")
+                  : root.linkKind === "relay" ? qsTr("中继")
                   : root.latencyMs > 0 ? qsTr("直连 %1 毫秒").arg(root.latencyMs) : qsTr("直连")
         }
         OdButton {

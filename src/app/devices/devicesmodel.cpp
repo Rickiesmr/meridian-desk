@@ -274,7 +274,7 @@ namespace meridiandesk::app {
         {"statusText", deviceStatusText(d)},
         {"statusKind", deviceStatusKind(d)},
         {"label", d.label()},
-        {"linkKind", d.online() && !d.isSelf() ? d.link().kind() : QString("none")},
+        {"linkKind", !d.online() || d.isSelf() ? QString("none") : d.link().settling() ? QString("linking") : d.link().kind()},
         {"relayName", d.link().relayName()},
         {"latencyMs", static_cast<int>(d.link().latencyMs())},
         {"appVersion", d.appVersion()},
@@ -464,6 +464,9 @@ namespace meridiandesk::app {
     if (link.kind() == "direct") {
       return link.latencyMs() ? tr("直连 %1 毫秒").arg(link.latencyMs()) : tr("直连");
     }
+    if (link.settling()) {
+      return tr("正在建立直连");
+    }
     if (link.kind() == "relay") {
       return link.latencyMs() ? tr("中继 %1 毫秒").arg(link.latencyMs()) : tr("中继");
     }
@@ -490,7 +493,7 @@ namespace meridiandesk::app {
         return "direct";
       }
       if (d.link().kind() == "relay") {
-        return "relay";
+        return d.link().settling() ? "linking" : "relay";
       }
     }
     return "neutral";
@@ -534,7 +537,7 @@ namespace meridiandesk::app {
   }
 
   QStringList relayHelpLines(const pb::Device &d) {
-    if (!d.online() || d.link().kind() != "relay") {
+    if (!d.online() || d.link().kind() != "relay" || d.link().settling()) {
       return {};
     }
     QStringList lines;

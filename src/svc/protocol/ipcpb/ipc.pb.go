@@ -801,8 +801,10 @@ type Link struct {
 	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	// 最近一分钟的延迟采样（毫秒，旧的在前，每 5 秒一个，最多 12 个），检查器画延迟曲线；没采到时为空。
 	LatencySamples []uint32 `protobuf:"varint,5,rep,packed,name=latency_samples,json=latencySamples,proto3" json:"latency_samples,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// kind 是 relay、而且没有直连还不到 30 秒：两边还在找直连的路，界面写“正在建立直连”（R-008）。
+	Settling      bool `protobuf:"varint,6,opt,name=settling,proto3" json:"settling,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Link) Reset() {
@@ -868,6 +870,13 @@ func (x *Link) GetLatencySamples() []uint32 {
 		return x.LatencySamples
 	}
 	return nil
+}
+
+func (x *Link) GetSettling() bool {
+	if x != nil {
+		return x.Settling
+	}
+	return false
 }
 
 // 托盘菜单「重启」的参数。
@@ -4835,7 +4844,7 @@ const file_ipc_proto_rawDesc = "" +
 	"\x10looks_like_width\x18\x02 \x01(\rR\x0elooksLikeWidth\x12*\n" +
 	"\x11looks_like_height\x18\x03 \x01(\rR\x0flooksLikeHeight\"G\n" +
 	"\vDisplayList\x128\n" +
-	"\bdisplays\x18\x01 \x03(\v2\x1c.meridiandesk.ipc.v1.DisplayR\bdisplays\"\x99\x01\n" +
+	"\bdisplays\x18\x01 \x03(\v2\x1c.meridiandesk.ipc.v1.DisplayR\bdisplays\"\xb5\x01\n" +
 	"\x04Link\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
@@ -4843,7 +4852,8 @@ const file_ipc_proto_rawDesc = "" +
 	"\n" +
 	"latency_ms\x18\x03 \x01(\rR\tlatencyMs\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12'\n" +
-	"\x0flatency_samples\x18\x05 \x03(\rR\x0elatencySamples\"-\n" +
+	"\x0flatency_samples\x18\x05 \x03(\rR\x0elatencySamples\x12\x1a\n" +
+	"\bsettling\x18\x06 \x01(\bR\bsettling\"-\n" +
 	"\x0eRestartRequest\x12\x1b\n" +
 	"\treopen_ui\x18\x01 \x01(\bR\breopenUi\"\x1b\n" +
 	"\tDeviceRef\x12\x0e\n" +

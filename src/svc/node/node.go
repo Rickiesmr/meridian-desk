@@ -174,6 +174,7 @@ type Node struct {
 	agentsGone time.Time                          // agents 最近一次变成 0 的时间（启动时算作启动那一刻），HostFollowsAgent 用
 	pings      map[string]pingResult              // 按节点编号：最近一次 ping（“重新检测”或定时测延迟）的结果
 	samples    map[string][]uint32                // 按节点编号：最近一分钟的延迟采样（毫秒，旧的在前），检查器画曲线
+	links      linkWatch                          // 到每台电脑的连接方式从什么时候开始（node/linkwatch.go）
 	discMu     sync.Mutex                         // 一次只跑一遍发现（Discover）；不和 mu 嵌套着拿
 	host       *daemon.Supervisor                 // 守护推流进程；自带锁，持 mu 时可以调它，它回调 hostChanged 时不持自己的锁
 	restarts   map[string]bool                    // 已执行的远程重启请求编号：重复送达只重启一次（peer.RemoteRestartRequest）

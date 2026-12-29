@@ -87,6 +87,8 @@ SOURCES += \
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/host/captureguard_mac.mm
 # 「控制中心」贴在串流窗口标题栏上（src/app/session/streamwindow.h）
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/session/streamwindow_mac.mm
+# Mac 上自己看剪贴板变没变（src/app/session/clipboardsync.h）
+macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/session/pasteboard_mac.mm
 # Mac 上主界面进程坞里出现、后台模式不出现（src/app/agent/macapp.h）
 macx: HEADERS += $$MERIDIANDESK_ROOT/src/app/agent/macapp.h
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/agent/macapp.mm

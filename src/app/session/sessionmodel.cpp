@@ -235,6 +235,18 @@ namespace meridiandesk::app {
     start(req, deviceName, device, false);
   }
 
+  void SessionModel::followLink(const QVariantMap &device) {
+    const QString kind = device.value("linkKind").toString();
+    const int latency = device.value("latencyMs").toInt();
+    // 那台不在列表里（刚重启、正在重新握手）时是空的或 none：画面还在就留着上一次的，不闪没
+    if (kind.isEmpty() || kind == QLatin1String("none") || (kind == m_linkKind && latency == m_latencyMs)) {
+      return;
+    }
+    m_linkKind = kind;
+    m_latencyMs = latency;
+    emit linkChanged();
+  }
+
   void SessionModel::connectDirect(const QString &code, const QString &pin) {
     pb::ConnectRequest req;
     req.setDirectCode(code.trimmed());
@@ -258,8 +270,11 @@ namespace meridiandesk::app {
     setDisplays(device.value("displays").toList());
     m_display = primaryDisplay();
     m_scaleBusy = false;  // 上一次连接里没等到答复的不算数（setDisplayScale 按请求编号认）
-    m_linkKind = device.value("linkKind").toString();
-    m_latencyMs = device.value("latencyMs").toInt();
+    m_deviceId = request.deviceId();
+    m_linkKind.clear();
+    m_latencyMs = 0;
+    followLink(device);
+    emit linkChanged();  // 新的一次连接，和上次一样也说一声
     m_requestId.clear();
     m_message.clear();
     m_dropped = false;

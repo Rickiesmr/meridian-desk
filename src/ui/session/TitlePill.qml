@@ -65,7 +65,8 @@ Window {
             onTitle: true
             still: true  // 贴在画面上的小窗一直重画，会和视频抢显卡
             kind: root.reconnecting ? "warn" : root.linkKind
-            text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "relay" ? qsTr("中继")
+            text: root.reconnecting ? qsTr("正在重连") : root.linkKind === "linking" ? qsTr("正在建立直连")
+                  : root.linkKind === "relay" ? qsTr("中继")
                   : root.latencyMs > 0 ? qsTr("直连 %1 毫秒").arg(root.latencyMs) : qsTr("直连")
         }
 

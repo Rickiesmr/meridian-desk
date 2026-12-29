@@ -543,6 +543,11 @@ Item {
                 verify(bar - pill.height >= (bar >= 30 ? 5 : 1), "标题栏 " + bar + " 按钮 " + pill.height)
             }
             pill.barHeight = 30
+            pill.linkKind = "linking"  // 刚连上、还在找直连的路（用户 2026-12-29）
+            verify(shown("正在建立直连", pill.contentItem) && !shown("中继", pill.contentItem))
+            pill.linkKind = "relay"
+            verify(shown("中继", pill.contentItem))
+            pill.linkKind = "direct"
             for (const room of [600, 150, 90, 40]) {
                 pill.room = room
                 tryVerify(() => pill.width <= Math.max(room, 45), 1000, "超过能用的 " + room)

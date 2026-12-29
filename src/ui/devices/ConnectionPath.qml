@@ -9,7 +9,7 @@ import meridiandesk.theme
 Item {
     id: root
 
-    /// direct / relay / none
+    /// direct / linking（正在建立直连）/ relay / none
     property string kind: "none"
     /// 中继区域名，如“东京”
     property string relayName
@@ -23,7 +23,7 @@ Item {
 
     implicitHeight: Theme.sizePath
     Accessible.role: Accessible.StaticText
-    Accessible.name: kind === "direct" ? qsTr("点对点直连") : kind === "relay" ? hopText.text : idleText
+    Accessible.name: kind === "direct" ? qsTr("点对点直连") : kind === "relay" ? hopText.text : lineText.text
 
     NumberAnimation on flow {
         from: 0; to: -11; duration: Theme.durationFlow; loops: Animation.Infinite
@@ -62,11 +62,12 @@ Item {
         }
     }
 
-    Text {  // 直连、没有连接时线上的字
+    Text {  // 直连、正在建立直连、没有连接时线上的字
+        id: lineText
         visible: root.kind !== "relay"
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.lineY - height - Theme.space1
-        text: root.kind === "direct" ? qsTr("点对点直连") : root.idleText
+        text: root.kind === "direct" ? qsTr("点对点直连") : root.kind === "linking" ? qsTr("正在建立直连") : root.idleText
         color: root.tone
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontCaption - 1

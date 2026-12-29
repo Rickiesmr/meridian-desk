@@ -273,6 +273,8 @@ message Link {
   string reason = 4;
   // 最近一分钟的延迟采样（毫秒，旧的在前，每 5 秒一个，最多 12 个），检查器画延迟曲线；没采到时为空。
   repeated uint32 latency_samples = 5;
+  // kind 是 relay、而且没有直连还不到 30 秒：两边还在找直连的路，界面写“正在建立直连”（R-008）。
+  bool settling = 6;
 }
 
 // 托盘菜单「重启」的参数。

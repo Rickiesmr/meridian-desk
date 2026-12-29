@@ -406,10 +406,13 @@ func (n *Node) deviceListLocked() *ipcpb.DeviceList {
 		var d *ipcpb.Device
 		if p, ok := n.peers[nd.ID]; ok {
 			d = n.liveRow(p, nd, now)
-		} else if e, ok := n.o.Peers.Get(nd.ID); ok {
-			d = offlineRow(e)
 		} else {
-			continue
+			n.links.forget(nd.ID)
+			e, ok := n.o.Peers.Get(nd.ID)
+			if !ok {
+				continue
+			}
+			d = offlineRow(e)
 		}
 		if d.Id == n.o.InstallID {
 			continue
@@ -486,6 +489,7 @@ func (n *Node) linkLocked(nd onet.Node, now time.Time) *ipcpb.Link {
 	}
 	l := &ipcpb.Link{Kind: "relay", RelayName: relay, LatencyMs: uint32(latency / time.Millisecond),
 		LatencySamples: append([]uint32(nil), n.samples[nd.ID]...)}
+	l.Settling = n.links.note(n.o.Log, nd, direct, relay, now)
 	if direct {
 		l.Kind, l.RelayName = "direct", ""
 	}

@@ -62,7 +62,7 @@ OdGroove {
             onGlass: true
             still: true
             kind: root.linkKind
-            text: root.linkKind === "relay" ? qsTr("中继") : root.linkKind !== "direct" ? ""
+            text: root.linkKind === "linking" ? qsTr("正在建立直连") : root.linkKind === "relay" ? qsTr("中继") : root.linkKind !== "direct" ? ""
                   : root.latencyMs > 0 ? qsTr("直连 %1 毫秒").arg(root.latencyMs) : qsTr("直连")
         }
         Text {

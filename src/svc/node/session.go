@@ -218,6 +218,8 @@ func (s *peerServer) PushClipboard(ctx context.Context, r *peerpb.ClipboardText)
 		o.seq = r.Seq
 		select {
 		case o.clip <- &ipcpb.ClipboardText{Text: r.Text, Seq: r.Seq, RequestId: rid, Truncated: r.Truncated, Image: r.Image}:
+			// 和被控端那边对称地记一条：用户报“对方复制的这边粘贴不了”时看得出到没到这台
+			n.o.Log.Info("收到被控端复制的内容，交给主界面写入", "request", rid, "image_bytes", len(r.Image))
 		default:
 			n.o.Log.Warn("剪贴板积压，丢一条", "request", rid) // 主界面没在读；只记编号，不记内容
 		}

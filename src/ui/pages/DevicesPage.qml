@@ -28,7 +28,7 @@ Item {
 
     DevicesModel {
         id: devices
-        onRevisionChanged: if (!device(page.currentId).id) page.currentId = idAt(0)
+        onRevisionChanged: { if (!device(page.currentId).id) page.currentId = idAt(0); SessionModel.followLink(device(SessionModel.deviceId)) }
         onActionFinished: (ok, message) => page.note = { text: message, error: !ok }
         onActingChanged: if (acting) page.note = { text: "", error: true }
         onVncRequested: (name, address) => Qt.createComponent("qrc:/meridiandesk/vnc/VncWindow.qml").createObject(page, { deviceName: name, address: address })
