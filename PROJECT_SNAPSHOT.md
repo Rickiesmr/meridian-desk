@@ -168,7 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-29：未发布，进 0.1.57——Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
+- 2026-12-29：0.1.57（Windows 和 Mac 包已打好核对，等用户发布）——Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
 - 2026-12-29：0.1.56（用户 12-29 已发布，Windows 和 Mac）——剪贴板两个方向补齐：Mac 会话中每半秒看 `changeCount`（`src/app/session/clipboardsync.*`、`pasteboard_mac.mm`，测试 `tools/dev/clipboard_test.py`、只在 Mac 跑的 `clipboard_mac_test.py`）；会话中连接方式跟着变（`SessionModel::followLink`）；没有直连不到 30 秒写“正在建立直连”（`src/svc/node/linkwatch.go`，日志“到这台电脑的连接方式”）。
 - 2026-12-29：0.1.55（用户 12-29 已发布，只有 Windows）——连接到哪一步都能取消（`SessionModel::withdraw`、moonlight 补丁 0026 `cancel-start`，测试 `tools/dev/cancelstart_test.py`）；标题栏按钮留空；控制中心展开的卡片和所属那一行对齐（`MenuPanel.qml`）；界面整体提亮。
 - 2026-12-28：0.1.54（用户 12-28 已发布，只有 Windows）——界面换成立体质感：三种高低 `OdGroove` / `OdSurface` / 浮层，立体图 `src/ui/art/*.png` 由 `tools/art/render.py`（Blender 5.3）渲染，规则在 design-system.md「立体素材」；截全部页面用 `tools/dev/ui_shots.py`。软件图标重做，改图标见 design-system.md「软件图标」（`tools/art/make_icon.py`）。Mac 上还没编过。12-29 用户嫌偏暗，整体提亮，进 0.1.55。
