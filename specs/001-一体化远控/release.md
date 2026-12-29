@@ -26,7 +26,7 @@ summary: 每个版本发布前写在这里：发哪几个文件、发布命令�
 ### 发布命令（你自己运行，会问发布证书密码）
 
 ```
-python tools/release/publish.py --notes "复制的文字和图片两个方向都能粘贴；连接方式实时显示，刚连上时写“正在建立直连”。" --pkg dist/Meridian-Desk-0.1.56-mac-arm64.pkg
+python tools/release/publish.py --notes "复制的文字和图片两个方向都能粘贴；连接方式实时显示，刚连上时显示正在建立直连。" --pkg dist/Meridian-Desk-0.1.56-mac-arm64.pkg
 ```
 
 ### 发完看什么
