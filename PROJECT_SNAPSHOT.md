@@ -168,7 +168,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-29：0.1.55（Windows 包已打好核对，等用户发布）——连接到哪一步都能取消（`SessionModel::withdraw`、moonlight 补丁 0026 `cancel-start`，测试 `tools/dev/cancelstart_test.py`）；标题栏按钮留空；控制中心展开的卡片和所属那一行对齐（`MenuPanel.qml`）；界面整体提亮。Mac 上还没编过。
+- 2026-12-29：0.1.56（Windows 和 Mac 包已打好核对，等用户发布）——剪贴板两个方向补齐：Mac 会话中每半秒看 `changeCount`（`src/app/session/clipboardsync.*`、`pasteboard_mac.mm`，测试 `tools/dev/clipboard_test.py`、只在 Mac 跑的 `clipboard_mac_test.py`）；会话中连接方式跟着变（`SessionModel::followLink`）；没有直连不到 30 秒写“正在建立直连”（`src/svc/node/linkwatch.go`，日志“到这台电脑的连接方式”）。
+- 2026-12-29：0.1.55（用户 12-29 已发布，只有 Windows）——连接到哪一步都能取消（`SessionModel::withdraw`、moonlight 补丁 0026 `cancel-start`，测试 `tools/dev/cancelstart_test.py`）；标题栏按钮留空；控制中心展开的卡片和所属那一行对齐（`MenuPanel.qml`）；界面整体提亮。
 - 2026-12-28：0.1.54（用户 12-28 已发布，只有 Windows）——界面换成立体质感：三种高低 `OdGroove` / `OdSurface` / 浮层，立体图 `src/ui/art/*.png` 由 `tools/art/render.py`（Blender 5.3）渲染，规则在 design-system.md「立体素材」；截全部页面用 `tools/dev/ui_shots.py`。软件图标重做，改图标见 design-system.md「软件图标」（`tools/art/make_icon.py`）。Mac 上还没编过。12-29 用户嫌偏暗，整体提亮，进 0.1.55。
 - 2026-12-28：0.1.54——首次连接超时：推流进程启动 26 秒降到 3 秒（sunshine 补丁 0025），控制端等对方起来（`src/app/session/hostinfo.*`，测试 `tools/dev/hostinfo_test.py`）。
 - 2026-12-27：0.1.53（用户 12-27 已发布）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。
@@ -177,4 +178,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-24：0.1.50（用户 12-24 已发布；真机上还没改过一次缩放）——R-044 远程时调被控电脑的显示缩放；R-045 更流畅：自动码率（sunshine 0015、moonlight 0023）、匀速显示（moonlight 0024、sunshine 0024）、局域网优先（tailscale 0005）、Mac 每帧编完就发和截屏改进（sunshine 0019～0022）、远程时暂停隔空投送；会话中显示器面板不再是空的（sunshine 0023）；连接不再每次重测编码器（sunshine 0017）；`package_mac.sh` 自己用固定证书签名。
 - 2026-12-14：0.1.49（用户 12-14 已发布，清单和哈希核对过；真机按键没试）——R-043 系统快捷键跟着鼠标走：moonlight 补丁 0022 syskeys（`app/streaming/input/syskeys.h` 判断和换键，单测 `tools/dev/syskeys_test.py`）；鼠标在画面上且窗口有焦点时接管键盘，工具条悬停经 `SessionModel.setToolbarHovered` 通知；Mac 上我们的 SDL 不支持键盘接管，补丁里用 CGSSetGlobalHotKeyOperatingMode 自己关全局快捷键；Win 控 Mac 的 Alt+Tab→Command+Tab、Win+Tab→Control+↑，Mac 控 Win 的 Command+Tab→Alt+Tab。
 - 2026-12-14：已发布 v0.1.48（清单和文件哈希已核对）——文件传输面板只有点「收起」/再点按钮/Esc 才收，点远程画面、去别处复制文件、鼠标移开不收（用户试 0.1.47 后定的，推翻 12-11“点别处就收”）；画质面板照旧点别处就收。
-- 2026-12-14：0.1.47（已发布 v0.1.47：用户在对话里要求直接发，自己运行 publish.py；清单哈希和本地包一致；核验台 v0147 阶段未点通过）——文件传输面板没拿到激活时鼠标离开工具条约 1.5 秒就收、拖文件松手后拿激活（复现脚本 tools/dev/toolbar_away_repro.py）；Sunshine 0013 idr-tracker：Mac 被控“没按要求出关键帧”是晚出一帧的误报（M1 实测编码器每次都按时出），改按帧号核对、真漏了主机自己再要；0014 quiet-encoder-logs：NVENC 探测不再注销没登记的异步事件、DRM 警告每次截屏一次、MAC 地址每个一次。Mac 被控卡顿主因（VideoToolbox 不支持作废参考帧，丢包后等完整关键帧）未改，要控制端日志。截图里卡在“正在准备登录页”的那台 Mac 还是 0.1.45 或更早。

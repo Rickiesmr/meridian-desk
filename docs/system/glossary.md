@@ -42,6 +42,7 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 推流程序（Mac） | `Meridian Desk Host.app`，包标识 `com.onedesk.host`，程序 `meridiandesk-host`；放在 `Meridian Desk.app/Contents/Helpers/` | Mac 上被控时采集画面、注入键盘鼠标的程序。屏幕录制、辅助功能授权给它，系统设置的列表里显示这个名字 | Sunshine、助手程序 | R-038、R-040 |
 | Mac 安装包 | `dist/Meridian-Desk-<版本>-mac-arm64.pkg`，`tools/build/package_mac.sh`，`packaging/mac/` | 只给 M 芯片、macOS 27.2 以上的 .pkg，装到「应用程序」，装完自动打开首次向导 | dmg、安装镜像 | R-038 |
 | 绕过本机 VPN | `vpnbypass`（`src/svc/net/vpnbypass/`）、`tsnode.runVPNBypass`；状态文件 `vpn-bypass-routes.json` | Windows 连着全隧道 VPN 时，组网服务给对方电脑的公网地址和组网中继服务器逐个加经网线网卡的路由，直连和就近中继不被 VPN 挡住；VPN 断开或服务退出时删掉 | VPN 分流、路由绕行 | R-501～R-505 |
+| 正在建立直连 | `Link.settling`、界面的 `linkKind: "linking"`；`linkWatch`（`src/svc/node/linkwatch.go`） | 刚上线、或刚从直连掉下来，30 秒以内还没有直连：两边在找直连的路，数据先经中继走。满 30 秒还没通就写“中继” | 连接中、打洞中 | R-008 |
 | 换端口重新打洞 | `node.relayWatch`（`src/svc/node/repunch.go`）、`net.Tailnet.Repunch`、`net.Node.PublicV6`；Tailscale 补丁 repunch-port | 某台电脑连续 3 分钟以上走中继、两头都有公网 IPv6 时，组网服务换一个本地端口重新打洞，绕开路上路由器坏掉的连接记录 | 重连、重启网络 | R-008 |
 | 推流服务 | `meridiandesk-host` | 被控端负责采集画面声音、编码发出的部分（源自 Sunshine） | Sunshine（代码和文档里不再直接用上游名称指功能） | R-009 |
 | 守护 | `daemon`（模块 `src/svc/daemon/`） | 监控推流服务、异常时自动重启的部分 | 看门狗 | R-009 |
@@ -62,7 +63,7 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 自动码率 | `RateControl`（`src/app/session/ratecontrol.h`）；控制消息 0x5506 | 控制端按收包情况（丢包、排队）判断线路送不送得动，请被控端的编码器随时降、稳住了再往上试，不断开重连；画质里选的码率是最高值 | 自适应、ABR | R-045 |
 | 匀速显示 | `Pacer`（moonlight 补丁 frame-pacing） | 控制端按屏幕刷新的节奏一帧一帧放画面，把网络有早有晚的到达抹平；线路平稳时多等 3～8 毫秒，抖的线路 10～22 毫秒 | 垂直同步（只管不撕裂） | R-045 |
 | 暂停隔空投送 | `pause_airdrop`；`guard/awdl.go` | 远程控制或被控期间停掉 Mac 的 awdl0 接口（隔空投送、接力、隔空播放共用），结束后还回去；用网线时不动 | 关闭隔空投送（系统设置里那个开关我们不碰） | R-045 |
-| 剪贴板同步 | `ClipboardSync`（`src/app/session/`）、`PushClipboard` | 会话中一端复制的文字自动出现在另一端的剪贴板，两个方向，只文本、每次最多 1 MB | 共享剪贴板 | D-13、U-9 |
+| 剪贴板同步 | `ClipboardSync`（`src/app/session/`）、`PushClipboard` | 会话中一端复制的文字、图片（含单独一个图片文件）自动出现在另一端的剪贴板，两个方向；文字最多 1 MB，图片压到 1.5 MB 以内 | 共享剪贴板 | D-13、U-9 |
 | 显示器回报 | `ReportDisplays`（hostctl） | 推流进程把能采集的显示器（编号、是不是主显示器、分辨率）告诉组网服务，控制端的显示器菜单用它；名字统一叫“显示器 N”，主显示器加“（主）” | — | D-13，K-04 设计补充 |
 | 显示缩放 | `display_scale`、`DisplayScale`（hostctl、peer、ipc）；界面 `ScalePicker`（`src/ui/session/`） | 被控电脑系统设置里“文字、窗口显示多大”那一项：Win 是百分比（150%），Mac 是“看起来像 1440 × 900”。远程时在显示器面板里改，会话结束改回去；像素数（分辨率）不变 | 分辨率、DPI、画面缩放（控制端把画面放进窗口时的拉伸，不是它） | R-044 |
 | 控制台例外 | `Console`（`ConsoleLocked`、`ConsoleNoUser`；`ConsoleDesktop` 是普通桌面） | 被控端屏幕停在锁屏或登录界面：后台模式画不出提示条，组网服务不等提示条就放行；只按系统 API 判定，后台模式没在跑不算 | 无人模式、免提示 | R-011、R-012 补充说明、D-16 |
