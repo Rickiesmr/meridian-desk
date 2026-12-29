@@ -268,3 +268,11 @@ moonlight 补丁 0025 `stale-game`：开成后记下“开着”；被拒时重�
 
 - `python tools/dev/clipboard_test.py`（真的 `ClipboardSync`，不碰系统剪贴板）、`hostinfo_test.py`（连上后连接方式跟着变）、`control_center_ui_test.py`、`go test ./node`（30 秒的判断）。
 - 没在两台真电脑之间复制粘贴过。
+
+## 2026-12-29 Mac 开着 VPN 时，连公司电脑变成中继
+
+- **现象**：用户：“苹果开了vpn后，链接公司电脑显示中继了”。
+- **复现**：Mac 连上系统自带的全隧道 VPN，跑 `physroute_darwin_test.go` 的 `TestRealVPNBypass`，“选网卡之前”IPv6 回 0 个。
+- **根因**：Tailscale 在 Mac 上把套接字绑在默认路由所在的网卡。系统自带的 IKEv2 全隧道 VPN 接管默认路由后，绑到了 `ipsec0`，那里 IPv6 不通，而到公司的直连走的正是公网 IPv6。绕过 VPN 的功能（specs/005）以前只做了 Windows。
+- **修法**：`src/svc/net/tsnode/physroute*.go`，规则见 specs/005 的 R-506。用 Tailscale 现成的 `UpdateLastKnownDefaultRouteInterface`，没改分叉，也不动系统路由表。
+- **验证**：specs/005 evidence.md「R-506」。装上新版后的实际效果待看。

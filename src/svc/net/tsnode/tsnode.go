@@ -98,6 +98,9 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 		netns.SetEnabled(false)
 	}
 
+	// Mac 上开着全隧道 VPN 时改绑 Wi-Fi / 网线；要在建引擎（建套接字）之前先选一次（specs/005 R-506）
+	followPhysical(ctx, netMon, logf)
+
 	dialer := &tsdial.Dialer{Logf: logf}
 	dialer.SetBus(sys.Bus.Get())
 	sys.Set(dialer)

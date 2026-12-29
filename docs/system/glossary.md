@@ -41,7 +41,7 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 防窥模式 | `PrivacyCover`、`CodeRain`（`src/ui/host/`）；设置 `host/privacyCover` | 被控时这台电脑每块屏幕盖上满屏代码的「AI 操作中」画面，电脑前的人看不到对方在做什么，控制的人不受影响 | 隐私屏、黑屏模式 | R-037 |
 | 推流程序（Mac） | `Meridian Desk Host.app`，包标识 `com.onedesk.host`，程序 `meridiandesk-host`；放在 `Meridian Desk.app/Contents/Helpers/` | Mac 上被控时采集画面、注入键盘鼠标的程序。屏幕录制、辅助功能授权给它，系统设置的列表里显示这个名字 | Sunshine、助手程序 | R-038、R-040 |
 | Mac 安装包 | `dist/Meridian-Desk-<版本>-mac-arm64.pkg`，`tools/build/package_mac.sh`，`packaging/mac/` | 只给 M 芯片、macOS 27.2 以上的 .pkg，装到「应用程序」，装完自动打开首次向导 | dmg、安装镜像 | R-038 |
-| 绕过本机 VPN | `vpnbypass`（`src/svc/net/vpnbypass/`）、`tsnode.runVPNBypass`；状态文件 `vpn-bypass-routes.json` | Windows 连着全隧道 VPN 时，组网服务给对方电脑的公网地址和组网中继服务器逐个加经网线网卡的路由，直连和就近中继不被 VPN 挡住；VPN 断开或服务退出时删掉 | VPN 分流、路由绕行 | R-501～R-505 |
+| 绕过本机 VPN | `vpnbypass`（`src/svc/net/vpnbypass/`）、`tsnode.runVPNBypass`；状态文件 `vpn-bypass-routes.json`；Mac：`followPhysical`（`src/svc/net/tsnode/physroute.go`） | Windows 连着全隧道 VPN 时，组网服务给对方电脑的公网地址和组网中继服务器逐个加经网线网卡的路由，直连和就近中继不被 VPN 挡住；VPN 断开或服务退出时删掉。Mac 上是把组网的套接字绑到 Wi-Fi / 网线 | VPN 分流、路由绕行 | R-501～R-505 |
 | 正在建立直连 | `Link.settling`、界面的 `linkKind: "linking"`；`linkWatch`（`src/svc/node/linkwatch.go`） | 刚上线、或刚从直连掉下来，30 秒以内还没有直连：两边在找直连的路，数据先经中继走。满 30 秒还没通就写“中继” | 连接中、打洞中 | R-008 |
 | 换端口重新打洞 | `node.relayWatch`（`src/svc/node/repunch.go`）、`net.Tailnet.Repunch`、`net.Node.PublicV6`；Tailscale 补丁 repunch-port | 某台电脑连续 3 分钟以上走中继、两头都有公网 IPv6 时，组网服务换一个本地端口重新打洞，绕开路上路由器坏掉的连接记录 | 重连、重启网络 | R-008 |
 | 推流服务 | `meridiandesk-host` | 被控端负责采集画面声音、编码发出的部分（源自 Sunshine） | Sunshine（代码和文档里不再直接用上游名称指功能） | R-009 |
