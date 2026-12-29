@@ -54,12 +54,12 @@ Meridian Desk 把三样东西从源码编进一个软件，只登录一次。
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="./docs/images/control-center.png" alt="控制中心菜单"><br>**控制中心**：在远程窗口的标题栏上，画质、显示器、显示缩放、文件传输、全屏、断开都在这里</td>
-<td width="50%" valign="top"><img src="./docs/images/file-transfer.png" alt="文件传输窗口"><br>**文件传输**：左边本机、右边对方，能暂停和继续</td>
+<td width="50%" valign="top"><img src="./docs/images/control-center.png" alt="控制中心菜单"><br><b>控制中心</b>：在远程窗口的标题栏上，画质、显示器、显示缩放、文件传输、全屏、断开都在这里</td>
+<td width="50%" valign="top"><img src="./docs/images/file-transfer.png" alt="文件传输窗口"><br><b>文件传输</b>：左边本机、右边对方，能暂停和继续</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/shares-dark.png"><img src="./docs/images/shares-light.png" alt="分享管理页"></picture><br>**分享管理**：邀请别人控制这台电脑，看谁连过</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/settings-dark.png"><img src="./docs/images/settings-light.png" alt="本机设置页"></picture><br>**本机设置**：允许被控、防止休眠、防窥模式、默认画质</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/shares-dark.png"><img src="./docs/images/shares-light.png" alt="分享管理页"></picture><br><b>分享管理</b>：邀请别人控制这台电脑，看谁连过</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/settings-dark.png"><img src="./docs/images/settings-light.png" alt="本机设置页"></picture><br><b>本机设置</b>：允许被控、防止休眠、防窥模式、默认画质</td>
 </tr>
 </table>
 

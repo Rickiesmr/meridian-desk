@@ -54,12 +54,12 @@ The interface is in Chinese and follows the system light or dark mode. Computers
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="./docs/images/control-center.png" alt="Control Center menu"><br>**Control Center**, in the remote window's title bar: picture quality, displays, display scaling, file transfer, full screen, disconnect</td>
-<td width="50%" valign="top"><img src="./docs/images/file-transfer.png" alt="File transfer window"><br>**File transfer**: this computer on the left, the remote one on the right, with pause and resume</td>
+<td width="50%" valign="top"><img src="./docs/images/control-center.png" alt="Control Center menu"><br><b>Control Center</b>, in the remote window's title bar: picture quality, displays, display scaling, file transfer, full screen, disconnect</td>
+<td width="50%" valign="top"><img src="./docs/images/file-transfer.png" alt="File transfer window"><br><b>File transfer</b>: this computer on the left, the remote one on the right, with pause and resume</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/shares-dark.png"><img src="./docs/images/shares-light.png" alt="Shares page"></picture><br>**Shares**: invite someone to control this computer, and see who connected</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/settings-dark.png"><img src="./docs/images/settings-light.png" alt="Settings page"></picture><br>**Settings**: allow control, keep awake, privacy mode, default picture quality</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/shares-dark.png"><img src="./docs/images/shares-light.png" alt="Shares page"></picture><br><b>Shares</b>: invite someone to control this computer, and see who connected</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/settings-dark.png"><img src="./docs/images/settings-light.png" alt="Settings page"></picture><br><b>Settings</b>: allow control, keep awake, privacy mode, default picture quality</td>
 </tr>
 </table>
 
