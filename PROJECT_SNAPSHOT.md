@@ -38,7 +38,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `docs/system/design-system.md` + `docs/system/design-system/`（samples.html 三个苹果系风格样张、styleguide.html 样式页、tokens.json 深浅令牌和动效）。
 - `.devflow/review.json`：核验台阶段计划；`docs/site/index.html`：生成的集合页面（核验台）。
 - `.gitignore`：已忽略 devflow 本机临时文件和 `**/site/vendor/`。
-- git 仓库：main 分支，远程 origin = GitHub 仓库 Rickiesmr/meridian-desk（2026-12-29 查到是公开的，建库起就是；三个上游分叉和发布仓库私有）；提交作者用 GitHub noreply 邮箱（只在本仓库配置）。`.gitattributes` 统一 LF。
+- git 仓库：main 分支，远程 origin = GitHub 仓库 Rickiesmr/meridian-desk（2026-12-29 查到是公开的，建库起就是，用户当天确认保持公开；三个上游分叉和发布仓库私有）；提交作者用 GitHub noreply 邮箱（只在本仓库配置）。`.gitattributes` 统一 LF。
 
 ## 4. 架构与数据流
 详见 `specs/001-一体化远控/design.md`。三个进程：组网服务 `meridiandesk-svc`（Go，SYSTEM / root，内嵌 tailscaled，授权、会话、本机数据的唯一主人）；推流进程 `meridiandesk-host`（Sunshine 分叉，每次开流调 `hostctl.AuthorizeStream`）；主界面 `meridiandesk`（moonlight-qt 分叉，关窗后以“后台模式”常驻画提示条、允许弹窗）。控制流程：主界面 `ipc.Connect`（报推流证书指纹）→ 本机组网服务 `peer.RequestControl` → 对方按 WhoIs 认人、走准入状态机 → 先让后台模式显示提示条 → 发一次性放行码 → 串流窗口带放行码开流，会话期间认（证书指纹，组网地址）；`RequestControl` 流贯穿会话，结束时发 `Ended`。
