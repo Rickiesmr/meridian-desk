@@ -361,7 +361,7 @@ python tools/release/publish.py --notes "文件传输面板点别处就能收起
 
 - GitHub 发布页 v0.1.47 是最新版，带版本号和固定名的 MSI、DMG，pkg、update.json、update.json.sig 都在；清单里的哈希和上表一致。
 - 装着 0.1.46 的电脑在设置里能看到 0.1.47 并在线更新。
-- 更新后读 Rickie 和 M1 的推流日志：DRM 警告、NVIDIA 探测错误不再刷屏；Mac 被控会话里“没按要求出关键帧”不再成串。
+- 更新后读家里电脑和 M1 的推流日志：DRM 警告、NVIDIA 探测错误不再刷屏；Mac 被控会话里“没按要求出关键帧”不再成串。
 
 ### 出问题怎么办
 
@@ -392,13 +392,13 @@ python tools/release/publish.py --notes "Mac 控制 Mac 能用 Command；远程�
 ### 发完看什么
 
 - 发布仓库里有 v0.1.46，带 MSI、pkg、dmg 和签名过的清单（我读回核对）。
-- 已装的电脑在本机设置里能看到 0.1.46 并更新成功（Rickie 更新后我读版本号）。
-- 从 23 楼连一次 Rickie：我读 Rickie 的 Sunshine 日志，放行到开流应从约 5 秒降到约 1.5 秒；Rickie 重启后第一次被连接时不再出现“Encoder reenumeration is required”。
-- Mac 开着 Clash Verge 的 TUN：登录和到 Rickie 的“直连”都正常（你来试，我读 Mac 的组网服务日志）。
+- 已装的电脑在本机设置里能看到 0.1.46 并更新成功（家里电脑更新后我读版本号）。
+- 从 23 楼连一次家里电脑：我读家里电脑的 Sunshine 日志，放行到开流应从约 5 秒降到约 1.5 秒；家里电脑重启后第一次被连接时不再出现“Encoder reenumeration is required”。
+- Mac 开着 Clash Verge 的 TUN：登录和到家里电脑的“直连”都正常（你来试，我读 Mac 的组网服务日志）。
 
 ### 发布前还没在真机上验的
 
-- 连接提速的实际秒数（Rickie 还是 0.1.45，15:57 以后没有新的连接）。
+- 连接提速的实际秒数（家里电脑还是 0.1.45，15:57 以后没有新的连接）。
 - Mac 控制 Mac 的 Command、Clash Verge 开 TUN。
 - 这三项代码路径、单元测试和包内检查都过了，只差真机数字；出问题照下面“出问题怎么办”处理。
 

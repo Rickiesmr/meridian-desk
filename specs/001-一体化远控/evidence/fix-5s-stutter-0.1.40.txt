@@ -1,4 +1,4 @@
-# DESKTOP 0.1.40 推流日志摘录（2026-12-13 21:35 会话），原文件 sunshine(4).log
+# 公司电脑 0.1.40 推流日志摘录（2026-12-13 21:35 会话），原文件 sunshine(4).log
 [2026-12-13 21:35:15.192]: Info: New streaming session started [active sessions: 1]
 [2026-12-13 21:35:15.411]: Info: CLIENT CONNECTED
 [2026-12-13 21:35:15.744]: Info: Display refresh rate [144Hz]

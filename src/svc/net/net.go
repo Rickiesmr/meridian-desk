@@ -84,7 +84,7 @@ type Tailnet interface {
 	// 调用方已检查过名字（node/rename.go）。
 	SetName(ctx context.Context, name string) error
 	// Repunch 换一个本地 UDP 端口重新打洞，返回新端口。到某台电脑的这条连接（两头地址和端口）在路上某台路由器的
-	// 连接记录里坏了时（2026-12-11 Rickie 到 23 楼：OpenWrt 流量卸载下记录卡在“未回复”），新端口就是一条新连接。
+	// 连接记录里坏了时（2026-12-11 家里电脑到 23 楼：OpenWrt 流量卸载下记录卡在“未回复”），新端口就是一条新连接。
 	// 换的那几秒所有直连重新建立；重启组网服务后回到 41641。
 	Repunch() (uint16, error)
 }

@@ -1,7 +1,7 @@
 # 在本机跑：像推流那样每秒 60 帧往 Mac 发 UDP 包，比较不同码率、发法、走隧道还是局域网直发。用法：utx.py 名字:路径:码率:摊开毫秒 ... 秒数
 import subprocess,struct,time,sys,json,os,base64,socket
 S=os.path.dirname(os.path.abspath(__file__)); secs=float(sys.argv[-1]); plans=[a.split(':') for a in sys.argv[1:-1]]
-addr=open(os.path.join(S,'..','mac_addr')).read().strip(); ssh=['ssh','-o','BatchMode=yes','rickie@'+addr]
+addr=open(os.path.join(S,'..','mac_addr')).read().strip(); ssh=['ssh','-o','BatchMode=yes','user@'+addr]
 lan=subprocess.run(ssh+['ipconfig getifaddr en0'],capture_output=True,text=True).stdout.strip()
 code=open(os.path.join(S,'urx.py'),encoding='utf-8').read(); port=47999
 cmd="python3 -c \"import base64;exec(base64.b64decode('%s'))\" %d %d"%(base64.b64encode(code.encode()).decode(),port,int(secs*len(plans)+4))

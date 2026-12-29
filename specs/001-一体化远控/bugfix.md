@@ -23,7 +23,7 @@ summary: 记录 0.1.0 换机安装反馈、已确认的现象与复现所需证�
 
 ### 现象
 
-用户在串流工具条点开「文件传输」后，点串流画面或别的程序，面板不收，只有点「收起」才收得回（截图：DESKTOP 控制 Rickie，窗口模式）。画质面板平时点别处能收。
+用户在串流工具条点开「文件传输」后，点串流画面或别的程序，面板不收，只有点「收起」才收得回（截图：公司电脑控制家里电脑，窗口模式）。画质面板平时点别处能收。
 
 ### 根因
 
@@ -50,7 +50,7 @@ summary: 记录 0.1.0 换机安装反馈、已确认的现象与复现所需证�
 
 - 用户：Mac 控制 Mac 感觉卡卡的；要求把编码器反复报错的问题一起优化，包括 Windows 版。
 - 用户 M1 被控端日志（12-14 11:46 那次会话）：14 条 `Encoder did not produce IDR frame when requested!`，开流第一秒就有 5 条，约 350 ms 一条。
-- Rickie（Windows，RTX 5080）今天的日志：DRM 保护内容警告 315 条（每 10 秒一条）、`NvEnc: gpu doesn't support YUV444 encode` 和 `NvEncUnregisterAsyncEvent() failed: NV_ENC_ERR_DEVICE_NOT_EXIST` 各 20 条（每次探测编码器各一条）、`Unable to find MAC address` 22 条。12-13 旧版里每 10 秒一条的 `Failed to sync desktop to thread`，0.1.39 之后的日志里已经没有了。
+- 家里电脑（Windows，RTX 5080）今天的日志：DRM 保护内容警告 315 条（每 10 秒一条）、`NvEnc: gpu doesn't support YUV444 encode` 和 `NvEncUnregisterAsyncEvent() failed: NV_ENC_ERR_DEVICE_NOT_EXIST` 各 20 条（每次探测编码器各一条）、`Unable to find MAC address` 22 条。12-13 旧版里每 10 秒一条的 `Failed to sync desktop to thread`，0.1.39 之后的日志里已经没有了。
 
 ### 根因
 
@@ -70,7 +70,7 @@ summary: 记录 0.1.0 换机安装反馈、已确认的现象与复现所需证�
 - 单元测试 `upstream/sunshine/tests/unit/test_idr_tracker.cpp`（googletest，6 条）：本机 MSYS2 UCRT64 编译运行全过；把核对改回旧的“只看这次调用”，“上一帧的包晚出来”那条失败。
 - M1 实测程序（不进仓库）：硬件帧 70/70 当次出包，按旧检查会报错的次数为 0，说明真实会话里的报错只在编码变慢的那一刻出现。
 - Mac 版 Sunshine 在 M1 上编译通过，二进制里有新的提示文字；Windows 版编译结果见 0.1.47 核验页。
-- 还要真机看：装上 0.1.47 后，Mac 被控会话的日志里不该再有成串的这条报错；Rickie 的日志里不该再有 DRM 警告刷屏和每次探测两条 NVENC 错误。
+- 还要真机看：装上 0.1.47 后，Mac 被控会话的日志里不该再有成串的这条报错；家里电脑的日志里不该再有 DRM 警告刷屏和每次探测两条 NVENC 错误。
 
 ### 还没做
 
@@ -166,7 +166,7 @@ summary: 记录 0.1.0 换机安装反馈、已确认的现象与复现所需证�
 
 ### 现象
 
-用户两台电脑都更新到 0.1.52，从 Rickie 控制 DESKTOP-4L4MS43，约一分钟后弹出「主机返回错误：An app is already running on this host (Error 400)」，会话断开。再点一次「连接」能连上。
+用户两台电脑都更新到 0.1.52，从家里电脑控制公司电脑，约一分钟后弹出「主机返回错误：An app is already running on this host (Error 400)」，会话断开。再点一次「连接」能连上。
 
 ### 根因
 
@@ -191,7 +191,7 @@ moonlight 补丁 0025 `stale-game`：开成后记下“开着”；被拒时重�
 
 ### 现象
 
-两台都是 0.1.53，从 Rickie 连 DESKTOP-4L4MS43，对方已放行（显示“正在被 Rickie Zheng 控制”），这边报连不上；再点一次就好。
+两台都是 0.1.53，从家里电脑连公司电脑，对方已放行（显示“正在被某某控制”），这边报连不上；再点一次就好。
 
 ### 根因
 

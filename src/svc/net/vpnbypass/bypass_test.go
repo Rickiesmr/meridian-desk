@@ -75,7 +75,7 @@ func TestOnlyV6Gateway(t *testing.T) {
 
 // T-R502-1：私网、组网自身地址、链路本地、回环、组播、IPv4 映射的私网都不加；IPv4 映射的公网按 IPv4 加。
 func TestOnlyPublicUnicast(t *testing.T) {
-	bad := addrs("192.168.8.155", "10.0.0.1", "100.110.63.73", "fd7a:115c:a1e0::1", "fd2d:94e5:7429::1",
+	bad := addrs("192.168.8.155", "10.0.0.1", "100.101.2.3", "fd7a:115c:a1e0::1", "fd2d:94e5:7429::1",
 		"fe80::1", "127.0.0.1", "::1", "ff02::1", "::ffff:192.168.1.1", "0.0.0.0", "::")
 	for _, a := range bad {
 		if Eligible(a) {

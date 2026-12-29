@@ -36,7 +36,7 @@ Item {
 
     /// SessionModel 的替身：记下菜单让它做了什么
     component Session: QtObject {
-        property string deviceName: "DESKTOP-4L4MS43"
+        property string deviceName: "DESKTOP-A1B2C3D"
         property string formFactor: "desktop"
         property string linkKind: "direct"
         property int latencyMs: 4

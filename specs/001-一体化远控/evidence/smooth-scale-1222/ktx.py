@@ -1,7 +1,7 @@
 # 在本机跑：交替比较 Mac 回发小包的几种间隔。用法 ktx.py 码率 轮数 每段秒数 间隔1,间隔2,...
 import subprocess,struct,time,sys,json,os,base64,socket
 S=os.path.dirname(os.path.abspath(__file__)); mbps=float(sys.argv[1]); rounds=int(sys.argv[2]); seg=int(sys.argv[3]); ivs=sys.argv[4]; K=len(ivs.split(','))
-addr=open(os.path.join(S,'..','mac_addr')).read().strip(); ssh=['ssh','-o','BatchMode=yes','rickie@'+addr]
+addr=open(os.path.join(S,'..','mac_addr')).read().strip(); ssh=['ssh','-o','BatchMode=yes','user@'+addr]
 u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); u.setsockopt(socket.SOL_SOCKET,socket.SO_SNDBUF,4<<20); u.connect((addr,47999)); me=u.getsockname()[0]
 code=open(os.path.join(S,'krx.py'),encoding='utf-8').read()
 cmd="python3 -c \"import base64;exec(base64.b64decode('%s'))\" 47999 %d %s %s"%(base64.b64encode(code.encode()).decode(),rounds*seg*K+4,ivs,me)

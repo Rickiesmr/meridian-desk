@@ -50,7 +50,7 @@ OdGroove {
         Text {
             width: parent.width
             text: root.deviceName
-            wrapMode: Text.WrapAnywhere  // 电脑名常是 DESKTOP-4L4MS43 这种一长串，折成两行比截断好认
+            wrapMode: Text.WrapAnywhere  // 电脑名常是 DESKTOP-A1B2C3D 这种一长串，折成两行比截断好认
             maximumLineCount: 2
             elide: Text.ElideRight
             color: Theme.streamText

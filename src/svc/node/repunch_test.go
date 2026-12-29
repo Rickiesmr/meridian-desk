@@ -12,12 +12,12 @@ import (
 func TestRelayWatchDue(t *testing.T) {
 	t0 := time.Date(2026, 12, 11, 22, 0, 0, 0, time.UTC)
 	self := onet.Node{ID: "self", PublicV6: true}
-	desk := onet.Node{ID: "desk", Name: "DESKTOP-4L4MS43", Online: true, PublicV6: true}
-	pang := onet.Node{ID: "pang", Name: "庞胖胖", Online: true, PublicV6: true}
+	desk := onet.Node{ID: "desk", Name: "公司电脑", Online: true, PublicV6: true}
+	pang := onet.Node{ID: "pang", Name: "测试机 B", Online: true, PublicV6: true}
 	relay := func(at time.Time) pingResult { return pingResult{PingResult: onet.PingResult{Relay: "dfw"}, at: at} }
 	direct := func(at time.Time) pingResult { return pingResult{PingResult: onet.PingResult{Direct: true}, at: at} }
 
-	// run 每 5 秒一轮采样，desk 用 deskPing 给的结果、庞胖胖一直直连，返回第一次要换端口的时间和对象。
+	// run 每 5 秒一轮采样，desk 用 deskPing 给的结果、测试机 B 一直直连，返回第一次要换端口的时间和对象。
 	run := func(w *relayWatch, self onet.Node, peers []onet.Node, from, to time.Time, deskPing func(time.Time) (pingResult, bool)) (time.Time, string) {
 		for now := from; !now.After(to); now = now.Add(5 * time.Second) {
 			pings := map[string]pingResult{"pang": direct(now)}
@@ -35,8 +35,8 @@ func TestRelayWatchDue(t *testing.T) {
 	t.Run("连续中继满 3 分钟换一次，之后不再为它换", func(t *testing.T) {
 		w := &relayWatch{}
 		at, who := run(w, self, []onet.Node{desk, pang}, t0, t0.Add(10*time.Minute), alwaysRelay)
-		if who != "DESKTOP-4L4MS43" || at.Sub(t0) != repunchAfter {
-			t.Fatalf("第一次换端口：%v 为 %q，要 3 分钟时为 DESKTOP-4L4MS43", at.Sub(t0), who)
+		if who != "公司电脑" || at.Sub(t0) != repunchAfter {
+			t.Fatalf("第一次换端口：%v 为 %q，要 3 分钟时为 公司电脑", at.Sub(t0), who)
 		}
 		if _, who := run(w, self, []onet.Node{desk, pang}, at.Add(5*time.Second), at.Add(time.Hour), alwaysRelay); who != "" {
 			t.Fatalf("换过一次还中继，又为 %q 换了", who)
@@ -53,7 +53,7 @@ func TestRelayWatchDue(t *testing.T) {
 			return relay(now), true
 		}
 		again, who := run(w, self, []onet.Node{desk, pang}, at.Add(5*time.Second), at.Add(time.Hour), ping)
-		if who != "DESKTOP-4L4MS43" || again.Sub(at) != repunchCooldown {
+		if who != "公司电脑" || again.Sub(at) != repunchCooldown {
 			t.Fatalf("第二次换端口：距第一次 %v 为 %q，要隔 10 分钟（冷却比 3 分钟长）", again.Sub(at), who)
 		}
 	})

@@ -6,7 +6,7 @@
 - 画面是一张固定的“桌面”（灰菜单栏、蓝桌面、白窗口），右上角的方块每秒变一次色，用来看增量更新；只发 Raw 编码，按客户端设的像素格式（32 位真彩）编码。
 - 收到的键盘、鼠标事件按行打印 JSON 到标准输出（{"key": 键码, "down": true} / {"pointer": [x, y], "buttons": 掩码}），冒烟测试据此断言。
 
-用法：python tools/dev/fake_vnc.py --port 5901 --user rickie --password 'mac 密码'
+用法：python tools/dev/fake_vnc.py --port 5901 --user demo --password 'mac 密码'
 """
 import argparse
 import hashlib
@@ -168,7 +168,7 @@ class Conn:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=5901)
-    ap.add_argument("--user", default="rickie")
+    ap.add_argument("--user", default="demo")
     ap.add_argument("--password", default="mac-pass")
     ap.add_argument("--name", default="工作室 iMac")
     args = ap.parse_args()
