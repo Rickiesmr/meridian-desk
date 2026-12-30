@@ -17,7 +17,9 @@
 #include <QUrl>
 
 #include "ipc/ipcclient.h"
+#include "session/clipboardowner.h"
 #include "session/clipboardsync.h"
+#include "share/clipboardwatch.h"
 
 using namespace meridiandesk::app;
 
@@ -54,6 +56,22 @@ namespace {
     void clientStream(QGrpcOperationContext *, QByteArray &&) override {}
     void bidiStream(QGrpcOperationContext *, QByteArray &&) override {}
     std::shared_ptr<QProtobufSerializer> m_serializer = std::make_shared<QProtobufSerializer>();
+  };
+
+  /// 数一数内容被读了几次的剪贴板数据：UU 远程放的内容，一读就要等它去另一台电脑现取
+  class LazyData: public QMimeData {
+  public:
+    explicit LazyData(int *reads): m_reads(reads) {}
+    QStringList formats() const override { return {"text/plain"}; }
+
+  protected:
+    QVariant retrieveData(const QString &, QMetaType) const override {
+      ++*m_reads;
+      return QStringLiteral("from remote tool");
+    }
+
+  private:
+    int *m_reads;
   };
 
   void spin(int ms) {
@@ -101,6 +119,7 @@ int main(int argc, char **argv) {
   auto &pushed = service->pushed;
   QClipboard *clip = QGuiApplication::clipboard();
   QTemporaryDir dir;
+  setClipboardOwnerProbe([] { return false; });  // 剪贴板是假的，“谁放的”看的却是真的系统剪贴板：开着 UU 时跑会全红
 
   {
     std::cout << "== 复制文字和图片都推过去；会话外不推" << std::endl;
@@ -270,6 +289,39 @@ int main(int argc, char **argv) {
     spin(700);
     CHECK(pushed.size() == 3);
     clip->blockSignals(false);
+  }
+
+  {
+    std::cout << "== 别的远程软件（UU 远程）放进剪贴板的：不读、不推；它走了照常（bugfix.md 2026-12-30）" << std::endl;
+    pushed.clear();
+    bool remote = true;
+    int reads = 0;
+    setClipboardOwnerProbe([&] { return remote; });
+    ClipboardWatch watch;  // 主窗口认邀请链接的那一个
+    QString seen;
+    QObject::connect(&watch, &ClipboardWatch::textChanged, [&] { seen = watch.text(); });
+    ClipboardSync s;
+    s.setChangeCounter({});
+    s.setRequestId("r3");
+    clip->setMimeData(new LazyData(&reads));
+    s.pushCurrent();
+    spin(500);
+    CHECK(reads == 0 && pushed.isEmpty() && seen.isEmpty());
+    remote = false;
+    clip->setMimeData(new LazyData(&reads));  // 同样的数据，换成普通程序放的：要读、要推，证明上面不是因为没触发
+    CHECK(waitFor([&] { return pushed.size() == 1; }) && reads > 0 && seen == "from remote tool");
+    // 对方推来的照写；刚写完就被远程软件接手，不读回来核对，也不反复重写
+    int writes = 0;
+    QObject::connect(clip, &QClipboard::dataChanged, &watch, [&] { ++writes; });
+    remote = true;
+    s.write("from peer");
+    spin(1000);
+    CHECK(writes == 1 && pushed.size() == 1);
+    s.setRequestId({});
+    setClipboardOwnerProbe({});
+    CHECK(isRemoteToolExe("D:/UUYC/GameViewer/bin/GameViewer.exe") && isRemoteToolExe("ToDesk.exe") && isRemoteToolExe("rustdesk.exe"));
+    CHECK(!isRemoteToolExe("C:/Windows/System32/mstsc.exe") && !isRemoteToolExe("EXCEL.EXE") && !isRemoteToolExe("meridiandesk.exe"));
+    std::cout << "     现在系统剪贴板的内容是别的远程软件放的：" << (clipboardFromRemoteTool() ? "是" : "不是") << std::endl;
   }
 
   std::cout << (failures ? "FAIL " : "PASS ") << failures << std::endl;

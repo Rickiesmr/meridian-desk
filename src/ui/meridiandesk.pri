@@ -36,6 +36,7 @@ HEADERS += \
     $$MERIDIANDESK_ROOT/src/app/ipc/ipcclient.h \
     $$MERIDIANDESK_ROOT/src/app/devices/devicesmodel.h \
     $$MERIDIANDESK_ROOT/src/app/session/sessionmodel.h \
+    $$MERIDIANDESK_ROOT/src/app/session/clipboardowner.h \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.h \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.h \
     $$MERIDIANDESK_ROOT/src/app/session/streamwindow.h \
@@ -63,6 +64,7 @@ SOURCES += \
     $$MERIDIANDESK_ROOT/src/app/devices/devicesmodel.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/sessionmodel.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/hostinfo.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/clipboardowner.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/streamwindow.cpp \

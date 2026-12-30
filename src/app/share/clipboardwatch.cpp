@@ -4,6 +4,8 @@
 #include <QClipboard>
 #include <QGuiApplication>
 
+#include "../session/clipboardowner.h"
+
 namespace meridiandesk::app {
 
   ClipboardWatch::ClipboardWatch(QObject *parent): QObject(parent) {
@@ -11,7 +13,8 @@ namespace meridiandesk::app {
   }
 
   QString ClipboardWatch::text() const {
-    return QGuiApplication::clipboard()->text();
+    // 主窗口每次剪贴板变化都会来读（认邀请链接）：别的远程软件放的不读，会卡住整个界面
+    return clipboardFromRemoteTool() ? QString() : QGuiApplication::clipboard()->text();
   }
 
   void ClipboardWatch::copy(const QString &text) {

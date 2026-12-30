@@ -6,6 +6,8 @@
 #include <QGuiApplication>
 #include <QMimeData>
 
+#include "../session/clipboardowner.h"
+
 namespace meridiandesk::app {
 
   FileTransfer::FileTransfer(QObject *parent):
@@ -74,6 +76,9 @@ namespace meridiandesk::app {
   }
 
   bool FileTransfer::paste() {
+    if (clipboardFromRemoteTool()) {
+      return false;  // 别的远程软件放的不是本机文件，读它还会卡住界面
+    }
     const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
     if (!mime || !mime->hasUrls()) {
       return false;

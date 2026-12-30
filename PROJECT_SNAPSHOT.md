@@ -168,7 +168,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-30：0.1.59（Windows 和 Mac 包已打好，等用户发布）——和 UU 远程同时连着时剪贴板图片每 5 秒来回传一次、停不下来：收到和剪贴板里一样的内容不再重写（`ClipboardSync::holds`，测试 `tools/dev/clipboard_test.py`，bugfix.md 2026-12-30）。用户报的“公司控制家里动不了”是否全由它引起没证实，真机待验。
+- 2026-12-30：0.1.60（打包中）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
+- 2026-12-30：0.1.59（用户 12-30 已发布）——和 UU 远程同时连着时剪贴板图片每 5 秒来回传一次、停不下来：收到和剪贴板里一样的内容不再重写（`ClipboardSync::holds`，测试 `tools/dev/clipboard_test.py`，bugfix.md 2026-12-30）。用户报的“公司控制家里动不了”是否全由它引起没证实，真机待验。
 - 2026-12-30：0.1.58（用户 12-30 已发布，两台 Windows 电脑已更新）——开着全隧道 VPN 时对方换 IPv6 地址后一直中继：绕行路由改从 `NetMapWithPeers()` 取地址（别用 `NetMap()`，它的 `Peers` 不跟增量）；“中继 3 分钟换端口”从 0.1.19 起一次没触发过，也修了（`src/svc/net/tsnode/`，bugfix.md 2026-12-30）。真机待验。
 - 2026-12-29：0.1.57（用户 12-29 已发布，Windows 和 Mac，发布页哈希核对过）——首页说明加了截图（`docs/images/`，由 `tools/dev/ui_shots.py`、`control_center_smoke.py` 出图后裁边；文件传输那张用界面测试的示例文件，别用真机的，会露出磁盘名）；主仓库是公开的，提交前查隐私。Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
 - 2026-12-29：0.1.56（用户 12-29 已发布，Windows 和 Mac）——剪贴板两个方向补齐：Mac 会话中每半秒看 `changeCount`（`src/app/session/clipboardsync.*`、`pasteboard_mac.mm`，测试 `tools/dev/clipboard_test.py`、只在 Mac 跑的 `clipboard_mac_test.py`）；会话中连接方式跟着变（`SessionModel::followLink`）；没有直连不到 30 秒写“正在建立直连”（`src/svc/node/linkwatch.go`，日志“到这台电脑的连接方式”）。
@@ -177,4 +178,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-28：0.1.54——首次连接超时：推流进程启动 26 秒降到 3 秒（sunshine 补丁 0025），控制端等对方起来（`src/app/session/hostinfo.*`，测试 `tools/dev/hostinfo_test.py`）。
 - 2026-12-27：0.1.53（用户 12-27 已发布）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。
 - 2026-12-26：0.1.52（用户 12-27 已发布）——R-046 控制中心进远程窗口标题栏；R-047 文件传输窗口代替发送浮窗和工具条文件面板；两位独立评审查出 21 条，全部修了。
-- 2026-12-25：0.1.51（只有 Windows，用户 12-25 已发布）——托盘右键「退出」「重启」改用 `QCoreApplication::exit(0)`：Qt 6 的 `quit()` 会被不许关的提示条窗口悄悄取消。复现 `tools/dev/tray_quit_smoke.py`（看不见的桌面上点真菜单）。

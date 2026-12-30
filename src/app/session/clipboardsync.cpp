@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "../ipc/ipcclient.h"
+#include "clipboardowner.h"
 
 namespace meridiandesk::app {
 
@@ -135,6 +136,9 @@ namespace meridiandesk::app {
     if (text != m_lastText || image != m_lastImage) {
       return false;  // 先比记下的，不一样就不用去读剪贴板（大图要几十毫秒）
     }
+    if (clipboardFromRemoteTool()) {
+      return false;  // 不能读，按不一样算，照写
+    }
     const QClipboard *clipboard = QGuiApplication::clipboard();
     const QMimeData *mime = clipboard->mimeData();
     if (!mime || mime->hasUrls()) {
@@ -202,8 +206,10 @@ namespace meridiandesk::app {
     if (m_counter) {
       m_count = m_counter();  // 自己写的不算变化
     }
-    const QMimeData *mime = clipboard->mimeData();
-    const bool ok = picture ? mime && mime->hasImage() && !mime->hasText() : clipboard->text() == m_pendingText;
+    // 刚写完就被别的远程软件接手了：不能读回来核对，也不跟它抢
+    const bool taken = clipboardFromRemoteTool();
+    const QMimeData *mime = taken ? nullptr : clipboard->mimeData();
+    const bool ok = taken || (picture ? mime && mime->hasImage() && !mime->hasText() : clipboard->text() == m_pendingText);
     if (!ok && ++m_writes < maxWrites) {
       QTimer::singleShot(retryMs, this, [this, job = m_writeJob] {
         if (job == m_writeJob) {
@@ -239,6 +245,11 @@ namespace meridiandesk::app {
 
   void ClipboardSync::onChanged() {
     if (m_requestId.isEmpty()) {
+      return;
+    }
+    if (clipboardFromRemoteTool()) {
+      // 它已经在替两台电脑同步了，我们再推一遍只会来回传；读它的内容还会卡住主线程
+      qInfo() << "meridiandesk: 复制的内容是别的远程软件放的，不读也不推";
       return;
     }
     const QClipboard *clipboard = QGuiApplication::clipboard();
