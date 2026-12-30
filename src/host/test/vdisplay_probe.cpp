@@ -21,7 +21,8 @@ using namespace std::chrono_literals;
 namespace win = meridiandesk::host::win;
 
 namespace {
-  void capture(const std::string &wanted, std::chrono::seconds span) {
+  /// 截 span 这么久，返回真画面的帧数。桌面复制被系统收回时返回 -1，由调用方重开，和推流进程的做法一样。
+  int capture_once(const std::string &wanted, std::chrono::steady_clock::time_point end) {
     ComPtr<IDXGIFactory1> factory;
     CreateDXGIFactory1(IID_PPV_ARGS(&factory));
     ComPtr<IDXGIAdapter1> adapter;
@@ -44,11 +45,10 @@ namespace {
         HRESULT hr = out1->DuplicateOutput(dev.Get(), &dup);
         printf("采集 %s（显卡 %ls）0x%08lX\n", name, [&] { static DXGI_ADAPTER_DESC1 d; adapter->GetDesc1(&d); return d.Description; }(), static_cast<unsigned long>(hr));
         if (FAILED(hr)) {
-          return;
+          return -1;
         }
         int frames = 0;
         double brightness = -1;
-        const auto end = std::chrono::steady_clock::now() + span;
         while (std::chrono::steady_clock::now() < end) {
           DXGI_OUTDUPL_FRAME_INFO info {};
           ComPtr<IDXGIResource> res;
@@ -57,8 +57,8 @@ namespace {
             continue;
           }
           if (FAILED(hr)) {
-            printf("  取帧 0x%08lX\n", static_cast<unsigned long>(hr));
-            return;
+            printf("  取了 %d 帧后被收回 0x%08lX\n", frames, static_cast<unsigned long>(hr));
+            return -1;
           }
           if (info.LastPresentTime.QuadPart) {
             ++frames;
@@ -91,10 +91,23 @@ namespace {
           dup->ReleaseFrame();
         }
         printf("  真画面 %d 帧，平均亮度 %.1f\n", frames, brightness);
-        return;
+        return frames;
       }
     }
     printf("采集列表里没有 %s\n", wanted.c_str());
+    return -1;
+  }
+
+  /// 截到真画面才返回真。
+  bool capture(const std::string &wanted, std::chrono::seconds span) {
+    const auto end = std::chrono::steady_clock::now() + span;
+    while (std::chrono::steady_clock::now() < end) {
+      if (const int frames = capture_once(wanted, end); frames >= 0) {
+        return frames > 0;
+      }
+      std::this_thread::sleep_for(200ms);
+    }
+    return false;
   }
 
   std::set<std::string> list(const char *when) {
@@ -136,15 +149,14 @@ int wait_for_loss() {
   const bool ok = display.ensure([] { return true; });
   printf("用时 %.1f 秒\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
   const auto now = list("加上以后");
-  if (ok && !now.empty()) {
-    capture(*now.begin(), 8s);
-  }
+  const bool seen = ok && !now.empty() && capture(*now.begin(), 8s);
   display.end();
+  printf("可以打开显示器了\n");
   const bool back = until(90s, false);
   std::this_thread::sleep_for(2s);
   list("显示器回来以后");
-  printf("RESULT %s\n", ok && back ? "正常" : "不对");
-  return ok && back ? 0 : 1;
+  printf("RESULT %s\n", seen && back ? "正常" : "不对");
+  return seen && back ? 0 : 1;
 }
 
 int main(int argc, char **argv) {
@@ -172,13 +184,11 @@ int main(int argc, char **argv) {
   }
   printf("用时 %.1f 秒\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
   list("加之后");
-  if (!added.empty()) {
-    capture(added, std::chrono::seconds(argc > 1 ? atoi(argv[1]) : 6));
-  }
+  const bool seen = !added.empty() && capture(added, std::chrono::seconds(argc > 1 ? atoi(argv[1]) : 6));
   win::unplug_virtual_display();
   std::this_thread::sleep_for(2s);
   const auto after = list("撤掉以后");
-  const bool ok = !added.empty() && after == before;
+  const bool ok = seen && after == before;
   printf("RESULT %s\n", ok ? "正常" : "不对");
   return ok ? 0 : 1;
 }

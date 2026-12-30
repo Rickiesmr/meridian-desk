@@ -139,10 +139,6 @@ namespace meridiandesk::host {
     }
 
     // 假的那几块一直在：不能让 R-048 真去加虚拟显示器
-    bool any_available(const std::vector<DISPLAYCONFIG_PATH_INFO> &) {
-      return true;
-    }
-
     bool no_active_display() {
       return false;
     }

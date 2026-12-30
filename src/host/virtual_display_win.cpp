@@ -21,6 +21,7 @@ namespace meridiandesk::host::win {
 
     constexpr auto create_timeout = 10s;  // 第一次用时系统要按硬件编号找驱动、装上设备，比平时慢
     constexpr auto display_timeout = 10s;
+    constexpr auto steady_for = 1s;
     constexpr auto extend_after = 3s;  // 家里电脑实测 0.2～0.6 秒就用上了
 
     // MSYS2 的头文件里没有 swdevice.h，照 Windows SDK 10.0.26100 声明，函数从 cfgmgr32.dll 里取
@@ -62,6 +63,28 @@ namespace meridiandesk::host::win {
         return 0;
       }
       return problem;
+    }
+
+    /// 等屏幕名和分辨率连着 steady_for 不变，最多再等 3 秒。刚换过去时 Windows 还会调一两次，桌面复制会被收回
+    /// （2026-12-30 实测 0x887A0026），紧接着就探测编码器、开始截屏容易扑空。
+    void wait_until_steady() {
+      const auto look = [] {
+        std::string now;
+        for (const auto &s : active_sources()) {
+          now += std::format("{} {}x{} {};", s.name, s.width, s.height, s.primary);
+        }
+        return now;
+      };
+      const auto end = std::chrono::steady_clock::now() + 3s;
+      auto last = look();
+      auto since = std::chrono::steady_clock::now();
+      while (std::chrono::steady_clock::now() < end && std::chrono::steady_clock::now() - since < steady_for) {
+        std::this_thread::sleep_for(100ms);
+        if (auto now = look(); now != last) {
+          last = std::move(now);
+          since = std::chrono::steady_clock::now();
+        }
+      }
     }
   }  // namespace
 
@@ -107,6 +130,7 @@ namespace meridiandesk::host::win {
       bool extended = false;
       while (std::chrono::steady_clock::now() - started < display_timeout) {
         if (!no_active_display()) {
+          wait_until_steady();
           return true;
         }
         // 平时新屏幕一接上 Windows 自己就用；记着“只用第二屏”之类设置的电脑可能不用，过一会儿替它开

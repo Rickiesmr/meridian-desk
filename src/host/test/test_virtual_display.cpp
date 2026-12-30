@@ -86,14 +86,15 @@ TEST(VirtualDisplay, MissingDriverTriedOncePerSession) {
   EXPECT_EQ(f.plugs, 2);
 }
 
-// 公司电脑 2026-12-30 的样子：显示器都没了，Windows 还留着一条标成“正在用”的旧通路
+// 照家里电脑关显示器时实测到的值（2026-12-30）：标着正在用、可用，只有设备路径是空的
 TEST(VirtualDisplay, StaleActivePathIsNotADisplay) {
-  DISPLAYCONFIG_PATH_INFO stale {};
-  stale.flags = DISPLAYCONFIG_PATH_ACTIVE;
-  stale.targetInfo.targetAvailable = FALSE;
-  EXPECT_FALSE(win::any_available({}));
-  EXPECT_FALSE(win::any_available({stale}));
-  auto real = stale;
-  real.targetInfo.targetAvailable = TRUE;
-  EXPECT_TRUE(win::any_available({stale, real}));
+  DISPLAYCONFIG_PATH_INFO path {};
+  path.flags = DISPLAYCONFIG_PATH_ACTIVE;
+  path.targetInfo.targetAvailable = TRUE;
+  path.targetInfo.statusFlags = 0x11;  // 正在用 + 系统强行保留
+  EXPECT_FALSE(win::really_connected(path, L""));
+  path.targetInfo.statusFlags = DISPLAYCONFIG_TARGET_IN_USE;
+  EXPECT_TRUE(win::really_connected(path, L"\\\\?\\DISPLAY#X"));
+  path.targetInfo.targetAvailable = FALSE;
+  EXPECT_FALSE(win::really_connected(path, L"\\\\?\\DISPLAY#X"));
 }

@@ -49,14 +49,18 @@ namespace meridiandesk::host::win {
     }
   }  // namespace
 
-  bool any_available(const std::vector<DISPLAYCONFIG_PATH_INFO> &paths) {
-    return std::any_of(paths.begin(), paths.end(), [](const auto &path) { return path.targetInfo.targetAvailable; });
+  bool really_connected(const DISPLAYCONFIG_PATH_INFO &path, const std::wstring &monitor) {
+    return path.targetInfo.targetAvailable && !monitor.empty();
   }
 
   bool no_active_display() {
     std::vector<DISPLAYCONFIG_PATH_INFO> paths;
     std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-    return query_active(paths, modes) == ERROR_SUCCESS && !any_available(paths);
+    return query_active(paths, modes) == ERROR_SUCCESS && std::none_of(paths.begin(), paths.end(), [](const auto &path) {
+             DISPLAYCONFIG_TARGET_DEVICE_NAME target {};
+             const bool ok = get_info(target, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, path.targetInfo.adapterId, path.targetInfo.id);
+             return really_connected(path, ok ? target.monitorDevicePath : L"");
+           });
   }
 
   std::vector<source_t> active_sources() {
