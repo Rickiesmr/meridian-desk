@@ -168,7 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-30：0.1.60（打包中）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
+- 2026-12-30：0.1.60（Windows 和 Mac 包已打好，等用户发布）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
 - 2026-12-30：0.1.59（用户 12-30 已发布）——和 UU 远程同时连着时剪贴板图片每 5 秒来回传一次、停不下来：收到和剪贴板里一样的内容不再重写（`ClipboardSync::holds`，测试 `tools/dev/clipboard_test.py`，bugfix.md 2026-12-30）。用户报的“公司控制家里动不了”是否全由它引起没证实，真机待验。
 - 2026-12-30：0.1.58（用户 12-30 已发布，两台 Windows 电脑已更新）——开着全隧道 VPN 时对方换 IPv6 地址后一直中继：绕行路由改从 `NetMapWithPeers()` 取地址（别用 `NetMap()`，它的 `Peers` 不跟增量）；“中继 3 分钟换端口”从 0.1.19 起一次没触发过，也修了（`src/svc/net/tsnode/`，bugfix.md 2026-12-30）。真机待验。
 - 2026-12-29：0.1.57（用户 12-29 已发布，Windows 和 Mac，发布页哈希核对过）——首页说明加了截图（`docs/images/`，由 `tools/dev/ui_shots.py`、`control_center_smoke.py` 出图后裁边；文件传输那张用界面测试的示例文件，别用真机的，会露出磁盘名）；主仓库是公开的，提交前查隐私。Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
