@@ -22,8 +22,9 @@ function(meridiandesk_host_add target)
         target_compile_definitions(meridiandesk_host INTERFACE MERIDIANDESK_HOST=1)
         if(WIN32)
             target_sources(meridiandesk_host PRIVATE "${MERIDIANDESK_HOST_DIR}/display_scale_win.cpp" "${MERIDIANDESK_HOST_DIR}/display_scale_win.h"
-                "${MERIDIANDESK_HOST_DIR}/displays_win.cpp" "${MERIDIANDESK_HOST_DIR}/displays_win.h")
-            target_link_libraries(meridiandesk_host PRIVATE user32 dxgi wtsapi32)
+                "${MERIDIANDESK_HOST_DIR}/displays_win.cpp" "${MERIDIANDESK_HOST_DIR}/displays_win.h"
+                "${MERIDIANDESK_HOST_DIR}/virtual_display.h" "${MERIDIANDESK_HOST_DIR}/virtual_display_win.cpp" "${MERIDIANDESK_HOST_DIR}/virtual_display_win.h")
+            target_link_libraries(meridiandesk_host PRIVATE user32 dxgi wtsapi32 cfgmgr32)
         endif()
         if(APPLE)
             target_sources(meridiandesk_host PRIVATE "${MERIDIANDESK_HOST_DIR}/display_scale_mac.mm" "${MERIDIANDESK_HOST_DIR}/display_scale_mac.h")

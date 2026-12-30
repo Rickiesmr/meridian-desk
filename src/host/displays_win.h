@@ -29,6 +29,13 @@ namespace meridiandesk::host::win {
   /// 正在输出的全部画面；显示器都睡着时为空。
   std::vector<source_t> active_sources();
 
+  /// 这些通路里有没有一路真的接着显示器。最后一块显示器消失后，Windows 不撤它的通路，还标成“正在用”，只有
+  /// targetAvailable 变成假：2026-12-30 公司电脑两台都没了，active_sources 却一直报着 1 块 3840×2160。
+  bool any_available(const std::vector<DISPLAYCONFIG_PATH_INFO> &paths);
+
+  /// 确定一块能用的显示器都没有（R-048）。查询本身失败时返回假：那是没权限或正在换屏幕，不能当成没有显示器。
+  bool no_active_display();
+
   /// 接在桌面上的显示器名，顺序和 Sunshine 列采集列表时一样（显卡、输出的枚举顺序），但不试能不能采集。
   std::vector<std::string> attached_displays();
 

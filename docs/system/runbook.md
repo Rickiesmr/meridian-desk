@@ -22,6 +22,7 @@ flowchart LR
 1. 编主界面：`tools\build\moonlight.cmd`（输出 `build\mlq\app\release\Moonlight.exe`，日志最后一行 `BUILD_OK`）。
 2. 编推流程序：`tools/build/sunshine.sh`（MSYS2 UCRT64，从 PowerShell 启动；输出 `build\sunshine\sunshine.exe`）。
 3. wintun：从 https://www.wintun.net 下载官方发布包（0.14.1，压缩包 SHA-256 `07c25618…ef51`，和官网公布的核对；`wintun.dll` 的数字签名应是 WireGuard LLC），把 `bin\amd64\wintun.dll` 和 `LICENSE.txt` 放进 `build\wintun\`（原样分发，不改名、不改内容）。
+   - 虚拟显示器驱动（R-048）：从 https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3 下载 `VirtualDisplayDriver-x64.Driver.Only.zip`（SHA-256 `9238068c…c066`），把 `MttVDD.inf`、`.cat`、`.dll` 和仓库里的 LICENSE（存成 `LICENSE.txt`）放进 `build\vdd\`，原样分发。打包脚本核对校验和；换版本时一起改 `package_win.py` 的 `VDD_FILES` 和 `packaging/win/virtual_display.cpp` 里的签名证书指纹。
 4. 先改版本号：每次打包给人装（哪怕只多修了一处）都把仓库根目录 `VERSION` 的第三位加一，不重打同一个号（用户 2026-12-11：“为什么版本号一直是0.1.7，继续加版本号”；同号的包装上去分不清是哪一版，「关于」页和检查更新也看不出差别）。
 5. 打包：`python tools/build/package_win.py`。它按发布构建编组网服务（版本号取仓库根目录 `VERSION`、提交哈希取 git、发布证书公钥取 `packaging/release-key.pub`，都由 `tools/build/stamp.py` 写进去），组装 `build\package\win\MeridianDesk\`，生成 WiX 源文件并打出 `dist\Meridian-Desk-<版本>-win-x64.msi`。只想看体积和安装流程、手头没有 wintun 时加 `--allow-missing-wintun`（这样的包装好后组网起不来，不能发布）。
 6. 签名：设环境变量 `MERIDIANDESK_SIGN_THUMBPRINT` 为发布证书在本机证书库里的指纹，打包脚本会用 Windows SDK 的 signtool 签三个 exe 和 MSI。没设时打出未签名的包并提示。
@@ -74,3 +75,4 @@ flowchart LR
 | “下载的安装包和发布的不一致” | 下载被中断或被代理改过；`update.json` 写的大小、哈希对不对 | 再试一次；仍不行核对清单 |
 | 装好后推流服务一直“异常” | `svc.log` 里推流进程的退出码；`meridiandesk-host.exe` 旁边有没有 `assets` 文件夹 | 重装；仍不行把日志发给开发者 |
 | 装好后组网起不来 | 安装目录里有没有 `wintun.dll` | 用带 wintun 的正式安装包重装 |
+| 关了显示器后连过去还是黑屏 | 那台的 `config\sunshine.log` 里有没有“虚拟显示器” | 写着“没起来”且问题码 28：驱动没装上，重装一次安装包；一行都没有：Windows 认为还接着显示器 |

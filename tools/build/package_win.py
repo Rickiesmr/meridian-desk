@@ -2,7 +2,7 @@
 
 一个 MSI 装全部三个组件：组网服务 meridiandesk-svc.exe（注册成自动启动的系统服务，崩溃后 5 秒重启）、推流程序 meridiandesk-host.exe
 （Sunshine 分叉，组网服务守护它）、主界面 meridiandesk.exe（moonlight-qt 分叉；任何用户登录后以 --agent 起后台模式），
-加上 wintun.dll（原样分发，不改名）和 licenses 文件夹（每个第三方组件的许可证原文）。产物：dist/Meridian-Desk-<版本>-win-x64.msi。
+加上 wintun.dll（原样分发，不改名）、虚拟显示器驱动 vdisplay 文件夹（R-048，原样分发，装的时候放进系统驱动库）和 licenses 文件夹（每个第三方组件的许可证原文）。产物：dist/Meridian-Desk-<版本>-win-x64.msi。
 
 先编好三个组件：主界面 tools/build/moonlight.cmd、推流 tools/build/sunshine.sh；组网服务由本脚本按发布构建编
 （版本号、提交哈希、发布证书公钥用 tools/build/stamp.py 写进去）。wintun 放在 build/wintun/（wintun.net 官方发布包里的
@@ -69,6 +69,12 @@ AGENT_VALUE = "meridiandesk-agent"  # 同 service_windows.go agentValue
 COMPONENTS = {"组网服务": "meridiandesk-svc.exe", "推流": "meridiandesk-host.exe", "主界面": "meridiandesk.exe"}
 # 0.1.33 及以前的程序名，升级时也要结束（specs/004 R-402）
 LEGACY_COMPONENTS = {"推流": "onedesk-host.exe", "主界面": "onedesk.exe"}
+
+
+# 虚拟显示器驱动 26.12.3（R-048）的三个文件和 SHA-256
+VDD_FILES = {"MttVDD.inf": "2cb2bbf71a3174bc37e5e12be245eb8b767b6b3aac0ab2b36da55ccc61f943b9",
+             "MttVDD.cat": "ee3501e3120210e16cf198b57cac55b23f4ad41a58f597199d99c47d6a5f5ac8",
+             "MttVDD.dll": "b0e39e6ea01171f1dca7b047d09100400f40883ce6a4fe1b37eb80ac095d7828"}
 
 
 def run(cmd, **kw):
@@ -168,6 +174,18 @@ def stage_wintun(seen, allow_missing: bool) -> bool:
     return True
 
 
+def stage_vdisplay(seen):
+    """虚拟显示器驱动（R-048）：官方发布包原样带上，签名不能动。校验和写死，换版本时连同 virtual_display.cpp 里的证书指纹一起改。"""
+    v = BUILD / "vdd"
+    for name, digest in VDD_FILES.items():
+        f = v / name
+        if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f"{f} 没有或不是 26.12.3 版：从 https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3 "
+                             "下载 VirtualDisplayDriver-x64.Driver.Only.zip，解压到 build/vdd/，再放上仓库里的 LICENSE（存成 LICENSE.txt）")
+        copy(f, STAGE / "vdisplay", seen)
+    copy(ROOT / "packaging" / "win" / "vdisplay" / "vdd_settings.xml", STAGE / "vdisplay", seen)
+
+
 def stage_licenses(seen, with_wintun: bool):
     print("许可证原文", flush=True)
     lic = STAGE / "licenses"
@@ -252,11 +270,17 @@ def wxs(version: str) -> str:
     <CustomAction Id="ResolveOptions" BinaryRef="MeridianActions" DllEntry="ResolveOptions" Execute="immediate" Return="check" />
     <CustomAction Id="SecureInstallFolder" BinaryRef="MeridianActions" DllEntry="SecureInstallFolder" Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="ConfigureAutoStart" BinaryRef="MeridianActions" DllEntry="ConfigureAutoStart" Execute="deferred" Impersonate="no" Return="check" />
+    <!-- 虚拟显示器驱动（R-048）：装不上不拦安装。升级时旧版的卸载不撤驱动（UPGRADINGPRODUCTCODE），不然每次更新都拆装一遍 -->
+    <CustomAction Id="InstallVirtualDisplay" BinaryRef="MeridianActions" DllEntry="InstallVirtualDisplay" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveVirtualDisplay" BinaryRef="MeridianActions" DllEntry="RemoveVirtualDisplay" Execute="deferred" Impersonate="no" Return="ignore" />
+    <SetProperty Id="InstallVirtualDisplay" Value="[INSTALLFOLDER]vdisplay" Before="InstallVirtualDisplay" Sequence="execute" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
     <SetProperty Id="SecureInstallFolder" Value="[INSTALLFOLDER]" Before="SecureInstallFolder" Sequence="execute" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
     <SetProperty Id="ConfigureAutoStart" Value="[AUTOSTART]" Before="ConfigureAutoStart" Sequence="execute" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
     <InstallExecuteSequence>
       <Custom Action="ResolveOptions" Before="CostFinalize" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
       <Custom Action="SecureInstallFolder" Before="InstallFiles" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
+      <Custom Action="InstallVirtualDisplay" After="InstallFiles" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
+      <Custom Action="RemoveVirtualDisplay" After="StopServices" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="ConfigureAutoStart" After="InstallServices" Condition="NOT (REMOVE~= &quot;ALL&quot;)" />
     </InstallExecuteSequence>
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -370,6 +394,7 @@ def main():
     stage_ui(seen)
     stage_host(seen)
     with_wintun = stage_wintun(seen, args.allow_missing_wintun)
+    stage_vdisplay(seen)
     stage_licenses(seen, with_wintun)
     stamp_versions(version)
     sign([INSTALLER_UI, *(STAGE / n for n in COMPONENTS.values())])

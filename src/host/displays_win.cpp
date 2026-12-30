@@ -1,6 +1,7 @@
 // displays_win.h 的实现。
 #include "displays_win.h"
 
+#include <algorithm>
 #include <dxgi.h>
 #include <wrl/client.h>
 
@@ -22,27 +23,46 @@ namespace meridiandesk::host::win {
       info.header.id = id;
       return DisplayConfigGetDeviceInfo(&info.header) == ERROR_SUCCESS;
     }
+
+    /// 取正在输出的通路。返回系统错误码，成功时数组长度正好是实际条数。
+    LONG query_active(std::vector<DISPLAYCONFIG_PATH_INFO> &paths, std::vector<DISPLAYCONFIG_MODE_INFO> &modes) {
+      LONG result = ERROR_INSUFFICIENT_BUFFER;
+      while (result == ERROR_INSUFFICIENT_BUFFER) {  // 两次调用之间插了一块屏幕，数组就不够大了，重来
+        UINT32 path_count = 0;
+        UINT32 mode_count = 0;
+        result = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count);
+        if (result != ERROR_SUCCESS) {
+          return result;
+        }
+        paths.resize(path_count);
+        modes.resize(mode_count);
+        if (path_count == 0) {
+          return ERROR_SUCCESS;  // 一块都没有：空数组传给 QueryDisplayConfig 会报参数错
+        }
+        result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths.data(), &mode_count, modes.data(), nullptr);
+        if (result == ERROR_SUCCESS) {
+          paths.resize(path_count);
+          modes.resize(mode_count);
+        }
+      }
+      return result;
+    }
   }  // namespace
+
+  bool any_available(const std::vector<DISPLAYCONFIG_PATH_INFO> &paths) {
+    return std::any_of(paths.begin(), paths.end(), [](const auto &path) { return path.targetInfo.targetAvailable; });
+  }
+
+  bool no_active_display() {
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+    return query_active(paths, modes) == ERROR_SUCCESS && !any_available(paths);
+  }
 
   std::vector<source_t> active_sources() {
     std::vector<DISPLAYCONFIG_PATH_INFO> paths;
     std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-    LONG result = ERROR_INSUFFICIENT_BUFFER;
-    while (result == ERROR_INSUFFICIENT_BUFFER) {  // 两次调用之间插了一块屏幕，数组就不够大了，重来
-      UINT32 path_count = 0;
-      UINT32 mode_count = 0;
-      if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count) != ERROR_SUCCESS) {
-        return {};
-      }
-      paths.resize(path_count);
-      modes.resize(mode_count);
-      result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths.data(), &mode_count, modes.data(), nullptr);
-      if (result == ERROR_SUCCESS) {
-        paths.resize(path_count);
-        modes.resize(mode_count);
-      }
-    }
-    if (result != ERROR_SUCCESS) {
+    if (query_active(paths, modes) != ERROR_SUCCESS) {
       return {};
     }
 

@@ -27,6 +27,8 @@
 #ifdef _WIN32
   #include "display_scale_win.h"
   #include "displays_win.h"
+  #include "virtual_display.h"
+  #include "virtual_display_win.h"
 
   #include <QFile>
   #include <QJsonArray>
@@ -53,6 +55,8 @@ namespace meridiandesk::host {
     // 多久重新列一次显示器（插拔、改分辨率、改缩放后控制端的显示器面板要跟上）。
     // Win 上没人推流时每次要试一遍桌面复制，几十毫秒，10 秒一次不显眼；推流中只查清单，不碰桌面复制
     constexpr auto displays_poll = 10s;
+    // Win 会话中多久看一次还有没有屏幕（R-048）：控制着的时候有人关了显示器，几秒内要换到虚拟显示器上
+    constexpr auto no_display_poll = 2s;
     // Mac 多久查一次屏幕录制、辅助功能（需求 003）：和主界面 HostModel 的 2 秒轮询一样，用户在系统设置里一打开开关，
     // 向导最多 4 秒打勾
     constexpr auto permissions_poll = 2s;
@@ -114,6 +118,29 @@ namespace meridiandesk::host {
     }
 
     void subscribe();
+    void report_displays();
+
+#ifdef _WIN32
+    /// 一块屏幕都没有时用的虚拟显示器（R-048）。
+    virtual_display_t &virtual_display() {
+      static auto *v = new virtual_display_t({  // 不析构，理由同 st()；进程没了 Windows 会自己撤掉那块屏幕
+        .no_display = win::no_active_display,
+        .plug = [] {
+          const bool ok = win::plug_virtual_display(log);
+          // 马上重报显示器清单：控制端的显示器面板、开流选哪块屏幕都按它，不能还是消失了的那块
+          QMetaObject::invokeMethod(st().ctx, [] { report_displays(); }, Qt::QueuedConnection);
+          return ok;
+        },
+        .unplug = win::unplug_virtual_display,
+        .pause = [](std::chrono::milliseconds d) { std::this_thread::sleep_for(d); },
+        .log = log,
+      });
+      return *v;
+    }
+#endif
+
+    /// 会话真正结束：改过的缩放改回去，临时加的虚拟显示器撤掉。
+    void session_over();
 
     /// 一档缩放写进日志的样子。
     std::string describe(const scale_step_t &step) {
@@ -468,6 +495,20 @@ namespace meridiandesk::host {
     }
 #endif
 
+    void session_over() {
+      st().in_session = false;
+      restore_scale(&scale_session_t::end);
+#ifdef _WIN32
+      // 排在改回缩放后面、同一个线程里：先撤的话那块屏幕的缩放就没处改了；撤一次要一两秒，也不能堵住指令流。
+      // 刚结束又马上重连的，新会话还在用这块，不撤
+      on_scale_thread([](scale_session_t &) {
+        if (!st().in_session) {
+          virtual_display().end();
+        }
+      });
+#endif
+    }
+
     void on_commands_finished() {
       auto &s = st();
       bool was = s.subscribed.exchange(false);
@@ -478,8 +519,7 @@ namespace meridiandesk::host {
       s.perms_reported = -1;
       if (was && s.cb.lost) {
         s.cb.lost();  // F2：组网服务不在了，就不能还有画面在推
-        s.in_session = false;  // 会话跟着没了，也没人会再发 kick
-        restore_scale(&scale_session_t::end);
+        session_over();  // 会话跟着没了，也没人会再发 kick
       }
       QTimer::singleShot(resubscribe_delay, s.ctx, [] { subscribe(); });
     }
@@ -499,8 +539,7 @@ namespace meridiandesk::host {
             cb.kick(m->kickClientCertSha256().toStdString());
           }
           // 会话真正结束时组网服务总会发这条；中途断网、换画质只是推流断一下，不发，缩放就不来回跳
-          st().in_session = false;
-          restore_scale(&scale_session_t::end);
+          session_over();
         } else if (m->hasSwitchDisplayIndex()) {
           auto pos = capture_position(m->switchDisplayIndex());
           if (cb.switch_display && pos) {
@@ -588,6 +627,15 @@ namespace meridiandesk::host {
           restore_scale(&scale_session_t::retry);  // 会话结束时显示器睡着了的，醒来补上
         });
         poll->start(displays_poll);
+#ifdef _WIN32
+        auto *no_display = new QTimer(s.ctx);
+        QObject::connect(no_display, &QTimer::timeout, s.ctx, [] {
+          if (st().in_session && win::no_active_display()) {
+            on_scale_thread([](scale_session_t &) { virtual_display().ensure([] { return st().in_session.load(); }); });
+          }
+        });
+        no_display->start(no_display_poll);
+#endif
 #ifdef __APPLE__
         auto *perms = new QTimer(s.ctx);
         QObject::connect(perms, &QTimer::timeout, s.ctx, [] { report_permissions(); });
@@ -651,6 +699,7 @@ namespace meridiandesk::host {
         }
       }).join();
       std::this_thread::sleep_for(300ms);  // 让屏幕和桌面复制接口回过神，再去探测编码器
+      virtual_display().ensure([] { return st().in_session.load(); });  // 叫不醒：显示器已经不在系统里了（R-048）
 #endif
     }
   }  // namespace

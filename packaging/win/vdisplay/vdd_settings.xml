@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- 临时虚拟显示器的设置（R-048）。装在安装目录的 vdisplay 文件夹里，普通用户改不了；注册表 VDDPATH 指到这里。
+     驱动默认去 C:\VirtualDisplayDriver 找，那个文件夹谁都能建，所以不用默认位置。
+     只列常见的几档，都是 60 Hz：远程看不需要更高，档位越少 Windows 越不会挑错。 -->
+<vdd_settings>
+    <monitors><count>1</count></monitors>
+    <gpu><friendlyname>default</friendlyname></gpu>
+    <resolutions>
+        <resolution><width>1920</width><height>1080</height><refresh_rate>60</refresh_rate></resolution>
+        <resolution><width>1920</width><height>1200</height><refresh_rate>60</refresh_rate></resolution>
+        <resolution><width>2560</width><height>1440</height><refresh_rate>60</refresh_rate></resolution>
+        <resolution><width>2560</width><height>1600</height><refresh_rate>60</refresh_rate></resolution>
+        <resolution><width>3840</width><height>2160</height><refresh_rate>60</refresh_rate></resolution>
+    </resolutions>
+    <logging>
+        <SendLogsThroughPipe>false</SendLogsThroughPipe>
+        <logging>false</logging>
+        <debuglogging>false</debuglogging>
+    </logging>
+    <colour><SDR10bit>false</SDR10bit><HDRPlus>false</HDRPlus><ColourFormat>RGB</ColourFormat></colour>
+    <cursor>
+        <HardwareCursor>true</HardwareCursor>
+        <CursorMaxX>128</CursorMaxX>
+        <CursorMaxY>128</CursorMaxY>
+        <AlphaCursorSupport>true</AlphaCursorSupport>
+        <XorCursorSupportLevel>2</XorCursorSupportLevel>
+    </cursor>
+</vdd_settings>
