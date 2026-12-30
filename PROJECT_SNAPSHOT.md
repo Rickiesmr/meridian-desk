@@ -167,9 +167,10 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 从 2026-12-14 起每个包走核验台：做完写阶段和证据 → 用户点「核验通过」→ 打正式包 → 上线阶段等用户确认再给发布命令（用户：之前 0.1.3～0.1.45 都绕过了核验台）。
 - 公司 23 楼路由器的 OpenClash 用 fake-ip：局域网里的电脑查 Tailscale 域名都拿到 198.18.x（路由器认得、能代理出去）。tailscale 0004 只在本机自己有 198.18 网卡（Clash Verge 等开了 TUN）时才丢假地址，别改成一律丢。
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
+- **没解决**：公司电脑锁屏并关屏后连过去全黑，家里电脑复现不了（`tools/dev/wake_probe.ps1`）；等那台的 `config/sunshine.log`，见 bugfix.md 2026-12-30 最后一节。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-30：未打包（下一版 0.1.62）——正被控制时本机写“正在被谁（哪台电脑）控制”、正在控制的那台写“控制中”；检查器大图换成细边金属电脑，控制中、被控制中各有会动的光（`DeviceActivity.qml`，素材 `tools/art/render.py` 的 state、fx；图里不写字，用户嫌土）。验证 `tools/dev/activity_smoke.py`，bugfix.md 2026-12-30。
+- 2026-12-30：0.1.62（Windows 和 Mac 包已打好，等用户发布）——正被控制时本机写“正在被谁（哪台电脑）控制”、正在控制的那台写“控制中”；检查器大图换成细边金属电脑，控制中、被控制中各有会动的光（`DeviceActivity.qml`，素材 `tools/art/render.py` 的 state、fx；图里不写字，用户嫌土）。验证 `tools/dev/activity_smoke.py`，bugfix.md 2026-12-30。
 - 2026-12-30：0.1.61（用户 12-30 已发布，含没发布的 0.1.60）——用户“还有哪些 bug 要修都一起修了”：总是允许存不上时说出来、能重试（`SAVE_FAILED`，`src/svc/node/alwayssave_test.go`）；首次向导点「继续」才打开允许被控；本机服务断开时设备写“状态未知”、不能连（`unknownDevice`、`ServiceDownNotice.qml`）；日志目录按钮；手动码率是真的上限、没动过是自动（QSettings `meridiandesk/bitrateChosen`）；连接码小窗写缺什么。测试 `tools/dev/wizard_ui_test.py`、`devices_test.py`。到公司电脑直连一天断十来次、几秒恢复，看着是线路丢包，没改（bugfix.md 2026-12-30）。
 - 2026-12-30：0.1.60（没有发布，并进 0.1.61）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
 - 2026-12-30：0.1.59（用户 12-30 已发布）——和 UU 远程同时连着时剪贴板图片每 5 秒来回传一次、停不下来：收到和剪贴板里一样的内容不再重写（`ClipboardSync::holds`，测试 `tools/dev/clipboard_test.py`，bugfix.md 2026-12-30）。用户报的“公司控制家里动不了”是否全由它引起没证实，真机待验。
