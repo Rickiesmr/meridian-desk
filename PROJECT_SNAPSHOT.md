@@ -167,7 +167,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 从 2026-12-14 起每个包走核验台：做完写阶段和证据 → 用户点「核验通过」→ 打正式包 → 上线阶段等用户确认再给发布命令（用户：之前 0.1.3～0.1.45 都绕过了核验台）。
 - 公司 23 楼路由器的 OpenClash 用 fake-ip：局域网里的电脑查 Tailscale 域名都拿到 198.18.x（路由器认得、能代理出去）。tailscale 0004 只在本机自己有 198.18 网卡（Clash Verge 等开了 TUN）时才丢假地址，别改成一律丢。
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
-- **没解决**：公司电脑锁屏并关屏后连过去全黑，家里电脑复现不了（`tools/dev/wake_probe.ps1`）；等那台的 `config/sunshine.log`，见 bugfix.md 2026-12-30 最后一节。
+- **没解决**：公司电脑关屏后连过去全黑。原因是显示器全从系统里消失（日志 `Failed to collect path source data`），没有屏幕可截，唤醒没用；候选修法是连接时临时加虚拟显示器，等用户决定。bugfix.md 2026-12-30 最后一节。
 
 ## 8. 变更日志（最近 10 条，新的在上）
 - 2026-12-30：0.1.62（Windows 和 Mac 包已打好，等用户发布）——正被控制时本机写“正在被谁（哪台电脑）控制”、正在控制的那台写“控制中”；检查器大图换成细边金属电脑，控制中、被控制中各有会动的光（`DeviceActivity.qml`，素材 `tools/art/render.py` 的 state、fx；图里不写字，用户嫌土）。验证 `tools/dev/activity_smoke.py`，bugfix.md 2026-12-30。
