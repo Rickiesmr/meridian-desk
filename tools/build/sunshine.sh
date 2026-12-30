@@ -14,5 +14,5 @@ cmake -B build/sunshine -G Ninja -S upstream/sunshine \
   -DMERIDIANDESK_HOST_CMAKE="$PWD/src/host/meridiandesk_host.cmake" \
   -DCMAKE_PREFIX_PATH=/ucrt64/qt6-static -DQT_HOST_PATH=/ucrt64 \
   -DQt6ProtobufTools_DIR=/ucrt64/lib/cmake/Qt6ProtobufTools -DQt6GrpcTools_DIR=/ucrt64/lib/cmake/Qt6GrpcTools
-ninja -C build/sunshine
+ninja ${MERIDIANDESK_JOBS:+-j "$MERIDIANDESK_JOBS"} -C build/sunshine  # 内存紧时限制并行（MERIDIANDESK_JOBS=6），默认按核数会 out of memory
 echo BUILD_OK

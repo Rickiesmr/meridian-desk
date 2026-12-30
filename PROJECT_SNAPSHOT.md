@@ -135,7 +135,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 推送 `.github/workflows/` 要 gh 授权带 workflow 权限（`gh auth refresh -h github.com -s workflow`，浏览器授权后还要回终端按回车）。
 - 测试和检查脚本里读写文件一律写 `encoding="utf-8"`：中文 Windows 默认 GBK、GitHub 的 Windows 机器默认 cp1252。
 - 编 Sunshine 要从 PowerShell / cmd 启动 MSYS2（`MSYSTEM=UCRT64`、`MSYS2_PATH_TYPE=inherit`，跑 `tools/build/sunshine.sh`），不要从 Git Bash 里启动：那样 USERPROFILE、APPDATA、PROCESSOR_ARCHITECTURE 传不进去，FFmpeg 下载名缺架构、npm 找不到、dotnet 装 WiX 报 path1 为空。Sunshine 配置要 .NET SDK（已装 9.0.321）和原生 Node。
-- 编 Sunshine 报 `cc1plus.exe: out of memory`（2026-12-30，可提交内存只剩约 20 GB 时）：不是代码问题，先在同样的 MSYS2 环境跑 `ninja -j6 -C build/sunshine` 接着编，再跑 `sunshine.sh`。
+- 编 Sunshine 报 `cc1plus.exe: out of memory`（2026-12-30，可提交内存只剩约 20 GB 时）：不是代码问题，设环境变量 `MERIDIANDESK_JOBS=6` 再跑 `sunshine.sh`。
 - Sunshine 完整历史极大（克隆 500 MB 还没完），子模块一律用 `--depth 1 --shallow-submodules` 浅克隆固定标签。
 - Git Bash 的 heredoc 里写 Windows 路径会把 `\6` 之类转成控制字符，改文件里的路径用编辑工具，别用 sed/heredoc。
 - 新装的 Go 不在已打开终端的 PATH 里，`tools/test.py` 会退回 `C:\Program Files\Go\bin\go.exe`。
