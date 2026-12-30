@@ -138,6 +138,39 @@ int main(int argc, char **argv) {
     spin(1000);
     CHECK(same(png(clip->image()), green) && pushed.size() == 4);
 
+    std::cout << "== 对方又推来剪贴板里现有的内容：不重写，不然别的远程软件会当成新复制的再传回去，两边转个不停（bugfix.md 2026-12-30）" << std::endl;
+    int writes = 0;
+    const auto counting = QObject::connect(clip, &QClipboard::dataChanged, [&] { ++writes; });
+    spin(2200);  // 过了防回声的 2 秒
+    s.writeImage(png(green));
+    spin(500);
+    CHECK(writes == 0 && same(png(clip->image()), green));
+    s.write("loop");
+    CHECK(waitFor([&] { return clip->text() == "loop"; }));
+    writes = 0;
+    spin(2200);
+    s.write("loop");
+    spin(300);
+    CHECK(writes == 0 && clip->text() == "loop");
+
+    std::cout << "== 中间本机复制过文件（文件不同步）：对方再推同样的内容，照写" << std::endl;
+    const auto copyFile = [&] {
+      auto *files = new QMimeData;
+      files->setUrls({QUrl::fromLocalFile(dir.filePath("note.docx"))});
+      clip->setMimeData(files);
+    };
+    copyFile();
+    s.write("loop");
+    CHECK(waitFor([&] { return clip->text() == "loop"; }) && !clip->mimeData()->hasUrls());
+    s.writeImage(png(green));
+    CHECK(waitFor([&] { return clip->image().size() == green.size(); }));
+    copyFile();
+    s.writeImage(png(green));
+    CHECK(waitFor([&] { return same(png(clip->image()), green); }) && !clip->mimeData()->hasUrls());
+    spin(300);
+    CHECK(pushed.size() == 4);
+    QObject::disconnect(counting);
+
     std::cout << "== 过了一会儿又复制同样的内容：是用户又复制了一次，照推" << std::endl;
     clip->setText("again");
     CHECK(waitFor([&] { return pushed.size() == 5; }));

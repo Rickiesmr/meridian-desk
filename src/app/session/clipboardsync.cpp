@@ -14,6 +14,7 @@
 #include <QThreadPool>
 #include <QUrl>
 #include <algorithm>
+#include <utility>
 
 #include "../ipc/ipcclient.h"
 
@@ -130,9 +131,28 @@ namespace meridiandesk::app {
     return m_syncedAt.isValid() && m_syncedAt.elapsed() < echoMs && text == m_lastText && image == m_lastImage;
   }
 
+  bool ClipboardSync::holds(const QString &text, const QByteArray &image) const {
+    if (text != m_lastText || image != m_lastImage) {
+      return false;  // 先比记下的，不一样就不用去读剪贴板（大图要几十毫秒）
+    }
+    const QClipboard *clipboard = QGuiApplication::clipboard();
+    const QMimeData *mime = clipboard->mimeData();
+    if (!mime || mime->hasUrls()) {
+      return false;  // 中间复制过文件：文件不同步，记下的没变，剪贴板其实换过了
+    }
+    return image.isEmpty() ? !mime->hasImage() && clipboard->text() == text
+                           : mime->hasImage() && !mime->hasText() && imageKey(clipboard->image()) == image;
+  }
+
   void ClipboardSync::write(const QString &text) {
     ++m_writeJob;
     ++m_pushJob;
+    if (holds(text, {})) {
+      m_pendingText.clear();
+      m_pendingImage = {};
+      m_syncedAt.start();
+      return;
+    }
     m_pendingText = text;
     m_pendingImage = {};
     m_writes = 0;
@@ -142,7 +162,11 @@ namespace meridiandesk::app {
   void ClipboardSync::writeImage(const QByteArray &data) {
     const quint64 job = ++m_writeJob;
     ++m_pushJob;
-    inBackground(this, [data] { return QImage::fromData(data); }, [this, job, bytes = data.size()](const QImage &image) {
+    inBackground(this, [data] {
+      const QImage image = QImage::fromData(data);
+      return std::pair(image, image.isNull() ? QByteArray() : imageKey(image));
+    }, [this, job, bytes = data.size()](const std::pair<QImage, QByteArray> &decoded) {
+      const auto &[image, key] = decoded;
       if (job != m_writeJob) {
         return;  // 解码期间又来了新的，或本机又复制了
       }
@@ -151,6 +175,11 @@ namespace meridiandesk::app {
         return;
       }
       m_pendingText.clear();
+      if (holds({}, key)) {
+        m_pendingImage = {};
+        m_syncedAt.start();
+        return;
+      }
       m_pendingImage = image;
       m_writes = 0;
       tryWrite();

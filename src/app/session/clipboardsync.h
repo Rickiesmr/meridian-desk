@@ -60,6 +60,10 @@ namespace meridiandesk::app {
     void pushImage(const QImage &image, const QString &file);
     /// 把 m_pendingText 或 m_pendingImage 写进剪贴板并读回核对，没写进去（被别的程序占着）就稍后再试
     void tryWrite();
+    /// 本机剪贴板里现在就是这份内容（文字，或图片摘要）：对方又推来同样的，不用再写。两台电脑之间还开着别的
+    /// 会同步剪贴板的软件（UU 远程）时，再写一次会被它当成新复制的传回对方，对方又推过来，一圈几秒、转个不停
+    /// （2026-12-30）。防回声的 2 秒挡不住这一圈；加长也不行，用户隔一会儿再复制同样的内容要照推
+    bool holds(const QString &text, const QByteArray &image) const;
     /// 记下两边刚对上的内容：文字和图片只有一样有值
     void synced(const QString &text, const QByteArray &image);
     /// 刚对上的就是它（文字，或图片摘要）：是写入引起的变化或对方的回声，不推
