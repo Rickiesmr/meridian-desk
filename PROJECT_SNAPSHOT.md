@@ -135,6 +135,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 推送 `.github/workflows/` 要 gh 授权带 workflow 权限（`gh auth refresh -h github.com -s workflow`，浏览器授权后还要回终端按回车）。
 - 测试和检查脚本里读写文件一律写 `encoding="utf-8"`：中文 Windows 默认 GBK、GitHub 的 Windows 机器默认 cp1252。
 - 编 Sunshine 要从 PowerShell / cmd 启动 MSYS2（`MSYSTEM=UCRT64`、`MSYS2_PATH_TYPE=inherit`，跑 `tools/build/sunshine.sh`），不要从 Git Bash 里启动：那样 USERPROFILE、APPDATA、PROCESSOR_ARCHITECTURE 传不进去，FFmpeg 下载名缺架构、npm 找不到、dotnet 装 WiX 报 path1 为空。Sunshine 配置要 .NET SDK（已装 9.0.321）和原生 Node。
+- 编 Sunshine 报 `cc1plus.exe: out of memory`（2026-12-30，可提交内存只剩约 20 GB 时）：不是代码问题，先在同样的 MSYS2 环境跑 `ninja -j6 -C build/sunshine` 接着编，再跑 `sunshine.sh`。
 - Sunshine 完整历史极大（克隆 500 MB 还没完），子模块一律用 `--depth 1 --shallow-submodules` 浅克隆固定标签。
 - Git Bash 的 heredoc 里写 Windows 路径会把 `\6` 之类转成控制字符，改文件里的路径用编辑工具，别用 sed/heredoc。
 - 新装的 Go 不在已打开终端的 PATH 里，`tools/test.py` 会退回 `C:\Program Files\Go\bin\go.exe`。
@@ -168,8 +169,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-30：未打包（下一版 0.1.61）——用户“还有哪些 bug 要修都一起修了”：总是允许存不上时说出来、能重试（`SAVE_FAILED`，`src/svc/node/alwayssave_test.go`）；首次向导点「继续」才打开允许被控；本机服务断开时设备写“状态未知”、不能连（`unknownDevice`、`ServiceDownNotice.qml`）；日志目录按钮；手动码率是真的上限、没动过是自动（QSettings `meridiandesk/bitrateChosen`）；连接码小窗写缺什么。测试 `tools/dev/wizard_ui_test.py`、`devices_test.py`。到公司电脑直连一天断十来次、几秒恢复，看着是线路丢包，没改（bugfix.md 2026-12-30）。
-- 2026-12-30：0.1.60（Windows 和 Mac 包已打好，等用户发布）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
+- 2026-12-30：0.1.61（Windows 和 Mac 包已打好，等用户发布，含没发布的 0.1.60）——用户“还有哪些 bug 要修都一起修了”：总是允许存不上时说出来、能重试（`SAVE_FAILED`，`src/svc/node/alwayssave_test.go`）；首次向导点「继续」才打开允许被控；本机服务断开时设备写“状态未知”、不能连（`unknownDevice`、`ServiceDownNotice.qml`）；日志目录按钮；手动码率是真的上限、没动过是自动（QSettings `meridiandesk/bitrateChosen`）；连接码小窗写缺什么。测试 `tools/dev/wizard_ui_test.py`、`devices_test.py`。到公司电脑直连一天断十来次、几秒恢复，看着是线路丢包，没改（bugfix.md 2026-12-30）。
+- 2026-12-30：0.1.60（没有发布，并进 0.1.61）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
 - 2026-12-30：0.1.59（用户 12-30 已发布）——和 UU 远程同时连着时剪贴板图片每 5 秒来回传一次、停不下来：收到和剪贴板里一样的内容不再重写（`ClipboardSync::holds`，测试 `tools/dev/clipboard_test.py`，bugfix.md 2026-12-30）。用户报的“公司控制家里动不了”是否全由它引起没证实，真机待验。
 - 2026-12-30：0.1.58（用户 12-30 已发布，两台 Windows 电脑已更新）——开着全隧道 VPN 时对方换 IPv6 地址后一直中继：绕行路由改从 `NetMapWithPeers()` 取地址（别用 `NetMap()`，它的 `Peers` 不跟增量）；“中继 3 分钟换端口”从 0.1.19 起一次没触发过，也修了（`src/svc/net/tsnode/`，bugfix.md 2026-12-30）。真机待验。
 - 2026-12-29：0.1.57（用户 12-29 已发布，Windows 和 Mac，发布页哈希核对过）——首页说明加了截图（`docs/images/`，由 `tools/dev/ui_shots.py`、`control_center_smoke.py` 出图后裁边；文件传输那张用界面测试的示例文件，别用真机的，会露出磁盘名）；主仓库是公开的，提交前查隐私。Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
