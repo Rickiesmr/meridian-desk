@@ -66,22 +66,37 @@ Column {
             QualityRow {
                 title: qsTr("码率")
                 // 0.1.50 之前的被控端不会自动降；这里还不知道要连谁，连上以后画质面板另有一句教人调低（R-045）
-                note: qsTr("最高 %1 兆比特每秒。网络慢时会自动降低，不用手动调。").arg(bitrate.mbps)
+                note: SessionModel.autoBitrate ? qsTr("自动：按那台电脑的屏幕大小来定。拖动滑块可以自己定上限。")
+                    : qsTr("最高 %1 兆比特每秒。网络慢时会自动降低。").arg(bitrate.mbps)
                 last: true
-                OdSlider {
-                    id: bitrate
-                    /// 滑块上的码率（兆比特每秒）
-                    readonly property int mbps: Math.round(value)
-                    label: qsTr("默认码率")
-                    from: 5
-                    to: 150
-                    stepSize: 1
-                    value: Math.round(root.q.bitrateKbps / 1000)
-                    // 拖动时不存，松手再存；读屏软件调的（没有按下）立即存。
-                    // 处理函数里直接用 value：这时 mbps 的绑定可能还没重算（实测拿到旧值，没存上）
-                    onPressedChanged: if (!pressed) root.save(res.current, root.q.fps, Math.round(value))
-                    onValueChanged: if (!pressed && Math.round(value) !== Math.round(root.q.bitrateKbps / 1000))
-                        root.save(res.current, root.q.fps, Math.round(value))
+                Row {
+                    spacing: Theme.space3
+                    OdButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        small: true
+                        visible: SessionModel.matchDisplay && !SessionModel.autoBitrate
+                        text: qsTr("恢复自动")
+                        accessibleName: qsTr("码率恢复自动")
+                        onClicked: {
+                            SessionModel.resetBitrate()
+                            bitrate.value = Math.round(root.q.bitrateKbps / 1000)  // 拖过以后滑块不再跟着 q
+                        }
+                    }
+                    OdSlider {
+                        id: bitrate
+                        /// 滑块上的码率（兆比特每秒）
+                        readonly property int mbps: Math.round(value)
+                        label: qsTr("默认码率")
+                        from: 5
+                        to: 150
+                        stepSize: 1
+                        value: Math.round(root.q.bitrateKbps / 1000)
+                        // 拖动时不存，松手再存；读屏软件调的（没有按下）立即存。
+                        // 处理函数里直接用 value：这时 mbps 的绑定可能还没重算（实测拿到旧值，没存上）
+                        onPressedChanged: if (!pressed) root.save(res.current, root.q.fps, Math.round(value))
+                        onValueChanged: if (!pressed && Math.round(value) !== Math.round(root.q.bitrateKbps / 1000))
+                            root.save(res.current, root.q.fps, Math.round(value))
+                    }
                 }
             }
         }

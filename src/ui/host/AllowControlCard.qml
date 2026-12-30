@@ -10,6 +10,11 @@ OdSurface {
 
     /// 允许被控和权限
     required property HostModel host
+    /// 开关拨在哪边。先由页面拿着，点「继续」才真的打开（host.allowControl）：原来一进这一步就打开了，
+    /// 用户还没选、甚至关掉窗口，这台电脑已经能被控（bugfix.md 2026-12-30）
+    required property bool wanted
+    /// 拨了开关
+    signal toggled(bool on)
 
     height: allowCol.implicitHeight + Theme.space4 * 2
 
@@ -40,9 +45,11 @@ OdSurface {
                     wrapMode: Text.Wrap
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontFootnote
-                    color: !card.host.allowControl ? Theme.text2 : card.host.hostProblem === "" && card.host.permissionsOk ? Theme.green : Theme.orange
+                    color: card.host.error !== "" ? Theme.red : !card.wanted || !card.host.allowControl ? Theme.text2 : card.host.hostProblem === "" && card.host.permissionsOk ? Theme.green : Theme.orange
                     // 推流程序起不来时权限清单是旧的（它没回报过），先说起不来的原因（需求 003）
-                    text: !card.host.allowControl ? qsTr("关着：这台电脑只用来控制别人")
+                    text: card.host.error !== "" ? card.host.error
+                        : !card.wanted ? qsTr("关着：这台电脑只用来控制别人")
+                        : !card.host.allowControl ? qsTr("点「继续」后打开，你的其他电脑就能控制它")
                         : card.host.hostProblem !== "" ? qsTr("状态：") + card.host.hostProblem
                         : card.host.permissionsOk ? qsTr("状态：可被控") : qsTr("状态：缺少权限，把下面的都授权")
                 }
@@ -51,16 +58,16 @@ OdSurface {
                 id: allowSw
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                checked: card.host.allowControl
+                checked: card.wanted
                 enabled: card.host.loaded
                 accessibleName: qsTr("允许被控")
-                onToggled: (on) => card.host.setAllowControl(on)
+                onToggled: (on) => card.toggled(on)
             }
         }
 
         PermissionList {
             width: parent.width
-            visible: card.host.allowControl
+            visible: card.wanted && card.host.allowControl  // 打开以后才查得到缺哪些权限
             items: card.host.permissions
             onGrantRequested: (name) => card.host.grant(name)
         }

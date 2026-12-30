@@ -38,6 +38,7 @@ namespace meridiandesk::app {
       return;
     }
     if (on) {
+      m_error.clear();
       refresh();
       m_poll.start();
     } else {
@@ -50,7 +51,7 @@ namespace meridiandesk::app {
     whenDone(ipc().GetShares(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto s = status.isOk() ? reply->read<pb::Shares>() : std::nullopt;
       if (!s) {
-        m_error = codeText(QStringLiteral("UNAVAILABLE"), {});
+        m_loadError = codeText(QStringLiteral("UNAVAILABLE"), {});
         emit changed();
         return;
       }
@@ -67,7 +68,7 @@ namespace meridiandesk::app {
       }
       takeDirect(s->direct());
       m_loaded = true;
-      m_error.clear();
+      m_loadError.clear();
       emit changed();
     });
   }
@@ -92,6 +93,7 @@ namespace meridiandesk::app {
     whenDone(ipc().SetDirect(m), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto d = status.isOk() ? reply->read<pb::DirectInfo>() : std::nullopt;
       if (d) {
+        m_error.clear();
         takeDirect(*d);
       } else {
         m_error = codeText(QStringLiteral("UNAVAILABLE"), {});

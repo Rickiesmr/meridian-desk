@@ -1,6 +1,7 @@
 """把真的主界面各页截成图，浅色、深色各一套：改界面时对着看（design-system.md「立体素材」）。
 
-用法：python tools/dev/ui_shots.py <存图的文件夹> [页 ...]。页：devices shares settings fresh select（下拉展开）more（检查器的更多菜单），
+用法：python tools/dev/ui_shots.py <存图的文件夹> [页 ...]。页：devices shares settings fresh select（下拉展开）more（检查器的更多菜单）
+down（选中一台后本机服务断开），
 不写就全部；约一分钟。
 假组网上的几台“电脑”（fake_pair.py --fleet），主界面跑在看不见的桌面上：屏幕上不出现任何东西，不动系统的鼠标键盘和深浅色。
 先编过主界面（tools/build/moonlight.cmd）。只让自己的窗口画自己（PrintWindow），不截屏幕。
@@ -44,14 +45,15 @@ def main() -> int:
         return 2
     out = Path(sys.argv[1]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    pages = sys.argv[2:] or ["devices", "shares", "settings", "fresh", "select", "more"]
+    pages = sys.argv[2:] or ["devices", "shares", "settings", "fresh", "select", "more", "down"]
+    pages.sort(key=lambda p: p == "down")  # 它要停掉大家共用的那个服务，放最后
     name = "md-shots-" + uuid.uuid4().hex[:8]
     desk = u.CreateDesktopW(name, None, None, 0, 0x10000000, None)
     work = tempfile.TemporaryDirectory(prefix="meridiandesk-shots-", ignore_cleanup_errors=True)
     nets, apps, missing = [], [], []
     try:
         ipcs = {}
-        for fresh in sorted({p == "fresh" for p in pages}):
+        for fresh in sorted({p == "fresh" for p in pages}, reverse=True):  # --fleet 的最后起，down 停的是 nets[-1]
             net, ipcs[fresh] = pair(fresh)
             nets.append(net)
         for page in pages:
@@ -77,10 +79,13 @@ def main() -> int:
                 time.sleep(2.5)  # 进场动画走完、设备都上线
                 if page == "shares":
                     smoke.uia("invoke", "分享管理")
-                elif page in ("devices", "more"):
+                elif page in ("devices", "more", "down"):
                     smoke.uia("invoke", "MacBook Pro*", *(["更多*"] if page == "more" else []))
                 elif page == "select":
                     smoke.uia("invoke", "默认分辨率")
+                if page == "down" and scheme == "light":  # 两个窗口连的是同一个服务，停一次
+                    nets[-1].stdin.write("stop\n")
+                    nets[-1].stdin.flush()
                 time.sleep(1.5)
                 save(h, out / f"{page}-{scheme}.png")
         t = threading.Thread(target=shoot)

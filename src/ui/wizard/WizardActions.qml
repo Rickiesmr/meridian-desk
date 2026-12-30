@@ -16,6 +16,10 @@ Item {
     required property WizardModel account
     /// 允许被控和权限（第 2 步的“继续”看它）
     required property HostModel host
+    /// 允许被控的开关拨在开（还不一定生效，点「继续」才打开）
+    property bool wanted: true
+    /// 刚点「继续」去打开，正在等权限清单报回来
+    property bool applying: false
     /// 点了“开始 / 继续 / 打开设备列表”
     signal next
     /// 点了“上一步”
@@ -49,8 +53,9 @@ Item {
             text: root.step === 0 ? qsTr("开始") : root.step === 3 ? qsTr("打开设备列表") : qsTr("继续")
             enabled: root.step === 0 ? !root.account.officialClientRunning
                    : root.step === 1 ? root.account.loginState === WizardModel.Ok
-                   : root.step === 2 ? (!root.host.allowControl || root.host.permissionsOk)
+                   : root.step === 2 ? root.host.loaded && (!root.wanted || !root.host.allowControl || root.host.permissionsOk)
                    : true
+            loading: root.step === 2 && root.applying
             onClicked: root.next()
         }
     }

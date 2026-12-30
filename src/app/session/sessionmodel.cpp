@@ -184,8 +184,31 @@ namespace meridiandesk::app {
     }
   }  // namespace
 
+  namespace {
+    const char *const bitrateChosenKey = "meridiandesk/bitrateChosen";
+    /// 没动过设置时存着的码率：moonlight 给 1080p60 的默认值（千比特每秒）
+    int untouchedBitrate() {
+      return StreamingPreferences::getDefaultBitrate(1920, 1080, 60, false);
+    }
+  }  // namespace
+
+  bool SessionModel::bitrateChosen() const {
+    // 0.1.60 以前没记这一项：存着的不是默认值，就是用户拖过滑块
+    return QSettings().value(bitrateChosenKey, defaultQuality().value("bitrateKbps").toInt() != untouchedBitrate()).toBool();
+  }
+
+  void SessionModel::resetBitrate() {
+    const QVariantMap q = defaultQuality();
+    setDefaultQuality(q.value("width").toInt(), q.value("height").toInt(), q.value("fps").toInt(), untouchedBitrate());
+    QSettings().setValue(bitrateChosenKey, false);  // 放在后面：上一行会当成用户定了 20
+    emit changed();
+  }
+
   void SessionModel::setDefaultQuality(int width, int height, int fps, int bitrateKbps) {
     const QVariantMap q{{"width", width}, {"height", height}, {"fps", fps}, {"bitrateKbps", bitrateKbps}};
+    if (bitrateKbps != defaultQuality().value("bitrateKbps").toInt()) {
+      QSettings().setValue(bitrateChosenKey, true);  // 只改分辨率、帧率时码率原样传回来，不算定过
+    }
     if (!m_savedQuality.isEmpty()) {
       // 会话中：偏好里此刻是这次连接的画质，现在存盘会把它存成默认值。记下新默认值，会话结束恢复时再存
       m_savedQuality = q;
@@ -216,9 +239,9 @@ namespace meridiandesk::app {
         continue;
       }
       const StreamingPreferences *p = StreamingPreferences::get();
-      // 码率取默认值和 moonlight 按分辨率推荐的较大者（2K 60 帧约 40、4K 约 80 兆比特每秒）：分辨率上去了码率不跟，
-      // 文字边缘照样糊；用户把默认码率调得更高时听用户的
-      const int kbps = qMax(p->bitrateKbps, StreamingPreferences::getDefaultBitrate(w, h, p->fps, false));
+      // 没手动定过时按分辨率推荐的来（2K 60 帧约 40、4K 约 80 兆比特每秒）：分辨率上去了码率不跟，文字边缘照样糊。
+      // 手动定过的就是上限，高低都听用户的：原来取较大者，网络差时调低到 10 也照发 80（bugfix.md 2026-12-30）
+      const int kbps = bitrateChosen() ? p->bitrateKbps : StreamingPreferences::getDefaultBitrate(w, h, p->fps, false);
       applyQuality({{"width", w}, {"height", h}, {"fps", p->fps}, {"bitrateKbps", kbps}});
       return;
     }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // CurrentVersion 是本版本写出的 schema_version。加字段时加 1，并在 migrations 里补一个迁移函数。
@@ -83,6 +84,19 @@ func Save(path string, s Settings) error {
 		return err
 	}
 	return WriteFileAtomic(path, b)
+}
+
+// RemoveLeftovers 删掉 WriteFileAtomic 写到一半被结束进程（升级、断电）留下的临时文件，返回删了几个。只在服务启动时调。
+// 一小时以内的不碰：可能是别的进程正在写。删不掉就算了，它们不影响使用，只是越攒越多。
+func RemoveLeftovers(dir string, now time.Time) int {
+	files, _ := filepath.Glob(filepath.Join(dir, ".*.json*-*.tmp"))
+	n := 0
+	for _, f := range files {
+		if st, err := os.Stat(f); err == nil && now.Sub(st.ModTime()) > time.Hour && os.Remove(f) == nil {
+			n++
+		}
+	}
+	return n
 }
 
 // WriteFileAtomic 先写同目录临时文件再改名：断电不会留下写了一半的文件。本机数据文件都用它写（docs/standards/database.md）。

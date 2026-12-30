@@ -23,11 +23,18 @@ Popup {
     onOpened: {
         code.text = ""
         pin.text = ""
+        missing = ""
         code.forceActiveFocus()
     }
 
+    /// 点「连接」时少了什么：code / pin，不缺时为空；补上就消失
+    property string missing
+
+    /// 填齐了就交出去；没填齐说缺什么，光标放过去
     function submit() {
-        if (code.text.trim() === "" || pin.text.trim() === "") {
+        missing = code.text.trim() === "" ? "code" : pin.text.length < 6 ? "pin" : ""
+        if (missing !== "") {
+            (missing === "code" ? code : pin).forceActiveFocus()
             return
         }
         root.connectRequested(code.text.trim(), pin.text.trim())
@@ -76,6 +83,17 @@ Popup {
             digits: true
             validator: RegularExpressionValidator { regularExpression: /[0-9]{0,6}/ }
             onAccepted: root.submit()
+        }
+        Text {
+            width: parent.width
+            visible: text !== ""
+            text: root.missing === "code" && code.text.trim() === "" ? qsTr("先填对方发来的连接码")
+                : root.missing === "pin" && pin.text.length < 6 ? qsTr("PIN 是 6 位数字，看对方「公网直连」下面那串") : ""
+            color: Theme.red
+            wrapMode: Text.Wrap
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontFootnote
+            Accessible.role: Accessible.AlertMessage
         }
         Row {
             anchors.right: parent.right

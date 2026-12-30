@@ -140,6 +140,14 @@ namespace meridiandesk::app {
     std::unique_ptr<QGrpcServerStream> m_stream;
   };
 
+  /// 本机服务断开后这台电脑的样子：名字、系统、分组还在，在不在线、怎么连都不知道了，所以标 unknown、不能连。
+  /// 断开前的“直连 12 毫秒”和能按的「连接」留在屏幕上会骗人（2026-12-14 体验审查，bugfix.md 2026-12-30）
+  pb::Device unknownDevice(pb::Device d);
+
+  /// 组网服务写日志的文件夹；root 是放程序数据的目录（ProgramData、/Library/Application Support）。
+  /// 目录名和服务的 dataDir（src/svc/cmd/meridiandesk-svc/main.go）一致；都没有时返回 root
+  QString diagnosticsDir(const QString &root);
+
   /// 一行的状态文字（src/protocol/errors.md「状态标签」）
   QString deviceStatusText(const pb::Device &d);
 

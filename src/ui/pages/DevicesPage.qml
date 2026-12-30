@@ -106,13 +106,26 @@ Item {
         anchors.rightMargin: Theme.space4
     }
 
+    ServiceDownNotice {  // 单独占一块，不盖在列表上
+        id: down
+        visible: devices.status === DevicesModel.Unreachable
+        anchors.top: tunNotice.visible ? tunNotice.bottom : seg.bottom
+        anchors.topMargin: Theme.space3
+        anchors.left: mid.left
+        anchors.right: mid.right
+        anchors.leftMargin: Theme.space4
+        anchors.rightMargin: Theme.space4
+        onRetryRequested: devices.retryLocal()
+        onLogsRequested: devices.openDiagnostics()
+    }
+
     DeviceList {
         id: list
         model: devices
         currentId: page.currentId
         onSelected: id => page.currentId = id
-        anchors.top: tunNotice.visible ? tunNotice.bottom : seg.bottom
-        anchors.topMargin: tunNotice.visible ? Theme.space2 : Theme.space1 / 2
+        anchors.top: down.visible ? down.bottom : tunNotice.visible ? tunNotice.bottom : seg.bottom
+        anchors.topMargin: down.visible || tunNotice.visible ? Theme.space2 : Theme.space1 / 2
         anchors.left: mid.left
         anchors.right: mid.right
         anchors.bottom: card.visible ? card.top : parent.bottom
@@ -132,25 +145,6 @@ Item {
             : devices.query ? qsTr("没有叫“%1”的电脑。换个关键字，或清空搜索看全部").arg(devices.query)
             : devices.filter === "shared" ? qsTr("还没有人把电脑分享给你。对方在 Tailscale 里分享、你接受后，它就会出现在这里")
             : qsTr("还没有别的电脑。在另一台电脑上装好Meridian Desk并登录同一个账号，它就会出现在这里")
-    }
-
-    Column {
-        anchors.centerIn: list
-        width: Math.min(list.width - Theme.space4 * 2, Theme.sizeInspector)
-        spacing: Theme.space3
-        visible: devices.status === DevicesModel.Unreachable
-
-        OdCallout {
-            width: parent.width
-            title: qsTr("本机服务暂时不可用")
-            body: qsTr("正在自动重连。若一直无法恢复，请查看本机日志，或重启电脑后再试。")
-        }
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.space2
-            OdButton { text: qsTr("重试"); onClicked: devices.retryLocal() }
-            OdButton { text: qsTr("打开日志目录"); onClicked: devices.openDiagnostics() }
-        }
     }
 
     DeviceInspector {

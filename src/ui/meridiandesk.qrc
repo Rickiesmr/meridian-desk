@@ -18,6 +18,7 @@
         <file>devices/RequestWaitCard.qml</file>
         <file>devices/DirectConnectDialog.qml</file>
         <file>devices/ProxyTunNotice.qml</file>
+        <file>devices/ServiceDownNotice.qml</file>
         <file>devices/DeviceInspector.qml</file>
         <file>devices/DeviceName.qml</file>
         <file>devices/ConnectionPath.qml</file>

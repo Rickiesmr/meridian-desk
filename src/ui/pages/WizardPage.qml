@@ -20,11 +20,26 @@ Item {
     property int shown: 0
     /// 换步方向：1 往后、-1 往回
     property int direction: 1
+    /// 允许被控的开关拨在哪边：默认开着（原型），点「继续」才真的打开
+    property bool wantControl: true
+    /// 刚点「继续」去打开，等着看权限齐不齐：齐了自动到下一步（Windows 一两秒），不齐留在这一步列出来（Mac 要去系统设置）
+    property bool applying: false
+
+    /// 打开生效了、权限也齐：往下走。服务不让开（不在电脑前、存不上）就停下，卡片上写着原因
+    function finishApplying() {
+        if (hostModel.error !== "") applying = false
+        if (applying && hostModel.allowControl && hostModel.permissionsOk) {
+            applying = false
+            step = 3
+        }
+    }
+    Timer { interval: 6000; running: page.applying; onTriggered: page.applying = false }  // 权限每 2 秒报一次，三次还不齐就让用户看清单
 
     WizardModel { id: accountModel }
     HostModel {
         id: hostModel
         active: page.step === 2 && page.StackView.status === StackView.Active
+        onChanged: page.finishApplying()
     }
 
     onStepChanged: {
@@ -116,6 +131,12 @@ Item {
                         AllowControlCard {
                             width: parent.width
                             host: hostModel
+                            wanted: page.wantControl
+                            onToggled: on => {
+                                page.wantControl = on
+                                page.applying = false
+                                if (!on && hostModel.allowControl) hostModel.setAllowControl(false)  // 关马上生效
+                            }
                         }
                     }
 
@@ -127,8 +148,12 @@ Item {
                         step: page.shown
                         account: accountModel
                         host: hostModel
-                        onBack: page.step -= 1
+                        wanted: page.wantControl
+                        applying: page.applying
+                        onBack: { page.applying = false; page.step -= 1 }
                         onSkipAllowControl: {
+                            page.applying = false
+                            page.wantControl = false
                             if (hostModel.allowControl) {
                                 hostModel.setAllowControl(false)
                             }
@@ -139,9 +164,10 @@ Item {
                                 page.StackView.view.pop()
                                 return
                             }
-                            // 第 2 步默认打开「允许被控」（原型：向导里开关默认开着，跳过要明确点“先不开”）
-                            if (page.step === 1 && hostModel.loaded && !hostModel.allowControl) {
+                            if (page.step === 2 && page.wantControl && !hostModel.allowControl) {
+                                page.applying = true
                                 hostModel.setAllowControl(true)
+                                return
                             }
                             page.step += 1
                         }

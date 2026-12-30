@@ -69,7 +69,7 @@ namespace meridiandesk::app {
     bool permissionsOk() const;
     /// 推流端口被别的程序占着、或推流程序反复起不来时给本机主人看的一句话（需求 003）；正常时为空
     QString hostProblem() const;
-    QString error() const { return m_error; }
+    QString error() const { return m_error.isEmpty() ? m_loadError : m_error; }
     /// 已配对的 iPhone，给 PairingPinBox 用
     QVariantList paired() const;
     /// 在等输 PIN 的 iPhone 名字
@@ -114,7 +114,8 @@ namespace meridiandesk::app {
 
     pb::Settings m_settings;
     bool m_loaded = false;
-    QString m_error;
+    QString m_error;  // 上一次改设置没成的原因：留到下次改或重新打开页面，每 2 秒一次的重读不清它
+    QString m_loadError;  // 读不到设置；读到了就清
     QTimer m_poll;
     bool m_pinBusy = false;
     bool m_pinOk = false;

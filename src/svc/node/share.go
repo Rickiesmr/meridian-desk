@@ -62,14 +62,16 @@ func (n *Node) hijacked() bool {
 
 // ---- 总是允许和连接记录（准入状态机的动作） ----
 
-// saveAlways 执行 admission.SetAlwaysAllow：存进 trust.json。写不进去只记日志：状态机里已经改了，
-// 这次运行照它算；重启后以文件为准（宁可多问一次，也不会多放一个人）。
-func (n *Node) saveAlways(e admission.SetAlwaysAllow) {
+// saveAlways 执行 admission.SetAlwaysAllow：存进 trust.json，返回存上没有。写不进去时名单照硬盘上的（重启后就是它），
+// 放不放人按更严的来：关的时候状态机里已经关了，这次运行照关算；开的时候由 handleLocked 把状态机退回去。
+// 没存上要让电脑前的人知道，见 SetAlwaysAllow（bugfix.md 2026-12-30：原来只记日志，关不掉也不说，重启后又放行）。
+func (n *Node) saveAlways(e admission.SetAlwaysAllow) bool {
 	if err := n.o.Always.Set(string(e.Person), e.Name, e.On, n.o.Clock.Now()); err != nil {
 		n.o.Log.Error("保存总是允许名单出错", "err", err)
-		return
+		return false
 	}
 	n.o.Log.Info("总是允许名单变化", "person", string(e.Person), "on", e.On)
+	return true
 }
 
 // openHistory 执行 admission.Record：会话建立了，先记下开始时间和谁，结束时写盘。调用方持有 mu。
@@ -207,6 +209,13 @@ func (s *ipcServer) SetAlwaysAllow(ctx context.Context, r *ipcpb.AlwaysAllowMess
 		}
 	}
 	n.handle(admission.AlwaysSet{Person: admission.PersonID(r.PersonId), Name: name, On: r.On, Now: n.o.Clock.Now()})
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	// 名单和要的不一样就是没存上。关的时候再存一次：上次关没存上的话状态机里早就是关的，不会再叫我们存
+	if n.o.Always.Has(r.PersonId) != r.On &&
+		(r.On || !n.saveAlways(admission.SetAlwaysAllow{Person: admission.PersonID(r.PersonId), On: false})) {
+		return &ipcpb.Result{Code: "SAVE_FAILED"}, nil
+	}
 	return &ipcpb.Result{}, nil
 }
 

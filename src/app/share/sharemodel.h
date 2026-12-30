@@ -41,7 +41,7 @@ namespace meridiandesk::app {
     /// 页面显示时开轮询（先读一次），隐藏时停
     void setActive(bool on);
     bool loaded() const { return m_loaded; }
-    QString error() const { return m_error; }
+    QString error() const { return m_error.isEmpty() ? m_loadError : m_error; }
     QVariantList shares() const { return m_shares; }
     QVariantList history() const { return m_history; }
     QVariantMap direct() const { return m_direct; }
@@ -74,7 +74,8 @@ namespace meridiandesk::app {
   private:
     QTimer m_poll;
     bool m_loaded = false;
-    QString m_error;
+    QString m_error;  // 上一次操作没成的原因：留到下次操作或重新打开页面，每几秒一次的刷新不清它
+    QString m_loadError;  // 读不到名单；读到了就清
     QVariantList m_shares;
     QVariantList m_history;
     QVariantMap m_direct;

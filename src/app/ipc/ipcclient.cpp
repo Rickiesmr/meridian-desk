@@ -71,6 +71,7 @@ namespace meridiandesk::app {
       {"UPDATE_HASH", QT_TRANSLATE_NOOP("codes", "下载的安装包和发布的不一致，为安全起见没有安装；再试一次")},
       {"UPDATE_FETCH", QT_TRANSLATE_NOOP("codes", "连不上发布页或下载中断，检查网络后再试")},
       {"UNAVAILABLE", QT_TRANSLATE_NOOP("codes", "连不上那台电脑的Meridian Desk")},
+      {"SAVE_FAILED", QT_TRANSLATE_NOOP("codes", "没存上，还是原来的样子：看看这台电脑的磁盘空间，再点一次")},
       {"INTERNAL", QT_TRANSLATE_NOOP("codes", "出了点问题，日志已记下；重试或重启Meridian Desk")},
       {"PAIRING_NOT_FOUND", QT_TRANSLATE_NOOP("codes", "iPhone 没在等配对：先在 iPhone 的 Moonlight 里添加这台电脑，它显示 PIN 后再输入")},
       {"TOO_LARGE", QT_TRANSLATE_NOOP("codes", "复制的内容太大，只同步了前 1 MB")},

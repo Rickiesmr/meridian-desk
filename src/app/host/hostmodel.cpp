@@ -69,6 +69,7 @@ namespace meridiandesk::app {
       return;
     }
     if (on) {
+      m_error.clear();
       refresh();
       m_poll.start();
     } else {
@@ -80,15 +81,15 @@ namespace meridiandesk::app {
   void HostModel::refresh() {
     whenDone(ipc().GetSettings(pb::Empty()), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       if (!status.isOk()) {
-        m_error = tr("连不上本机的Meridian Desk服务，正在重试");
+        m_loadError = tr("连不上本机的Meridian Desk服务，正在重试");
         emit changed();
         return;
       }
       if (auto s = reply->read<pb::Settings>()) {
-        if (m_loaded && m_error.isEmpty() && *s == m_settings) {
+        if (m_loaded && m_loadError.isEmpty() && *s == m_settings) {
           return;  // 没变就不通知：每 2 秒一次的通知会让本机设置页的权限、配对列表整个重建，动画跟着顿一下
         }
-        m_error.clear();
+        m_loadError.clear();
         m_loaded = true;
         m_settings = *s;
         emit changed();
@@ -159,6 +160,7 @@ namespace meridiandesk::app {
       auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
       if (!r || !r->code().isEmpty()) {
         m_error = r ? codeText(r->code(), r->detail()) : tr("连不上本机的Meridian Desk服务，配对没取消");
+        emit changed();
       }
       refresh();
     });
@@ -166,11 +168,13 @@ namespace meridiandesk::app {
 
   void HostModel::update(const pb::Settings &next) {
     m_settings = next;  // 先按用户点的显示，开关不回弹；组网服务回了再以它为准
+    m_error.clear();
     emit changed();
     whenDone(ipc().UpdateSettings(next), this, [this](QGrpcCallReply *reply, const QGrpcStatus &status) {
       auto r = status.isOk() ? reply->read<pb::Result>() : std::nullopt;
       if (!r || !r->code().isEmpty()) {
         m_error = r ? codeText(r->code(), r->detail()) : tr("连不上本机的Meridian Desk服务，设置没改成");
+        emit changed();
       }
       refresh();
     });

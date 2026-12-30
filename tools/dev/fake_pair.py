@@ -309,11 +309,16 @@ def main() -> int:
         if args.crash:
             crash_host(net, mac_dir)
         print("跑着呢。输入 grant 屏幕录制 / grant 辅助功能 模拟授权，block / unblock 客厅电脑，crash，"
-              "drop / restore 电脑名、advance 秒数（断网重连），quit 结束", flush=True)
+              "drop / restore 电脑名、advance 秒数（断网重连），stop 停控制端自己的服务，quit 结束", flush=True)
         for line in sys.stdin:
             cmd = line.split()
             if cmd[:1] == ["quit"]:
                 return 0
+            if cmd == ["stop"]:  # 控制端本机的组网服务没了：看主界面怎么显示（ui_shots.py 的 down）
+                procs[0].kill()
+                procs[0].wait()
+                print("控制端的组网服务已停", flush=True)
+                continue
             if len(cmd) == 2 and cmd[0] == "grant" and cmd[1] in perms:
                 perms[cmd[1]] = True
                 report()

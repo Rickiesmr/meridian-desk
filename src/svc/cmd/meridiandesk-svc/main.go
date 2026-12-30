@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 
 	"meridiandesk/svc/config"
 	"meridiandesk/svc/logx"
@@ -109,6 +110,9 @@ func run(ctx context.Context) error {
 	log := logx.New(w)
 	if moved != "" {
 		log.Info(moved)
+	}
+	if n := config.RemoveLeftovers(dir, time.Now()); n > 0 {
+		log.Info("清掉上次没写完的临时文件", "files", n)
 	}
 
 	settings, err := config.Load(filepath.Join(dir, "settings.json"))

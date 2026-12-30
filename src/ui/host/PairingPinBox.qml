@@ -105,7 +105,7 @@ Column {
                     spacing: Theme.space1 / 2
                     Label { text: phoneRow.modelData.name; color: Theme.text1; font.pixelSize: Theme.fontBody }
                     Label {
-                        text: qsTr("%1 配对。它连进来时提示条照常显示。").arg(phoneRow.modelData.pairedAt)
+                        text: qsTr("%1 配对").arg(phoneRow.modelData.pairedAt)
                         color: Theme.text2
                         font.pixelSize: Theme.fontCaption
                     }

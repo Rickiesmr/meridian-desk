@@ -63,9 +63,27 @@ namespace meridiandesk::app {
     const QString root = QStringLiteral("/Library/Application Support");
 #endif
     if (root.isEmpty()) return;
-    QDir directory(QDir(root).filePath("meridiandesk/logs"));
-    if (!directory.exists()) directory.setPath(root);
-    QDesktopServices::openUrl(QUrl::fromLocalFile(directory.absolutePath()));
+    QDesktopServices::openUrl(QUrl::fromLocalFile(diagnosticsDir(root)));
+  }
+
+  QString diagnosticsDir(const QString &root) {
+    // 第二个是 0.1.33 以前的目录名：升级时没搬成的话服务还在用它（main.go migrateDir）
+    for (const char *name : {"Meridian Desk", "onedesk"}) {
+      const QDir logs(QDir(root).filePath(QLatin1String(name) + QStringLiteral("/logs")));
+      if (logs.exists()) {
+        return logs.absolutePath();
+      }
+    }
+    return QDir(root).absolutePath();
+  }
+
+  pb::Device unknownDevice(pb::Device d) {
+    d.setLabel(QStringLiteral("unknown"));
+    d.setOnline(false);
+    d.setCanConnect(false);
+    d.setLink(pb::Link());
+    d.setDisplays({});
+    return d;
   }
 
   void DevicesModel::subscribe() {
@@ -81,7 +99,13 @@ namespace meridiandesk::app {
       setStatus(Ready);
     });
     connect(stream, &QGrpcServerStream::finished, this, [this](const QGrpcStatus &) {
-      setStatus(Unreachable);
+      if (m_status != Unreachable) {  // 每秒重连一次，只在断开的那一下改
+        for (pb::Device &d : m_all) {
+          d = unknownDevice(d);
+        }
+        setStatus(Unreachable);
+        refilter();
+      }
       m_retry.start();
     });
   }
@@ -431,6 +455,9 @@ namespace meridiandesk::app {
 
   QString deviceStatusText(const pb::Device &d) {
     const QString &label = d.label();
+    if (label == "unknown") {
+      return tr("状态未知");
+    }
     if (d.isSelf()) {
       // 本机行不用标签（errors.md「状态标签」本机行）
       if (label == "missing_permission") {
@@ -476,6 +503,9 @@ namespace meridiandesk::app {
   // 颜色照原型 kindOf()：本机可被控绿、本机缺权限和等待登录橙（要人去做点什么，但不是坏了）
   QString deviceStatusKind(const pb::Device &d) {
     const QString &label = d.label();
+    if (label == "unknown") {
+      return "neutral";
+    }
     if (d.isSelf()) {
       return label == "missing_permission" ? "warn" : label == "not_open" ? "neutral" : "ok";
     }

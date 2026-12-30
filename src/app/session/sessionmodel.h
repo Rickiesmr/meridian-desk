@@ -53,6 +53,8 @@ namespace meridiandesk::app {
     Q_PROPERTY(int liveBitrateKbps READ liveBitrateKbps NOTIFY liveBitrateChanged)
     /// 画质默认值（本机设置「画质默认值」，存在磁盘上）：{ width, height, fps, bitrateKbps }；会话中调过的不算
     Q_PROPERTY(QVariantMap defaultQuality READ defaultQuality NOTIFY changed)
+    /// 码率没有手动定过、又跟随那台电脑的屏幕：开流时按屏幕大小算，设置页写“自动”
+    Q_PROPERTY(bool autoBitrate READ autoBitrate NOTIFY changed)
     /// 分辨率跟随那台电脑的屏幕（默认开）：开流时用对方当前显示器的原生分辨率、码率按分辨率放大，
     /// 不再把 2K、4K 屏压成 1080p 再放大（2026-12-11 用户反馈“画质不清”）。存在本机设置里
     Q_PROPERTY(bool matchDisplay READ matchDisplay WRITE setMatchDisplay NOTIFY changed)
@@ -132,6 +134,8 @@ namespace meridiandesk::app {
 
     /// 本机设置改画质默认值：存盘，下次连接起生效。会话中改的不动这次连接，会话结束时再存
     Q_INVOKABLE void setDefaultQuality(int width, int height, int fps, int bitrateKbps);
+    /// 本机设置里点「恢复自动」：忘掉手动定的码率上限，存盘
+    Q_INVOKABLE void resetBitrate();
 
     /// 连接到哪一步都能取消，界面马上回到没有连接；串流窗口已开时用 disconnect（它先停画面再收尾）。
     Q_INVOKABLE void cancel();
@@ -161,6 +165,8 @@ namespace meridiandesk::app {
     QVariantMap quality() const;
     int liveBitrateKbps() const { return m_rate.kbps(); }
     QVariantMap defaultQuality() const { return m_savedQuality.isEmpty() ? quality() : m_savedQuality; }
+    /// 码率是不是按那台电脑的屏幕自动定
+    bool autoBitrate() const { return matchDisplay() && !bitrateChosen(); }
     /// 分辨率是否跟随那台电脑的屏幕（本机设置，默认开）
     bool matchDisplay() const;
     /// 改“跟随那台电脑的屏幕”，存盘，下次连接起生效
@@ -265,6 +271,8 @@ namespace meridiandesk::app {
     int m_latencyMs = 0;
     /// 按对方当前显示器的原生分辨率设这次连接的画质（matchDisplay 开着时，放行后开流前调）
     void applyNativeQuality();
+    /// 用户自己定过码率上限（没定过时存着的 20 兆比特每秒只是 1080p60 的默认值，不能拿去限制 4K）
+    bool bitrateChosen() const;
     QVariantMap m_savedQuality;  // 开流前的画质默认值；调过画质的话会话结束时恢复
     bool m_saveDefaults = false;  // 会话中在本机设置改了默认值：会话结束恢复后存盘
     ClipboardSync m_clip;

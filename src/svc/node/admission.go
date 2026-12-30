@@ -37,11 +37,19 @@ func (n *Node) handleLocked(ev admission.Event) []admission.Effect {
 			straight[b.ID] = true
 		}
 	}
+	var unsaved []admission.PersonID
 	for _, e := range es {
 		if q, ok := e.(admission.Queued); ok && straight[q.To] {
 			continue
 		}
 		n.apply(e)
+		if a, ok := e.(admission.SetAlwaysAllow); ok && a.On && !n.o.Always.Has(string(a.Person)) {
+			unsaved = append(unsaved, a.Person)
+		}
+	}
+	// 打开“总是允许”没存上：状态机里也退回去，下次照问。否则名单上没有他、却一直不问就放进来，到重启才停
+	for _, p := range unsaved {
+		n.handleLocked(admission.AlwaysSet{Person: p, On: false, Now: n.o.Clock.Now()})
 	}
 	if len(es) > 0 {
 		n.statSubs.send(n.statusLocked()) // 被占用、空闲会改变别人列表上的标签
