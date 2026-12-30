@@ -276,3 +276,13 @@ moonlight 补丁 0025 `stale-game`：开成后记下“开着”；被拒时重�
 - **根因**：Tailscale 在 Mac 上把套接字绑在默认路由所在的网卡。系统自带的 IKEv2 全隧道 VPN 接管默认路由后，绑到了 `ipsec0`，那里 IPv6 不通，而到公司的直连走的正是公网 IPv6。绕过 VPN 的功能（specs/005）以前只做了 Windows。
 - **修法**：`src/svc/net/tsnode/physroute*.go`，规则见 specs/005 的 R-506。用 Tailscale 现成的 `UpdateLastKnownDefaultRouteInterface`，没改分叉，也不动系统路由表。
 - **验证**：specs/005 evidence.md「R-506」。装上新版后的实际效果待看。
+
+## 2026-12-30 开着 VPN 时公司电脑又变中继，几个小时不恢复
+
+- **现象**：用户：“怎么又中继了”。家里电脑（0.1.57，Windows 自带全隧道 VPN 连着）08:17 从直连掉到中继，延迟 765 毫秒，两个半小时没恢复；公司同一网段的另一台设备一直能直连（ping 3 毫秒）。
+- **根因一（绕行路由跟不上对方的新地址）**：开着全隧道 VPN 时，到对方每个公网地址都要一条单地址路由（specs/005）。`runVPNBypass` 用 `LocalBackend.NetMap()` 取对方地址，而对方换地址时服务器只推增量，`NetMap()` 的 `Peers` 停在上次整份下发时；公司电脑的临时 IPv6 基本每天上午换一次，新地址没有路由就到不了。重启服务会拿到整份网络图，所以“重启才变成直连”。
+- **根因二（自救从没触发过）**：0.1.19 加的“连续中继 3 分钟换端口重新打洞”要求对方有公网 IPv6，读的是 `ipnstate.PeerStatus.Addrs`，Tailscale 只给本机填它，对方的永远是空的。当天中继两个多小时，端口仍是 41641，日志里一次“换本地端口”都没有。
+- **为什么没早发现**：`TestRelayWatchDue` 直接给 `PublicV6: true`，没测它从哪来；“绕过本机 VPN”的日志没列进 `pathLogMarks`，svc.log 里看不到。
+- **修法**：`src/svc/net/tsnode/vpnbypass.go` 的 `liveNetMap` 改用 `NetMapWithPeers()`；`tsnode.go` 的 `stateFrom` 从网络图看对方有没有公网 IPv6；`pathLogMarks` 加“绕过本机 VPN”。
+- **验证**：`livepeers_test.go`、`pathlog_test.go`，换回旧写法三项都红。另在真的 Tailscale `nodeBackend` 上推一次换地址的增量：`NetMap()` 回旧地址，`NetMapWithPeers()` 回新地址。
+- **没证实的**：08:17 那次是不是根因一，要看公司电脑当时的新地址，手上没有；也可能是公司路由器的连接记录又卡住（那种情况归根因二的自救管）。装上新版后看 svc.log 的“绕过本机 VPN：…加 N 条”和“换本地端口”。

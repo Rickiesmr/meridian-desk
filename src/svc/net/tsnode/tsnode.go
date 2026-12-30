@@ -25,6 +25,7 @@ import (
 	"tailscale.com/ipn"
 	"tailscale.com/ipn/ipnauth"
 	"tailscale.com/ipn/ipnlocal"
+	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/ipn/store"
 	"tailscale.com/net/dns"
 	"tailscale.com/net/netmon"
@@ -35,6 +36,7 @@ import (
 	"tailscale.com/tsd"
 	"tailscale.com/types/logger"
 	"tailscale.com/types/logid"
+	"tailscale.com/types/netmap"
 	"tailscale.com/wgengine"
 	"tailscale.com/wgengine/router"
 	// 内嵌入口不经过 tailscaled 的 condregister；系统网卡模式需要注册平台路由实现。
@@ -204,7 +206,12 @@ func createEngine(logf logger.Logf, sys *tsd.System) (wgengine.Engine, error) {
 
 // State 见 net.Tailnet。
 func (n *Node) State() onet.State {
-	s := n.lb.Status()
+	return stateFrom(n.lb.Status(), liveNetMap(n.lb))
+}
+
+// stateFrom 把组网引擎的状态换成 onet.State。对方有没有公网 IPv6 要看网络图 nm：引擎状态里的 Addrs 只给本机填，
+// 对方的永远是空的——0.1.19～0.1.57 读的就是它，换端口重新打洞（node/repunch.go）因此一次都没触发过（2026-12-30 查出）。
+func stateFrom(s *ipnstate.Status, nm *netmap.NetworkMap) onet.State {
 	st := onet.State{LoggedIn: s.BackendState == ipn.Running.String(),
 		Starting: s.BackendState == ipn.NoState.String() || s.BackendState == ipn.Starting.String()}
 	if s.Self == nil || !st.LoggedIn {
@@ -226,6 +233,7 @@ func (n *Node) State() onet.State {
 	if s.Self.KeyExpiry != nil {
 		st.KeyExpiry = *s.Self.KeyExpiry
 	}
+	v6 := peersWithPublicV6(nm)
 	for _, p := range s.Peer {
 		uid := int64(p.UserID)
 		pn, _ := user(uid)
@@ -235,9 +243,27 @@ func (n *Node) State() onet.State {
 			// 对方的节点为了能连进来也出现在我的网络图里，那些不算。字段选择等实验 E8 在两个账号上确认
 			Shared: uid != selfID && !p.ShareeNode,
 			Sharee: uid != selfID && p.ShareeNode,
-			Direct: p.CurAddr != "", Relay: p.Relay, PublicV6: publicV6(p.Addrs)})
+			Direct: p.CurAddr != "", Relay: p.Relay, PublicV6: v6[p.ID]})
 	}
 	return st
+}
+
+// peersWithPublicV6 是网络图里公布了公网 IPv6 直连地址的电脑，按节点编号。
+func peersWithPublicV6(nm *netmap.NetworkMap) map[tailcfg.StableNodeID]bool {
+	out := map[tailcfg.StableNodeID]bool{}
+	if nm == nil {
+		return out
+	}
+	for _, p := range nm.Peers {
+		var addrs []string
+		for _, ep := range p.Endpoints().All() {
+			addrs = append(addrs, ep.String())
+		}
+		if publicV6(addrs) {
+			out[p.StableID()] = true
+		}
+	}
+	return out
 }
 
 // publicV6 看对外公布的直连地址（ip:port）里有没有公网 IPv6：全球单播、不是 fc00::/7、不是 IPv4 映射。

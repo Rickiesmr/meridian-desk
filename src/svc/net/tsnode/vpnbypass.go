@@ -36,7 +36,7 @@ func (n *Node) runVPNBypass(ctx context.Context, stateDir string, logf logger.Lo
 	for {
 		if time.Since(lastRun) >= bypassMinGap {
 			lastRun = time.Now()
-			res, err := s.Sync(bypassTargets(n.lb.NetMap()))
+			res, err := s.Sync(bypassTargets(liveNetMap(n.lb)))
 			errText := ""
 			if err != nil {
 				errText = err.Error()
@@ -58,6 +58,16 @@ func (n *Node) runVPNBypass(ctx context.Context, stateDir string, logf logger.Lo
 		}
 	}
 }
+
+// netMaps 是取网络图的两个入口，单独拎出来好在测试里换成假的。
+type netMaps interface {
+	NetMap() *netmap.NetworkMap
+	NetMapWithPeers() *netmap.NetworkMap
+}
+
+// liveNetMap 取对方地址是最新的网络图。不能用 NetMap()：对方换地址时服务器只推增量，NetMap() 里的 Peers 停在上次整份下发时，
+// 新地址就没有绕行路由，直连断了回不来、一直中继，重启才好（用户 2026-12-30；公司电脑的临时 IPv6 每天换一次）。
+func liveNetMap(m netMaps) *netmap.NetworkMap { return m.NetMapWithPeers() }
 
 // bypassTargets 取要绕行的地址：对方电脑公布的端点、中继服务器的 IPv4/IPv6（R-502）。是否公网由 vpnbypass 筛。
 func bypassTargets(nm *netmap.NetworkMap) []netip.Addr {
