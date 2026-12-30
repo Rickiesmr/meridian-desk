@@ -35,6 +35,7 @@ QtObject {
     readonly property color glowRelay: dark ? "#73FF9F0A" : "#73FF9F0A"
     readonly property color glowError: dark ? "#66FF453A" : "#66FF453A"
     readonly property color glowIdle: dark ? "#4C8E8E93" : "#4C8E8E93"
+    readonly property color glowControlled: dark ? "#80965AFF" : "#80965AFF"
     readonly property color sparkFill: dark ? "#470A84FF" : "#470A84FF"
     readonly property color tintBlue: dark ? "#240A84FF" : "#14007AFF"
     readonly property color tintOrange: dark ? "#1FFF9F0A" : "#1AFF9500"
@@ -180,7 +181,6 @@ QtObject {
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakMedium: 980
     readonly property int breakWide: 1100
-
     // 动效时长（毫秒）和曲线（QML 的 Easing.BezierSpline 要 [x1, y1, x2, y2, 1, 1]）
     readonly property int durationFast: 250
     readonly property int durationBase: 450

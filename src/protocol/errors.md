@@ -92,13 +92,13 @@ flowchart LR
 | （空） | 正常，列表上显示连接方式：`Link.kind` 为 direct 时“直连 {延迟} 毫秒”，relay 时“中继 {延迟} 毫秒”；还不知道延迟（`latency_ms` 为 0，没“重新检测”过）时只写“直连”“中继” | 是 |
 | `offline` | 离线（“几天前在线”放在第二行和检查器里；FileVault 的 Mac 在检查器加“需要本机解锁”说明） | 否 |
 | `not_open` | 未开放控制 | 否 |
-| `busy` | 正在被 {} 控制（{} 取 `Device.controlled_by`） | 否 |
+| `busy` | 正在被 {} 控制（{} 取 `Device.controlled_by`）；控制它的就是本机时写“控制中”（主界面按自己的会话判断） | 否 |
 | `waiting_login` | 等待本机登录 | 否 |
 | `host_abnormal` | 推流服务异常 | 否（可远程重启） |
 | `version_too_old` | 版本过旧，需升级到 ≥ {}（{} 取 `Device.min_app_version`；`Device.upgrade_self` 为真时检查器另写“本机需要升级”） | 否 |
 | `missing_permission` | 缺少权限 | 否 |
 | `unknown` | 状态未知 | 否。只在主界面里用，不经过网络：本机服务断开了，每台电脑（含本机行）都这样写，不再显示断开前的“直连”；恢复后自动换回来 |
-| （本机行） | 不用标签，`Device.is_self` 为真，列表标“本机”，状态写可被控 / 缺少权限 / 未开放控制 | 否 |
+| （本机行） | 不用标签，`Device.is_self` 为真，列表标“本机”，状态写可被控 / 缺少权限 / 未开放控制；正被控制时标签是 `busy`，写“正在被 {} 控制”，{} 带控制端电脑名 | 否 |
 
 ## 检查器说明
 

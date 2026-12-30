@@ -16,6 +16,8 @@ Rectangle {
     property bool compact: false
     /// 本机名字、组网地址（本机卡片）
     property string selfName
+    /// 本机正被控制
+    property bool selfBusy
     /// 本机组网地址
     property string address
     /// HostModel：允许被控开关和权限状态
@@ -168,6 +170,7 @@ Rectangle {
         anchors.bottom: toggle.visible ? toggle.top : parent.bottom
         anchors.margins: Theme.space3
         name: root.selfName
+        busy: root.selfBusy
         address: root.address
         host: root.host
         onSettingsRequested: root.navigated("settings")

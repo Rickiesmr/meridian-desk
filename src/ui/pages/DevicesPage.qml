@@ -123,6 +123,7 @@ Item {
         id: list
         model: devices
         currentId: page.currentId
+        controllingId: SessionModel.phase === SessionModel.Streaming ? page.connectingId : ""
         onSelected: id => page.currentId = id
         anchors.top: down.visible ? down.bottom : tunNotice.visible ? tunNotice.bottom : seg.bottom
         anchors.topMargin: down.visible || tunNotice.visible ? Theme.space2 : Theme.space1 / 2

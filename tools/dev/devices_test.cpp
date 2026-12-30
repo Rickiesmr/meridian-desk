@@ -50,6 +50,11 @@ int main(int argc, char *argv[]) {
   d.setIsSelf(true);
   CHECK(deviceStatusKind(unknownDevice(d)) == "neutral" && deviceStatusText(unknownDevice(d)) == QStringLiteral("状态未知"));
 
+  // 本机正被控制：和别的电脑一样写谁在控制，不再写“可被控”
+  d.setLabel("busy");
+  d.setControlledBy(QStringLiteral("alice（书房电脑）"));
+  CHECK(deviceStatusKind(d) == "busy" && deviceStatusText(d) == QStringLiteral("正在被 alice（书房电脑）控制"));
+
   // 日志文件夹：新名字优先，没有时用旧名字，都没有时给上级
   const QDir root(tmp.path());
   CHECK(diagnosticsDir(tmp.path()) == root.absolutePath());

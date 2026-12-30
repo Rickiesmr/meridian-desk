@@ -40,7 +40,10 @@ Rectangle {
 
     readonly property bool has: device && device.id !== undefined
     // 能连（没有异常标签）才画数据卡和曲线；路线照原型 pathSvg：被控中也画直连线，其余画虚线写原因
-    readonly property bool live: has && (device.statusKind === "direct" || device.statusKind === "relay" || device.statusKind === "linking")
+    // 正在控制它时对方报的是“正在被控制”，这时照样能连，数据卡照常画
+    readonly property bool live: has && (connected || device.statusKind === "direct" || device.statusKind === "relay" || device.statusKind === "linking")
+    /// 大图上的远程状态（DeviceHero.activity）
+    readonly property string activity: connected ? "controlling" : has && device.isSelf && device.label === "busy" ? "controlled" : ""
     readonly property string pathKind: live || (has && device.statusKind === "busy") ? device.linkKind : "none"
     readonly property var idleWhy: ({ host_abnormal: qsTr("组网在线，推流服务没响应"), not_open: qsTr("组网在线，没开放控制"),
                                       waiting_login: qsTr("组网在线，等人登录"), version_too_old: qsTr("组网在线，版本说不通"),
@@ -95,7 +98,8 @@ Rectangle {
             DeviceHero {
                 width: parent.width
                 formFactor: root.has ? root.device.formFactor : "desktop"
-                glow: !root.has ? Theme.glow
+                activity: root.activity
+                glow: !root.has || root.connected ? Theme.glow : root.activity ? Theme.glowControlled
                     : root.device.statusKind === "relay" || root.device.statusKind === "warn" ? Theme.glowRelay
                     : root.device.statusKind === "error" ? Theme.glowError
                     : !root.device.isSelf && !root.live ? Theme.glowIdle : Theme.glow
@@ -128,8 +132,8 @@ Rectangle {
                     id: chip
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
-                    text: root.has ? root.device.statusText : ""
-                    kind: root.has ? root.device.statusKind : "neutral"
+                    text: root.connected ? qsTr("控制中") : root.has ? root.device.statusText : ""
+                    kind: root.connected ? "busy" : root.has ? root.device.statusKind : "neutral"
                 }
             }
             ConnectionPath {

@@ -191,6 +191,7 @@ type Node struct {
 	records    map[admission.RequestID]openRecord // 建立了、还没结束的会话的连接记录（node/share.go）
 	missing    map[admission.PersonID]time.Time   // 节点从组网状态里消失的人和第一次发现的时间，等确认收回分享（share.go）
 	hijack     bool                               // 上次推设备列表时本机是不是正被非本人控制（列表只给本机一行，U-10）
+	selfBusy   string                             // 上次推设备列表时本机那行写的控制者（selfControlledByLocked）
 
 	// updateNotified 是已经弹过“有新版本”通知的版本号（update.go，R-014）：同一个版本只弹一次
 	updateNotified string

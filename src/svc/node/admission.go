@@ -24,10 +24,10 @@ func (n *Node) handle(ev admission.Event) []admission.Effect {
 // handleLocked 同 handle，调用方已持有 mu。
 func (n *Node) handleLocked(ev admission.Event) []admission.Effect {
 	es := n.adm.Handle(ev)
-	if h := n.hijackedLocked(); h != n.hijack {
-		// 被非本人控制开始或结束：本机的设备列表立刻收成只有本机一行、或恢复（U-10）。
+	if h, by := n.hijackedLocked(), n.selfControlledByLocked(); h != n.hijack || by != n.selfBusy {
+		// 被控制开始或结束：本机那行立刻写上或去掉“正在被谁控制”；对方不是本人时，列表同时收成只有本机一行、或恢复（U-10）。
 		// 先于提示条等动作发出：会话结束时后台模式看到提示条收起，列表已经恢复了
-		n.hijack = h
+		n.hijack, n.selfBusy = h, by
 		n.devSubs.send(n.deviceListLocked())
 	}
 	// 本人、总是允许的请求一进来就直接等提示条：不给控制端发“等待对方允许”，界面不会闪一下（R-005 不弹允许）

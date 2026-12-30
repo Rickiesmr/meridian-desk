@@ -102,11 +102,30 @@
         <file>base/OdIcon.qml</file>
         <file>base/icons.js</file>
         <file>devices/DeviceList.qml</file>
+        <file>devices/DeviceActivity.qml</file>
         <file>devices/DeviceHero.qml</file>
         <file>devices/LinkStats.qml</file>
         <file>devices/InspectorActions.qml</file>
         <file>devices/DeviceNotes.qml</file>
         <file>art/desktop.png</file>
+        <file>art/desktop-controlled.png</file>
+        <file>art/desktop-controlled-2.png</file>
+        <file>art/desktop-controlling.png</file>
+        <file>art/desktop-controlling-2.png</file>
+        <file>art/fx-controlled.png</file>
+        <file>art/fx-controlling.png</file>
+        <file>art/imac-controlled.png</file>
+        <file>art/imac-controlled-2.png</file>
+        <file>art/imac-controlling.png</file>
+        <file>art/imac-controlling-2.png</file>
+        <file>art/laptop-controlled.png</file>
+        <file>art/laptop-controlled-2.png</file>
+        <file>art/laptop-controlling.png</file>
+        <file>art/laptop-controlling-2.png</file>
+        <file>art/mini-controlled.png</file>
+        <file>art/mini-controlled-2.png</file>
+        <file>art/mini-controlling.png</file>
+        <file>art/mini-controlling-2.png</file>
         <file>art/gem.png</file>
         <file>art/icon-alert.png</file>
         <file>art/icon-check.png</file>

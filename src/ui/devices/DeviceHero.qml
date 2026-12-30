@@ -1,5 +1,6 @@
 // 检查器顶上的大图（原型 .hero；2026-12-28 换成 Blender 渲染的立体电脑，用户：“运行 Blender 做点好看的 ui 元素”）：
 // 从后往前四层：按状态着色的光（直连 / 本机蓝、中继橙、异常红、离线和没开放灰）、子午环、电脑、它脚下的影子（画在图里）。
+// 正在控制它、或本机正被控制时（activity）电脑换成 DeviceActivity，环上跑一道光，光的颜色跟着变。
 // 指针在检查器里移动时电脑跟着倾斜，环反着动一点，看得出前后。换设备时淡入上浮。纯装饰：读屏只念名字和状态。
 import QtQuick
 import QtQuick.Shapes
@@ -11,6 +12,8 @@ Item {
 
     /// desktop / laptop / mini / imac
     property string formFactor: "desktop"
+    /// 远程进行中：controlling 本机正在控制它 / controlled 它（本机）正被控制 / 空
+    property string activity
     /// 光的颜色
     property color glow: Theme.glow
     /// 指针在检查器里的位置（-0.5～0.5，0 是正中），倾斜用；指针不在里面时为 0
@@ -53,9 +56,28 @@ Item {
         anchors.verticalCenterOffset: -root.tiltY * Theme.space1
         opacity: Theme.dark ? 0.75 : 0.6
     }
-    OdArt {
+    OdArt {  // 环上跑的光：控制别人时往外送（逆时针），被控制时反着来
+        name: root.activity ? "fx-" + root.activity : ""
+        visible: root.activity !== ""
+        mirror: root.activity === "controlled"
+        width: Theme.sizeHero
+        height: width
+        anchors.centerIn: parent
+        anchors.horizontalCenterOffset: -root.tiltX * Theme.space5
+        anchors.verticalCenterOffset: -root.tiltY * Theme.space1
+        RotationAnimation on rotation {
+            running: root.activity !== "" && root.visible && !reducedMotion
+            loops: Animation.Infinite
+            from: 0
+            to: root.activity === "controlled" ? 360 : -360
+            direction: RotationAnimation.Numerical
+            duration: Theme.durationBreathe * 2
+        }
+    }
+    DeviceActivity {
         id: device
-        name: root.formFactor
+        formFactor: root.formFactor
+        activity: root.activity
         width: Theme.sizeHeroDevice
         height: width / 1.5  // 出图是 3:2
         anchors.centerIn: parent

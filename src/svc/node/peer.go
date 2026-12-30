@@ -388,7 +388,7 @@ func (n *Node) deviceListLocked() *ipcpb.DeviceList {
 	}
 	l.Devices = append(l.Devices, &ipcpb.Device{Id: n.o.InstallID, Name: st.Self.Name, Group: "mine", IsSelf: true,
 		Os: n.o.OS, OsDisplay: n.o.OSDisplay, FormFactor: n.o.FormFactor, AppVersion: n.o.AppVersion, Online: true, OpenForControl: n.settings.AllowControl,
-		Label: selfLabel(n.statusLocked())})
+		Label: selfLabel(n.statusLocked()), ControlledBy: n.selfControlledByLocked()})
 	if n.hijackedLocked() {
 		return l // 正被非本人控制：只给本机一行，别让控制者看到、点到主人的其他电脑（单向门 U-10）
 	}
@@ -552,8 +552,23 @@ func selfLabel(s *peerpb.Status) string {
 		return "not_open"
 	case !s.PermissionsOk:
 		return "missing_permission"
+	case s.ControlledBy != "":
+		return "busy"
 	}
 	return ""
+}
+
+// selfControlledByLocked 是本机那行写的控制者，没人控制时为空。和提示条一样带控制端电脑名（术语表「控制者显示名」）：
+// 控制自己电脑的多半是本人，只写人名看不出是从哪台来的。只进本机的列表，不发给别的电脑。调用方持有 mu。
+func (n *Node) selfControlledByLocked() string {
+	who, _, ok := n.adm.Controller()
+	if !ok {
+		return ""
+	}
+	if who.Device == "" {
+		return who.Name
+	}
+	return who.Name + "（" + who.Device + "）"
 }
 
 // pushDevices 算好就发，都在 mu 里：几处同时推时，后算的不会先发。

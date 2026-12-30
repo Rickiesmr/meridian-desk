@@ -9,6 +9,8 @@ OdSurface {
 
     /// 本机名
     property string name
+    /// 正被控制：状态写“被控中”（谁在控制，设备列表本机那行写着；这里窄，写不下）
+    property bool busy
     /// 本机组网地址（100.x）
     property string address
     /// HostModel
@@ -19,7 +21,7 @@ OdSurface {
     readonly property bool loaded: host && host.loaded
     readonly property string hostState: !loaded ? "" : !host.allowControl ? qsTr("未开放控制")
                                   : host.hostProblem !== "" ? qsTr("推流异常")
-                                  : host.permissionsOk ? qsTr("可被控") : qsTr("缺少权限")
+                                  : !host.permissionsOk ? qsTr("缺少权限") : busy ? qsTr("被控中") : qsTr("可被控")
 
     implicitHeight: body.implicitHeight + Theme.space3 * 2
 

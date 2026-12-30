@@ -5,7 +5,9 @@
 只在改素材时跑，产物进仓库：编译和打包都不需要 Blender。底是透明的，深浅色界面共用一份。
 
 用法：blender -b --factory-startup -P tools/art/render.py -- [--draft] [--out 文件夹] [名字 ...]
-名字：device ring gem icon，或某一个文件名（如 desktop、icon-quality）；不写就全部。
+名字：device state fx ring gem icon，或某一个文件名（如 desktop、desktop-controlled、icon-quality）；不写就全部。
+state 是远程进行中的电脑（控制中：屏幕里浮着另一台电脑的画面；被控制中：屏幕四周一圈彩光），每种两张、只有光的颜色错开半圈，
+界面让它们来回淡入淡出，光就流动起来。fx 是在子午环上跑的那道光（DeviceHero.qml 让它转）。图里不写字：状态标签上写着。
 """
 import math
 import re
@@ -173,27 +175,58 @@ def ball(radius, mat, loc):
     return o
 
 
-def wallpaper(w: int, h: int):
-    """屏幕里的画面：清晨的天，一颗星球的边缘，一道子午线划过去。要亮：第一版是深蓝夜空，用户 2026-12-29：“怎么感觉偏暗”。"""
+STATES = ("controlling", "controlled")
+# 屏幕的四个颜色：天、光带上段、光带下段、带边的亮光（0～1，界面里看到的值）。蓝是平时和“我在动它”，紫是“别人在动这台”
+SILK = {"": ((0.93, 0.96, 1), (0.30, 0.60, 1), (0.10, 0.36, 0.98), (0.55, 0.78, 1)),
+        "controlling": ((0.80, 0.93, 1), (0.10, 0.55, 1), (0.02, 0.28, 0.95), (0.30, 0.85, 1)),
+        "controlled": ((0.93, 0.92, 1), (0.50, 0.46, 1), (0.28, 0.22, 0.92), (0.80, 0.66, 1)),
+        "remote": ((1, 0.97, 0.94), (0.62, 0.90, 1), (0.16, 0.62, 0.98), (1, 1, 1))}  # 控制中时浮出来的那台的桌面
+# 屏幕四周的光，绕一圈依次是这几个颜色
+EDGE = {"controlling": ((0.10, 0.85, 1), (0.55, 0.95, 1), (0.25, 0.45, 1)),
+        "controlled": ((1, 0.36, 0.66), (1, 0.66, 0.30), (0.62, 0.32, 1), (0.30, 0.62, 1))}
+
+
+def edge_light(u, v, asp, state: str, phase: float):
+    """屏幕四周往里淡的一圈光：返回强度和颜色。phase 是颜色沿着边错开几圈。"""
+    import numpy as np
+    d = np.minimum(np.minimum(u, 1 - u) * asp, np.minimum(v, 1 - v))
+    turn = (np.arctan2(v - 0.5, u - 0.5) / (2 * math.pi) + phase) % 1
+    stops = np.array(EDGE[state])
+    n = len(stops)
+    at = turn * n
+    i = at.astype(int) % n
+    f = (at - at.astype(int))[..., None]
+    f = f * f * (3 - 2 * f)
+    color = stops[i] * (1 - f) + stops[(i + 1) % n] * f
+    wide = 0.10 + 0.05 * np.sin(4 * math.pi * turn + 1)  # 粗细也跟着流动
+    glow = 0.75 * np.exp(-d / wide) + 0.55 * np.exp(-d / 0.014)
+    return np.clip(glow, 0, 1)[..., None], color
+
+
+def wallpaper(w: int, h: int, state="", phase=0.0, shade=None):
+    """屏幕里的画面：几条丝绸一样叠着的光带，浅底（用户 2026-12-30 嫌星球那版土，从三种草图里挑的这种；要亮，不要深色）。
+    shade 是浮在前面的窗口（左、下、右、上，0～1），在它底下画一团影子：屏幕是自己发光的，渲染不出影子。"""
     import numpy as np
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-    u, v = x / w * (w / h), y / h
-    asp = w / h
-    out = np.zeros((h, w, 3), np.float32)
-    a, b, c = np.array([0.10, 0.42, 1.0]), np.array([0.42, 0.30, 1.0]), np.array([0.62, 0.30, 1.0])
-    t = np.clip(u / asp * 0.6 + v * 0.5, 0, 1)[..., None]
-    out += a * (1 - t) + b * t
-    dist = np.hypot(u - asp * 0.42, v + 0.62)
-    planet = np.clip((1.18 - dist) * 60, 0, 1)[..., None]
-    rim = np.exp(-np.abs(dist - 1.18) * 14)[..., None]
-    out = out * (1 - planet) + (np.array([0.04, 0.22, 0.90]) + c * np.clip((dist - 0.75) * 1.3, 0, 1)[..., None]) * planet
-    out += rim * np.array([0.35, 0.75, 1.0]) * 1.1
-    for off, k in ((0.0, 1.0), (0.34, 0.35), (-0.34, 0.35)):  # 经线
-        mer = np.abs((u - asp * 0.42 - off) - 0.55 * (off + 0.35) * np.clip(1 - ((v + 0.62) / 1.18) ** 2, 0, None) ** 0.5)
-        out += (np.exp(-mer * 150) * k)[..., None] * planet * np.array([0.6, 0.85, 1.0])
-    out += (np.exp(-((u - asp * 0.77) ** 2 + (v - 0.74) ** 2) * 9))[..., None] * np.array([1.0, 0.45, 0.75]) * 0.6
+    u, v = x / w, y / h
+    sky, top, low, edge = (np.array(c) for c in SILK[state])
+    out = sky * (1 - 0.18 * (1 - v))[..., None]
+    for i in range(7):  # 从后往前叠：每条上沿清楚，往下慢慢融进自己的颜色
+        t = i / 6
+        depth = 0.86 - 0.17 * i + 0.20 * np.sin(2.1 * u * np.pi * (0.75 + 0.05 * i) + 0.55 * i + 0.4) * (1 - 0.35 * t) - v
+        inside = (1 / (1 + np.exp(-np.clip(depth * 260, -60, 60))))[..., None]
+        lit = 0.75 * np.exp(-np.clip(depth, 0, None) * (5 + i * 0.6))[..., None]
+        out = out * (1 - inside) + ((top * (1 - t) + low * t) * (1 - lit) + (edge * (1 - 0.4 * t) + 0.15 * t) * lit) * inside
+    if shade:
+        x0, y0, x1, y1 = shade
+        away = np.hypot(np.maximum(np.maximum(x0 - u, u - x1), 0) * w / h, np.maximum(np.maximum(y0 - v, v - y1), 0))
+        out = out * (1 - 0.42 * np.exp(-(away / 0.07) ** 1.5))[..., None]
+    if state in EDGE:
+        glow, color = edge_light(u, v, w / h, state, phase)
+        out = out * (1 - glow) + color * glow
+    out = np.clip(out, 0, 1) ** 2.2
     img = bpy.data.images.new("wall", w, h, float_buffer=True)
-    img.pixels.foreach_set(np.concatenate([np.clip(out, 0, 1.4), np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
+    img.pixels.foreach_set(np.concatenate([out, np.ones((h, w, 1), np.float32)], 2).astype(np.float32).ravel())
     m = bpy.data.materials.new("screen")
     m.use_nodes = True
     nt = m.node_tree
@@ -202,16 +235,25 @@ def wallpaper(w: int, h: int):
     co = nt.nodes.new("ShaderNodeTexCoord")
     nt.links.new(co.outputs["Generated"], tex.inputs["Vector"])
     p = nt.nodes["Principled BSDF"].inputs
-    p["Base Color"].default_value = (0.005, 0.005, 0.008, 1)
+    p["Base Color"].default_value = (0, 0, 0, 1)
     p["Specular IOR Level"].default_value = 0  # 不反光：灯板映在屏幕上像贴了几块白纸
     p["Emission Strength"].default_value = 1.0
     nt.links.new(tex.outputs[0], p["Emission Color"])
     return m
 
 
-def screen(w, h, r, loc, tilt):
-    """屏幕：一块贴着壁纸的薄板，立起来、往后仰 tilt 度。"""
-    return slab(w, h, 0.004, r, wallpaper(960, int(960 * h / w)), loc, (math.radians(90 - tilt), 0, 0), bevel=0)
+def screen(w, h, r, loc, tilt, state="", phase=0.0):
+    """屏幕：一块贴着壁纸的薄板，立起来、往后仰 tilt 度。控制中时前面浮一块小的：另一台电脑的画面。"""
+    a, shade = math.radians(tilt), None
+    if state == "controlling":
+        pw, ph, dx, dz = w * 0.56, h * 0.56, w * 0.03, h * 0.02
+        for grow, depth, off, mat in ((0.035, 0.03, 0.20, material("rim", "#FFFFFF", 0.2, coat=1, glow=0.5)),
+                                      (0, 0.004, 0.221, wallpaper(900, int(900 * ph / pw), "remote"))):
+            slab(pw + grow, ph + grow, depth, r * 0.9 + grow / 2, mat,
+                 (loc[0] + dx, loc[1] - off * math.cos(a) + dz * math.sin(a), loc[2] + off * math.sin(a) + dz * math.cos(a)),
+                 (math.radians(90 - tilt), 0, 0), 0 if depth < 0.01 else 0.008)
+        shade = (0.5 - 0.27 + 0.03, 0.5 - 0.27 - 0.05, 0.5 + 0.27 + 0.03, 0.5 + 0.27 - 0.03)
+    return slab(w, h, 0.004, r, wallpaper(1200, int(1200 * h / w), state, phase, shade), loc, (math.radians(90 - tilt), 0, 0), bevel=0)
 
 
 def catcher(z=0.0):
@@ -221,43 +263,46 @@ def catcher(z=0.0):
     bpy.context.object.is_shadow_catcher = True
 
 
-def device(kind: str):
+def device(kind: str, state="", phase=0.0):
     reset(780, 520, 512)
-    alu = material("alu", "#C6CBD3", 0.32, 1.0)
-    dark = material("dark", "#0A0B0E", 0.22, 0.2, coat=0.6)
+    alu = material("alu", "#D9DDE3", 0.28, 1.0)
+    dark = material("dark", "#07080A", 0.2, coat=0.8)
+    up = math.radians(90)
     catcher()
     if kind == "desktop":
-        slab(3.3, 1.96, 0.09, 0.09, dark, (0, 0, 1.62), (math.radians(90), 0, 0), 0.02)
-        slab(3.32, 1.98, 0.05, 0.10, alu, (0, 0.05, 1.62), (math.radians(90), 0, 0), 0.015)
-        screen(3.18, 1.84, 0.05, (0, -0.048, 1.62), 0)
-        slab(0.5, 1.2, 0.06, 0.05, alu, (0, 0.2, 0.62), (math.radians(82), 0, 0), 0.02)
-        slab(1.25, 0.85, 0.045, 0.14, alu, (0, 0.08, 0.023), bevel=0.018)
+        slab(3.42, 2.04, 0.035, 0.11, dark, (0, 0, 1.66), (up, 0, 0), 0.012)
+        slab(3.44, 2.06, 0.035, 0.12, alu, (0, 0.03, 1.66), (up, 0, 0), 0.014)
+        screen(3.34, 1.96, 0.075, (0, -0.02, 1.66), 0, state, phase)
+        slab(0.42, 1.1, 0.035, 0.03, alu, (0, 0.22, 0.58), (math.radians(80), 0, 0), 0.012)
+        slab(1.05, 0.80, 0.028, 0.10, alu, (0, 0.10, 0.014), bevel=0.012)
     elif kind == "imac":
-        body = material("body", "#5E93EE", 0.34, 0.6)
-        slab(3.3, 2.32, 0.07, 0.12, body, (0, 0, 1.74), (math.radians(90), 0, 0), 0.02)
-        slab(3.24, 1.84, 0.01, 0.09, material("bezel", "#EEF2F8", 0.35, coat=0.6), (0, -0.036, 1.95), (math.radians(90), 0, 0), 0.004)
-        screen(3.06, 1.68, 0.03, (0, -0.045, 1.95), 0)
-        slab(1.0, 0.95, 0.05, 0.05, body, (0, 0.16, 0.42), (math.radians(80), 0, 0), 0.015)
-        slab(1.15, 0.85, 0.045, 0.06, body, (0, 0.06, 0.023), bevel=0.018)
+        slab(3.3, 2.28, 0.05, 0.13, alu, (0, 0, 1.76), (up, 0, 0), 0.018)
+        slab(3.24, 1.90, 0.008, 0.10, material("bezel", "#F4F6FA", 0.35, coat=0.6), (0, -0.026, 1.92), (up, 0, 0), 0.003)
+        screen(3.10, 1.76, 0.05, (0, -0.033, 1.92), 0, state, phase)
+        slab(0.86, 0.95, 0.04, 0.04, alu, (0, 0.18, 0.42), (math.radians(80), 0, 0), 0.012)
+        slab(1.05, 0.82, 0.032, 0.08, alu, (0, 0.06, 0.016), bevel=0.013)
     elif kind == "laptop":
-        slab(3.5, 2.35, 0.085, 0.16, alu, (0, -0.55, 0.06), bevel=0.03)
-        slab(2.95, 0.98, 0.012, 0.05, material("keys", "#15171B", 0.55), (0, -0.12, 0.1), bevel=0.004)
+        slab(3.5, 2.3, 0.07, 0.15, alu, (0, -0.55, 0.05), bevel=0.026)
+        slab(2.95, 0.98, 0.012, 0.05, material("keys", "#15171B", 0.55), (0, -0.12, 0.083), bevel=0.004)
         key = material("key", "#2A2D33", 0.5)
         for r in range(5):
             for c in range(13):
-                slab(0.195, 0.155, 0.014, 0.028, key, (-1.32 + c * 0.22, 0.26 - r * 0.187, 0.112), bevel=0.006)
-        slab(1.15, 0.66, 0.006, 0.05, material("pad", "#BFC4CC", 0.35, 0.9), (0, -1.12, 0.104), bevel=0.003)
-        slab(3.5, 2.2, 0.05, 0.13, alu, (0, 0.86, 1.13), (math.radians(76), 0, 0), 0.02)
-        slab(3.42, 2.12, 0.008, 0.10, dark, (0, 0.832, 1.137), (math.radians(76), 0, 0), 0.003)
-        screen(3.28, 1.94, 0.05, (0, 0.822, 1.15), 14)
+                slab(0.195, 0.155, 0.014, 0.028, key, (-1.32 + c * 0.22, 0.26 - r * 0.187, 0.095), bevel=0.006)
+        slab(1.25, 0.66, 0.006, 0.05, material("pad", "#CDD2DA", 0.35, 0.9), (0, -1.12, 0.087), bevel=0.003)
+        slab(3.5, 2.2, 0.04, 0.13, alu, (0, 0.86, 1.13), (math.radians(76), 0, 0), 0.016)
+        slab(3.45, 2.15, 0.008, 0.11, dark, (0, 0.836, 1.136), (math.radians(76), 0, 0), 0.003)
+        screen(3.37, 2.05, 0.075, (0, 0.827, 1.148), 14, state, phase)
     else:  # mini
         slab(2.1, 2.1, 0.78, 0.46, alu, (0, 0, 0.45), bevel=0.07, power=2.6)
         slab(1.8, 1.8, 0.08, 0.4, dark, (0, 0, 0.04), bevel=0.02, power=2.6)
         ball(0.022, material("led", "#EAF6FF", glow=8), (0.78, -1.045, 0.3))
         for x in (-0.72, -0.44):
-            slab(0.17, 0.062, 0.02, 0.03, dark, (x, -1.047, 0.32), (math.radians(90), 0, 0), 0.004)
-        ring(0.30, 0.018, material("logo", "#8A9099", 0.2, 1.0), (0, 0, 0), (0, 0, 0.842))
-        ring(0.30, 0.018, material("logo2", "#8A9099", 0.2, 1.0), (0, 0, 0.35), (0, 0, 0.842), sx=0.42)
+            slab(0.17, 0.062, 0.02, 0.03, dark, (x, -1.047, 0.32), (up, 0, 0), 0.004)
+        ring(0.30, 0.012, material("logo", "#8A9099", 0.2, 1.0), (0, 0, 0), (0, 0, 0.842))
+        ring(0.30, 0.012, material("logo2", "#8A9099", 0.2, 1.0), (0, 0, 0.35), (0, 0, 0.842), sx=0.42)
+        if state:  # 没有屏幕：前面立一小块屏
+            slab(1.98, 0.86, 0.03, 0.12, dark, (0, -1.28, 0.60), (math.radians(78), 0, 0), 0.012)
+            screen(1.92, 0.80, 0.09, (0, -1.302, 0.602), 12, state, phase)
     c = {"desktop": 1.3, "imac": 1.45, "laptop": 0.98, "mini": 0.5}[kind]
     light((-3.5, -4, 6), 3, 330, "#FFFFFF", (0, 0, c))
     light((4.5, -1.5, 4), 1.6, 130, "#E4ECFF", (0, 0, c))
@@ -265,6 +310,19 @@ def device(kind: str):
     light((0, -5, 1.2), 5, 480 if kind == "mini" else 90, "#FFFFFF", (0, 0, c), 0.5)
     dist = 7.6 if kind == "mini" else 10.4
     camera((dist * 0.16, -dist, c + dist * (0.42 if kind == "mini" else 0.3 if kind == "laptop" else 0.13)), (0, 0, c - 0.03), lens=70)
+
+
+def comet(state: str):
+    """在子午环外圈上跑的一道光：亮头、细尾，和 rings() 同一个镜头、同一个半径，叠上去正好压在环上。"""
+    reset(640, 640, 256)
+    stops, n = EDGE[state], 220
+    for i in range(n):  # 从尾到头一节节变粗变亮
+        t = (i + 1) / n
+        c = [stops[0][k] * t + stops[-1][k] * (1 - t) for k in range(3)]
+        a = math.radians(-100 * (1 - t))
+        m = material(f"c{i}", "#" + "".join(f"{int(x * 255):02X}" for x in c), 0.3, glow=1.0 + 1.2 * t, alpha=t ** 1.6)
+        ball(0.010 + 0.034 * t ** 2, m, (1.62 * math.cos(a), -0.05, 1.62 * math.sin(a)))
+    camera((0, -10, 0), (0, 0, 0), ortho=3.5)
 
 
 def rings():
@@ -396,6 +454,9 @@ def lines() -> dict:
 
 LINES = lines()
 JOBS = {k: ("device", lambda k=k: device(k)) for k in ("desktop", "laptop", "mini", "imac")}
+JOBS |= {f"{k}-{st}{n}": ("state", lambda k=k, st=st, ph=ph: device(k, st, ph))
+         for k in ("desktop", "laptop", "mini", "imac") for st in STATES for n, ph in (("", 0.0), ("-2", 0.5))}
+JOBS |= {f"fx-{st}": ("fx", lambda st=st: comet(st)) for st in STATES}
 JOBS |= {"rings": ("ring", rings), "gem": ("gem", gem), "logo": ("logo", logo)}
 JOBS |= {f"icon-{n}": ("icon", lambda n=n: icon(n)) for n in ICONS}
 

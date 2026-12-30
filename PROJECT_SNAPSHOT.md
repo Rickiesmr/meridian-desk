@@ -169,7 +169,8 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-30：0.1.61（Windows 和 Mac 包已打好，等用户发布，含没发布的 0.1.60）——用户“还有哪些 bug 要修都一起修了”：总是允许存不上时说出来、能重试（`SAVE_FAILED`，`src/svc/node/alwayssave_test.go`）；首次向导点「继续」才打开允许被控；本机服务断开时设备写“状态未知”、不能连（`unknownDevice`、`ServiceDownNotice.qml`）；日志目录按钮；手动码率是真的上限、没动过是自动（QSettings `meridiandesk/bitrateChosen`）；连接码小窗写缺什么。测试 `tools/dev/wizard_ui_test.py`、`devices_test.py`。到公司电脑直连一天断十来次、几秒恢复，看着是线路丢包，没改（bugfix.md 2026-12-30）。
+- 2026-12-30：未打包（下一版 0.1.62）——正被控制时本机写“正在被谁（哪台电脑）控制”、正在控制的那台写“控制中”；检查器大图换成细边金属电脑，控制中、被控制中各有会动的光（`DeviceActivity.qml`，素材 `tools/art/render.py` 的 state、fx；图里不写字，用户嫌土）。验证 `tools/dev/activity_smoke.py`，bugfix.md 2026-12-30。
+- 2026-12-30：0.1.61（用户 12-30 已发布，含没发布的 0.1.60）——用户“还有哪些 bug 要修都一起修了”：总是允许存不上时说出来、能重试（`SAVE_FAILED`，`src/svc/node/alwayssave_test.go`）；首次向导点「继续」才打开允许被控；本机服务断开时设备写“状态未知”、不能连（`unknownDevice`、`ServiceDownNotice.qml`）；日志目录按钮；手动码率是真的上限、没动过是自动（QSettings `meridiandesk/bitrateChosen`）；连接码小窗写缺什么。测试 `tools/dev/wizard_ui_test.py`、`devices_test.py`。到公司电脑直连一天断十来次、几秒恢复，看着是线路丢包，没改（bugfix.md 2026-12-30）。
 - 2026-12-30：0.1.60（没有发布，并进 0.1.61）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
 - 2026-12-30：0.1.59（用户 12-30 已发布）——和 UU 远程同时连着时剪贴板图片每 5 秒来回传一次、停不下来：收到和剪贴板里一样的内容不再重写（`ClipboardSync::holds`，测试 `tools/dev/clipboard_test.py`，bugfix.md 2026-12-30）。用户报的“公司控制家里动不了”是否全由它引起没证实，真机待验。
 - 2026-12-30：0.1.58（用户 12-30 已发布，两台 Windows 电脑已更新）——开着全隧道 VPN 时对方换 IPv6 地址后一直中继：绕行路由改从 `NetMapWithPeers()` 取地址（别用 `NetMap()`，它的 `Peers` 不跟增量）；“中继 3 分钟换端口”从 0.1.19 起一次没触发过，也修了（`src/svc/net/tsnode/`，bugfix.md 2026-12-30）。真机待验。
@@ -178,4 +179,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-29：0.1.55（用户 12-29 已发布，只有 Windows）——连接到哪一步都能取消（`SessionModel::withdraw`、moonlight 补丁 0026 `cancel-start`，测试 `tools/dev/cancelstart_test.py`）；标题栏按钮留空；控制中心展开的卡片和所属那一行对齐（`MenuPanel.qml`）；界面整体提亮。
 - 2026-12-28：0.1.54（用户 12-28 已发布，只有 Windows）——界面换成立体质感：三种高低 `OdGroove` / `OdSurface` / 浮层，立体图 `src/ui/art/*.png` 由 `tools/art/render.py`（Blender 5.3）渲染，规则在 design-system.md「立体素材」；截全部页面用 `tools/dev/ui_shots.py`。软件图标重做，改图标见 design-system.md「软件图标」（`tools/art/make_icon.py`）。Mac 上还没编过。12-29 用户嫌偏暗，整体提亮，进 0.1.55。
 - 2026-12-28：0.1.54——首次连接超时：推流进程启动 26 秒降到 3 秒（sunshine 补丁 0025），控制端等对方起来（`src/app/session/hostinfo.*`，测试 `tools/dev/hostinfo_test.py`）。
-- 2026-12-27：0.1.53（用户 12-27 已发布）——修调画质后报“already running”（moonlight 补丁 0025，测试 `tools/dev/startapp_test.py`）；远程窗口标题栏固定白底。

@@ -50,7 +50,9 @@ Column {
 
     OdCallout {
         visible: root.has && root.device.isSelf
-        body: qsTr("这是你正在用的电脑。别的电脑能不能控制它，由侧栏的「允许被控」决定。")
+        body: root.has && root.device.label === "busy"
+              ? qsTr("有人正在控制这台电脑。要停下，关掉侧栏的「允许被控」，画面会马上断开。")
+              : qsTr("这是你正在用的电脑。别的电脑能不能控制它，由侧栏的「允许被控」决定。")
     }
 
     OdCallout {

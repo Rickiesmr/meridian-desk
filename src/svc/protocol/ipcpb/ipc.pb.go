@@ -368,7 +368,7 @@ type Device struct {
 	OwnerActions bool `protobuf:"varint,15,opt,name=owner_actions,json=ownerActions,proto3" json:"owner_actions,omitempty"`
 	// 是不是本机（列表里标“本机”）。
 	IsSelf bool `protobuf:"varint,16,opt,name=is_self,json=isSelf,proto3" json:"is_self,omitempty"`
-	// 正在控制那台电脑的人的显示名（label 为 busy 时用来拼“正在被 X 控制”），否则为空。
+	// 正在控制那台电脑的人的显示名（label 为 busy 时用来拼“正在被 X 控制”），否则为空。本机那行带控制端电脑名：“alice（书房电脑）”。
 	ControlledBy string `protobuf:"bytes,17,opt,name=controlled_by,json=controlledBy,proto3" json:"controlled_by,omitempty"`
 	// label 为 version_too_old 时：true 表示要升级的是本机，false 表示是那台电脑（D-14）。
 	UpgradeSelf bool `protobuf:"varint,18,opt,name=upgrade_self,json=upgradeSelf,proto3" json:"upgrade_self,omitempty"`

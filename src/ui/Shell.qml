@@ -74,6 +74,7 @@ Item {
         anchors.left: parent.left
         current: shell.view
         selfName: devicesPage.model.selfName
+        selfBusy: devicesPage.model.selfBusy
         address: account.address
         host: host
         updateAvailable: settingsPage.about.updateVersion !== ""

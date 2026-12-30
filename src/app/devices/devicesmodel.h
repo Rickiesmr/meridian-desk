@@ -28,6 +28,8 @@ namespace meridiandesk::app {
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     /// 本机在组网里的名字（侧栏底部“本机”卡片；不受分段和搜索影响），还没读到时为空
     Q_PROPERTY(QString selfName READ selfName NOTIFY revisionChanged)
+    /// 本机正被控制
+    Q_PROPERTY(bool selfBusy READ selfBusy NOTIFY revisionChanged)
     /// 检查器上正在进行的操作针对哪台设备（那个按钮转圈），没有时为空。一次只做一件：重新检测最多等 10 秒，别的按钮这时不响应
     Q_PROPERTY(QString acting READ acting NOTIFY actingChanged)
     /// 正在进行的是哪个操作：recheck（重新检测）/ restart（远程重启服务）/ fallback（用兜底远程桌面连接）
@@ -76,6 +78,8 @@ namespace meridiandesk::app {
     int totalCount() const;
     /// 本机的名字
     QString selfName() const;
+    /// 本机正被控制（侧栏本机卡片写“被控中”）
+    bool selfBusy() const;
     /// 列表版本
     int revision() const { return m_revision; }
     /// 正在重新检测的设备

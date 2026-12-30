@@ -179,6 +179,15 @@ namespace meridiandesk::app {
     return {};
   }
 
+  bool DevicesModel::selfBusy() const {
+    for (const auto &d : m_all) {
+      if (d.isSelf()) {
+        return d.label() == "busy";
+      }
+    }
+    return false;
+  }
+
   int DevicesModel::rowCount(const QModelIndex &parent) const {
     return parent.isValid() ? 0 : static_cast<int>(m_devices.size());
   }
@@ -463,6 +472,9 @@ namespace meridiandesk::app {
       if (label == "missing_permission") {
         return tr("缺少权限");
       }
+      if (label == "busy") {
+        return tr("正在被 %1 控制").arg(d.controlledBy()).replace(QStringLiteral("） "), QStringLiteral("）"));  // 全角括号自带空白
+      }
       return label == "not_open" ? tr("未开放控制") : tr("可被控");
     }
     if (label == "offline") {
@@ -507,7 +519,7 @@ namespace meridiandesk::app {
       return "neutral";
     }
     if (d.isSelf()) {
-      return label == "missing_permission" ? "warn" : label == "not_open" ? "neutral" : "ok";
+      return label == "missing_permission" ? "warn" : label == "not_open" ? "neutral" : label == "busy" ? "busy" : "ok";
     }
     if (label == "waiting_login") {
       return "warn";
