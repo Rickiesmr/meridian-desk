@@ -168,7 +168,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-30：待打包（下一版 0.1.58）——开着全隧道 VPN 时对方换 IPv6 地址后一直中继：绕行路由改从 `NetMapWithPeers()` 取地址（别用 `NetMap()`，它的 `Peers` 不跟增量）；“中继 3 分钟换端口”从 0.1.19 起一次没触发过，也修了（`src/svc/net/tsnode/`，bugfix.md 2026-12-30）。真机待验。
+- 2026-12-30：0.1.58（Windows 和 Mac 包已打好，等用户发布）——开着全隧道 VPN 时对方换 IPv6 地址后一直中继：绕行路由改从 `NetMapWithPeers()` 取地址（别用 `NetMap()`，它的 `Peers` 不跟增量）；“中继 3 分钟换端口”从 0.1.19 起一次没触发过，也修了（`src/svc/net/tsnode/`，bugfix.md 2026-12-30）。真机待验。
 - 2026-12-29：0.1.57（用户 12-29 已发布，Windows 和 Mac，发布页哈希核对过）——首页说明加了截图（`docs/images/`，由 `tools/dev/ui_shots.py`、`control_center_smoke.py` 出图后裁边；文件传输那张用界面测试的示例文件，别用真机的，会露出磁盘名）；主仓库是公开的，提交前查隐私。Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。
 - 2026-12-29：0.1.56（用户 12-29 已发布，Windows 和 Mac）——剪贴板两个方向补齐：Mac 会话中每半秒看 `changeCount`（`src/app/session/clipboardsync.*`、`pasteboard_mac.mm`，测试 `tools/dev/clipboard_test.py`、只在 Mac 跑的 `clipboard_mac_test.py`）；会话中连接方式跟着变（`SessionModel::followLink`）；没有直连不到 30 秒写“正在建立直连”（`src/svc/node/linkwatch.go`，日志“到这台电脑的连接方式”）。
 - 2026-12-29：0.1.55（用户 12-29 已发布，只有 Windows）——连接到哪一步都能取消（`SessionModel::withdraw`、moonlight 补丁 0026 `cancel-start`，测试 `tools/dev/cancelstart_test.py`）；标题栏按钮留空；控制中心展开的卡片和所属那一行对齐（`MenuPanel.qml`）；界面整体提亮。
