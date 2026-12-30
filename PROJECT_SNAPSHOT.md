@@ -1,5 +1,5 @@
 # Pr_RemoteControl · 上下文快照
-> 最后更新：2026-12-30 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
+> 最后更新：2026-12-31 ｜ 更新者：Claude、Codex ｜ [交接摘要](PROJECT_CONTEXT.md)
 
 <!-- 写给完全没有上下文的 AI：自包含、可直接照做。写事实和现状，不写流水账，过时内容直接改掉。
      中文，200 行内。不写密码、API Key、Token、个人隐私信息；需要时只写“放在哪个文件 / 环境变量名”。 -->
@@ -170,7 +170,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 关掉显示器后可能一块屏幕都没有（日志 `Failed to collect path source data`），截到的全黑，唤醒没用：会话中临时加虚拟显示器（R-048，`src/host/virtual_display*`，驱动放 `build/vdd/`，不进仓库）。判断有没有显示器要看显示器设备路径是不是空的（`really_connected`）：断开的那块 Windows 仍标成正在用、可用。家里电脑关显示器实测通过，公司电脑待验，bugfix.md 2026-12-30 最后一节。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-30：加虚拟显示器（R-048，0.1.63）——公司电脑关显示器后连过去全黑：没有显示器时会话期间临时加一块。安装包新增驱动的安装和卸载动作；家里电脑关掉显示器实测 3.5 秒换过去、有画面（`tools/dev/vdisplay_probe.ps1`）。
+- 2026-12-31：0.1.63（Windows 和 Mac 包已打好，等用户发布）：加虚拟显示器（R-048）——公司电脑关显示器后连过去全黑：没有显示器时会话期间临时加一块。安装包新增驱动的安装和卸载动作；家里电脑关掉显示器实测 3.5 秒换过去、有画面（`tools/dev/vdisplay_probe.ps1`）。
 - 2026-12-30：0.1.62（用户 12-30 已发布）——正被控制时本机写“正在被谁（哪台电脑）控制”、正在控制的那台写“控制中”；检查器大图换成细边金属电脑，控制中、被控制中各有会动的光（`DeviceActivity.qml`，素材 `tools/art/render.py` 的 state、fx；图里不写字，用户嫌土）。验证 `tools/dev/activity_smoke.py`，bugfix.md 2026-12-30。
 - 2026-12-30：0.1.61（用户 12-30 已发布，含没发布的 0.1.60）——用户“还有哪些 bug 要修都一起修了”：总是允许存不上时说出来、能重试（`SAVE_FAILED`，`src/svc/node/alwayssave_test.go`）；首次向导点「继续」才打开允许被控；本机服务断开时设备写“状态未知”、不能连（`unknownDevice`、`ServiceDownNotice.qml`）；日志目录按钮；手动码率是真的上限、没动过是自动（QSettings `meridiandesk/bitrateChosen`）；连接码小窗写缺什么。测试 `tools/dev/wizard_ui_test.py`、`devices_test.py`。到公司电脑直连一天断十来次、几秒恢复，看着是线路丢包，没改（bugfix.md 2026-12-30）。
 - 2026-12-30：0.1.60（没有发布，并进 0.1.61）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
