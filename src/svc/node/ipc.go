@@ -159,6 +159,9 @@ func (s *ipcServer) Connect(req *ipcpb.ConnectRequest, stream grpc.ServerStreami
 	if n.hijacked() {
 		return refuse("IN_SESSION", "") // 本机正被非本人控制，不能当跳板（单向门 U-10）
 	}
+	if n.controlledFrom(p.node.Addr) {
+		return refuse("MUTUAL_CONTROL", "") // 它正在控制本机（node/mutual.go）
+	}
 	// 版本过旧时界面上的连接按钮本来就灰着（R-017）；这里再挡一次，两边协议不兼容就不发请求
 	if p.minApp != "" || p.upgradeSelf {
 		return refuse("VERSION_TOO_OLD", p.minApp)

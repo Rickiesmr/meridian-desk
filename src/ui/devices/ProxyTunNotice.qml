@@ -22,7 +22,10 @@ Rectangle {
         + "prepend-rules:\n  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve\n  - IP-CIDR6,fd7a:115c:a1e0::/48,DIRECT,no-resolve\n"
         + "  - PROCESS-NAME,meridiandesk-svc.exe,DIRECT\n  - PROCESS-NAME,meridiandesk-host.exe,DIRECT\n"
 
-    visible: adapter !== "" && adapter !== prefs.settledAdapter
+    /// 该不该提醒。外层按它决定自己显不显示：读 visible 不行，外层藏着时它恒为假
+    readonly property bool wanted: adapter !== "" && adapter !== prefs.settledAdapter
+
+    visible: wanted
     height: visible ? col.implicitHeight + Theme.space3 * 2 : 0
     radius: Theme.radiusButton
     color: Theme.tintOrange  // 橙底 = 要用户处理（OdCallout 同一套语义色）

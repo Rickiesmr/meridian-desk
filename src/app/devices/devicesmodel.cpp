@@ -480,6 +480,12 @@ namespace meridiandesk::app {
     if (label == "offline") {
       return tr("离线");
     }
+    if (label == "unreachable") {
+      return tr("连不上");
+    }
+    if (label == "controlling_me") {
+      return tr("正在控制这台电脑");
+    }
     if (label == "not_open") {
       return tr("未开放控制");
     }
@@ -521,10 +527,10 @@ namespace meridiandesk::app {
     if (d.isSelf()) {
       return label == "missing_permission" ? "warn" : label == "not_open" ? "neutral" : label == "busy" ? "busy" : "ok";
     }
-    if (label == "waiting_login") {
+    if (label == "waiting_login" || label == "unreachable") {
       return "warn";
     }
-    if (label == "busy") {
+    if (label == "busy" || label == "controlling_me") {
       return "busy";
     }
     if (label == "host_abnormal" || label == "missing_permission" || label == "version_too_old") {
@@ -568,6 +574,9 @@ namespace meridiandesk::app {
       if (d.os() == "mac" && d.filevault()) {
         lines << tr("开了 FileVault 的 Mac 重启后需要本机解锁，解锁后会自动上线");
       }
+    }
+    if (label == "unreachable") {
+      lines << tr("那台电脑开着，但它的 Meridian Desk 没有回应。常见原因：它同时开着官方 Tailscale（退出官方的就好），或者 Meridian Desk 没在运行");
     }
     if (label == "host_abnormal") {
       lines << tr("那台电脑的推流服务反复退出，已停止自动重启。点“远程重启软件”再试一次；还不行要到那台电脑前看看");

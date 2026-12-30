@@ -23,6 +23,8 @@ Item {
     property var note: ({ text: "", error: true })
     /// 本机开着的代理软件虚拟网卡名（Shell 从账号状态给，R-030）；不空时列表顶上提醒
     property string proxyTun
+    /// 本机还开着官方 Tailscale（Shell 从账号状态给，D-11）；是时列表顶上提醒
+    property bool officialClient: false
     /// 检查器里点了“打开本机设置”
     signal settingsRequested()
 
@@ -95,9 +97,10 @@ Item {
         anchors.topMargin: Theme.space3 - 2
     }
 
-    ProxyTunNotice {
-        id: tunNotice
+    NetworkNotices {
+        id: notices
         adapter: page.proxyTun
+        officialClient: page.officialClient
         anchors.top: seg.bottom
         anchors.topMargin: Theme.space3
         anchors.left: mid.left
@@ -109,7 +112,7 @@ Item {
     ServiceDownNotice {  // 单独占一块，不盖在列表上
         id: down
         visible: devices.status === DevicesModel.Unreachable
-        anchors.top: tunNotice.visible ? tunNotice.bottom : seg.bottom
+        anchors.top: notices.visible ? notices.bottom : seg.bottom
         anchors.topMargin: Theme.space3
         anchors.left: mid.left
         anchors.right: mid.right
@@ -125,8 +128,8 @@ Item {
         currentId: page.currentId
         controllingId: SessionModel.phase === SessionModel.Streaming ? page.connectingId : ""
         onSelected: id => page.currentId = id
-        anchors.top: down.visible ? down.bottom : tunNotice.visible ? tunNotice.bottom : seg.bottom
-        anchors.topMargin: down.visible || tunNotice.visible ? Theme.space2 : Theme.space1 / 2
+        anchors.top: down.visible ? down.bottom : notices.visible ? notices.bottom : seg.bottom
+        anchors.topMargin: down.visible || notices.visible ? Theme.space2 : Theme.space1 / 2
         anchors.left: mid.left
         anchors.right: mid.right
         anchors.bottom: card.visible ? card.top : parent.bottom

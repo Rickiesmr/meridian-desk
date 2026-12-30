@@ -70,6 +70,9 @@ func (s *ipcServer) FallbackPlan(ctx context.Context, r *ipcpb.DeviceRef) (*ipcp
 	if !ok {
 		return &ipcpb.FallbackPlanReply{Code: "UNAVAILABLE"}, nil
 	}
+	if s.n.controlledFrom(p.node.Addr) {
+		return &ipcpb.FallbackPlanReply{Code: "MUTUAL_CONTROL"}, nil // 它正在控制本机，远程桌面也不能反过来开（node/mutual.go）
+	}
 	conn, err := s.n.dialPeer(p.node.Addr)
 	if err != nil {
 		return &ipcpb.FallbackPlanReply{Code: "UNAVAILABLE"}, nil

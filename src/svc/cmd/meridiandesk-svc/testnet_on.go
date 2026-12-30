@@ -111,6 +111,8 @@ func runTestNet(ctx context.Context, dir string, settings config.Settings, log *
 		About: about.New(appVersion, commit, sourceURL, osName), Updater: upd,
 		// 本机网卡由驱动写进 fake-adapters.txt（driver.py set_adapters，R-030），不看开发机自己的网卡；问得勤些，用例不用干等
 		ProxyTun: func() string { return guard.MatchProxyTun(fakeAdapters(dir)) }, LocalEvery: 300 * time.Millisecond,
+		// 截图工具用它看“官方 Tailscale 也开着”的提醒，不看开发机自己的
+		OfficialClient: func() bool { return os.Getenv("MERIDIANDESK_FAKE_OFFICIAL") == "1" },
 		// 更新装完重新打开主界面（R-028）：驱动扮演主界面，打开一次就在 ui-opened 里记一行，驱动数行数
 		Updated: node.VersionChanged(dir, appVersion), OpenUI: uiOpenedFile(filepath.Join(dir, "ui-opened"), log),
 		// 托盘菜单「重启」：测试构建不真退出（没有服务管理器来拉），在 restart-requested 里记一行给驱动看

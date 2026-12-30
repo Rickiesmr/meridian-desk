@@ -23,6 +23,7 @@ flowchart LR
 | 错误码 | 界面文字 | 可重试 | 谁会返回 | 需求 |
 |---|---|---|---|---|
 | `BUSY` | 正在被 {} 控制 | 稍后 | RequestControl | R-006 第 4 条 |
+| `MUTUAL_CONTROL` | 这两台电脑正在连接：一台控制另一台时不能反过来控制，先断开再连 | 断开后 | ipc.Connect、ipc.FallbackPlan：对方正在控制本机；RequestControl：收到请求的电脑正在控制（或正在请求控制）发起的那台 | R-006 |
 | `DENIED` | 对方拒绝 | 是 | RequestControl（等提示条时点了断开也回它） | R-006 第 2 条 |
 | `NO_ANSWER` | 无人响应 | 是 | RequestControl | R-006 第 2 条 |
 | `CANCELED` | 已取消请求 | 是 | RequestControl | — |
@@ -93,6 +94,8 @@ flowchart LR
 | `offline` | 离线（“几天前在线”放在第二行和检查器里；FileVault 的 Mac 在检查器加“需要本机解锁”说明） | 否 |
 | `not_open` | 未开放控制 | 否 |
 | `busy` | 正在被 {} 控制（{} 取 `Device.controlled_by`）；控制它的就是本机时写“控制中”（主界面按自己的会话判断） | 否 |
+| `controlling_me` | 正在控制这台电脑 | 否（一台控制另一台时不能反过来） |
+| `unreachable` | 连不上（组网里在线，但那台电脑的 Meridian Desk 没回应；检查器写怎么办） | 否，每 30 秒自动再试 |
 | `waiting_login` | 等待本机登录 | 否 |
 | `host_abnormal` | 推流服务异常 | 否（可远程重启） |
 | `version_too_old` | 版本过旧，需升级到 ≥ {}（{} 取 `Device.min_app_version`；`Device.upgrade_self` 为真时检查器另写“本机需要升级”） | 否 |
@@ -108,6 +111,7 @@ flowchart LR
 |---|---|---|
 | `last_seen` | {}前在线 | 离线：{} 是“3 天”“2 小时”“几分钟” |
 | `filevault_offline` | 开了 FileVault 的 Mac 重启后需要本机解锁，解锁后会自动上线 | 离线、是 Mac、上次知道它开了 FileVault（R-011） |
+| `unreachable_help` | 那台电脑开着，但它的 Meridian Desk 没有回应。常见原因：它同时开着官方 Tailscale（退出官方的就好），或者 Meridian Desk 没在运行 | 连不上（`unreachable`） |
 | `upgrade_self` | 本机需要升级：在设置里检查更新 | 版本过旧且要升级的是本机（D-14） |
 | `upgrade_peer` | 那台电脑上的Meridian Desk需要升级：在那台电脑的设置里检查更新 | 版本过旧且要升级的是对方（D-14） |
 | `host_abnormal_help` | 那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看 | 推流服务异常（R-009） |

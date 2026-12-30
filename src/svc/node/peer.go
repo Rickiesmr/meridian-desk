@@ -45,9 +45,11 @@ func (s *peerServer) caller(ctx context.Context) (string, onet.Who, error) {
 
 // Hello 回本机的版本和安装编号。发起方的大版本比本机旧时，查本机的表告诉它要升级到哪个版本（D-14，较旧的一方不查表）。
 func (s *peerServer) Hello(ctx context.Context, req *peerpb.HelloRequest) (*peerpb.HelloReply, error) {
-	if _, _, err := s.caller(ctx); err != nil {
+	addr, _, err := s.caller(ctx)
+	if err != nil {
 		return nil, err
 	}
+	s.n.noteCaller(addr, req.InstallId)
 	o := s.n.o
 	r := &peerpb.HelloReply{ProtocolVersion: &peerpb.ProtocolVersion{Major: o.Protocol.Major, Minor: o.Protocol.Minor},
 		AppVersion: o.AppVersion, InstallId: o.InstallID, Os: o.OS, OsDisplay: o.OSDisplay, FormFactor: o.FormFactor}
@@ -96,6 +98,11 @@ func (s *peerServer) RequestControl(req *peerpb.ControlRequest, stream grpc.Serv
 	if _, dup := n.controls[id]; dup {
 		n.mu.Unlock()
 		return status.Error(codes.AlreadyExists, "同一请求编号的流已经开着") // 重复送达只处理一次
+	}
+	if n.controllingLocked(addr) { // 本机正控制着它：不能反过来（node/mutual.go）
+		n.mu.Unlock()
+		n.o.Log.Info("拒绝控制请求：本机正在控制这台电脑", "request", req.RequestId)
+		return stream.Send(&peerpb.ControlUpdate{Update: &peerpb.ControlUpdate_Refused{Refused: &peerpb.Refused{Code: "MUTUAL_CONTROL"}}})
 	}
 	if code := n.notReadyLocked(); code != "" {
 		n.mu.Unlock()
@@ -200,18 +207,32 @@ type pingResult struct {
 // 刚测过的结果比它准；过了这段时间以组网状态为准。
 const pingFresh = 2 * time.Minute
 
+// peerRetry：有认识的电脑在线却没回应时，隔这么久再握一次手。只靠组网状态变化来触发的话，
+// 对方刚开机、刚睡醒那一下没赶上，就会一直显示连不上，要重启软件才好（bugfix.md 2026-12-31）。
+const peerRetry = 30 * time.Second
+
+// watchRetry 是状态订阅断了以后隔多久重订；peerLostAfter 是一直订不上多久后不再当它在线（测试里调小）。
+var watchRetry, peerLostAfter = 5 * time.Second, 20 * time.Second
+
 // discover 每当组网状态变化，对新出现的在线节点握手（3 秒超时），成功后订阅它的状态（design.md「发现与设备列表」）。
 // 没回应的（iPhone、没装本软件的设备、同一台电脑上官方客户端的节点）不进列表。
 func (n *Node) discover(ctx context.Context) {
+	retry := time.NewTicker(peerRetry)
+	defer retry.Stop()
 	for {
 		ch := n.o.Net.Changed()
 		n.Discover(ctx)
 		n.applyFirewall()
-		select {
-		case <-ctx.Done():
-			n.forgetAll()
-			return
-		case <-ch:
+		for again := false; !again; {
+			select {
+			case <-ctx.Done():
+				n.forgetAll()
+				return
+			case <-ch:
+				again = true
+			case <-retry.C:
+				again = n.anySilent()
+			}
 		}
 	}
 }
@@ -226,6 +247,11 @@ func (n *Node) Discover(ctx context.Context) {
 	st := n.o.Net.State()
 	now := n.o.Clock.Now()
 	n.mu.Lock()
+	for id := range n.silent {
+		if !online(st, id) {
+			n.silentLocked(id, false)
+		}
+	}
 	for id, p := range n.peers {
 		if !online(st, id) {
 			p.cancel()
@@ -297,7 +323,12 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 		AppVersion: n.o.AppVersion, InstallId: n.o.InstallID})
 	if err != nil {
 		conn.Close()
-		return // 没装本软件，或者暂时连不上：下次组网状态变化再试
+		n.mu.Lock()
+		if ctx.Err() == nil {
+			n.silentLocked(p.ID, true)
+		}
+		n.mu.Unlock()
+		return // 没装本软件，或者暂时连不上：组网状态变化时、过 peerRetry 再试
 	}
 	info := &peerInfo{node: p, hello: h}
 	// 版本兼容（D-14）：较新的一方查表。对方较新时表在对方，它放在 min_app_version 里；本机较新时查自己的表
@@ -317,6 +348,7 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 		return
 	}
 	n.peers[p.ID] = info
+	n.silentLocked(p.ID, false)
 	old, _ := n.o.Peers.Get(p.ID)
 	n.cacheErr(n.o.Peers.Put(peercache.Entry{NodeID: p.ID, InstallID: h.InstallId, Name: p.Name, OS: h.Os, OSDisplay: h.OsDisplay, FormFactor: h.FormFactor,
 		AppVersion: h.AppVersion, FileVault: old.FileVault, LastSeen: n.o.Clock.Now()}))
@@ -327,7 +359,7 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 		first := make(chan struct{})
 		go func() {
 			defer conn.Close()
-			n.watchStatus(wctx, p.ID, c, first)
+			n.watchStatus(wctx, info, c, first)
 		}()
 		select { // 等第一条状态（订阅时对方先推一条）：列表第一次出现这台电脑时开放与否、占用与否就是对的
 		case <-first:
@@ -339,13 +371,17 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 }
 
 // watchStatus 订阅对方状态直到 ctx 结束；流断了 5 秒后重订（peer.proto WatchStatus）。收到第一条状态时关闭 first。
-func (n *Node) watchStatus(ctx context.Context, id string, c peerpb.PeerClient, first chan struct{}) {
+// 一直订不上满 peerLostAfter 就从在线的里去掉、结束，由 discover 重新握手：组网说它在线不等于它的软件还连得上，
+// 不去掉的话列表一直是断开前的样子，看着能连、点了连不上（bugfix.md 2026-12-31）。
+func (n *Node) watchStatus(ctx context.Context, info *peerInfo, c peerpb.PeerClient, first chan struct{}) {
 	var once sync.Once
+	id, heard := info.node.ID, time.Now()
 	for ctx.Err() == nil {
 		stream, err := c.WatchStatus(ctx, &peerpb.GetStatusRequest{})
 		for err == nil {
 			var s *peerpb.Status
 			if s, err = stream.Recv(); err == nil {
+				heard = time.Time{}
 				n.mu.Lock()
 				if p, ok := n.peers[id]; ok {
 					p.status = s
@@ -360,11 +396,35 @@ func (n *Node) watchStatus(ctx context.Context, id string, c peerpb.PeerClient, 
 				once.Do(func() { close(first) })
 			}
 		}
+		if heard.IsZero() {
+			heard = time.Now() // 流刚断：从现在起算
+		}
+		if ctx.Err() == nil && time.Since(heard) >= peerLostAfter {
+			n.dropPeer(info)
+			return
+		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(watchRetry):
 		}
 	}
+}
+
+// dropPeer 把在线却一直没回应的电脑从握手过的里去掉，列表改写“连不上”。
+func (n *Node) dropPeer(info *peerInfo) {
+	id := info.node.ID
+	n.mu.Lock()
+	if n.peers[id] != info {
+		n.mu.Unlock()
+		return
+	}
+	info.cancel()
+	delete(n.peers, id)
+	n.silentLocked(id, true)
+	n.cacheErr(n.o.Peers.Seen(id, n.o.Clock.Now()))
+	n.mu.Unlock()
+	n.o.Log.Info("组网里在线，但它的 Meridian Desk 没回应，先当作连不上", "for", info.node.Name)
+	n.pushDevices()
 }
 
 // deviceList 是此刻的设备列表（ipc.DeviceList），按分组、名字排序。
@@ -413,6 +473,7 @@ func (n *Node) deviceListLocked() *ipcpb.DeviceList {
 				continue
 			}
 			d = offlineRow(e)
+			d.Label = n.silentRowLabelLocked(nd)
 		}
 		if d.Id == n.o.InstallID {
 			continue
@@ -466,6 +527,9 @@ func (n *Node) liveRow(p *peerInfo, nd onet.Node, now time.Time) *ipcpb.Device {
 		d.Displays = uiDisplays(s.Displays)
 		d.Filevault = s.Filevault
 		d.Label = peerLabel(s)
+	}
+	if d.Label == "" && n.controlledFromLocked(nd.Addr) {
+		d.Label = "controlling_me" // 它正在控制本机，不能反过来控制它（node/mutual.go）
 	}
 	d.CanConnect = d.Label == ""
 	return d

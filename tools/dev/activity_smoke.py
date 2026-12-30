@@ -56,6 +56,10 @@ class Activity(cc.Smoke):
         fake_pair.ask(proxy, IPCS["mac"], "书房电脑")
         self.expect(self.says("（MacBook Pro）控制"), "本机那行写正在被谁、从哪台电脑控制")
         self.pair("被控制中")
+        self.click("MacBook Pro*")
+        self.expect(self.says("MacBook Pro，正在控制这台电脑"), "正在控制本机的那行写明，不能反过来连（说明文字读屏读不到，看截图）")
+        time.sleep(1)
+        self.shot("Meridian Desk", "不能反过来控制")
 
 
 if __name__ == "__main__":

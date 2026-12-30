@@ -56,6 +56,11 @@ Column {
     }
 
     OdCallout {
+        visible: root.has && root.device.label === "controlling_me"
+        body: qsTr("它正在控制这台电脑，所以不能反过来控制它，不然两边的画面会互相套着。先断开现在的连接，再从这里连。")
+    }
+
+    OdCallout {
         visible: root.has && root.device.group === "shared"
         body: root.has ? qsTr("%1 分享给你的电脑：你能请求控制，但远程重启软件和兜底远程桌面只有电脑主人能用，也看不到 %1 的其他电脑。")
                          .arg(root.device.ownerName || qsTr("对方")) : ""

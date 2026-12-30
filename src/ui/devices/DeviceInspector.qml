@@ -47,7 +47,7 @@ Rectangle {
     readonly property string pathKind: live || (has && device.statusKind === "busy") ? device.linkKind : "none"
     readonly property var idleWhy: ({ host_abnormal: qsTr("组网在线，推流服务没响应"), not_open: qsTr("组网在线，没开放控制"),
                                       waiting_login: qsTr("组网在线，等人登录"), version_too_old: qsTr("组网在线，版本说不通"),
-                                      missing_permission: qsTr("组网在线，缺少权限") })
+                                      missing_permission: qsTr("组网在线，缺少权限"), unreachable: qsTr("组网在线，软件没回应") })
     readonly property var samples: has ? device.latencySamples : []
     /// 正在显示的那台的 id：换了才播淡入、重放数字和曲线
     property string shownId

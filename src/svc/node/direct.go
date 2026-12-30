@@ -314,6 +314,9 @@ func (n *Node) connectDirect(req *ipcpb.ConnectRequest, stream grpc.ServerStream
 		return refuse("IN_SESSION")
 	}
 	addr := netip.AddrPortFrom(c.Addr, c.Port).String()
+	if n.controlledFrom(addr) {
+		return refuse("MUTUAL_CONTROL")
+	}
 	cfg, err := direct.ClientConfig(n.o.Identity.CertPEM, n.o.Identity.KeyPEM, c.FP)
 	if err != nil {
 		n.o.Log.Error("公网直连的证书用不了", "err", err)

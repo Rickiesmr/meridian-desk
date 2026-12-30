@@ -38,6 +38,7 @@ namespace meridiandesk::app {
     // 文字和 src/protocol/errors.md「错误码」表逐条对应；改文字先改那张表
     static const QHash<QString, const char *> texts {
       {"BUSY", QT_TRANSLATE_NOOP("codes", "正在被 %1 控制")},
+      {"MUTUAL_CONTROL", QT_TRANSLATE_NOOP("codes", "这两台电脑正在连接：一台控制另一台时不能反过来控制，先断开再连")},
       {"DENIED", QT_TRANSLATE_NOOP("codes", "对方拒绝")},
       {"NO_ANSWER", QT_TRANSLATE_NOOP("codes", "无人响应")},
       {"CANCELED", QT_TRANSLATE_NOOP("codes", "已取消请求")},
