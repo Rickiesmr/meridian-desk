@@ -165,7 +165,7 @@ type Node struct {
 	acctSubs subs[*ipcpb.Account]             // 主界面（WatchAccount）
 	peers    map[string]*peerInfo             // 按节点编号：握手过的电脑
 	callers  map[string]string                // 按组网地址：从那里来握手的电脑的安装编号（node/mutual.go）
-	silent   map[string]bool                  // 按节点编号：组网里在线、但没回应握手或状态订阅的（node/mutual.go）
+	silent   map[string]time.Time             // 按节点编号：组网里在线、但没回应握手或状态订阅的，从什么时候起（node/mutual.go）
 	banner   *ipcpb.Banner                    // 当前提示条，后台模式重新订阅时补发
 	asks     *ipcpb.AskQueue                  // 当前允许弹窗队列，同上
 	offers   *ipcpb.FileOffers                // 当前控制端放上来的文件清单（R-035），同上；会话结束清掉

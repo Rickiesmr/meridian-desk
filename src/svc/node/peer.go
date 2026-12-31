@@ -319,8 +319,18 @@ func (n *Node) hello(ctx context.Context, p onet.Node) {
 	hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	mine := n.o.Protocol
-	h, err := c.Hello(hctx, &peerpb.HelloRequest{ProtocolVersion: &peerpb.ProtocolVersion{Major: mine.Major, Minor: mine.Minor},
-		AppVersion: n.o.AppVersion, InstallId: n.o.InstallID})
+	req := &peerpb.HelloRequest{ProtocolVersion: &peerpb.ProtocolVersion{Major: mine.Major, Minor: mine.Minor},
+		AppVersion: n.o.AppVersion, InstallId: n.o.InstallID}
+	h, err := c.Hello(hctx, req)
+	// 回了“不认识”说明那边装着本软件，只是它的组网状态比我们晚一步（刚登录、刚分享）：3 秒内接着问。
+	// 只问一次的话要等组网状态下次变化，那台电脑可能一直不出现在列表里（bugfix.md 2026-12-31）
+	for status.Code(err) == codes.PermissionDenied && hctx.Err() == nil {
+		select {
+		case <-hctx.Done():
+		case <-time.After(200 * time.Millisecond):
+			h, err = c.Hello(hctx, req)
+		}
+	}
 	if err != nil {
 		conn.Close()
 		n.mu.Lock()

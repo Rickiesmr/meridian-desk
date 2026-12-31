@@ -5,6 +5,7 @@ package node
 
 import (
 	stdnet "net"
+	"time"
 
 	onet "meridiandesk/svc/net"
 )
@@ -93,18 +94,24 @@ func (n *Node) silentLocked(id string, silent bool) {
 		return
 	}
 	if n.silent == nil {
-		n.silent = map[string]bool{}
+		n.silent = map[string]time.Time{}
 	}
-	n.silent[id] = true
+	if _, again := n.silent[id]; !again {
+		n.silent[id] = n.o.Clock.Now()
+	}
 }
 
-// anySilent：有没有我们认识、在线却没回应的电脑，有就过一会儿再握手（discover）。
+// strangerRetry：没握手成功过的电脑在线却不应，试这么久。它可能刚登录、服务还没起来；一直不应的多半没装本软件（iPhone、NAS）。
+const strangerRetry = 5 * time.Minute
+
+// anySilent：有没有在线却没回应、还值得再试的电脑，有就过一会儿再握手（discover）。认识的一直试，没见过的试 strangerRetry。
 func (n *Node) anySilent() bool {
 	st := n.o.Net.State()
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	for id := range n.silent {
-		if _, known := n.o.Peers.Get(id); known && online(st, id) {
+	for id, since := range n.silent {
+		_, known := n.o.Peers.Get(id)
+		if (known || n.o.Clock.Now().Sub(since) < strangerRetry) && online(st, id) {
 			return true
 		}
 	}
@@ -113,7 +120,7 @@ func (n *Node) anySilent() bool {
 
 // silentRowLabelLocked 是没握上手的电脑写什么：组网里在线的写“连不上”，免得和真离线（关机、睡眠）混在一起。
 func (n *Node) silentRowLabelLocked(nd onet.Node) string {
-	if nd.Online && n.silent[nd.ID] {
+	if _, silent := n.silent[nd.ID]; nd.Online && silent {
 		return "unreachable"
 	}
 	return "offline"
