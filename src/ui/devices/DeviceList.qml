@@ -13,7 +13,7 @@ Item {
     /// 选中的设备
     property string currentId
     /// 本机正在控制的设备，没有时为空：那一行写“控制中”，不写对方报的“正在被某某控制”（某某就是自己）
-    property string controllingId
+    property var controllingIds: []
     /// 点了某一行（DevicesModel 的 id）
     signal selected(string id)
 
@@ -117,7 +117,7 @@ Item {
                 online: cell.online
                 isSelf: cell.isSelf
                 selected: root.currentId === cell.deviceId
-                readonly property bool mine: cell.deviceId !== "" && cell.deviceId === root.controllingId
+                readonly property bool mine: cell.deviceId !== "" && root.controllingIds.includes(cell.deviceId)
                 statusText: mine ? qsTr("控制中") : cell.statusText
                 statusKind: mine ? "busy" : cell.statusKind
                 onSelectRequested: root.selected(cell.deviceId)

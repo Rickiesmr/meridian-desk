@@ -1,6 +1,6 @@
 // 设备页（design.md 3b DevicesPage；原型 .view.devices；R-002、R-004、R-005、R-008）：左边是设备列表（标题“设备”、搜索、
 // 分段、按组的卡片），右边是选中那台的检查器（窗口窄于 Theme.breakWide 时检查器 320）。点一行选中，在检查器里连接
-// （不输 PIN）。标题行「用连接码连接」连不在组网里的电脑（R-036 公网直连）。放在 Shell 里，向导和串流层也在 Shell；“打开本机设置”经 settingsRequested 让 Shell 切页。
+// （不输 PIN）。标题行「用连接码连接」连不在组网里的电脑（R-036 公网直连）。放在 Shell 里，向导也在 Shell；连接交给 SessionHub，每台一个画面进程（specs/006）；“打开本机设置”经 settingsRequested 让 Shell 切页。
 import QtQuick
 import meridiandesk.theme
 import meridiandesk.app
@@ -13,10 +13,9 @@ Item {
     /// 本页的设备列表（Shell 从这里读本机名字给侧栏）
     readonly property alias model: devices
     /// 正在连的那台设备（没有连接或已失败时为空），检查器的“连接”换成“取消连接 / 断开连接”
-    readonly property string connectingId: SessionModel.phase === SessionModel.Idle || SessionModel.phase === SessionModel.Failed
-                                           ? "" : connectingDevice
-    /// 最近一次点了连接的设备
-    property string connectingDevice
+    readonly property string connectingId: SessionHub.pendingId
+    /// 正有一台在等：别的先不能点连接（specs/006 R-601）
+    readonly property bool waiting: SessionHub.phase !== SessionModel.Idle && SessionHub.phase !== SessionModel.Failed
     /// 选中的设备（检查器显示它）；不在当前列表里时自动换成第一行
     property string currentId
     /// 检查器按钮上面的一句结果（重新检测失败、远程重启、兜底远程桌面）：{ text, error }
@@ -30,7 +29,7 @@ Item {
 
     DevicesModel {
         id: devices
-        onRevisionChanged: { if (!device(page.currentId).id) page.currentId = idAt(0); SessionModel.followLink(device(SessionModel.deviceId)) }
+        onRevisionChanged: { if (!device(page.currentId).id) page.currentId = idAt(0); SessionHub.controllingIds.forEach(id => SessionHub.followLink(device(id))) }
         onActionFinished: (ok, message) => page.note = { text: message, error: !ok }
         onActingChanged: if (acting) page.note = { text: "", error: true }
         onVncRequested: (name, address) => Qt.createComponent("qrc:/meridiandesk/vnc/VncWindow.qml").createObject(page, { deviceName: name, address: address })
@@ -70,10 +69,7 @@ Item {
 
     DirectConnectDialog {
         id: directDialog
-        onConnectRequested: (code, pin) => {
-            page.connectingDevice = ""
-            SessionModel.connectDirect(code, pin)
-        }
+        onConnectRequested: (code, pin) => SessionHub.connectDirect(code, pin)
     }
 
     OdSearchField {
@@ -126,7 +122,7 @@ Item {
         id: list
         model: devices
         currentId: page.currentId
-        controllingId: SessionModel.phase === SessionModel.Streaming ? page.connectingId : ""
+        controllingIds: SessionHub.controllingIds
         onSelected: id => page.currentId = id
         anchors.top: down.visible ? down.bottom : notices.visible ? notices.bottom : seg.bottom
         anchors.topMargin: down.visible || notices.visible ? Theme.space2 : Theme.space1 / 2
@@ -160,16 +156,15 @@ Item {
         // revision 变了就重读：device() 是函数，QML 不会自己跟着列表刷新
         device: devices.revision >= 0 ? devices.device(page.currentId) : ({})
         acting: devices.acting === page.currentId && page.currentId !== "" ? devices.actingWhat : ""
-        connecting: page.connectingId === page.currentId && page.currentId !== ""
-        connected: connecting && SessionModel.phase === SessionModel.Streaming
+        connected: SessionHub.controllingIds.includes(page.currentId)
+        connecting: connected || (page.connectingId === page.currentId && page.currentId !== "")
+        blocked: page.waiting
         note: page.note.text
         noteError: page.note.error
         quality: SessionModel.defaultQuality
-        onConnectRequested: {
-            page.connectingDevice = device.id
-            SessionModel.connectTo(device.id, device.name, device)
-        }
-        onCancelRequested: SessionModel.phase === SessionModel.Streaming ? SessionModel.disconnect() : SessionModel.cancel()
+        onConnectRequested: SessionHub.connectTo(device.id, device.name, device)
+        onShowRequested: SessionHub.showDevice(device.id)
+        onCancelRequested: connected ? SessionHub.disconnectDevice(device.id) : SessionHub.cancel()
         onRecheckRequested: devices.recheck(device.id)
         onRestartRequested: devices.remoteRestart(device.id)
         onRenameRequested: name => devices.rename(device.id, name)
@@ -179,19 +174,19 @@ Item {
 
     RequestWaitCard {
         id: card
-        visible: SessionModel.phase !== SessionModel.Idle && SessionModel.phase !== SessionModel.Streaming && !SessionModel.dropped
-        deviceName: SessionModel.deviceName
-        outcome: SessionModel.phase === SessionModel.Waiting ? "waiting"
-               : SessionModel.phase === SessionModel.Preparing ? (SessionModel.hostStarting ? "starting" : "preparing")
-               : SessionModel.phase === SessionModel.Failed ? (SessionModel.endedAfterStream ? "ended" : "failed") : "asking"
-        secondsLeft: SessionModel.secondsLeft
-        queuePosition: SessionModel.queuePosition
-        message: SessionModel.message
+        visible: SessionHub.phase !== SessionModel.Idle
+        deviceName: SessionHub.deviceName
+        outcome: SessionHub.phase === SessionModel.Waiting ? "waiting"
+               : SessionHub.phase === SessionModel.Preparing ? (SessionHub.hostStarting ? "starting" : "preparing")
+               : SessionHub.phase === SessionModel.Failed ? (SessionHub.endedAfterStream ? "ended" : "failed") : "asking"
+        secondsLeft: SessionHub.secondsLeft
+        queuePosition: SessionHub.queuePosition
+        message: SessionHub.message
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Theme.space4
-        onCancelRequested: SessionModel.cancel()
-        onDismissRequested: SessionModel.dismiss()
+        onCancelRequested: SessionHub.cancel()
+        onDismissRequested: SessionHub.dismiss()
     }
 }

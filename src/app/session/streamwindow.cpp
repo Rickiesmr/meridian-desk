@@ -32,12 +32,36 @@ namespace meridiandesk::app {
     }
     detach();
     m_overlay = w;
-    if (w) {
-      connect(w, &QWindow::widthChanged, this, &StreamWindow::update);
-      connect(w, &QWindow::visibleChanged, this, &StreamWindow::update);
-    }
+    watchSize(w);
     emit changed();
     update();
+  }
+
+  void StreamWindow::setLead(QWindow *w) {
+    if (w == m_lead) {
+      return;
+    }
+    detach();
+    m_lead = w;
+    watchSize(w);
+    emit changed();
+    update();
+  }
+
+  void StreamWindow::watchSize(QWindow *w) {
+    if (w) {
+      // 排到这一轮后面：小窗自己的宽度按 room 算，当场再改 room 就成了循环绑定
+      connect(w, &QWindow::widthChanged, this, &StreamWindow::update, Qt::QueuedConnection);
+      connect(w, &QWindow::minimumWidthChanged, this, &StreamWindow::update, Qt::QueuedConnection);
+      connect(w, &QWindow::visibleChanged, this, &StreamWindow::update, Qt::QueuedConnection);
+    }
+  }
+
+  void StreamWindow::share(Look &look, int total) const {
+    constexpr int drag = 72;  // 中间至少留这么宽能按住拖窗口
+    const int least = m_lead ? m_lead->minimumWidth() : 0;
+    look.room = std::max(0, total - drag - std::max(least, 128 - 32));  // 128：没有标签条时给标题那几个字留的
+    look.leadRoom = std::max(least, total - drag - (m_overlay ? m_overlay->width() : 0));
   }
 
   void StreamWindow::setStandIn(QWindow *w) {
@@ -67,7 +91,8 @@ namespace meridiandesk::app {
       m_now = look;
       emit changed();  // 小窗据此显示、改宽度，所以摆位置放在后面
     }
-    if (window && look.present && m_overlay && m_overlay->isVisible() && look.barHeight > 0) {
+    const auto shown = [](const QWindow *w) { return w && w->isVisible(); };
+    if (window && look.present && look.barHeight > 0 && (shown(m_overlay) || shown(m_lead))) {
       place(window);
     }
   }
@@ -98,10 +123,12 @@ namespace meridiandesk::app {
 
     /// 再保一道：没先隐藏就直接销毁的，在系统动手之前解开（这个通知早于附属窗口被销毁）
     LRESULT CALLBACK beforeDestroy(int code, WPARAM w, LPARAM l) {
-      if (code == HCBT_DESTROYWND && following && following->overlay()) {
-        const HWND overlay = reinterpret_cast<HWND>(following->overlay()->winId());
-        if (GetWindow(overlay, GW_OWNER) == reinterpret_cast<HWND>(w)) {
-          following->detach();
+      if (code == HCBT_DESTROYWND && following) {
+        for (QWindow *mine : {following->overlay(), following->lead()}) {
+          if (mine && mine->handle() && GetWindow(reinterpret_cast<HWND>(mine->winId()), GW_OWNER) == reinterpret_cast<HWND>(w)) {
+            following->detach();
+            break;
+          }
         }
       }
       return CallNextHookEx(nullptr, code, w, l);
@@ -110,11 +137,11 @@ namespace meridiandesk::app {
     qreal scaleOf(HWND h) { return GetDpiForWindow(h) / 96.0; }
 
     /// 标题栏固定白底（用户 2026-12-27：“上面我要白色的背景”），系统设了深色也是，上面的状态文字颜色据此固定。
-    /// Win11 能直接定颜色；Win10 只有深色模式这个开关
-    void whiteCaption(HWND h) {
+    /// Win11 能直接定颜色；Win10 只有深色模式这个开关。标签条盖在标题上时，标题那几个字也画成白的，不从标签旁边露出来
+    void whiteCaption(HWND h, bool hideTitle) {
       const BOOL dark = FALSE;
       DwmSetWindowAttribute(h, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
-      const COLORREF back = RGB(0xFF, 0xFF, 0xFF), text = RGB(0x1D, 0x1D, 0x1F);  // tokens streamTitle、streamTitleText
+      const COLORREF back = RGB(0xFF, 0xFF, 0xFF), text = hideTitle ? back : RGB(0x1D, 0x1D, 0x1F);  // tokens streamTitle、streamTitleText
       DwmSetWindowAttribute(h, 35 /* DWMWA_CAPTION_COLOR */, &back, sizeof back);
       DwmSetWindowAttribute(h, 36 /* DWMWA_TEXT_COLOR */, &text, sizeof text);
     }
@@ -178,13 +205,12 @@ namespace meridiandesk::app {
     POINT client {0, 0};
     ClientToScreen(h, &client);
     look.barHeight = int((client.y - std::max<LONG>(seen.top, IsZoomed(h) ? mi.rcWork.top : seen.top)) / dpr);  // 往下取整：放进去的东西不能高出去一像素
-    // 左边留 160：窗口图标、几个字的标题，和能按住拖动的空白
-    look.room = std::max(0, qRound((buttonsLeft(h, r) - r.left) / dpr) - 160);
+    share(look, qRound((buttonsLeft(h, r) - seen.left) / dpr) - 32 - 8);  // 32：窗口图标；8：小窗和系统按钮之间
     return look;
   }
 
   void StreamWindow::place(void *window) {
-    const auto h = static_cast<HWND>(window), o = reinterpret_cast<HWND>(m_overlay->winId());
+    const auto h = static_cast<HWND>(window);
     if (m_host != window) {
       m_host = window;
       following = this;
@@ -192,23 +218,31 @@ namespace meridiandesk::app {
       if (!cbt) {
         cbt = SetWindowsHookExW(WH_CBT, beforeDestroy, nullptr, GetCurrentThreadId());
       }
-      whiteCaption(h);
+      whiteCaption(h, m_lead);
     }
-    if (GetWindow(o, GW_OWNER) != h) {  // Qt 每次显示窗口都会按 transientParent 重设，所以每次都看
-      SetWindowLongPtrW(o, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(h));
-    }
-    RECT r, me, seen;
+    RECT r, seen;
     GetWindowRect(h, &r);
-    GetWindowRect(o, &me);
     seen = r;
     DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen);
     POINT client {0, 0};
     ClientToScreen(h, &client);
     // 直接按物理像素摆，不经 QML 的 x、y：窗口横跨两块缩放不同的屏幕时，逻辑坐标换算会差出去
     const int bar = int(m_now.barHeight * scaleOf(h)), gap = int(8 * scaleOf(h));
-    const int x = buttonsLeft(h, r) - (me.right - me.left) - gap, y = client.y - bar + std::max(0, (bar - int(me.bottom - me.top)) / 2);
-    if (x != me.left || y != me.top) {
-      SetWindowPos(o, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    for (QWindow *mine : {m_overlay.data(), m_lead.data()}) {
+      if (!mine || !mine->isVisible()) {
+        continue;
+      }
+      const auto o = reinterpret_cast<HWND>(mine->winId());
+      if (GetWindow(o, GW_OWNER) != h) {  // Qt 每次显示窗口都会按 transientParent 重设，所以每次都看
+        SetWindowLongPtrW(o, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(h));
+      }
+      RECT me;
+      GetWindowRect(o, &me);
+      const int x = mine == m_lead ? int(seen.left + 32 * scaleOf(h)) : buttonsLeft(h, r) - int(me.right - me.left) - gap;
+      const int y = client.y - bar + std::max(0, (bar - int(me.bottom - me.top)) / 2);
+      if (x != me.left || y != me.top) {
+        SetWindowPos(o, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+      }
     }
   }
 
@@ -222,8 +256,10 @@ namespace meridiandesk::app {
       cbt = nullptr;
       following = nullptr;
     }
-    if (m_overlay && m_overlay->handle()) {
-      SetWindowLongPtrW(reinterpret_cast<HWND>(m_overlay->winId()), GWLP_HWNDPARENT, 0);
+    for (QWindow *mine : {m_overlay.data(), m_lead.data()}) {
+      if (mine && mine->handle()) {
+        SetWindowLongPtrW(reinterpret_cast<HWND>(mine->winId()), GWLP_HWNDPARENT, 0);
+      }
     }
   }
 

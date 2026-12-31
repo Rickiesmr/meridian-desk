@@ -177,6 +177,8 @@ QtObject {
     readonly property int sizeMenuHeader: 104
     readonly property int sizeHeroRings: 196
     readonly property int sizeThumb: 54
+    readonly property int sizeTab: 168
+    readonly property int sizeTabMin: 60
 
     // 断点：窗口比它窄时收起（medium 以下侧栏只剩图标，wide 以下检查器变窄，原型 @media）
     readonly property int breakMedium: 980

@@ -25,6 +25,9 @@ namespace meridiandesk::app {
     /// 用来记住稳在多少；ceilingKbps、fps 是这次谈的码率和帧率
     void follow(Session *session, const QString &hostId, int ceilingKbps, int fps);
 
+    /// 这台没在看（specs/006 R-604）：让被控端降到 1.5 兆，回来时从离开前的码率接着算
+    void setBackground(bool background);
+
     /// 现在让被控端用的码率；没在串流、被控端不支持时是 0
     int kbps() const {
       return m_kbps;

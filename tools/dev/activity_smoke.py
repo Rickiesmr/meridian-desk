@@ -45,6 +45,8 @@ class Activity(cc.Smoke):
         time.sleep(0.5)
         self.click("连接")
         self.expect(self.window("MacBook Pro（开发用替身画面）", 15), "连上，出画面")
+        self.click("再连一台电脑")  # 出画面后设备列表收着（specs/006）
+        self.expect(self.window("Meridian Desk"), "设备列表回来")
         self.expect(self.says("MacBook Pro，控制中"), "正在控制的那行写“控制中”")
         self.pair("控制中")
         self.click("控制中心", "断开")

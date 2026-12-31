@@ -4,7 +4,7 @@
 - 基础组件不引用视图模型（名字以 Vm 结尾或 import meridiandesk.app 的对象）；
 - QML 不直接发网络请求、不读写文件（XMLHttpRequest、FileIO、Qt.openUrlExternally 以外的文件 URL）；
 - 业务组件不跨模块 import 另一个业务模块；
-- 单个文件超过 200 行报警；
+- 单个文件超过 200 行报警（Theme.qml 是 tools/gen_theme.py 生成的单例，拆不开，不算）；
 - 写完的属性声明（值是 true、false、数字或行尾带注释）下一行以 `|`、`&&`、`+` 开头（续行）报错：这种续行会接到那个属性上，不是接到前面想续的表达式
   （0.1.28 把 Mac 属性插进防窥画面 flags 的两行之间，“鼠标穿透”被接走，开着防窥时鼠标全被挡住）。
 """
@@ -41,7 +41,7 @@ def check(root: Path) -> list[str]:
             out.append(f"{r}:1 基础组件名要以 Od 开头")
         if layer == "pages" and not p.stem.endswith("Page"):
             out.append(f"{r}:1 页面名要以 Page 结尾")
-        if len(lines) > MAX_LINES:
+        if len(lines) > MAX_LINES and p.name != "Theme.qml":
             out.append(f"{r}:1 有 {len(lines)} 行，超过 {MAX_LINES} 行要拆")
         for i, line in enumerate(lines):
             code = line.split("//")[0]

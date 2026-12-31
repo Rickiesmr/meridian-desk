@@ -20,6 +20,10 @@ namespace meridiandesk::app {
     Q_OBJECT
     /// 要贴上去的小窗；宽高由它自己定
     Q_PROPERTY(QWindow *overlay READ overlay WRITE setOverlay NOTIFY changed)
+    /// 贴在标题栏左边的小窗（标签条，specs/006）；它的 minimumWidth 是最窄要多宽
+    Q_PROPERTY(QWindow *lead READ lead WRITE setLead NOTIFY changed)
+    /// 标题栏左边能给它多宽（逻辑像素），已经给 overlay 和拖动留了地方
+    Q_PROPERTY(int leadRoom READ leadRoom NOTIFY changed)
     /// 开发用替身画面的窗口：找不到 SDL 窗口时用它
     Q_PROPERTY(QWindow *standIn READ standIn WRITE setStandIn NOTIFY changed)
     /// 要不要找（会话中才要）
@@ -43,6 +47,10 @@ namespace meridiandesk::app {
     QWindow *overlay() const { return m_overlay; }
     /// 见 overlay 属性
     void setOverlay(QWindow *w);
+    QWindow *lead() const { return m_lead; }
+    /// 见 lead 属性
+    void setLead(QWindow *w);
+    int leadRoom() const { return m_now.leadRoom; }
     QWindow *standIn() const { return m_standIn; }
     /// 见 standIn 属性
     void setStandIn(QWindow *w);
@@ -68,21 +76,25 @@ namespace meridiandesk::app {
     /// 串流窗口此刻的样子
     struct Look {
       bool present = false;
-      int barHeight = 0, room = 0;
+      int barHeight = 0, room = 0, leadRoom = 0;
       QRect frame;
       /// 和另一次量的一样
       bool same(const Look &o) const {
-        return present == o.present && barHeight == o.barHeight && room == o.room && frame == o.frame;
+        return present == o.present && barHeight == o.barHeight && room == o.room && leadRoom == o.leadRoom && frame == o.frame;
       }
     };
     /// 找到串流窗口（HWND 或 NSWindow*）；没有为空
     void *find() const;
     /// 量一量它
     Look measure(void *window) const;
-    /// 挂上小窗、摆到标题栏右边
+    /// 挂上看得见的小窗，摆到标题栏右边、左边
     void place(void *window);
+    /// 从标题栏右边的按钮到左边的图标有 total 宽：两个小窗各分多少
+    void share(Look &look, int total) const;
+    /// 盯着小窗的大小和显示
+    void watchSize(QWindow *w);
 
-    QPointer<QWindow> m_overlay, m_standIn;
+    QPointer<QWindow> m_overlay, m_lead, m_standIn;
     void *m_host = nullptr;  // 正跟着的串流窗口
     bool m_active = false;
     Look m_now;

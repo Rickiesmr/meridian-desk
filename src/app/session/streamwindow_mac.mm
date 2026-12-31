@@ -14,6 +14,8 @@ namespace meridiandesk::app {
       return w && w->handle() ? reinterpret_cast<NSView *>(w->winId()).window : nil;
     }
 
+    constexpr int kLights = 78;  // 左边红黄绿三个按钮占的宽度
+
     /// 标题栏的高度；全屏时没有标题栏
     CGFloat titleHeight(NSWindow *w) {
       if ((w.styleMask & NSWindowStyleMaskFullScreen) || !(w.styleMask & NSWindowStyleMaskTitled)) {
@@ -47,33 +49,42 @@ namespace meridiandesk::app {
     const NSRect f = w.frame;
     look.frame = QRect(qRound(NSMinX(f)), qRound(flip(NSMaxY(f))), qRound(NSWidth(f)), qRound(NSHeight(f)));
     look.barHeight = qRound(titleHeight(w));
-    look.room = look.barHeight > 0 ? std::max(0, look.frame.width() - 240) : 0;  // 左边留给红黄绿按钮、标题和拖动
+    if (look.barHeight > 0) {
+      share(look, look.frame.width() - kLights - 8);
+    }
     return look;
   }
 
   void StreamWindow::place(void *window) {
-    NSWindow *w = (__bridge NSWindow *) window, *o = nativeOf(m_overlay);
-    if (!o) {
-      return;
-    }
-    if (o.parentWindow != w) {
-      [o.parentWindow removeChildWindow:o];
-      [w addChildWindow:o ordered:NSWindowAbove];
-      o.level = w.level;  // Qt 的工具窗口层级更高，不放下来会盖在别的程序上面
-      w.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];  // 标题栏固定浅色，状态文字的颜色据此固定（同 Windows）
+    NSWindow *w = (__bridge NSWindow *) window;
+    const CGFloat bar = titleHeight(w);
+    for (QWindow *mine : {m_overlay.data(), m_lead.data()}) {
+      NSWindow *o = nativeOf(mine);
+      if (!o || !mine->isVisible()) {
+        continue;
+      }
+      if (o.parentWindow != w) {
+        [o.parentWindow removeChildWindow:o];
+        [w addChildWindow:o ordered:NSWindowAbove];
+        o.level = w.level;  // Qt 的工具窗口层级更高，不放下来会盖在别的程序上面
+        w.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];  // 标题栏固定浅色，状态文字的颜色据此固定（同 Windows）
+        w.titleVisibility = m_lead ? NSWindowTitleHidden : NSWindowTitleVisible;  // 标签条就是标题
+      }
+      const CGFloat x = mine == m_lead ? NSMinX(w.frame) + kLights : NSMaxX(w.frame) - NSWidth(o.frame) - 8;
+      const NSPoint at = NSMakePoint(x, NSMaxY(w.frame) - bar + (bar - NSHeight(o.frame)) / 2);
+      if (!NSEqualPoints(at, o.frame.origin)) {
+        [o setFrameOrigin:at];
+      }
     }
     m_host = window;
-    const CGFloat bar = titleHeight(w);
-    const NSPoint at = NSMakePoint(NSMaxX(w.frame) - NSWidth(o.frame) - 8, NSMaxY(w.frame) - bar + (bar - NSHeight(o.frame)) / 2);
-    if (!NSEqualPoints(at, o.frame.origin)) {
-      [o setFrameOrigin:at];
-    }
   }
 
   void StreamWindow::detach() {
     m_host = nullptr;
-    if (NSWindow *o = nativeOf(m_overlay); o.parentWindow) {
-      [o.parentWindow removeChildWindow:o];
+    for (QWindow *mine : {m_overlay.data(), m_lead.data()}) {
+      if (NSWindow *o = nativeOf(mine); o.parentWindow) {
+        [o.parentWindow removeChildWindow:o];
+      }
     }
   }
 

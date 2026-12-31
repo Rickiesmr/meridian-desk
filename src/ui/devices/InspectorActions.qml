@@ -1,6 +1,6 @@
 // 检查器底部的按钮（原型 .cta 和“更多操作”菜单）：主按钮占满左边，右边是次要按钮和“···”。
 // 本机：“打开本机设置”。推流服务异常的自己的电脑：“远程重启服务”（R-009）+“兜底远程桌面”（R-010）。
-// 其他：“连接”（分享来的写“请求控制”，R-006），连接中变成“取消连接”、连上后变成“断开连接”（用户 2026-12-29：“要做个断链功能，不然遇到卡机就一直在正在连接中”），中继时多一个“查看原因”；“···”里是“重新检测”（R-008），
+// 其他：“连接”（分享来的写“请求控制”，R-006），连接中变成“取消连接”、连上后变成“切到画面”和“断开连接”（用户 2026-12-29：“要做个断链功能，不然遇到卡机就一直在正在连接中”），中继时多一个“查看原因”；“···”里是“重新检测”（R-008），
 // 自己的电脑还有“远程重启服务”“用兜底远程桌面连接”（只有电脑主人能用，R-006 第 6 条）。
 import QtQuick
 import QtQuick.Controls
@@ -18,11 +18,15 @@ Row {
     property bool connecting: false
     /// 已经连上
     property bool connected: false
+    /// 正在等别的电脑放行：先不能点连接
+    property bool blocked: false
     /// “查看原因”展开着（中继的处理步骤）
     property bool whyShown: false
 
     /// 点了“连接 / 请求控制”
     signal connectRequested()
+    /// 点了“切到画面”：正在控制的这台换到前面（specs/006 R-603）
+    signal showRequested()
     /// 点了“取消连接 / 断开连接”
     signal cancelRequested()
     /// 菜单里点了“重新检测”
@@ -50,21 +54,21 @@ Row {
     OdButton {
         id: main
         width: root.width - (second.visible ? second.width + root.spacing : 0) - (more.visible ? more.width + root.spacing : 0)
-        kind: root.connecting ? "normal" : "primary"
-        text: root.connecting ? (root.connected ? qsTr("断开连接") : qsTr("取消连接"))
+        kind: root.connecting && !root.connected ? "normal" : "primary"
+        text: root.connected ? qsTr("切到画面") : root.connecting ? qsTr("取消连接")
             : root.self ? qsTr("打开本机设置") : root.broken ? qsTr("远程重启软件")
             : root.device.group === "shared" ? qsTr("请求控制") : qsTr("连接")
-        enabled: root.connecting || root.self || root.broken || !!root.device.canConnect
-        loading: root.connecting ? guard.running : root.broken && root.acting === "restart"
-        onClicked: root.connecting ? root.cancelRequested() : root.self ? root.settingsRequested() : root.broken ? root.restartRequested() : root.connectRequested()
+        enabled: root.connecting || root.self || root.broken || (!!root.device.canConnect && !root.blocked)
+        loading: root.connecting ? guard.running && !root.connected : root.broken && root.acting === "restart"
+        onClicked: root.connected ? root.showRequested() : root.connecting ? root.cancelRequested() : root.self ? root.settingsRequested() : root.broken ? root.restartRequested() : root.connectRequested()
     }
 
     OdButton {
         id: second
-        visible: root.broken || (!root.self && root.device.linkKind === "relay")
-        text: root.broken ? qsTr("兜底远程桌面") : (root.whyShown ? qsTr("收起原因") : qsTr("查看原因"))
-        loading: root.broken && root.acting === "fallback"
-        onClicked: root.broken ? root.fallbackRequested() : root.whyShown = !root.whyShown
+        visible: root.connected || root.broken || (!root.self && root.device.linkKind === "relay")
+        text: root.connected ? qsTr("断开连接") : root.broken ? qsTr("兜底远程桌面") : (root.whyShown ? qsTr("收起原因") : qsTr("查看原因"))
+        loading: !root.connected && root.broken && root.acting === "fallback"
+        onClicked: root.connected ? root.cancelRequested() : root.broken ? root.fallbackRequested() : root.whyShown = !root.whyShown
     }
 
     OdButton {

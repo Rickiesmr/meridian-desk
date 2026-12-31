@@ -27,6 +27,8 @@
 #include "devices/devicesmodel.h"
 #include "host/aboutmodel.h"
 #include "host/hostmodel.h"
+#include "session/sessionhub.h"
+#include "session/sessionlink.h"
 #include "session/sessionmodel.h"
 #include "session/streamwindow.h"
 #include "agent/trayicon.h"
@@ -66,8 +68,15 @@ namespace meridiandesk::ui {
     qmlRegisterType<app::VncSession>("meridiandesk.vnc", 1, 0, "VncSession");
     qmlRegisterType<app::VncView>("meridiandesk.vnc", 1, 0, "VncView");
 #endif
-    // 一个进程只有一次连接、一个串流窗口，所以连接状态是单例
-    qmlRegisterSingletonInstance("meridiandesk.app", 1, 0, "SessionModel", new app::SessionModel(QCoreApplication::instance()));
+    // 一个进程只有一次连接、一个串流窗口，所以连接状态是单例；同时控制几台时一台一个画面进程（specs/006）：
+    // 画面进程的界面用 SessionLink，主程序的用 SessionHub
+    auto *session = new app::SessionModel(QCoreApplication::instance());
+    qmlRegisterSingletonInstance("meridiandesk.app", 1, 0, "SessionModel", session);
+    if (app::SessionLink::isSessionProcess()) {
+      qmlRegisterSingletonInstance("meridiandesk.app", 1, 0, "SessionLink", new app::SessionLink(session, QCoreApplication::instance()));
+    } else {
+      qmlRegisterSingletonInstance("meridiandesk.app", 1, 0, "SessionHub", new app::SessionHub(QCoreApplication::instance()));
+    }
   }
 
   namespace {
@@ -229,11 +238,11 @@ namespace meridiandesk::ui {
   }
 
   QString homeView() {
-    return "qrc:/meridiandesk/Shell.qml";
+    return app::SessionLink::isSessionProcess() ? "qrc:/meridiandesk/session/SessionLayer.qml" : "qrc:/meridiandesk/Shell.qml";
   }
 
   QString mainWindow() {
-    return "qrc:/meridiandesk/MainWindow.qml";
+    return app::SessionLink::isSessionProcess() ? "qrc:/meridiandesk/SessionWindow.qml" : "qrc:/meridiandesk/MainWindow.qml";
   }
 
   namespace {
@@ -274,12 +283,23 @@ namespace meridiandesk::ui {
   void prepareMainWindow(QQmlApplicationEngine &engine) {
     QGuiApplication::setWindowIcon(appIcon());
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Meridian Desk"));
+    const bool session = app::SessionLink::isSessionProcess();
+    if (session) {
+      QGuiApplication::setQuitOnLastWindowClosed(false);  // 藏在后面时一个窗口都没有；什么时候退出由主程序说
+      // Qt 在 Win 上每帧先等显卡说“上一帧用完了”，最多等 1 秒；窗口藏过以后那一声不会来，换回来时主线程就停一两秒，
+      // 串流窗口也在这个线程上（实测 tools/dev/tabs_smoke.py）。这里只画几个小窗，不需要它省的那点延迟
+      qputenv("QT_D3D_MAX_FRAME_LATENCY", "0");
+    }
 #ifdef Q_OS_WIN
-    startInstalledService();
+    if (!session) {
+      startInstalledService();
+    }
 #endif
 #ifdef Q_OS_MACOS
-    quitAgentWithMainWindow();  // Command+Q 连后台模式一起退出（singlewindow.cpp）
-    app::showInDock();  // Info.plist 的 LSUIElement 让所有进程默认不进程坞，主界面自己切回来（macapp.h）
+    if (!session) {  // 程序坞里只有主程序一个图标，画面进程不进（specs/006）
+      quitAgentWithMainWindow();  // Command+Q 连后台模式一起退出（singlewindow.cpp）
+      app::showInDock();  // Info.plist 的 LSUIElement 让所有进程默认不进程坞，主界面自己切回来（macapp.h）
+    }
 #endif
     auto updateMotion = [&engine] {
       const bool reduced = systemReducedMotion();
@@ -296,7 +316,7 @@ namespace meridiandesk::ui {
     if (qEnvironmentVariable("MERIDIANDESK_COLOR_SCHEME") == QStringLiteral("dark")) {
       QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
     }
-    const bool material = materialSupported() && qEnvironmentVariableIsEmpty("MERIDIANDESK_NO_MATERIAL");
+    const bool material = !session && materialSupported() && qEnvironmentVariableIsEmpty("MERIDIANDESK_NO_MATERIAL");
     engine.rootContext()->setContextProperty("windowMaterial", material);
     // 后台模式的通知上点“去更新”“去输入 PIN”时，用这个环境变量拉起主窗口、直接停在本机设置（AgentModel::openSettings）。
     // 不用命令行参数：moonlight 的命令行解析器不认识的参数会当成错误弹框

@@ -1,6 +1,6 @@
 ﻿param(
   [Parameter(Mandatory)][ValidateSet("names", "invoke", "fill", "keys", "close")][string]$Action,
-  [Parameter(Mandatory)][int]$ProcId,
+  [Parameter(Mandatory)][int[]]$ProcId,  # 可以给几个：主程序和它起的画面进程（specs/006）
   [string]$Title = "",   # 只在这个标题的顶层窗口里找；空 = 这个进程的所有窗口
   [string]$Name = "",    # invoke：按读屏名字找（支持 * 通配）；names：过滤
   [int]$Index = 0,       # fill：窗口里第几个输入框
@@ -17,8 +17,9 @@ $A = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
 
 function Get-Windows {
-  $cond = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $ProcId)
-  $all = $A::RootElement.FindAll($Scope::Children, $cond)
+  $all = foreach ($id in $ProcId) {
+    $A::RootElement.FindAll($Scope::Children, (New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $id)))
+  }
   if (-not $Title) { return $all }
   return $all | Where-Object { $_.Current.Name -eq $Title }
 }
@@ -76,7 +77,7 @@ public class OdKeys {
 }
 "@
     [OdKeys]::SetProcessDPIAware() | Out-Null
-    $h = [OdKeys]::Find($ProcId, $Title)
+    $h = [OdKeys]::Find($ProcId[0], $Title)
     if ($h -eq [IntPtr]::Zero) { "no window"; exit 1 }
     [OdKeys]::SetForegroundWindow($h) | Out-Null
     Start-Sleep -Milliseconds 400

@@ -21,6 +21,7 @@ namespace meridiandesk::app {
     constexpr std::uint64_t kLogEveryUs = 10'000'000;
     // 线路会变（换宽带、换地方），一个月前量的不算数
     constexpr int kRememberDays = 30;
+    constexpr int kBackgroundKbps = 1500;  // 没在看的那台（specs/006 R-604）：够它一直有完整画面，切回来不用等
 
     /// 日志一行要的累计数，前后两次相减
     struct Counters {
@@ -52,11 +53,12 @@ namespace meridiandesk::app {
       m_logged.reset();
       m_delays.clear();
       m_running = true;
+      m_fps = fps;
       if (MdHostHasLiveBitrate()) {
         const auto last = remembered();
         const auto limits = RateControl::Limits::startingAt(ceilingKbps, fps, last, MdBitrateChangeStutters());
         m_control.emplace(limits);
-        use(limits.startKbps);
+        use(m_background ? kBackgroundKbps : limits.startKbps);
         qInfo().nospace() << "meridiandesk: rate start " << limits.startKbps << " of " << ceilingKbps << " kbps"
                           << (last.kbps > 0 ? last.isLimit ? ", remembered line limit" : ", remembered" : "")
                           << (limits.changeStutters ? ", host rebuilds its encoder for every change" : "");
@@ -74,14 +76,33 @@ namespace meridiandesk::app {
       }
       // 说明不了线路的什么都不写，日期也不动：以前记的还有效，也不会因为老在用而永远不过期
       if (const auto stable = m_control->stable(); stable.replaces(remembered(), m_ceiling)) {
-        QSettings settings;
-        settings.beginGroup(settingsGroup());
-        settings.setValue("kbps", stable.kbps);
-        settings.setValue("limit", stable.isLimit);
-        settings.setValue("date", QDate::currentDate());
+        remember(stable);
       }
       m_control.reset();
       publish(0);
+    }
+
+    void setBackground(bool background) {
+      if (background == m_background) {
+        return;
+      }
+      m_background = background;
+      if (!m_control) {
+        return;
+      }
+      if (background) {
+        use(kBackgroundKbps);
+        return;
+      }
+      // 后台那段收到的包说明不了线路：从离开前的目标重新开始判断，离开前认出的线路上限也留着
+      RateControl::Limits limits = RateControl::Limits::startingAt(m_ceiling, m_fps, m_control->stable(), MdBitrateChangeStutters());
+      limits.startKbps = m_control->target();
+      const auto stable = m_control->stable();
+      m_control.emplace(limits);
+      if (stable.replaces(remembered(), m_ceiling)) {
+        remember(stable);
+      }
+      use(limits.startKbps);
     }
 
     /// 收包线程里调（MdVideoTickCallback）：只转交，不耽误它收包
@@ -95,7 +116,7 @@ namespace meridiandesk::app {
       if (!m_running) {
         return;  // 停之前就排在队里的
       }
-      if (m_control) {
+      if (m_control && !m_background) {
         const int kbps = m_control->onTick({static_cast<std::int64_t>(t.nowUs / 1000), t.packetsExpected, t.packetsReceived, t.bytesReceived, t.framesSeen, t.queueDelayMs});
         if (kbps > 0) {
           use(kbps);
@@ -125,6 +146,14 @@ namespace meridiandesk::app {
       return "meridiandesk/rate/" + m_hostId;
     }
 
+    void remember(const RateControl::Stable &stable) const {
+      QSettings settings;
+      settings.beginGroup(settingsGroup());
+      settings.setValue("kbps", stable.kbps);
+      settings.setValue("limit", stable.isLimit);
+      settings.setValue("date", QDate::currentDate());
+    }
+
     /// 上次在这台电脑上稳在多少；没记过或太久了 kbps 为 0
     RateControl::Stable remembered() const {
       QSettings settings;
@@ -147,7 +176,7 @@ namespace meridiandesk::app {
       qInfo().noquote() << QString::asprintf(
         "meridiandesk: rate target %.1f received %.1f Mbps, loss %.2f%%, frames %u broken %u repaired %u, queue p50 %d p95 %d ms, "
         "drawn %llu dropped %llu repeats %llu, display %.1f Hz, rtt %u ms",
-        (m_control ? m_control->target() : m_ceiling) / 1000.0,
+        (m_background ? kBackgroundKbps : m_control ? m_control->target() : m_ceiling) / 1000.0,
         (now.tick.bytesReceived - before.tick.bytesReceived) * 8 / seconds / 1e6,
         packets > 0 ? 100.0 * lost / packets : 0.0,
         now.tick.framesSeen - before.tick.framesSeen,
@@ -169,6 +198,8 @@ namespace meridiandesk::app {
     bool m_running = false;
     QString m_hostId;
     int m_ceiling = 0;
+    int m_fps = 60;
+    bool m_background = false;
     std::optional<RateControl> m_control;  // 空 = 被控端不支持
     std::optional<Counters> m_logged;
     std::vector<int> m_delays;
@@ -187,6 +218,10 @@ namespace meridiandesk::app {
     m_thread.wait();
     MdSetVideoTickCallback(nullptr, nullptr);  // 等线程停了再取消：它正好在 start 里的话会又登记上
     delete m_worker;
+  }
+
+  void RateLink::setBackground(bool background) {
+    QMetaObject::invokeMethod(m_worker, [worker = m_worker, background] { worker->setBackground(background); }, Qt::QueuedConnection);
   }
 
   void RateLink::follow(Session *session, const QString &hostId, int ceilingKbps, int fps) {

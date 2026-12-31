@@ -325,10 +325,11 @@ Item {
         Component { id: actionsMaker; InspectorActions { width: 320; device: ({ canConnect: true, online: true, canRestart: true }) } }
         SignalSpy { id: asked; signalName: "connectRequested" }
         SignalSpy { id: canceled; signalName: "cancelRequested" }
+        SignalSpy { id: showing; signalName: "showRequested" }
         function test_connect_becomes_cancel_then_disconnect() {
             const a = createTemporaryObject(actionsMaker, host)
-            asked.target = canceled.target = a
-            asked.clear(); canceled.clear()
+            asked.target = canceled.target = showing.target = a
+            asked.clear(); canceled.clear(); showing.clear()
             mouseClick(shown("连接", a))
             compare(asked.count, 1)
             a.connecting = true
@@ -338,10 +339,17 @@ Item {
             mouseClick(shown("取消连接", a))
             compare(canceled.count, 1)
             a.connected = true
-            mouseClick(shown("断开连接", a))
+            const off = shown("断开连接", a)
+            tryVerify(() => off.x > 0)  // 等它排到「切到画面」右边
+            mouseClick(shown("切到画面", a))
+            compare([asked.count, canceled.count, showing.count], [1, 1, 1])
+            mouseClick(off)
             compare([asked.count, canceled.count], [1, 2])
             a.connecting = a.connected = false
             verify(shown("连接", a))
+            a.blocked = true  // 正在等别的电脑放行（specs/006 R-601）
+            mouseClick(shown("连接", a))
+            compare(asked.count, 1)
         }
         Component { id: cardMaker; RequestWaitCard { width: 380; deviceName: "公司主机" } }
         function test_every_step_can_be_cancelled_data() {

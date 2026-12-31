@@ -17,6 +17,8 @@ Rectangle {
     property bool connecting: false
     /// 已经连上这台
     property bool connected: false
+    /// 正在等别的电脑放行：这台先不能点连接
+    property bool blocked: false
     /// 按钮上面的一句结果（重新检测、远程重启、兜底远程桌面），没有时为空
     property string note
     /// note 是不是出错（红字）
@@ -25,6 +27,8 @@ Rectangle {
     property var quality: ({})
     /// 点了“连接 / 请求控制”
     signal connectRequested()
+    /// 点了“切到画面”
+    signal showRequested()
     /// 点了“取消连接 / 断开连接”
     signal cancelRequested()
     /// 点了“重新检测”（K-02）
@@ -64,11 +68,7 @@ Rectangle {
         stats.replay()
     }
 
-    Rectangle {  // 左边的分隔线
-        width: 1
-        height: parent.height
-        color: Theme.hairline
-    }
+    Rectangle { width: 1; height: parent.height; color: Theme.hairline }  // 左边的分隔线
 
     HoverHandler { id: pointer }  // 指针在检查器里时，大图跟着倾斜（motion.heroTilt）
 
@@ -187,6 +187,8 @@ Rectangle {
         acting: root.acting
         connecting: root.connecting
         connected: root.connected
+        blocked: root.blocked
+        onShowRequested: root.showRequested()
         onConnectRequested: root.connectRequested()
         onCancelRequested: root.cancelRequested()
         onRecheckRequested: root.recheckRequested()

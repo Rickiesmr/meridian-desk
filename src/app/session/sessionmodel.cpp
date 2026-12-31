@@ -116,19 +116,6 @@ namespace meridiandesk::app {
 
   SessionModel::SessionModel(QObject *parent):
       QObject(parent) {
-    // 串流时主窗口是藏起来的，远程画面又不是 Qt 的窗口：这时关掉文件传输窗口，Qt 会当成“最后一个窗口关了”让整个程序退出。
-    // 会话结束后晚一点才放开：主窗口重新显示、几个小窗收起，先后不一定
-    connect(this, &SessionModel::changed, this, [this] {
-      if (m_phase == Streaming) {
-        QGuiApplication::setQuitOnLastWindowClosed(false);
-      } else if (!QGuiApplication::quitOnLastWindowClosed()) {
-        QTimer::singleShot(500, this, [this] {
-          if (m_phase != Streaming) {
-            QGuiApplication::setQuitOnLastWindowClosed(true);
-          }
-        });
-      }
-    });
     // 不在“正在打开画面”了（取消、会话结束、退出程序）就让后台别再等对方：退出时 Qt 要等线程池里的活做完
     const auto stopWaiting = [this] {
       if (m_stopPreparing) {
@@ -479,6 +466,7 @@ namespace meridiandesk::app {
     StreamingPreferences::get()->absoluteMouseMode = true;
     // 远程默认开成普通窗口，不全屏（2026-12-14 用户：“远程时默认窗口模式，不要默认全屏”）：开着窗口还能看到、点到本机，
     // 要全屏点工具条的“全屏”。moonlight 自己的默认是全屏；窗口模式下它切全屏用的仍是“全屏桌面”（session.cpp 按 windowMode 选）。
+    // 例外：别的标签正全屏着，新连的这台也全屏（setBackground 告诉串流库，specs/006 R-602）。
     StreamingPreferences::get()->windowMode = StreamingPreferences::WM_WINDOWED;
     m_windowed = true;
     // 被控端是 Mac：它截屏不带光标（Sunshine 补丁 0006 mac-no-cursor），这边一直显示本机光标。画进画面的光标要等
@@ -636,6 +624,16 @@ namespace meridiandesk::app {
     if (!m_session.isNull()) {
       m_session->setToolbarHovered(hovered);
     }
+  }
+
+  bool SessionModel::setBackground(bool background, bool fullscreen) {
+    m_clip.setPaused(background);
+    m_rate.setBackground(background);
+    if (fakeStream() && !background && m_windowed == fullscreen) {
+      m_windowed = !fullscreen;
+      emit changed();
+    }
+    return Session::setMeridianDeskBackground(background, fullscreen);
   }
 
   void SessionModel::minimizeStream() {
@@ -819,7 +817,8 @@ namespace meridiandesk::app {
     }
     pb::RequestRef ref;
     ref.setRequestId(m_requestId);
-    whenDone(ipc().Disconnect(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});  // 已放行：结束会话
+    ++m_farewells;
+    whenDone(ipc().Disconnect(ref), this, [this](QGrpcCallReply *, const QGrpcStatus &) { saidFarewell(); });  // 已放行：结束会话
     if (m_phase == Preparing) {
       m_phase = Idle;  // 自己不等了，不用再报“对方结束了会话”；握手失败时调用方紧接着 fail
       emit changed();
@@ -835,8 +834,10 @@ namespace meridiandesk::app {
     const auto revoke = [this](const QString &id, bool granted) {
       pb::RequestRef ref;
       ref.setRequestId(id);
-      whenDone(granted ? ipc().Disconnect(ref) : ipc().Cancel(ref), this, [](QGrpcCallReply *, const QGrpcStatus &) {});
+      ++m_farewells;
+      whenDone(granted ? ipc().Disconnect(ref) : ipc().Cancel(ref), this, [this](QGrpcCallReply *, const QGrpcStatus &) { saidFarewell(); });
     };
+    ++m_farewells;  // 这条流本身也算：它没关之前，对方还可能放行
     auto revoked = std::make_shared<bool>(!m_requestId.isEmpty());
     if (*revoked) {
       revoke(m_requestId, false);
@@ -853,10 +854,19 @@ namespace meridiandesk::app {
       }
       *revoked = true;
     });
-    connect(stream, &QGrpcServerStream::finished, stream, &QObject::deleteLater);
+    connect(stream, &QGrpcServerStream::finished, this, [this, stream] {
+      stream->deleteLater();
+      saidFarewell();
+    });
     m_requestId.clear();
     m_phase = Idle;
     emit changed();
+  }
+
+  void SessionModel::saidFarewell() {
+    if (--m_farewells == 0) {
+      emit farewellsDone();
+    }
   }
 
   void SessionModel::dismiss() {

@@ -1,0 +1,39 @@
+From 381feaf976880740c5866eff9bc9e034afe4f2e3 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 13:00:03 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20stream-tabs-restore=20=E6=8D=A2?=
+ =?UTF-8?q?=E8=BF=87=E6=9D=A5=E6=97=B6=E5=B0=B1=E5=85=A8=E5=B1=8F=E7=9A=84?=
+ =?UTF-8?q?=E9=82=A3=E5=8F=B0=EF=BC=8C=E9=80=80=E5=87=BA=E5=85=A8=E5=B1=8F?=
+ =?UTF-8?q?=E5=90=8E=E7=AA=97=E5=8F=A3=E4=B8=8D=E5=86=8D=E5=A4=A7=E5=87=BA?=
+ =?UTF-8?q?=E4=B8=80=E5=9C=88?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ app/streaming/session.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index a4c2f499..10d4da9b 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -1651,6 +1651,14 @@ void Session::toggleFullscreen()
+     }
+ #endif
+ 
++#ifdef Q_OS_WIN32
++    // meridiandesk: stream-tabs. If the window went full screen while hidden, SDL restores it with the outer size as its
++    // client size, so it grows by its borders every time. Put it back where it was.
++    if (!fullScreen) {
++        meridianDeskPlace();
++    }
++#endif
++
+     // Input handler might need to start/stop keyboard grab after changing modes
+     m_InputHandler->updateKeyboardGrabState();
+ 
+-- 
+2.52.0.windows.1
+

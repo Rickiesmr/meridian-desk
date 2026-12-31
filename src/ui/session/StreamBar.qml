@@ -7,8 +7,20 @@ import "../base"
 OdSurface {
     id: root
 
-    /// 连的是哪台电脑
+    /// 连的是哪台电脑；没给标签时写它
     property string deviceName
+    /// 同 SessionTabs.tabs（specs/006）
+    property alias tabs: strip.tabs
+    /// 现在看着的是哪个标签
+    property alias currentId: strip.currentId
+    /// 屏幕多宽：标签最多占它的三分之一
+    property real room
+    /// 点了某个标签
+    signal activated(string id)
+    /// 点了某个标签的关闭
+    signal closeRequested(string id)
+    /// 点了加号
+    signal addRequested()
     /// 连接方式：direct / relay
     property string linkKind
     /// 延迟毫秒（直连时显示）
@@ -53,7 +65,18 @@ OdSurface {
         anchors.centerIn: parent
         spacing: Theme.space3
 
+        SessionTabs {
+            id: strip
+            visible: tabs.length > 0
+            height: Theme.sizeControlHeight
+            room: Math.max(least, root.room / 3)
+            onGlass: true
+            onActivated: id => root.activated(id)
+            onCloseRequested: id => root.closeRequested(id)
+            onAddRequested: root.addRequested()
+        }
         Text {
+            visible: !strip.visible
             anchors.verticalCenter: parent.verticalCenter
             text: root.deviceName
             color: Theme.streamText

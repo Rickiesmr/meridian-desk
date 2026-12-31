@@ -23,7 +23,8 @@
 
 namespace meridiandesk::app {
 
-  /// 给 QML 用的“当前这次连接”。同一时间只有一次连接（串流窗口只有一个）。
+  /// 给 QML 用的“当前这次连接”。一个进程只有一次连接（串流库的状态整个进程一份）；同时控制几台时一台一个画面进程
+  /// （sessionhub.h）。主程序里也有一个，只管本机设置的画质默认值，不连接。
   class SessionModel: public QObject {
     Q_OBJECT
     /// 进行到哪一步
@@ -128,6 +129,9 @@ namespace meridiandesk::app {
 
     /// 鼠标在不在串流工具条上（R-043）：在上面时 Alt+Tab、Win 键这类系统快捷键留给本机，离开回到画面上又发给被控电脑
     Q_INVOKABLE void setToolbarHovered(bool hovered);
+    /// 换到后台、回到前面（specs/006 R-604、R-605）：后台时串流窗口藏着、没声音、降码率、剪贴板不同步，会话和文件传输照常。
+    /// fullscreen：回来时、或接着要开流时用全屏。返回 true 表示串流窗口开着，由它自己的事件循环照做
+    bool setBackground(bool background, bool fullscreen);
     /// 串流窗口此刻在屏幕上的位置（Qt 的逻辑坐标）；找不到（最小化着、替身画面、Mac）时宽高为 0。
     /// 全屏、窗口、最小化切换时的过渡动画（WindowMorph）用：串流窗口是 SDL 的，不在 Qt 里。
     Q_INVOKABLE QRect streamWindowRect() const;
@@ -177,6 +181,8 @@ namespace meridiandesk::app {
     bool reconnecting() const { return m_reconnecting; }
     int secondsDown() const { return m_secondsDown; }
     bool dropped() const { return m_dropped; }
+    /// 还有“断开”“撤回”没等到组网服务的回音：这时进程不能走（SessionLink::leave）
+    bool farewellPending() const { return m_farewells > 0; }
     bool endedAfterStream() const { return m_endedAfterStream; }
     /// 见 transfer 属性
     FileTransfer *transfer() { return &m_transfer; }
@@ -187,6 +193,8 @@ namespace meridiandesk::app {
   signals:
     /// 任一属性变了
     void changed();
+    /// 发出去的“断开”“撤回”都有回音了
+    void farewellsDone();
     /// 连接方式或延迟变了（followLink），或开始了新的一次连接
     void linkChanged();
     /// 被控端的显示器清单换了
@@ -208,6 +216,8 @@ namespace meridiandesk::app {
     bool windowAction(int action);
     /// 还没放行就不等了：撤回请求，界面马上回到没有连接
     void withdraw();
+    /// “断开”“撤回”有回音了
+    void saidFarewell();
     /// 处理 Connect 流里的一条更新
     void onUpdate(const pb::ConnectUpdate &u);
     /// 换上一份显示器清单；和现在的一样就什么也不做（重连接回后对方会补发一次）
@@ -233,6 +243,7 @@ namespace meridiandesk::app {
     /// 进入失败状态并记下原因
     void fail(const QString &message);
 
+    int m_farewells = 0;  // 发出去还没回音的“断开”“撤回”
     Phase m_phase = Idle;
     QString m_deviceId;
     QString m_deviceName;

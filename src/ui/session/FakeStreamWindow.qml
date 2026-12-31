@@ -33,6 +33,10 @@ Window {
         }
     }
 
+    // 从全屏的那台换过来（specs/006）：露出来时也是全屏
+    onVisibleChanged: if (visible && !SessionModel.windowed) Qt.callLater(root.showMaximized)
+
+    transientParent: null  // 外层窗口藏着，跟着它的话自己也出不来
     title: qsTr("%1（开发用替身画面）").arg(deviceName)
     width: Theme.sizeWindowMinWidth * 1.25
     height: Theme.sizeWindowMinHeight * 1.1

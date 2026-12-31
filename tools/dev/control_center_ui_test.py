@@ -1,6 +1,7 @@
 """T-R046-2、T-R047-4、T-R044-1（界面部分）、R-045 画质面板那一行：控制中心、标题栏按钮、全屏工具条、文件传输窗口。
 
-用 Qt 自带的 qmltestrunner 跑 tst_control_center.qml：真的 src/ui/session、src/ui/base，在内存里画（offscreen），
+标签条（specs/006 T-R602-2）在 tst_session_tabs.qml，一起跑。
+用 Qt 自带的 qmltestrunner 跑：真的 src/ui/session、src/ui/base，在内存里画（offscreen），
 不出现窗口、不动系统的鼠标键盘。只在本机有 Qt 时能跑。退出码就是 qmltestrunner 的。
 
 用法：python tools/dev/control_center_ui_test.py [--shots 存截图的文件夹] [qmltestrunner 的其他参数]
@@ -50,10 +51,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         assemble(work)
-        test = work / "tst_control_center.qml"
-        shutil.copy(ROOT / "tools/dev/tst_control_center.qml", test)
-        code = subprocess.run([str(QT / "bin" / ("qmltestrunner" if MAC else "qmltestrunner.exe")), "-import", str(work), "-input", str(test), *args],
-                              cwd=work, env=environment(work), timeout=180).returncode
+        code = 0
+        for name in ("tst_control_center.qml", "tst_session_tabs.qml"):
+            shutil.copy(ROOT / "tools/dev" / name, work)
+            code |= subprocess.run([str(QT / "bin" / ("qmltestrunner" if MAC else "qmltestrunner.exe")), "-import", str(work), "-input", str(work / name), *args],
+                                   cwd=work, env=environment(work), timeout=180).returncode
         if shots:
             shots.mkdir(parents=True, exist_ok=True)
             for png in work.glob("*.png"):

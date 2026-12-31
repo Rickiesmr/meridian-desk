@@ -6,6 +6,8 @@
 // 快速切换用户时两个用户的主窗口互不干扰。放弃“后来者找到窗口句柄直接 SetForegroundWindow”：切不了页面，Mac 上也没有。
 #include "meridiandeskui.h"
 
+#include "session/sessionlink.h"
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QEvent>
@@ -105,7 +107,8 @@ namespace meridiandesk::ui {
         socket.disconnectFromServer();
         qInfo() << "meridiandesk: Command+Q，叫后台模式一起退出";
       }
-      return false;  // 主窗口自己照常退出
+      QCoreApplication::exit(0);  // 不等 Qt 挨个关窗口：正在控制别人时主窗口不许关，退出会被取消（specs/006 R-608）
+      return true;
     }));
   }
 
@@ -143,6 +146,9 @@ namespace meridiandesk::ui {
 #endif
 
   void ensureAgentRunning() {
+    if (app::SessionLink::isSessionProcess()) {
+      return;  // 主程序拉过了
+    }
     // 后台模式占着用户临时目录里的锁（meridiandeskui.cpp runAgent）；占得上就说明没有，马上放开、拉一个
     QLockFile probe(QDir::temp().filePath(QStringLiteral("meridiandesk-agent.lock")));
     if (!probe.tryLock(0)) {
@@ -154,6 +160,9 @@ namespace meridiandesk::ui {
   }
 
   bool claimMainWindow(QQmlApplicationEngine &engine) {
+    if (app::SessionLink::isSessionProcess()) {
+      return true;  // 画面进程（specs/006）不是主窗口，不占位置、不让位
+    }
     static QLockFile lock(QDir::temp().filePath(QStringLiteral("meridiandesk-main.lock")));
     const QString view = qEnvironmentVariable("MERIDIANDESK_START_VIEW", QStringLiteral("devices"));
     if (!lock.tryLock(0)) {
@@ -198,7 +207,9 @@ namespace meridiandesk::ui {
             socket->disconnectFromServer();
             if (what == QStringLiteral("quit")) {
               qInfo() << "meridiandesk: 托盘菜单要求主窗口退出";
-              QCoreApplication::quit();  // 正在控制别人时串流也随进程结束（托盘菜单的确认框写明会断开）
+              // 用 exit 不用 quit：quit 先挨个关窗口（藏着的也关），正在控制别人时主窗口不许关（MainWindow.qml），退出就被取消。
+              // 画面进程发现套接字断了会自己结束会话、退出（托盘菜单的确认框写明会断开）
+              QCoreApplication::exit(0);
             } else {
               bringForward(engine, what);
             }

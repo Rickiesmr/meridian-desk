@@ -13,9 +13,10 @@ Window {
     /// 串流窗口标题栏的高度，全屏时为 0
     property int barHeight
 
-    /// 显示一句话，几秒后自己消失；上一句还在就直接换掉
-    function show(text) {
+    /// 显示一句话，几秒后自己消失；上一句还在就直接换掉。long：不是用户刚做的动作引出来的，多留一会儿
+    function show(text, long = false) {
         label.text = text
+        timer.interval = Theme.durationSlow * (long ? 12 : 4)
         visible = true
         timer.restart()
     }
@@ -47,7 +48,6 @@ Window {
 
     Timer {
         id: timer
-        interval: Theme.durationSlow * 4
         onTriggered: root.visible = false
     }
 }

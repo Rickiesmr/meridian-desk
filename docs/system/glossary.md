@@ -55,6 +55,9 @@ summary: 中文业务词和代码命名的对照。第 1 步边问边建，第 3
 | 托盘图标 | `TrayIcon`（`src/app/agent/trayicon.*`） | 后台模式在 Windows 任务栏通知区域放的 Meridian Desk 图标：单击打开主界面，右键菜单「打开 Meridian Desk」「重启」「退出」（2026-12-11 加重启和退出）；可在系统设置里收进隐藏的图标 | 系统托盘程序、状态栏图标 | R-033 |
 | 被控提示条 | `Banner` | 被控时后台模式显示的窗口，显示后才放行推流；2026-12-12 起看不见（1 像素透明，用户不要蓝色胶囊条），原来是屏幕顶部写谁在控制、带“断开”的胶囊条 | 水印、通知 | R-012、D-15 |
 | 控制中心 | `TitlePill`（标题栏按钮）、`ControlMenu`（菜单）、`MenuPanel`（展开的卡片）、`StreamWindow`（C++，贴着串流窗口走） | 远程窗口标题栏上的按钮和它弹出的菜单：切屏幕、画质、显示器、文件传输、最小化、全屏、断开 | 工具箱、设置 | R-046 |
+| 标签页 | `SessionTab`、`SessionTabs`、`TitleTabs`（`src/ui/session/`） | 远程窗口上的一排标签，一台正在控制的电脑一个，点一下换到那台；最后一个加号回设备列表 | 选项卡、多开 | R-602 |
+| 画面进程 | `SessionLink`（`src/app/session/`）、`SessionWindow.qml` | 装着一台电脑画面的单独进程，由主程序拉起；界面上不出现这个词 | 子窗口 | specs/006 design.md |
+| 标签管理 | `SessionHub`（`src/app/session/`） | 主程序里管“有哪些标签、谁在前面”的部分，起、停画面进程 | 会话池 | specs/006 design.md |
 | 串流工具条 | `StreamToolbar`、`StreamBar`（`src/ui/session/`） | 只在全屏时有：屏幕顶部中间的小条，写连的是哪台、直连还是中继，放着控制中心、最小化、退出全屏、断开（R-007、R-046） | 控制栏、菜单栏 | R-007、design.md 3b |
 | 工具条把手 | `StreamToolbar` 收起状态（`src/ui/session/`） | 串流工具条平时收到屏幕顶上，只露一颗深色小胶囊；鼠标移上去整条滑下来，移开一会儿收回（2026-12-11 用户反馈） | 顶部热区 | R-007 |
 | 窗口 / 全屏、最小化 | `SessionModel.toggleWindowed`、`minimizeStream`；moonlight `Session::requestWindowAction` | 串流时不断开就回到本机：把串流画面缩成普通窗口或收进任务栏，再点一次回来 | 缩放 | R-007 |

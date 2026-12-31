@@ -1,6 +1,6 @@
 // 主窗口的首页（原型 .window 的两栏：侧栏 220 + 内容；窗口窄于 Theme.breakMedium 或用户点了收起时侧栏只剩图标 64）：
 // 侧栏切“设备 / 分享管理 / 本机设置”（分享管理 K-06），右边显示选中的那一页。
-// 还没登录组网时自动推出首次向导（R-002），盖住整个窗口；串流层（SessionLayer）放在这里，切页时不丢。
+// 还没登录组网时自动推出首次向导（R-002），盖住整个窗口。
 import QtCore
 import QtQuick
 import QtQuick.Controls
@@ -9,7 +9,6 @@ import meridiandesk.theme
 import meridiandesk.app
 import "shell"
 import "pages"
-import "session"
 import "share"
 
 Item {
@@ -52,10 +51,6 @@ Item {
     HostModel {
         id: host
         active: shell.active
-    }
-
-    SessionLayer {
-        stack: shell.stack
     }
 
     Sidebar {

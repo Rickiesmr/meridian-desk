@@ -20,17 +20,21 @@ Popup {
     property string deviceName
     /// 结束的原因（errors.md 的界面文字）
     property string reason
+    /// 顶上留多高给标签条（specs/006 R-607：重连时也能换到别的电脑）
+    property int headroom: 0
+    /// 还有别的标签：看完原因不是回设备列表
+    property bool others: false
     /// 点了“不等了，断开”
     signal giveUpRequested()
     /// 看完“会话已断开”，点了“回到设备列表”
     signal dismissRequested()
 
     parent: Overlay.overlay
-    anchors.centerIn: parent
+    y: headroom
     width: parent ? parent.width : 0
-    height: parent ? parent.height : 0
+    height: parent ? parent.height - headroom : 0
     visible: reconnecting || ended
-    modal: true
+    modal: false  // 自己铺满了，挡得住下面；开着的话标签条也点不了
     dim: false
     closePolicy: Popup.NoAutoClose
     padding: 0
@@ -103,7 +107,7 @@ Popup {
             OdButton {
                 anchors.horizontalCenter: parent.horizontalCenter
                 kind: root.reconnecting ? "hud" : "primary"
-                text: root.reconnecting ? qsTr("不等了，断开") : qsTr("回到设备列表")
+                text: root.reconnecting ? qsTr("不等了，断开") : root.others ? qsTr("关闭标签") : qsTr("回到设备列表")
                 onClicked: root.reconnecting ? root.giveUpRequested() : root.dismissRequested()
             }
         }

@@ -12,6 +12,16 @@ Window {
 
     /// 连的是哪台电脑
     property string deviceName
+    /// 同 SessionTabs.tabs（specs/006）
+    property var tabs: []
+    /// 现在看着的是哪个标签
+    property string currentId
+    /// 点了某个标签
+    signal activated(string id)
+    /// 点了某个标签的关闭
+    signal closeRequested(string id)
+    /// 点了加号
+    signal addRequested()
     /// 连接方式：direct / relay
     property string linkKind
     /// 延迟毫秒（直连时显示）
@@ -73,6 +83,12 @@ Window {
         y: Theme.space2 - (1 - root.reveal) * (height + Theme.space3)
         opacity: root.reveal
         deviceName: root.deviceName
+        tabs: root.tabs
+        currentId: root.currentId
+        room: root.Screen.width
+        onActivated: id => root.activated(id)
+        onCloseRequested: id => root.closeRequested(id)
+        onAddRequested: root.addRequested()
         linkKind: root.linkKind
         latencyMs: root.latencyMs
         reconnecting: root.reconnecting

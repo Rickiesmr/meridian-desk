@@ -1,0 +1,416 @@
+From 6d32ced50b3e32bf0053f700845a3bc88cdb18e3 Mon Sep 17 00:00:00 2001
+From: Rickiesmr <52396943+Rickiesmr@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 12:35:53 +0800
+Subject: [PATCH] =?UTF-8?q?meridiandesk:=20stream-tabs=20=E5=87=A0?=
+ =?UTF-8?q?=E5=8F=B0=E7=94=B5=E8=84=91=E7=9A=84=E7=94=BB=E9=9D=A2=E5=85=B1?=
+ =?UTF-8?q?=E7=94=A8=E4=B8=80=E4=B8=AA=E7=AA=97=E5=8F=A3=EF=BC=9A=E4=B8=B2?=
+ =?UTF-8?q?=E6=B5=81=E7=AA=97=E5=8F=A3=E5=8F=AF=E4=BB=A5=E8=97=8F=E8=B5=B7?=
+ =?UTF-8?q?=E6=9D=A5=E3=80=81=E6=91=86=E5=88=B0=E6=8C=87=E5=AE=9A=E4=BD=8D?=
+ =?UTF-8?q?=E7=BD=AE=E5=86=8D=E6=98=BE=E7=A4=BA?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ app/gui/StreamSegue.qml          |  15 +++-
+ app/main.cpp                     |   7 +-
+ app/streaming/input/input.cpp    |  10 +++
+ app/streaming/input/input.h      |   2 +
+ app/streaming/input/keyboard.cpp |  21 ++++-
+ app/streaming/session.cpp        | 130 +++++++++++++++++++++++++++++++
+ app/streaming/session.h          |  21 +++++
+ 7 files changed, 197 insertions(+), 9 deletions(-)
+
+diff --git a/app/gui/StreamSegue.qml b/app/gui/StreamSegue.qml
+index 2456ccf7..200927a2 100644
+--- a/app/gui/StreamSegue.qml
++++ b/app/gui/StreamSegue.qml
+@@ -22,6 +22,15 @@ Item {
+     // meridiandesk: fast-start. Start the stream without waiting for launch toasts to fade out
+     readonly property bool meridiandeskFastStart: true
+ 
++    // meridiandesk: stream-tabs. With several streams only the one in front may show its window
++    function showWindow(on)
++    {
++        if (window.meridiandeskStage !== undefined)
++            window.meridiandeskStage = on
++        else
++            window.visible = on
++    }
++
+     function stageStarting(stage)
+     {
+         // Update the spinner text
+@@ -49,7 +58,7 @@ Item {
+         hintText.visible = false
+ 
+         // Hide the window now that streaming has begun
+-        window.visible = false
++        showWindow(false)
+     }
+ 
+     function displayLaunchError(text)
+@@ -66,7 +75,7 @@ Item {
+         stackView.replace(stackView.currentItem, component.createObject(stackView, {"appName": appName}), StackView.Immediate)
+ 
+         // Show the Qt window again to show quit segue
+-        window.visible = true
++        showWindow(true)
+     }
+ 
+     function sessionFinished(portTestResult)
+@@ -89,7 +98,7 @@ Item {
+         }
+         else {
+             // Show the Qt window again after streaming
+-            window.visible = true
++            showWindow(true)
+ 
+             // Display any launch errors. We do this after
+             // the Qt UI is visible again to prevent losing
+diff --git a/app/main.cpp b/app/main.cpp
+index ab5a887f..688b157c 100644
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -474,7 +474,7 @@ int main(int argc, char *argv[])
+     if (IS_UNSPECIFIED_HANDLE(oldConErr))
+ #endif
+     {
+-        s_LoggerFile = new QFile(tempDir.filePath(QString("Moonlight-%1.log").arg(QDateTime::currentSecsSinceEpoch())));
++        s_LoggerFile = new QFile(tempDir.filePath(QString("Moonlight-%1-%2.log").arg(QDateTime::currentSecsSinceEpoch()).arg(QCoreApplication::applicationPid())));
+         if (s_LoggerFile->open(QIODevice::WriteOnly | QIODevice::Text)) {
+             QTextStream(stderr) << "Redirecting log output to " << s_LoggerFile->fileName() << Qt::endl;
+             s_LoggerStream.setDevice(s_LoggerFile);
+@@ -506,9 +506,10 @@ int main(int argc, char *argv[])
+ #endif
+ 
+ #ifdef LOG_TO_FILE
+-    // Prune the oldest existing logs if there are more than 10
++    // Prune the oldest existing logs if there are more than 30
++    // meridiandesk: stream-tabs. Was 10; every stream is a process with its own log
+     QStringList existingLogNames = tempDir.entryList(QStringList("Moonlight-*.log"), QDir::NoFilter, QDir::SortFlag::Time);
+-    for (int i = 10; i < existingLogNames.size(); i++) {
++    for (int i = 30; i < existingLogNames.size(); i++) {
+         qInfo() << "Removing old log file:" << existingLogNames.at(i);
+         QFile(tempDir.filePath(existingLogNames.at(i))).remove();
+     }
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+index 0b10ffa2..a04c4ac3 100644
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -161,6 +161,16 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
+     m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].scanCode = SDL_SCANCODE_K;
+     m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].enabled = WMUtils::isRunningDesktopEnvironment();
+ 
++    // meridiandesk: stream-tabs
++    m_SpecialKeyCombos[KeyComboNextTab].keyCombo = KeyComboNextTab;
++    m_SpecialKeyCombos[KeyComboNextTab].keyCode = SDLK_PAGEDOWN;
++    m_SpecialKeyCombos[KeyComboNextTab].scanCode = SDL_SCANCODE_PAGEDOWN;
++    m_SpecialKeyCombos[KeyComboNextTab].enabled = Session::s_MeridianDeskStep != nullptr;
++    m_SpecialKeyCombos[KeyComboPreviousTab].keyCombo = KeyComboPreviousTab;
++    m_SpecialKeyCombos[KeyComboPreviousTab].keyCode = SDLK_PAGEUP;
++    m_SpecialKeyCombos[KeyComboPreviousTab].scanCode = SDL_SCANCODE_PAGEUP;
++    m_SpecialKeyCombos[KeyComboPreviousTab].enabled = Session::s_MeridianDeskStep != nullptr;
++
+     m_OldIgnoreDevices = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);
+     m_OldIgnoreDevicesExcept = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT);
+ 
+diff --git a/app/streaming/input/input.h b/app/streaming/input/input.h
+index 2475f789..ad5adf25 100644
+--- a/app/streaming/input/input.h
++++ b/app/streaming/input/input.h
+@@ -172,6 +172,8 @@ private:
+         KeyComboTogglePointerRegionLock,
+         KeyComboQuitAndExit,
+         KeyComboToggleKeyboardGrab,
++        KeyComboNextTab, // meridiandesk: stream-tabs
++        KeyComboPreviousTab, // meridiandesk: stream-tabs
+         KeyComboMax
+     };
+ 
+diff --git a/app/streaming/input/keyboard.cpp b/app/streaming/input/keyboard.cpp
+index e6afaa8f..73e237ea 100644
+--- a/app/streaming/input/keyboard.cpp
++++ b/app/streaming/input/keyboard.cpp
+@@ -180,6 +180,12 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
+         updateKeyboardGrabState();
+         break;
+ 
++    // meridiandesk: stream-tabs
++    case KeyComboNextTab:
++    case KeyComboPreviousTab:
++        Session::s_MeridianDeskStep(combo == KeyComboNextTab ? 1 : -1);
++        break;
++
+     default:
+         Q_UNREACHABLE();
+     }
+@@ -242,11 +248,20 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
+         return;
+     }
+ 
++    // meridiandesk: stream-tabs. Going through the tabs with Ctrl+Alt+Shift held: this process got the focus after
++    // those were pressed, so SDL doesn't know about them
++    int comboMod = event->keysym.mod;
++#ifdef Q_OS_WIN32
++    if (GetAsyncKeyState(VK_CONTROL) < 0) comboMod |= KMOD_LCTRL;
++    if (GetAsyncKeyState(VK_MENU) < 0) comboMod |= KMOD_LALT;
++    if (GetAsyncKeyState(VK_SHIFT) < 0) comboMod |= KMOD_LSHIFT;
++#endif
++
+     // Check for our special key combos
+     if ((event->state == SDL_PRESSED) &&
+-            (event->keysym.mod & KMOD_CTRL) &&
+-            (event->keysym.mod & KMOD_ALT) &&
+-            (event->keysym.mod & KMOD_SHIFT)) {
++            (comboMod & KMOD_CTRL) &&
++            (comboMod & KMOD_ALT) &&
++            (comboMod & KMOD_SHIFT)) {
+         // First we test the SDLK combos for matches,
+         // that way we ensure that latin keyboard users
+         // can match to the key they see on their keyboards.
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+index aebc87a0..a4c2f499 100644
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include <Limelight.h>
+ #include "SDL_compat.h"
++#include <SDL_syswm.h> // meridiandesk: stream-tabs
+ #include "utils.h"
+ 
+ #ifdef HAVE_FFMPEG
+@@ -30,6 +31,7 @@
+ #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
+ #define SDL_CODE_MERIDIANDESK_WINDOW_ACTION 106 // meridiandesk: 工具条的窗口 / 全屏、最小化
+ #define SDL_CODE_MERIDIANDESK_TOOLBAR_HOVER 107 // meridiandesk: syskeys, 鼠标在工具条上时系统快捷键留给本机
++#define SDL_CODE_MERIDIANDESK_BACKGROUND 108 // meridiandesk: stream-tabs, 换到后台 / 回到前面
+ 
+ #include <openssl/rand.h>
+ 
+@@ -69,6 +71,14 @@ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
+ Session* Session::s_ActiveSession;
+ QSemaphore Session::s_ActiveSessionSemaphore(1);
+ 
++// meridiandesk: stream-tabs
++std::atomic_bool Session::s_MeridianDeskBackground {false};
++bool Session::s_MeridianDeskFullscreen = false;
++std::function<bool(void*)> Session::s_MeridianDeskPlace;
++std::function<bool()> Session::s_MeridianDeskMayHide;
++std::function<void()> Session::s_MeridianDeskShown;
++std::function<void(int)> Session::s_MeridianDeskStep;
++
+ void Session::clStageStarting(int stage)
+ {
+     // We know this is called on the same thread as LiStartConnection()
+@@ -1533,6 +1543,80 @@ void Session::setToolbarHovered(bool hovered)
+     SDL_PushEvent(&event);
+ }
+ 
++bool Session::setMeridianDeskBackground(bool background, bool fullscreen)
++{
++    s_MeridianDeskBackground = background;
++
++    // No stream window yet: exec() looks at s_MeridianDeskBackground when it creates one
++    if (s_ActiveSession == nullptr || s_ActiveSession->m_Window == nullptr) {
++        s_MeridianDeskFullscreen = !background && fullscreen;
++        return false;
++    }
++
++    SDL_Event event = {};
++    event.type = SDL_USEREVENT;
++    event.user.code = SDL_CODE_MERIDIANDESK_BACKGROUND;
++    event.user.data1 = (void*)(uintptr_t)background;
++    event.user.data2 = (void*)(uintptr_t)fullscreen;
++    SDL_PushEvent(&event);
++    return true;
++}
++
++// meridiandesk: stream-tabs. SDL doesn't hand out the native window directly
++static void* meridianDeskNativeWindow(SDL_Window* window)
++{
++    SDL_SysWMinfo info;
++    SDL_VERSION(&info.version);
++    if (!SDL_GetWindowWMInfo(window, &info)) {
++        return nullptr;
++    }
++#if defined(Q_OS_WIN32)
++    return info.info.win.window;
++#elif defined(Q_OS_DARWIN)
++    return (void*)info.info.cocoa.window;
++#else
++    return nullptr;
++#endif
++}
++
++void Session::meridianDeskPlace()
++{
++    if (!s_MeridianDeskPlace) {
++        return;
++    }
++    // SDL keeps its own idea of "maximized" for a hidden window and applies it when showing, so it has to do that part
++    if (s_MeridianDeskPlace(meridianDeskNativeWindow(m_Window))) {
++        SDL_MaximizeWindow(m_Window);
++    }
++    else if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MAXIMIZED) {
++        SDL_RestoreWindow(m_Window);
++        s_MeridianDeskPlace(meridianDeskNativeWindow(m_Window));
++    }
++}
++
++void Session::meridianDeskShow(bool fullscreen)
++{
++    // Leave full screen before placing the window: SDL puts it back at its old position when leaving
++    const bool isFullscreen = SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN;
++    if (isFullscreen && !fullscreen) {
++        toggleFullscreen();
++    }
++    meridianDeskPlace();
++    if (!isFullscreen && fullscreen) {
++        toggleFullscreen();
++    }
++
++    if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MINIMIZED) {
++        SDL_RestoreWindow(m_Window);
++    }
++    SDL_ShowWindow(m_Window);
++    SDL_RaiseWindow(m_Window);
++    m_AudioMuted = false;
++    if (s_MeridianDeskShown) {
++        s_MeridianDeskShown();
++    }
++}
++
+ void Session::toggleFullscreen()
+ {
+     bool fullScreen = !(SDL_GetWindowFlags(m_Window) & m_FullScreenFlag);
+@@ -1890,6 +1974,15 @@ void Session::exec()
+     std::string windowName = QString(m_Computer->name + " - Meridian Desk").toStdString();
+ #endif
+ 
++    // meridiandesk: stream-tabs. Shown further down, once it is in its place, or not at all in the background
++    if (s_MeridianDeskPlace) {
++        defaultWindowFlags |= SDL_WINDOW_HIDDEN;
++        if (s_MeridianDeskBackground) {
++            // SDL shows a window to maximize or minimize it, even a hidden one
++            defaultWindowFlags &= ~(SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED);
++        }
++    }
++
+     m_Window = SDL_CreateWindow(windowName.c_str(),
+                                 x,
+                                 y,
+@@ -1949,11 +2042,30 @@ void Session::exec()
+     // for if/when we enter full-screen mode.
+     updateOptimalWindowDisplayMode();
+ 
++    // meridiandesk: stream-tabs. In the background this waits for meridianDeskShow(): placing a maximized window shows it
++    if (!s_MeridianDeskBackground) {
++        meridianDeskPlace();
++    }
++
+     // Enter full screen if requested
++    if (s_MeridianDeskFullscreen && !s_MeridianDeskBackground) { // meridiandesk: stream-tabs
++        s_MeridianDeskFullscreen = false;
++        m_IsFullScreen = true;
++    }
+     if (m_IsFullScreen) {
+         SDL_SetWindowFullscreen(m_Window, m_FullScreenFlag);
+     }
+ 
++    // meridiandesk: stream-tabs
++    m_AudioMuted = s_MeridianDeskBackground;
++    if (s_MeridianDeskPlace && !s_MeridianDeskBackground) {
++        SDL_ShowWindow(m_Window);
++        SDL_RaiseWindow(m_Window);
++        if (s_MeridianDeskShown) {
++            s_MeridianDeskShown();
++        }
++    }
++
+     bool needsFirstEnterCapture = false;
+     bool needsPostDecoderCreationCapture = false;
+ 
+@@ -2094,6 +2206,23 @@ void Session::exec()
+             case SDL_CODE_MERIDIANDESK_TOOLBAR_HOVER:
+                 m_InputHandler->setPointerOnToolbar((uintptr_t)event.user.data1 != 0);
+                 break;
++            case SDL_CODE_MERIDIANDESK_BACKGROUND:
++                // Look at the current wish instead of the event's: only the last of several matters
++                if (s_MeridianDeskBackground != ((uintptr_t)event.user.data1 != 0)) {
++                    break;
++                }
++                if (s_MeridianDeskBackground) {
++                    m_InputHandler->raiseAllKeys();
++                    m_AudioMuted = true;
++                    if (!s_MeridianDeskMayHide || s_MeridianDeskMayHide()) {
++                        SDL_HideWindow(m_Window);
++                    }
++                } else {
++                    meridianDeskShow((uintptr_t)event.user.data2 != 0);
++                    // A still picture sends no new frames, and the ones that came while hidden were not drawn
++                    LiRequestIdrFrame();
++                }
++                break;
+             default:
+                 SDL_assert(false);
+             }
+@@ -2431,6 +2560,7 @@ DispatchDeferredCleanup:
+     // This must be called after the decoder is deleted, because
+     // the renderer may want to interact with the window
+     SDL_DestroyWindow(m_Window);
++    m_Window = nullptr; // meridiandesk: stream-tabs, setMeridianDeskBackground() checks it
+ 
+     if (iconSurface != nullptr) {
+         SDL_FreeSurface(iconSurface);
+diff --git a/app/streaming/session.h b/app/streaming/session.h
+index fab14fec..b2eecb87 100644
+--- a/app/streaming/session.h
++++ b/app/streaming/session.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <atomic> // meridiandesk: cancel-start
++#include <functional> // meridiandesk: stream-tabs
+ 
+ #include <QSemaphore>
+ #include <QQuickWindow>
+@@ -136,6 +137,22 @@ public:
+     // from the Qt thread, applied in the stream's event loop like requestWindowAction.
+     void setToolbarHovered(bool hovered);
+ 
++    // meridiandesk: stream-tabs. Several streams (one process each) share one place on the screen and only one of
++    // them is visible. In the background the window is hidden, the audio is muted and all keys are released; the
++    // stream itself goes on. Process wide, so a stream that is reopened while in the background stays hidden.
++    // Call from the Qt thread; the window is changed in the stream's event loop.
++    // Returns false if there is no stream window yet.
++    static bool setMeridianDeskBackground(bool background, bool fullscreen = false);
++    // Called on the main thread with the native window (HWND / NSWindow*) right before it is shown: puts it where
++    // the previous one was. Keep a window that is in the background visible (macOS full screen) by returning false
++    // from s_MeridianDeskMayHide.
++    static std::function<bool(void*)> s_MeridianDeskPlace;
++    static std::function<bool()> s_MeridianDeskMayHide;
++    // Called on the main thread once the window is up after setMeridianDeskBackground(false)
++    static std::function<void()> s_MeridianDeskShown;
++    // Ctrl+Alt+Shift+Page Down (1) / Page Up (-1)
++    static std::function<void(int)> s_MeridianDeskStep;
++
+ signals:
+     void stageStarting(QString stage);
+ 
+@@ -277,6 +294,10 @@ private:
+     bool m_ShouldExit;
+ 
+     bool m_AsyncConnectionSuccess;
++    void meridianDeskShow(bool fullscreen);
++    void meridianDeskPlace(); // meridiandesk: stream-tabs
++    static std::atomic_bool s_MeridianDeskBackground; // meridiandesk: stream-tabs
++    static bool s_MeridianDeskFullscreen; // meridiandesk: stream-tabs. The next window starts in full screen
+     std::atomic_bool m_MeridianDeskCancelled {false}; // meridiandesk: cancel-start. interrupt() 过了
+     int m_PortTestResults;
+ 
+-- 
+2.52.0.windows.1
+

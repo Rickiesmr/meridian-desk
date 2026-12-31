@@ -12,6 +12,14 @@ Window {
     property var session
     /// 还没传完的文件数：断开前多问一次
     property int transfers
+    /// 正在控制几台：两台以上时多一行“断开全部”（specs/006 R-606）
+    property int sessions: 1
+    /// 其中有几台还在传文件：全断之前也多问一次
+    property int sending
+    /// 点了“断开”、也问过了：标签页里要先换到相邻的再断，所以能换掉
+    property var stopNow: () => root.session.disconnect()
+    /// 点了“断开全部”
+    signal stopAllRequested()
     /// 点了“文件传输”
     signal filesRequested()
 
@@ -34,7 +42,7 @@ Window {
         x = Math.max(area.virtualX - margin, Math.min(right, area.virtualX + area.width) - width + margin)
         y = Math.max(area.virtualY, Math.min(top, area.virtualY + area.height - height + margin * 2)) - margin
         panel = ""
-        stop.sure = false
+        stop.sure = stop.sureAll = false
         visible = true
         raise()
         if (!reducedMotion) unfold.restart()
@@ -178,21 +186,14 @@ Window {
                 onClicked: { root.close(); root.session.toggleWindowed() }
             }
             MenuRule {}
-            MenuRow {
+            StopRows {
                 id: stop
-                /// 已经提醒过还有文件在传
-                property bool sure
-                icon: "power"
-                stop: true
-                text: sure ? qsTr("还有 %1 个没传完，仍要断开").arg(root.transfers) : qsTr("断开")
-                onClicked: {
-                    if (root.transfers > 0 && !sure) {
-                        sure = true
-                        return
-                    }
-                    root.close()
-                    root.session.disconnect()
-                }
+                width: parent.width
+                transfers: root.transfers
+                sessions: root.sessions
+                sending: root.sending
+                onStopRequested: { root.close(); root.stopNow() }
+                onStopAllRequested: { root.close(); root.stopAllRequested() }
             }
         }
     }

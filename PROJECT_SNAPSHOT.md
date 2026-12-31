@@ -44,6 +44,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 详见 `specs/001-一体化远控/design.md`。三个进程：组网服务 `meridiandesk-svc`（Go，SYSTEM / root，内嵌 tailscaled，授权、会话、本机数据的唯一主人）；推流进程 `meridiandesk-host`（Sunshine 分叉，每次开流调 `hostctl.AuthorizeStream`）；主界面 `meridiandesk`（moonlight-qt 分叉，关窗后以“后台模式”常驻画提示条、允许弹窗）。控制流程：主界面 `ipc.Connect`（报推流证书指纹）→ 本机组网服务 `peer.RequestControl` → 对方按 WhoIs 认人、走准入状态机 → 先让后台模式显示提示条 → 发一次性放行码 → 串流窗口带放行码开流，会话期间认（证书指纹，组网地址）；`RequestControl` 流贯穿会话，结束时发 `Ended`。
 
 ## 5. 当前进度
+- **需求 006 多设备标签页（2026-12-31，代码写完，没打包）**：一个窗口同时控制多台，标题栏上一台一个标签。每台一个画面进程（环境变量 `MERIDIANDESK_SESSION`），因为 moonlight-common-c 的连接状态整个进程一份；主程序 `src/app/session/sessionhub.*` 管标签，画面进程 `sessionlink.*` 听它的，本机套接字一行一个 JSON（`tabchannel.*`）。先显示新的再藏旧的；后台降到 1.5 兆、静音、剪贴板暂停。串流库补丁 0027 stream-tabs、0028 stream-tabs-restore。测试 `tools/dev/{tabs_smoke,streamtabs_test,session_tabs_test}.py`。审查查出 11 处都改了（`sessionhub_test.py`、`tabs_smoke.py --far / --quit`），这批改动**还没在 Mac 上编过，打包前先编**。两台真电脑同时出画面没试过。见 `specs/006-多设备标签页/`。
 - **0.1.52（用户 12-27 已发布）**：R-046 控制中心——`src/app/session/streamwindow.*`（把 Qt 小窗贴在串流的 SDL 原生窗口标题栏上，Mac 部分在 `streamwindow_mac.mm`）、`src/ui/session/{TitlePill,ControlMenu,MenuRow,MenuCard}.qml`，全屏时才用 `StreamToolbar`；R-047 文件传输窗口——`src/app/files/`（`filestore` 读写磁盘、`filebackend` 本机 / 远端、`filepane` 一栏、`transferqueue` 传输列表）、`src/app/agent/fileserver.*`（被控端以登录用户身份干活）、`src/svc/node/filecall.go`（把关和转发，方法 `DoFile`）、`src/ui/session/FileTransferWindow.qml`。设计取舍在 design.md 3b 末尾，实测和审查在 evidence.md 0.1.52 一节。**Mac 上编过了**，`streamwindow_mac_test.py`、`filestore_test.py`、`control_center_ui_test.py`（Mac 上要设 `QTDIR`）全过。
 - 本机测试（不出现窗口、不动鼠标）：`tools/dev/{streamwindow_test,filestore_test,files_e2e,session_scale_test}.py`（公用 `app_objects.py`）、`control_center_ui_test.py`（QML）、`control_center_smoke.py`（真主界面走一遍）、`tray_quit_smoke.py`，都要先编好主界面。
 - **0.1.50（用户 12-24 已发布）**：R-044 会话里调被控电脑的显示缩放、R-045 远程画面更流畅。需求在 spec.md；做法、规则、放弃的方案、已知不好的在 `specs/001-一体化远控/evidence/smooth-scale-1222/plan.md`；根因在 bugfix.md；实测在 evidence.md 的 0.1.50 一节；发布计划在 release.md。
@@ -136,6 +137,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 测试和检查脚本里读写文件一律写 `encoding="utf-8"`：中文 Windows 默认 GBK、GitHub 的 Windows 机器默认 cp1252。
 - 编 Sunshine 要从 PowerShell / cmd 启动 MSYS2（`MSYSTEM=UCRT64`、`MSYS2_PATH_TYPE=inherit`，跑 `tools/build/sunshine.sh`），不要从 Git Bash 里启动：那样 USERPROFILE、APPDATA、PROCESSOR_ARCHITECTURE 传不进去，FFmpeg 下载名缺架构、npm 找不到、dotnet 装 WiX 报 path1 为空。Sunshine 配置要 .NET SDK（已装 9.0.321）和原生 Node。
 - 编 Sunshine 报 `cc1plus.exe: out of memory`（2026-12-30，可提交内存只剩约 20 GB 时）：不是代码问题，设环境变量 `MERIDIANDESK_JOBS=6` 再跑 `sunshine.sh`。
+- 主程序要退出用 `QCoreApplication::exit(0)`，不用 `quit()`：Qt 6 的 `quit()` 先逐个关窗口（藏着的也算），正在控制别人时主窗口拒绝关，退出就被取消。画面进程要等组网服务回话说“断开”转到了才能退（`SessionLink::leave`），否则对方把会话留 60 秒。
 - Sunshine 完整历史极大（克隆 500 MB 还没完），子模块一律用 `--depth 1 --shallow-submodules` 浅克隆固定标签。
 - Git Bash 的 heredoc 里写 Windows 路径会把 `\6` 之类转成控制字符，改文件里的路径用编辑工具，别用 sed/heredoc。
 - 新装的 Go 不在已打开终端的 PATH 里，`tools/test.py` 会退回 `C:\Program Files\Go\bin\go.exe`。
@@ -168,8 +170,10 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 公司 23 楼路由器的 OpenClash 用 fake-ip：局域网里的电脑查 Tailscale 域名都拿到 198.18.x（路由器认得、能代理出去）。tailscale 0004 只在本机自己有 198.18 网卡（Clash Verge 等开了 TUN）时才丢假地址，别改成一律丢。
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
 - 关掉显示器后可能一块屏幕都没有（日志 `Failed to collect path source data`），截到的全黑，唤醒没用：会话中临时加虚拟显示器（R-048，`src/host/virtual_display*`，驱动放 `build/vdd/`，不进仓库）。判断有没有显示器要看显示器设备路径是不是空的（`really_connected`）：断开的那块 Windows 仍标成正在用、可用。家里电脑关显示器实测通过，公司电脑待验，bugfix.md 2026-12-30 最后一节。
+- 几个画面进程轮流露出窗口的坑：Qt 在 Windows 上窗口藏过后每帧最多等 1 秒，画面进程设 `QT_D3D_MAX_FRAME_LATENCY=0`；SDL 给藏着的窗口另记“是否最大化”，要用 `SDL_MaximizeWindow`，直接改窗口显示时会被还原；QML 里父窗口藏着的 `Window` 要写 `transientParent: null` 才显示得出来。
 
 ## 8. 变更日志（最近 10 条，新的在上）
+- 2026-12-31：需求 006 多设备标签页写完，等打包（0.1.67）——用户“同时控制多台设备，在同一个窗口切换，类似浏览器的 tab 页”。做法见第 5 节，实测和没验的在 `specs/006-多设备标签页/evidence.md`。
 - 2026-12-31：0.1.66（Windows 和 Mac 包已打好，等用户发布）——Mac 上能和官方 Tailscale 同时开着（用户要留着它）：`routekeeper.go` 另加一条只限我们网卡的 `100.64.0.0/10`，不抢官方的；Mac 上不再提示退出官方客户端，Windows 照旧（D-11）。手工加路由在真机试通，服务自己加待验，bugfix.md 2026-12-31。
 - 2026-12-31：0.1.65（用户 12-31 已发布，家里电脑和 Mac 已更新）——Mac 退出官方 Tailscale 后谁都连不上：路由没人补，加 `src/svc/net/tsnode/routekeeper.go`（只在 Mac，每 5 秒对路由表、缺的补上，官方的占着时不抢）。真机上已补回一次；退出官方客户端后双向恢复待验，bugfix.md 2026-12-31。
 - 2026-12-31：0.1.64（用户 12-31 已发布；Mac 已更新）——两台电脑不能互相控制（两头都拦，`src/svc/node/mutual.go`，`tests/acceptance/test_mutual.py`）；在线却没回应的电脑写“连不上”、每 30 秒重试，不再一台写离线一台写在线；本机开着官方 Tailscale 时设备页提醒。真机待验，bugfix.md 2026-12-31。
@@ -179,4 +183,3 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 2026-12-30：0.1.60（没有发布，并进 0.1.61）——和 UU 远程同开时界面卡死、整台电脑复制粘贴不了：UU 放的内容要等它去另一台电脑现取，我们在主线程读就一直等。读剪贴板前先看是谁放的（`src/app/session/clipboardowner.*`），是别的远程软件就不读不推；新加读剪贴板的代码也要先问它。真机待验。
 - 2026-12-30：0.1.59（用户 12-30 已发布）——和 UU 远程同时连着时剪贴板图片每 5 秒来回传一次、停不下来：收到和剪贴板里一样的内容不再重写（`ClipboardSync::holds`，测试 `tools/dev/clipboard_test.py`，bugfix.md 2026-12-30）。用户报的“公司控制家里动不了”是否全由它引起没证实，真机待验。
 - 2026-12-30：0.1.58（用户 12-30 已发布，两台 Windows 电脑已更新）——开着全隧道 VPN 时对方换 IPv6 地址后一直中继：绕行路由改从 `NetMapWithPeers()` 取地址（别用 `NetMap()`，它的 `Peers` 不跟增量）；“中继 3 分钟换端口”从 0.1.19 起一次没触发过，也修了（`src/svc/net/tsnode/`，bugfix.md 2026-12-30）。真机待验。
-- 2026-12-29：0.1.57（用户 12-29 已发布，Windows 和 Mac，发布页哈希核对过）——首页说明加了截图（`docs/images/`，由 `tools/dev/ui_shots.py`、`control_center_smoke.py` 出图后裁边；文件传输那张用界面测试的示例文件，别用真机的，会露出磁盘名）；主仓库是公开的，提交前查隐私。Mac 开着全隧道 VPN 时组网改绑 Wi-Fi / 网线（specs/005 R-506，`src/svc/net/tsnode/physroute*.go`），直连不再变中继；物理网卡出不去时退回 VPN。用户的 Mac 上测过套接字，没装上看过。

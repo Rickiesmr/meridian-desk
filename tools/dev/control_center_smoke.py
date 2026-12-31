@@ -24,6 +24,8 @@ import fake_pair
 from app_objects import ROOT, environment
 from tray_quit_smoke import FakeNet, Proxy, build, k, launch, u, until
 
+# 这台和它要控制的那几台；tabs_smoke.py 再加一台
+PEERS = [("书房电脑", "win"), ("MacBook Pro", "mac")]
 APP = ROOT / "build/mlq/app/release/Moonlight.exe"
 POWERSHELL = Path(os.environ["WINDIR"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
 gdi = C.WinDLL("gdi32")
@@ -42,16 +44,35 @@ gdi.GetDIBits.argtypes = [W.HDC, W.HBITMAP, W.UINT, W.UINT, C.c_void_p, C.c_void
 gdi.DeleteObject.argtypes, gdi.DeleteDC.argtypes = [W.HGDIOBJ], [W.HDC]
 
 
+class Process(C.Structure):
+    """PROCESSENTRY32W"""
+    _fields_ = [("size", W.DWORD), ("usage", W.DWORD), ("pid", W.DWORD), ("heap", C.c_size_t), ("module", W.DWORD),
+                ("threads", W.DWORD), ("parent", W.DWORD), ("priority", W.LONG), ("flags", W.DWORD), ("name", W.WCHAR * 260)]
+
+
+def family(pid: int) -> list[int]:
+    """主程序和它起的画面进程（每台被控电脑一个，specs/006）。"""
+    snap, e, out = k.CreateToolhelp32Snapshot(2, 0), Process(size=C.sizeof(Process)), [pid]
+    more = k.Process32FirstW(W.HANDLE(snap), C.byref(e))
+    while more:
+        if e.parent == pid and e.name == APP.name:
+            out.append(e.pid)
+        more = k.Process32NextW(W.HANDLE(snap), C.byref(e))
+    k.CloseHandle(W.HANDLE(snap))
+    return out
+
+
 def windows(pid: int) -> dict[str, int]:
-    """这个进程看得见的顶层窗口：标题 → 句柄。要在那张桌面上的线程里调。"""
+    """这个程序看得见的顶层窗口：标题 → 句柄。要在那张桌面上的线程里调。"""
     out: dict[str, int] = {}
+    pids = family(pid)
 
     @C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
     def each(h, _):
         p, t = W.DWORD(), C.create_unicode_buffer(200)
         u.GetWindowThreadProcessId(h, C.byref(p))
         u.GetWindowTextW(h, t, 200)
-        if p.value == pid and u.IsWindowVisible(h) and t.value:
+        if p.value in pids and u.IsWindowVisible(h) and t.value:
             out[t.value.removesuffix(" - Meridian Desk")] = h  # Qt 给原生标题加了程序名
         return True
     u.EnumWindows(each, 0)
@@ -102,9 +123,10 @@ class Smoke:
     def uia(self, action: str, *names: str, title: str = "") -> str:
         """uia.ps1 要在同一张桌面上跑，才看得见那里的窗口。几个名字在一个 PowerShell 里接着做：这张桌面上的窗口拿不到激活，
         菜单按设计 1.5 秒后自己收，等不到下一个 PowerShell 起来"""
+        pids = ",".join(map(str, family(self.pid)))
         out = self.d / f"uia-{uuid.uuid4().hex[:6]}.txt"
         one = "; Start-Sleep -Milliseconds 250; ".join(
-            f"& '{ROOT / 'tools/dev/uia.ps1'}' -Action {action} -ProcId {self.pid} -Name '{n}' -Title '{title}'" for n in names or ("",))
+            f"& '{ROOT / 'tools/dev/uia.ps1'}' -Action {action} -ProcId {pids} -Name '{n}' -Title '{title}'" for n in names or ("",))
         cmd = f"& {{ {one} }} *>&1 | Out-File -Encoding utf8 '{out}'"
         pi = launch(POWERSHELL, self.desktop, dict(os.environ), f' -NoProfile -ExecutionPolicy Bypass -Command "{cmd}"')
         k.WaitForSingleObject(pi.process, 30000)
@@ -145,6 +167,7 @@ class Smoke:
             print(windows(self.pid))
             return
         time.sleep(2)
+        self.before = len(family(self.pid))  # 里面有它自己拉起的后台模式
         self.click("MacBook Pro*")
         time.sleep(0.5)
         if not self.click("连接"):
@@ -155,6 +178,7 @@ class Smoke:
         if not self.expect(stream, "连上，出画面"):
             print(windows(self.pid), self.uia("names"))
             return
+        self.expect(self.gone("Meridian Desk"), "出画面后设备列表收起来")
         self.pill_in_title_bar(stream, "标题栏上有「控制中心」，在系统按钮左边")
         self.shot("控制中心按钮", "1-标题栏按钮")
         self.shot(title, "1-串流窗口")
@@ -185,7 +209,8 @@ class Smoke:
 
         self.click("控制中心", "断开")
         self.expect(self.gone(title, 8) and self.gone("控制中心按钮") and self.gone(files), "断开：画面、按钮、文件传输窗口都关了")
-        self.expect(windows(self.pid).get("Meridian Desk"), "主窗口还在")
+        self.expect(self.window("Meridian Desk"), "回到设备列表")
+        self.expect(until(lambda: len(family(self.pid)) <= self.before, 8), "画面进程退出了")
 
 
 def main() -> int:
@@ -200,7 +225,7 @@ def main() -> int:
     desk = u.CreateDesktopW(desktop, None, None, 0, 0x10000000, None)
     try:
         ipcs = {}
-        for name, os_name in (("书房电脑", "win"), ("MacBook Pro", "mac")):
+        for name, os_name in PEERS:
             p, data = fake_pair.start(net, name, os_name, True)
             procs.append(p)
             ipcs[name] = fake_pair.addr(data, p)
@@ -209,7 +234,7 @@ def main() -> int:
             if os_name == "mac":
                 proxy.call(hostctl, fake_pair.HOST + "ReportPermissions", {v: True for v in fake_pair.PERMS.values()})
         logs = {}
-        for role, ipc, args in (("后台模式", ipcs["MacBook Pro"], " --agent"), ("主界面", ipcs["书房电脑"], "")):
+        for role, ipc, args in [(f"{n}的后台模式", ipcs[n], " --agent") for n, _ in PEERS[1:]] + [("主界面", ipcs[PEERS[0][0]], "")]:
             tmp = logs[role] = Path(tempfile.mkdtemp(dir=d))
             # 当前目录里有 portable.dat 时设置、证书都存在那里（moonlight 的 main.cpp）：不读也不写用户自己的
             (tmp / "portable.dat").touch()
@@ -217,7 +242,7 @@ def main() -> int:
             env = dict(environment(), MERIDIANDESK_IPC=ipc, MERIDIANDESK_FAKE_STREAM="1", TEMP=str(tmp), TMP=str(tmp))
             apps.append(launch(APP, desktop, env, args))
         os.chdir(ROOT)
-        smoke = Smoke(desktop, apps[1].pid, d, shots)
+        smoke = Smoke(desktop, apps[-1].pid, d, shots)
 
         def on_desktop():
             u.SetThreadDpiAwarenessContext(C.c_void_p(-4))  # 按真实像素量和存图；不设的话系统给的是缩过的坐标，图也只有左上一块
@@ -231,8 +256,11 @@ def main() -> int:
             text = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in tmp.glob("*.log"))
             wrong = [x for x in text.splitlines() if ".qml" in x and ("Error" in x or "Unable" in x or "loop" in x)]
             smoke.expect(not wrong, f"{role}日志里没有界面报错" + "".join("\n     " + x for x in wrong[:12]))
+            if smoke.bad:  # 没过时留下程序自己说了什么（主界面那份里也有画面进程的）
+                print("\n".join(x[:300] for x in text.splitlines() if ("meridiandesk" in x or "Warn" in x or "Crit" in x) and "setGeometry" not in x and "NavItem" not in x)[-6000:])
         bad = smoke.bad
     finally:
+        screens = family(apps[-1].pid)[1:] if len(apps) == len(PEERS) else []
         for a in apps:
             k.TerminateProcess(a.process, 1)
             k.WaitForSingleObject(a.process, 5000)
@@ -241,6 +269,11 @@ def main() -> int:
                 os.kill(int(lock.read_text().split()[0]), signal.SIGTERM)
             except (OSError, ValueError, IndexError):
                 pass  # 上面已经结束的那个
+        for pid in screens:  # 主程序没了它们自己会退；卡住的在这里收掉
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
         for p in procs:
             p.kill()
             p.wait(5)

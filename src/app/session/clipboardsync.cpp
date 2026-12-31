@@ -24,6 +24,7 @@ namespace meridiandesk::app {
   namespace {
     constexpr int pollMs = 500;  // 多久看一次计数：R-007 要 2 秒内到对方
     constexpr int echoMs = 2000;  // 刚对上的内容多久以内不再推
+    constexpr int lateMs = 2000;  // 暂停以后多久以内推来的还收
     constexpr int retryMs = 300;  // 剪贴板被占着时隔多久再试
     constexpr int maxWrites = 10;
     constexpr int maxReads = 5;
@@ -148,7 +149,25 @@ namespace meridiandesk::app {
                            : mime->hasImage() && !mime->hasText() && imageKey(clipboard->image()) == image;
   }
 
+  bool ClipboardSync::ignoring() const { return m_paused && m_pausedAt.elapsed() > lateMs; }
+
+  void ClipboardSync::setPaused(bool paused) {
+    if (paused == m_paused) {
+      return;
+    }
+    m_paused = paused;
+    if (paused) {
+      m_changedWhilePaused = false;
+      m_pausedAt.start();
+    } else if (m_changedWhilePaused) {
+      onChanged();
+    }
+  }
+
   void ClipboardSync::write(const QString &text) {
+    if (ignoring()) {
+      return;
+    }
     ++m_writeJob;
     ++m_pushJob;
     if (holds(text, {})) {
@@ -164,6 +183,9 @@ namespace meridiandesk::app {
   }
 
   void ClipboardSync::writeImage(const QByteArray &data) {
+    if (ignoring()) {
+      return;
+    }
     const quint64 job = ++m_writeJob;
     ++m_pushJob;
     inBackground(this, [data] {
@@ -245,6 +267,10 @@ namespace meridiandesk::app {
 
   void ClipboardSync::onChanged() {
     if (m_requestId.isEmpty()) {
+      return;
+    }
+    if (m_paused) {
+      m_changedWhilePaused = true;
       return;
     }
     if (clipboardFromRemoteTool()) {

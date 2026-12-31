@@ -36,6 +36,10 @@ HEADERS += \
     $$MERIDIANDESK_ROOT/src/app/ipc/ipcclient.h \
     $$MERIDIANDESK_ROOT/src/app/devices/devicesmodel.h \
     $$MERIDIANDESK_ROOT/src/app/session/sessionmodel.h \
+    $$MERIDIANDESK_ROOT/src/app/session/sessionhub.h \
+    $$MERIDIANDESK_ROOT/src/app/session/sessionlink.h \
+    $$MERIDIANDESK_ROOT/src/app/session/tabchannel.h \
+    $$MERIDIANDESK_ROOT/src/app/session/windowframe.h \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardowner.h \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.h \
     $$MERIDIANDESK_ROOT/src/app/session/filereceiver.h \
@@ -63,6 +67,10 @@ SOURCES += \
     $$MERIDIANDESK_ROOT/src/app/ipc/ipcclient.cpp \
     $$MERIDIANDESK_ROOT/src/app/devices/devicesmodel.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/sessionmodel.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/sessionhub.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/sessionlink.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/tabchannel.cpp \
+    $$MERIDIANDESK_ROOT/src/app/session/windowframe.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/hostinfo.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardowner.cpp \
     $$MERIDIANDESK_ROOT/src/app/session/clipboardsync.cpp \
@@ -89,6 +97,8 @@ SOURCES += \
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/host/captureguard_mac.mm
 # 「控制中心」贴在串流窗口标题栏上（src/app/session/streamwindow.h）
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/session/streamwindow_mac.mm
+# 换标签时窗口摆在同一个地方（src/app/session/windowframe.h）
+macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/session/windowframe_mac.mm
 # Mac 上自己看剪贴板变没变（src/app/session/clipboardsync.h）
 macx: OBJECTIVE_SOURCES += $$MERIDIANDESK_ROOT/src/app/session/pasteboard_mac.mm
 # Mac 上主界面进程坞里出现、后台模式不出现（src/app/agent/macapp.h）

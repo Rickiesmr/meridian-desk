@@ -37,6 +37,10 @@ namespace meridiandesk::app {
     /// 不然一开始两边互相覆盖
     void pushCurrent();
 
+    /// 这台没在看（specs/006 R-605）：本机复制的不推给它，它推来的不写进本机。放开时，暂停期间本机剪贴板变过才补推一次。
+    /// 刚暂停的 2 秒里推来的照收：在这台上按完复制马上切走，内容正在路上
+    void setPaused(bool paused);
+
     /// 对方推来的文字：写进本机剪贴板。写入引起的剪贴板变化不再推回去，免得两边来回回声
     void write(const QString &text);
     /// 对方推来的图片（PNG / JPEG）：写进本机剪贴板（2026-12-11 起截图也同步，U-9 放宽）
@@ -70,6 +74,11 @@ namespace meridiandesk::app {
     bool echo(const QString &text, const QByteArray &image) const;
 
     QString m_requestId;
+    bool m_paused = false;
+    bool m_changedWhilePaused = false;
+    QElapsedTimer m_pausedAt;
+    /// 暂停着，也过了刚暂停的那一小会儿
+    bool ignoring() const;
     // 两边最近一次对上的内容（推出去的或替对方写进来的）和时间。替对方写入会触发本机的“剪贴板变了”，不挡会推回去；
     // 只记“写入的”不够，两端在同一台电脑上（开发时）会互相推个不停（K-04 实测）。只挡 2 秒：过后再复制同样的内容
     // 是用户又复制了一次（对方的剪贴板中间可能换过没同步的东西，比如文件），要照推

@@ -70,6 +70,10 @@
         <file>session/SessionLayer.qml</file>
         <file>session/StreamToolbar.qml</file>
         <file>session/TitlePill.qml</file>
+        <file>session/SessionTabs.qml</file>
+        <file>session/StopRows.qml</file>
+        <file>session/SessionTab.qml</file>
+        <file>session/TitleTabs.qml</file>
         <file>session/ControlMenu.qml</file>
         <file>session/MenuRow.qml</file>
         <file>session/MenuCard.qml</file>
@@ -96,6 +100,7 @@
         <file>session/ReconnectOverlay.qml</file>
         <file>session/QualityDefaults.qml</file>
         <file>MainWindow.qml</file>
+        <file>SessionWindow.qml</file>
         <file>Shell.qml</file>
         <file>shell/Sidebar.qml</file>
         <file>shell/NavItem.qml</file>
