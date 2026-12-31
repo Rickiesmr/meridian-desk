@@ -169,11 +169,11 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 从 2026-12-14 起每个包走核验台：做完写阶段和证据 → 用户点「核验通过」→ 打正式包 → 上线阶段等用户确认再给发布命令（用户：之前 0.1.3～0.1.45 都绕过了核验台）。
 - 公司 23 楼路由器的 OpenClash 用 fake-ip：局域网里的电脑查 Tailscale 域名都拿到 198.18.x（路由器认得、能代理出去）。tailscale 0004 只在本机自己有 198.18 网卡（Clash Verge 等开了 TUN）时才丢假地址，别改成一律丢。
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
-- 关掉显示器后可能一块屏幕都没有（日志 `Failed to collect path source data`），截到的全黑，唤醒没用：会话中临时加虚拟显示器（R-048，`src/host/virtual_display*`，驱动放 `build/vdd/`，不进仓库）。判断有没有显示器要看显示器设备路径是不是空的（`really_connected`）：断开的那块 Windows 仍标成正在用、可用。家里电脑关显示器实测通过，公司电脑待验，bugfix.md 2026-12-30 最后一节。
+- 关掉显示器后可能一块屏幕都没有（日志 `Failed to collect path source data`），截到的全黑，唤醒没用：会话中临时加虚拟显示器（R-048，`src/host/virtual_display*`，驱动放 `build/vdd/`，不进仓库）。判断有没有显示器要看显示器设备路径是不是空的（`really_connected`）：断开的那块 Windows 仍标成正在用、可用。家里电脑关显示器实测通过，公司电脑待验，bugfix.md 2026-12-30 最后一节。缺口：只在会话真正结束时撤，控制着的时候真显示器又打开了也不撤，两块屏并存。
 - 几个画面进程轮流露出窗口的坑：Qt 在 Windows 上窗口藏过后每帧最多等 1 秒，画面进程设 `QT_D3D_MAX_FRAME_LATENCY=0`；SDL 给藏着的窗口另记“是否最大化”，要用 `SDL_MaximizeWindow`，直接改窗口显示时会被还原；QML 里父窗口藏着的 `Window` 要写 `transientParent: null` 才显示得出来。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-31：0.1.67（Windows 和 Mac 包已打好，等用户发布，含没发布的 0.1.66）——需求 006 多设备标签页——用户“同时控制多台设备，在同一个窗口切换，类似浏览器的 tab 页”。做法见第 5 节，实测和没验的在 `specs/006-多设备标签页/evidence.md`。同一版修了新电脑握手一次没成就一直不出现在列表里（bugfix.md）。
+- 2026-12-31：0.1.67（用户 12-31 已发布，Windows 和 Mac，含没发布的 0.1.66）——需求 006 多设备标签页——用户“同时控制多台设备，在同一个窗口切换，类似浏览器的 tab 页”。做法见第 5 节，实测和没验的在 `specs/006-多设备标签页/evidence.md`。同一版修了新电脑握手一次没成就一直不出现在列表里（bugfix.md）。
 - 2026-12-31：0.1.66（没有发布，并进 0.1.67）——Mac 上能和官方 Tailscale 同时开着（用户要留着它）：`routekeeper.go` 另加一条只限我们网卡的 `100.64.0.0/10`，不抢官方的；Mac 上不再提示退出官方客户端，Windows 照旧（D-11）。手工加路由在真机试通，服务自己加待验，bugfix.md 2026-12-31。
 - 2026-12-31：0.1.65（用户 12-31 已发布，家里电脑和 Mac 已更新）——Mac 退出官方 Tailscale 后谁都连不上：路由没人补，加 `src/svc/net/tsnode/routekeeper.go`（只在 Mac，每 5 秒对路由表、缺的补上，官方的占着时不抢）。真机上已补回一次；退出官方客户端后双向恢复待验，bugfix.md 2026-12-31。
 - 2026-12-31：0.1.64（用户 12-31 已发布；Mac 已更新）——两台电脑不能互相控制（两头都拦，`src/svc/node/mutual.go`，`tests/acceptance/test_mutual.py`）；在线却没回应的电脑写“连不上”、每 30 秒重试，不再一台写离线一台写在线；本机开着官方 Tailscale 时设备页提醒。真机待验，bugfix.md 2026-12-31。
