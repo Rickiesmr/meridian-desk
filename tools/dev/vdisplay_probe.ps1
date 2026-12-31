@@ -1,6 +1,6 @@
 ﻿# R-048 实测：用安装包同一份代码装虚拟显示器驱动，临时加一块屏幕截几秒，再把屏幕、驱动、设置全部撤掉。
 # 用法（自己会要管理员权限）：powershell -ExecutionPolicy Bypass -File tools\dev\vdisplay_probe.ps1
-# 加 -Unplug：改成等你关掉显示器或拔掉它的线（90 秒内），看没有显示器时能不能自己加上；听到“嘀”两声就可以恢复。
+# 加 -Unplug：改成等你关掉显示器或拔掉它的线（90 秒内），看没有显示器时能不能自己加上；听到“嘀”两声就打开，看能不能自己撤掉换回来。
 # 加 -Cleanup：只清理。跑到一半窗口被关掉时，驱动、测试文件夹、注册表会留下，用它撤掉（再跑一次完整的也会撤）。
 # 日志在 build\vdisplay\probe.log，只有屏幕名、尺寸、帧数和亮度，没有画面。
 param([switch]$Unplug, [switch]$Cleanup)

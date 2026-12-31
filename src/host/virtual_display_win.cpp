@@ -8,6 +8,7 @@
 
 #include <cfgmgr32.h>
 
+#include <algorithm>
 #include <chrono>
 #include <format>
 #include <future>
@@ -48,6 +49,7 @@ namespace meridiandesk::host::win {
     };
 
     HSWDEVICE device = nullptr;  // 只在 virtual_display_t 的锁里用
+    DEVINST device_node = 0;  // 上面那个设备在设备树里的位置，认“哪块屏幕是自己加的”用；同一把锁
 
     template<class F>
     F api(const char *name) {
@@ -63,6 +65,25 @@ namespace meridiandesk::host::win {
         return 0;
       }
       return problem;
+    }
+
+    /// 这块显示器插在哪个设备上（真显示器是显卡，我们加的是自己建的那个软件设备）。查不出来返回 0。
+    /// 不按型号认：别的软件也可能装了同一个驱动，它加的那块不是我们的。
+    DEVINST parent_of(const std::string &monitor) {
+      // 显示器的设备路径 \\?\DISPLAY#型号#编号#{接口类} 去掉头尾、# 换成 \，就是设备编号
+      constexpr std::string_view head = R"(\\?\)";
+      const auto tail = monitor.rfind("#{");
+      if (!monitor.starts_with(head) || tail == std::string::npos) {
+        return 0;
+      }
+      std::string id = monitor.substr(head.size(), tail - head.size());
+      std::ranges::replace(id, '#', '\\');
+      DEVINST node = 0;
+      DEVINST parent = 0;
+      if (CM_Locate_DevNodeA(&node, id.data(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS || CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) {
+        return 0;
+      }
+      return parent;
     }
 
     /// 等屏幕名和分辨率连着 steady_for 不变，最多再等 3 秒。刚换过去时 Windows 还会调一两次，桌面复制会被收回
@@ -126,6 +147,7 @@ namespace meridiandesk::host::win {
       hr = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
     }
     if (SUCCEEDED(hr)) {
+      CM_Locate_DevNodeW(&device_node, instance.data(), CM_LOCATE_DEVNODE_NORMAL);
       const auto started = std::chrono::steady_clock::now();
       bool extended = false;
       while (std::chrono::steady_clock::now() - started < display_timeout) {
@@ -149,10 +171,21 @@ namespace meridiandesk::host::win {
     return false;
   }
 
+  bool real_display_active() {
+    if (!device || !device_node) {
+      return false;
+    }
+    return std::ranges::any_of(active_sources(), [](const auto &s) {
+      const DEVINST parent = parent_of(s.monitor);
+      return parent && parent != device_node;
+    });
+  }
+
   void unplug_virtual_display() {
     if (device) {
       api<sw_close_t>("SwDeviceClose")(device);
       device = nullptr;
+      device_node = 0;
     }
   }
 

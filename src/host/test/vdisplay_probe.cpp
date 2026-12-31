@@ -1,6 +1,6 @@
 // R-048 实测：在这台电脑上真的加一块虚拟显示器，截它几秒，再撤掉。只打印屏幕名、尺寸、帧数和平均亮度，不存画面。
 // 先要装好驱动（安装包会装；开发机用 pnputil /add-driver <inf>），再以管理员身份运行：vdisplay_probe [秒数，默认 6]
-// vdisplay_probe wait：等 90 秒，期间拔掉显示器的线，按推流进程的规则（virtual_display.h）加上、截 8 秒、撤掉，再等显示器插回来
+// vdisplay_probe wait：等 90 秒，期间拔掉显示器的线，按推流进程的规则（virtual_display.h）加上、截 8 秒，再等显示器插回来，看它自己撤掉、真显示器截得到画面
 #include "../displays_win.h"
 #include "../virtual_display.h"
 #include "../virtual_display_win.h"
@@ -127,11 +127,13 @@ int wait_for_loss() {
   const auto print = [](const std::string &line) { printf("%s\n", line.c_str()); };
   meridiandesk::host::virtual_display_t display({
     .no_display = win::no_active_display,
+    .real_display = win::real_display_active,
     .plug = [&] { return win::plug_virtual_display(print); },
     .unplug = win::unplug_virtual_display,
     .pause = [](std::chrono::milliseconds d) { std::this_thread::sleep_for(d); },
     .log = print,
   });
+  const auto before = list("关掉之前");
   printf("等显示器消失\n");
   const auto until = [](std::chrono::seconds limit, bool gone) {
     const auto end = std::chrono::steady_clock::now() + limit;
@@ -150,13 +152,25 @@ int wait_for_loss() {
   printf("用时 %.1f 秒\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
   const auto now = list("加上以后");
   const bool seen = ok && !now.empty() && capture(*now.begin(), 8s);
-  display.end();
-  printf("可以打开显示器了\n");
-  const bool back = until(90s, false);
+  const bool alone = !win::real_display_active();  // 此刻只有自己加的那块，不能当成真的
+  printf("可以打开显示器了（只有虚拟的，认对了：%s）\n", alone ? "是" : "否");
+  // 会话还没结束时显示器打开了：和推流进程一样每 2 秒看一次，自己撤（2026-12-31）
+  bool back = false;
+  const auto end = std::chrono::steady_clock::now() + 90s;
+  for (size_t shown = now.size(); !back && std::chrono::steady_clock::now() < end; std::this_thread::sleep_for(2s)) {
+    if (const auto n = win::active_sources().size(); n != shown) {
+      shown = n;
+      list("屏幕变了");
+    }
+    back = display.watch(std::chrono::steady_clock::now());
+  }
   std::this_thread::sleep_for(2s);
-  list("显示器回来以后");
-  printf("RESULT %s\n", seen && back ? "正常" : "不对");
-  return seen && back ? 0 : 1;
+  const auto after = list(back ? "自己撤掉以后" : "一直没撤");
+  const bool real = back && after == before && capture(*after.begin(), 4s);
+  display.end();
+  const bool ok_all = seen && alone && real;
+  printf("RESULT %s\n", ok_all ? "正常" : "不对");
+  return ok_all ? 0 : 1;
 }
 
 int main(int argc, char **argv) {
@@ -184,11 +198,13 @@ int main(int argc, char **argv) {
   }
   printf("用时 %.1f 秒\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
   list("加之后");
+  const bool told_apart = win::real_display_active();  // 真的和虚拟的都在，要认出真的
+  printf("认出真显示器：%s\n", told_apart ? "是" : "否");
   const bool seen = !added.empty() && capture(added, std::chrono::seconds(argc > 1 ? atoi(argv[1]) : 6));
   win::unplug_virtual_display();
   std::this_thread::sleep_for(2s);
   const auto after = list("撤掉以后");
-  const bool ok = seen && after == before;
+  const bool ok = seen && told_apart && after == before;
   printf("RESULT %s\n", ok ? "正常" : "不对");
   return ok ? 0 : 1;
 }

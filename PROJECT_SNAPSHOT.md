@@ -169,7 +169,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 从 2026-12-14 起每个包走核验台：做完写阶段和证据 → 用户点「核验通过」→ 打正式包 → 上线阶段等用户确认再给发布命令（用户：之前 0.1.3～0.1.45 都绕过了核验台）。
 - 公司 23 楼路由器的 OpenClash 用 fake-ip：局域网里的电脑查 Tailscale 域名都拿到 198.18.x（路由器认得、能代理出去）。tailscale 0004 只在本机自己有 198.18 网卡（Clash Verge 等开了 TUN）时才丢假地址，别改成一律丢。
 - `upstream/tailscale` 本地 onedesk 比远端多一次 12-11 的注释改动（repunch-restun 被 amend），推上去要强推，留给用户；构建用本地源码（go.mod replace），不受影响。
-- 关掉显示器后可能一块屏幕都没有（日志 `Failed to collect path source data`），截到的全黑，唤醒没用：会话中临时加虚拟显示器（R-048，`src/host/virtual_display*`，驱动放 `build/vdd/`，不进仓库）。判断有没有显示器要看显示器设备路径是不是空的（`really_connected`）：断开的那块 Windows 仍标成正在用、可用。家里电脑关显示器实测通过，公司电脑待验，bugfix.md 2026-12-30 最后一节。缺口：只在会话真正结束时撤，控制着的时候真显示器又打开了也不撤，两块屏并存。
+- 关掉显示器后可能一块屏幕都没有（日志 `Failed to collect path source data`），截到的全黑，唤醒没用：会话中临时加虚拟显示器（R-048，`src/host/virtual_display*`，驱动放 `build/vdd/`，不进仓库）。判断有没有显示器要看显示器设备路径是不是空的（`really_connected`）：断开的那块 Windows 仍标成正在用、可用。家里电脑关显示器实测通过，公司电脑待验，bugfix.md 2026-12-30 最后一节。会话中真显示器又打开、连着在 3 秒以上就撤掉虚拟的（0.1.67 之后改的，没打包、没用真显示器试过，bugfix.md 2026-12-31 最后一节）。
 - 几个画面进程轮流露出窗口的坑：Qt 在 Windows 上窗口藏过后每帧最多等 1 秒，画面进程设 `QT_D3D_MAX_FRAME_LATENCY=0`；SDL 给藏着的窗口另记“是否最大化”，要用 `SDL_MaximizeWindow`，直接改窗口显示时会被还原；QML 里父窗口藏着的 `Window` 要写 `transientParent: null` 才显示得出来。
 
 ## 8. 变更日志（最近 10 条，新的在上）

@@ -55,7 +55,7 @@ namespace meridiandesk::host {
     // 多久重新列一次显示器（插拔、改分辨率、改缩放后控制端的显示器面板要跟上）。
     // Win 上没人推流时每次要试一遍桌面复制，几十毫秒，10 秒一次不显眼；推流中只查清单，不碰桌面复制
     constexpr auto displays_poll = 10s;
-    // Win 会话中多久看一次还有没有屏幕（R-048）：控制着的时候有人关了显示器，几秒内要换到虚拟显示器上
+    // Win 会话中多久看一次还有没有屏幕（R-048）：控制着的时候有人关了显示器，几秒内要换到虚拟显示器上；又打开了，几秒内换回来
     constexpr auto no_display_poll = 2s;
     // Mac 多久查一次屏幕录制、辅助功能（需求 003）：和主界面 HostModel 的 2 秒轮询一样，用户在系统设置里一打开开关，
     // 向导最多 4 秒打勾
@@ -125,6 +125,7 @@ namespace meridiandesk::host {
     virtual_display_t &virtual_display() {
       static auto *v = new virtual_display_t({  // 不析构，理由同 st()；进程没了 Windows 会自己撤掉那块屏幕
         .no_display = win::no_active_display,
+        .real_display = win::real_display_active,
         .plug = [] {
           const bool ok = win::plug_virtual_display(log);
           // 马上重报显示器清单：控制端的显示器面板、开流选哪块屏幕都按它，不能还是消失了的那块
@@ -632,6 +633,13 @@ namespace meridiandesk::host {
         QObject::connect(no_display, &QTimer::timeout, s.ctx, [] {
           if (st().in_session && win::no_active_display()) {
             on_scale_thread([](scale_session_t &) { virtual_display().ensure([] { return st().in_session.load(); }); });
+          } else if (st().in_session) {
+            // 真显示器打开了就撤掉虚拟的。正在截的那块没了，Sunshine 自己重新列屏幕、换到还在的那块，会话不断
+            on_scale_thread([](scale_session_t &) {
+              if (virtual_display().watch(std::chrono::steady_clock::now())) {
+                QMetaObject::invokeMethod(st().ctx, [] { report_displays(); }, Qt::QueuedConnection);
+              }
+            });
           }
         });
         no_display->start(no_display_poll);
