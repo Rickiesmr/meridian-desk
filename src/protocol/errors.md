@@ -111,7 +111,7 @@ flowchart LR
 |---|---|---|
 | `last_seen` | {}前在线 | 离线：{} 是“3 天”“2 小时”“几分钟” |
 | `filevault_offline` | 开了 FileVault 的 Mac 重启后需要本机解锁，解锁后会自动上线 | 离线、是 Mac、上次知道它开了 FileVault（R-011） |
-| `unreachable_help` | 那台电脑开着，但它的 Meridian Desk 没有回应。常见原因：它同时开着官方 Tailscale（退出官方的就好），或者 Meridian Desk 没在运行 | 连不上（`unreachable`） |
+| `unreachable_help` | 那台电脑开着，但它的 Meridian Desk 没有回应。常见原因：它的 Meridian Desk 没在运行；或者它是 Mac，同时开着官方 Tailscale，而 Meridian Desk 还没更新到最新版 | 连不上（`unreachable`） |
 | `upgrade_self` | 本机需要升级：在设置里检查更新 | 版本过旧且要升级的是本机（D-14） |
 | `upgrade_peer` | 那台电脑上的Meridian Desk需要升级：在那台电脑的设置里检查更新 | 版本过旧且要升级的是对方（D-14） |
 | `host_abnormal_help` | 那台电脑的推流服务反复退出，已停止自动重启。点“远程重启服务”再试一次；还不行要到那台电脑前看看 | 推流服务异常（R-009） |

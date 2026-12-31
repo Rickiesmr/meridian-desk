@@ -193,7 +193,7 @@ func createEngine(ctx context.Context, logf logger.Logf, sys *tsd.System) (wgeng
 		r.Close()
 		return nil, fmt.Errorf("dns.NewOSConfigurator: %w", err)
 	}
-	conf.DNS, conf.Router = d, keepRoutes(ctx, r, devName, logf) // Mac 上路由丢了自己补（routekeeper.go）
+	conf.DNS, conf.Router = d, keepRoutes(ctx, r, devName, logf) // Mac 上和官方 Tailscale 同时开着也能用，路由丢了自己补（routekeeper.go）
 	sys.Set(conf.Router)
 	e, err := wgengine.NewUserspaceEngine(logf, conf)
 	if err != nil {

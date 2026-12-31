@@ -576,7 +576,7 @@ namespace meridiandesk::app {
       }
     }
     if (label == "unreachable") {
-      lines << tr("那台电脑开着，但它的 Meridian Desk 没有回应。常见原因：它同时开着官方 Tailscale（退出官方的就好），或者 Meridian Desk 没在运行");
+      lines << tr("那台电脑开着，但它的 Meridian Desk 没有回应。常见原因：它的 Meridian Desk 没在运行；或者它是 Mac，同时开着官方 Tailscale，而 Meridian Desk 还没更新到最新版");
     }
     if (label == "host_abnormal") {
       lines << tr("那台电脑的推流服务反复退出，已停止自动重启。点“远程重启软件”再试一次；还不行要到那台电脑前看看");

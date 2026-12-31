@@ -5,6 +5,7 @@ import QtQuick
 import meridiandesk.theme
 import "../base"
 
+// 只在 Windows 上出现：Mac 上两个能同时开着（D-11 2026-12-31 放开，组网服务在 Mac 上不再报 official_client_running）。
 OdCallout {
     tone: Theme.orange
     title: qsTr("这台电脑还开着官方 Tailscale")
