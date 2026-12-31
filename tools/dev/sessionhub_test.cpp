@@ -169,6 +169,7 @@ int main(int argc, char **argv) {
   CHECK(waitFor([&] { return hub.count() == 1; }));
   waitFor([] { return false; }, 300);
   CHECK(log("b").count("show") == shows);
+  list.hide();  // 关掉设备列表就是先藏它、再叫出当前那台（MainWindow.qml）
   hub.showCurrent();
   CHECK(waitFor([&] { return log("b").count("show") == shows + 1; }));
   hub.disconnectDevice("b");
