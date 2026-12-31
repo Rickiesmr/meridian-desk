@@ -106,7 +106,7 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 	dialer := &tsdial.Dialer{Logf: logf}
 	dialer.SetBus(sys.Bus.Get())
 	sys.Set(dialer)
-	eng, err := createEngine(logf, sys)
+	eng, err := createEngine(ctx, logf, sys)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func Start(ctx context.Context, o Options) (*Node, error) {
 }
 
 // createEngine 照 tailscaled.go tryEngine 的系统网卡分支。
-func createEngine(logf logger.Logf, sys *tsd.System) (wgengine.Engine, error) {
+func createEngine(ctx context.Context, logf logger.Logf, sys *tsd.System) (wgengine.Engine, error) {
 	conf := wgengine.Config{
 		ListenPort:    ListenPort,
 		NetMon:        sys.NetMon.Get(),
@@ -193,7 +193,7 @@ func createEngine(logf logger.Logf, sys *tsd.System) (wgengine.Engine, error) {
 		r.Close()
 		return nil, fmt.Errorf("dns.NewOSConfigurator: %w", err)
 	}
-	conf.DNS, conf.Router = d, r
+	conf.DNS, conf.Router = d, keepRoutes(ctx, r, devName, logf) // Mac 上路由丢了自己补（routekeeper.go）
 	sys.Set(conf.Router)
 	e, err := wgengine.NewUserspaceEngine(logf, conf)
 	if err != nil {
