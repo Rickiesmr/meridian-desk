@@ -170,7 +170,7 @@ Meridian Desk（原工作名“一体远控”，代码名 `meridiandesk`，0.1.
 - 关掉显示器后可能一块屏幕都没有（日志 `Failed to collect path source data`），截到的全黑，唤醒没用：会话中临时加虚拟显示器（R-048，`src/host/virtual_display*`，驱动放 `build/vdd/`，不进仓库）。判断有没有显示器要看显示器设备路径是不是空的（`really_connected`）：断开的那块 Windows 仍标成正在用、可用。家里电脑关显示器实测通过，公司电脑待验，bugfix.md 2026-12-30 最后一节。
 
 ## 8. 变更日志（最近 10 条，新的在上）
-- 2026-12-31：0.1.65——Mac 退出官方 Tailscale 后谁都连不上：路由没人补，加 `src/svc/net/tsnode/routekeeper.go`（只在 Mac，每 5 秒对路由表、缺的补上，官方的占着时不抢）。真机待验，bugfix.md 2026-12-31。
+- 2026-12-31：0.1.65（Windows 和 Mac 包已打好，等用户发布）——Mac 退出官方 Tailscale 后谁都连不上：路由没人补，加 `src/svc/net/tsnode/routekeeper.go`（只在 Mac，每 5 秒对路由表、缺的补上，官方的占着时不抢）。真机待验，bugfix.md 2026-12-31。
 - 2026-12-31：0.1.64（用户 12-31 已发布；Mac 已更新）——两台电脑不能互相控制（两头都拦，`src/svc/node/mutual.go`，`tests/acceptance/test_mutual.py`）；在线却没回应的电脑写“连不上”、每 30 秒重试，不再一台写离线一台写在线；本机开着官方 Tailscale 时设备页提醒。真机待验，bugfix.md 2026-12-31。
 - 2026-12-31：0.1.63（用户 12-31 已发布，两台 Windows 电脑已更新；关显示器连公司电脑待验）：加虚拟显示器（R-048）——公司电脑关显示器后连过去全黑：没有显示器时会话期间临时加一块。安装包新增驱动的安装和卸载动作；家里电脑关掉显示器实测 3.5 秒换过去、有画面（`tools/dev/vdisplay_probe.ps1`）。
 - 2026-12-30：0.1.62（用户 12-30 已发布）——正被控制时本机写“正在被谁（哪台电脑）控制”、正在控制的那台写“控制中”；检查器大图换成细边金属电脑，控制中、被控制中各有会动的光（`DeviceActivity.qml`，素材 `tools/art/render.py` 的 state、fx；图里不写字，用户嫌土）。验证 `tools/dev/activity_smoke.py`，bugfix.md 2026-12-30。

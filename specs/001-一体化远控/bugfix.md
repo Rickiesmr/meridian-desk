@@ -443,7 +443,7 @@ moonlight 补丁 0025 `stale-game`：开成后记下“开着”；被拒时重�
 - 验证：`src/svc/node/mutual_test.go` 的 `TestSilentPeerIsNotShownOnline`；提醒条在真主界面截图看过（测试构建设 `MERIDIANDESK_FAKE_OFFICIAL=1`）。Mac 退出官方 Tailscale 后家里能不能看到它，等用户试。
 - 整套验收 158 条：155 过、2 条待实现、1 条失败（T-R009-7 远程重启）。失败的单独跑三次都过；同时跑 10 份加压，改前改后都是 40 次里 1 次失败，是原来就有的忙时偶发。
 
-## 2026-12-31 退出官方 Tailscale 后 Mac 谁都连不上（修好，等打包；真机待验）
+## 2026-12-31 退出官方 Tailscale 后 Mac 谁都连不上（0.1.65 修；真机待验）
 
 ### 现象
 
